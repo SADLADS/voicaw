@@ -2,6 +2,28 @@
 
 ## Client structure
 
+- **Rust core** (`client/core`, crate `voicaw-core`; branch `rust-client`, started 2026-11-23):
+  the client is moving to Rust a piece at a time. The user chose incremental over a rewrite of
+  the UI: logic moves into a Rust crate compiled to WebAssembly and called from the React app,
+  each step tested and mergeable while React keeps shipping; when screens move too it will be
+  with Leptos (chosen the same day). Done so far: `utils/linkCleaner.js` (tracking parameters,
+  `core/src/link_cleaner.rs`).
+  - Each port keeps its JavaScript module as a thin wrapper with the same exports, so importers
+    and their tests don't change. Logic is plain Rust, generic over what the page provides
+    (`Pattern`: the page's `RegExp` and `URL`), so `cargo test` checks it natively with
+    stand-ins and the JS tests check it in the real thing. Use the page's objects where their
+    exact behaviour matters (JavaScript regex syntax, WHATWG URLs) or a crate would be big: the
+    `url` crate alone was 300 KB of Unicode tables.
+  - `src/core/index.js` loads the WebAssembly with a top-level await (so importers call it
+    synchronously); under Node (the client's tests, and the server's that import client code,
+    such as `test/linkRules.test.js`) it reads the file from disk instead of fetching it.
+  - `npm run build:core` (`core/build.mjs`: cargo, then wasm-bindgen `--target web --weak-refs`
+    into `core/pkg/`, not in git) runs before `dev`, `test` and every build. The Rust version
+    is pinned in `core/rust-toolchain.toml` (rustup installs it; the host's default, 1.77, was
+    too old for current crates); wasm-bindgen's CLI must match `Cargo.lock`. CI installs it
+    (`desktop-release.yml`). In `core/`: `cargo test`, `cargo clippy --all-targets -- -D
+    warnings`, `cargo fmt`. A single Vitest file run by hand needs `npm run build:core` first.
+  - Objects handed to JavaScript (`LinkRules`) are freed when collected (`--weak-refs`).
 - Icons are Font Awesome's solid set drawn by `components/Icon.jsx` (`<Icon icon={faX} />`, the
   same props and markup as their `FontAwesomeIcon`, checked by `Icon.test.jsx`; their CSS is
   loaded first in `main.jsx`). Their own component built each icon through the library's whole

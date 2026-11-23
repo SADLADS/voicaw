@@ -13,6 +13,8 @@ you log in with your usual account.
 ### What you need
 
 - [git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 24 (it comes with npm 11).
+- [Rust](https://rustup.rs) through rustup, and wasm-bindgen's CLI: part of the app is written in
+  Rust (`client/core`). The first build says which wasm-bindgen to install.
 - For Android: [Docker](https://docs.docker.com/get-docker/) (the Android SDK runs inside it,
   so nothing else is installed). On Windows, use WSL 2.
 - For the Windows desktop installer built on Linux: Docker too.
@@ -124,6 +126,11 @@ handles TLS for all of them.
 ### 1. Requirements
 
 - Node 24 LTS and npm 11.
+- Rust, for the client's core (`client/core`, compiled to WebAssembly by every client build and
+  test run): [rustup](https://rustup.rs), which installs the version `client/core/rust-toolchain.toml`
+  names on first use (leaving the host's default toolchain alone), and wasm-bindgen's CLI at the
+  version in `client/core/Cargo.lock`, `cargo install wasm-bindgen-cli --version <that> --locked`
+  (`npm run build:core` says which when it's missing). Not needed on a host that only runs the API.
 - An S3-compatible object store for uploads, profile pictures, guild icons, emoji and
   soundboard sounds: [Garage](https://garagehq.deuxfleurs.fr) (section 4b; MinIO's free edition
   is no longer maintained, archived in 2026). The server creates its buckets (`uploads`,

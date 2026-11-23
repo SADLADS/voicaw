@@ -44,9 +44,18 @@ describe('cleanLink', () => {
     expect(cleanLink('https://mine.test/?gone=1', rules)).toBe('https://mine.test/?gone=1');
   });
 
+  it("runs the list's regexes as JavaScript does, and reads hosts as the browser does", () => {
+    const rules = compileRules([{ p: '/^ref(?!_keep)/i' }, { p: 'x', h: ['xn--bcher-kva.test'] }]);
+    expect(cleanLink('https://a.test/?REF_id=1&ref_keep=2', rules)).toBe('https://a.test/?ref_keep=2');
+    expect(cleanLink('https://BÜCHER.test/?x=1&y=2', rules)).toBe('https://BÜCHER.test/?y=2');
+    // Names and values are decoded first, and a malformed escape is tested as written.
+    expect(cleanLink('https://a.test/?%72ef=1&ok=%E0%A4%A', rules)).toBe('https://a.test/?ok=%E0%A4%A');
+  });
+
   it('skips rules that make no sense', () => {
     const rules = compileRules([{ p: '/(/' }, { p: 5 }, null, { p: 'a', u: '(' }, { p: 'b' }], 'nope');
-    expect(rules.remove).toHaveLength(1);
+    expect(rules.removeCount).toBe(1);
+    expect(rules.keepCount).toBe(0);
   });
 });
 

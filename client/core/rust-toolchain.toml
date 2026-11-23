@@ -1,0 +1,7 @@
+# The Rust used for the client's core (rustup installs it on first use; the host's default
+# toolchain is left alone). Update it on purpose: CI builds the release apps with this one.
+[toolchain]
+channel = "1.90.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
+components = ["clippy", "rustfmt"]

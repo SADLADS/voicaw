@@ -81,6 +81,9 @@ Run from the repo root unless noted.
   JUnit tests) in Docker (`mobile/dist-android.sh`) into `dist-android/voicaw-debug.apk`
 
 Client-only (run inside `client/`):
+- `npm run build:core` — build the Rust core (`client/core`, WebAssembly, into `core/pkg/`);
+  run on its own before `dev`, `test` and every build (Rust core in `docs/client.md`). In
+  `client/core`: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt`
 - `npm run lint` — ESLint over `client/src`
 - `npm run build:electron` — Vite build with `ELECTRON=true` (outputs to `../build`, served by
   `electron/protocol.js`; uses `.env.production` unless there's a `.env.electron`)
@@ -571,6 +574,10 @@ elsewhere ("see Guilds", "see Polls"...) are headings in these files.
   hands-off upkeep: our server downloads AdGuard's URL Tracking filter (GPL-3.0) daily and serves
   it converted (devices never contact AdGuard; it only sees the server), with our own short list
   bundled (not AdGuard's, so no GPL data in the app) for when there's none.
+- **Rust core** (started 2026-11-23 on branch `rust-client`, see Rust core in `docs/client.md`):
+  the user asked for the frontend in Rust and chose incremental: logic moves module by module
+  into `client/core` (WebAssembly), each JS module left as a wrapper with the same exports;
+  React keeps the UI until screens move, then with Leptos. First port: the link cleaner.
 - **Custom emoji** are per guild and unencrypted (like profile pictures). As in Discord, a guild's
   members can use them anywhere, DMs included; unlike Discord, no paid tier is needed for that.
 - **Everyone sees everyone** once logged in (the app is for groups who know each other); only

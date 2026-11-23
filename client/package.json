@@ -4,12 +4,18 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "build:core": "node core/build.mjs",
+    "predev": "npm run build:core",
     "dev": "vite",
+    "prebuild": "npm run build:core",
     "build": "vite build && node scripts/publish-web.mjs",
+    "prebuild:electron": "npm run build:core",
     "build:electron": "cross-env ELECTRON=true vite build --mode electron",
     "lint": "eslint .",
     "preview": "vite preview",
+    "pretest": "npm run build:core",
     "test": "vitest run",
+    "prebuild:android": "npm run build:core",
     "build:android": "cross-env ANDROID=true vite build --mode android"
   },
   "dependencies": {
