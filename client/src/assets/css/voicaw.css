@@ -633,7 +633,6 @@ html.has-title-bar[data-theme="christmas"] body::after {
    pips (the channel list's and the rail's) are small glowing bulbs in the same colour. */
 :root[data-theme="christmas"] .mention-badge {
   --bulb-glass: var(--bulb, var(--vc-collab-1));
-  position: relative;
   overflow: visible;
   border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
   background:
@@ -644,6 +643,12 @@ html.has-title-bar[data-theme="christmas"] body::after {
      its own twinkle. */
   box-shadow: 0 0 calc(3px + 8px * var(--vc-twinkle-1) * var(--vc-twinkle-2) * var(--vc-twinkle-3)) color-mix(in srgb, var(--bulb-glass) 75%, transparent);
   animation: vc-twinkle-2 3.7s ease-in-out infinite;
+}
+
+/* A holder for the socket. The rail's counts are already placed (absolute, in the icon's
+   corner): only the channel list's, which sit in the row, need it. */
+:root[data-theme="christmas"] .mention-badge:not(.rail-mention-badge) {
+  position: relative;
 }
 
 :root[data-theme="christmas"] .mention-badge::before {
