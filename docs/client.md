@@ -438,6 +438,20 @@
     The rail's bird logo goes the same pumpkin: it's drawn as a CSS mask of
     `logo-no-border.svg` filled with `--vc-logo` (the bird yellow in every other theme), so a
     theme can recolour it. Colours only: no decorations.
+  - **Christmas** (`data-theme="christmas"`, added 2026-10-28; lights 2026-12-01): dark
+    underneath, and the one theme with decorations: a lit tree (CHRISTMAS LIGHTS in
+    `voicaw.css`). Pine-green neutrals, holly green accent, star gold for attention, red unread
+    markers, frosty blue links. The lights are its six `--vc-collab-*` colours (red, gold, blue,
+    green, pink, violet; also others' cursors in live documents): a string of fairy lights
+    hanging under the headers across the whole window (`body::before` bulbs, `body::after` the
+    wire, a mask; fixed, `pointer-events: none`, under dialogs; below the desktop title bar),
+    twinkling in three groups on their own clocks (`@property --vc-twinkle-1..3` animated,
+    mixed into each bulb's colour; still under reduced motion); soft out-of-focus glows behind
+    the chat, channel list and member list; each channel's icon and each guild on the rail a
+    different bulb (cycling by `nth-child`); day dividers as strings of lights; the message box
+    and user panel edged with a multicoloured "tinsel" border; the bird is the star, gold and
+    glowing. Appearance's picture shows a string of lights too. Text stays on the theme's own
+    surfaces, so contrast is the plain theme's.
   - **Slack** (`data-theme="slack"`, added 2026-10-25): Slack's colours, colours only (no
     layout or feature changes). Light underneath (`BASES`: Bootstrap light, light code
     highlighting, which now follows `data-bs-theme="light"` rather than the theme's name): a white

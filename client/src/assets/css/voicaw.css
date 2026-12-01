@@ -388,8 +388,8 @@
   --vc-action-text: #e6be3c;
   --vc-action-soft: rgba(230, 190, 60, 0.12);
   --vc-on-action: #141e18;
-  /* The bird goes Christmas red. */
-  --vc-logo: #c42b33;
+  /* The bird is the star on top of the tree: star gold, glowing (CHRISTMAS LIGHTS). */
+  --vc-logo: #ffc83d;
 
   /* Rail, sidebar, chat: three steps of the pine. */
   --vc-bg-rail: #0a120e;
@@ -432,14 +432,215 @@
   --vc-mention-badge: #e6be3c;
   --vc-on-mention-badge: #141e18;
 
-  --vc-collab-1: #f07a72;
-  --vc-collab-2: #e8a33a;
-  --vc-collab-3: #3fb871;
-  --vc-collab-4: #4fa3e8;
-  --vc-collab-5: #b98af5;
-  --vc-collab-6: #e86fb5;
+  /* Fairy-light colours: other people's cursors, and every light the decorations below hang
+     (CHRISTMAS LIGHTS), cycling 1 to 6. */
+  --vc-collab-1: #ff4d5a;
+  --vc-collab-2: #ffc83d;
+  --vc-collab-3: #4aa8ff;
+  --vc-collab-4: #4fe07a;
+  --vc-collab-5: #ff5fc8;
+  --vc-collab-6: #a98bff;
 
   color-scheme: dark;
+}
+
+/* CHRISTMAS LIGHTS (2026-12-01): the Christmas theme is a lit tree. Its pine-green surfaces are
+   the tree, and the six --vc-collab-* colours are the lights: a string of fairy lights along
+   the line under the headers, twinkling (three groups on their own clocks, so it never blinks
+   all at once), out-of-focus lights glowing behind the chat and the channel list, each
+   channel's icon and each guild on the rail a different bulb, day dividers as strings of
+   lights, and the bird as the star on top. Decoration only: nothing here changes a colour's
+   meaning, and text stays on the theme's own surfaces. Under reduced motion the lights stay on
+   without twinkling. */
+@property --vc-twinkle-1 {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+@property --vc-twinkle-2 {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+@property --vc-twinkle-3 {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+@keyframes vc-twinkle-1 {
+  0%, 100% { --vc-twinkle-1: 1; }
+  45% { --vc-twinkle-1: 0.25; }
+  60% { --vc-twinkle-1: 0.9; }
+}
+
+@keyframes vc-twinkle-2 {
+  0%, 100% { --vc-twinkle-2: 0.35; }
+  50% { --vc-twinkle-2: 1; }
+}
+
+@keyframes vc-twinkle-3 {
+  0%, 30%, 100% { --vc-twinkle-3: 1; }
+  65% { --vc-twinkle-3: 0.2; }
+}
+
+/* The bird is the star on top of the tree. */
+:root[data-theme="christmas"] .rail-logo,
+[data-theme-preview="christmas"] .theme-preview-logo {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--vc-logo) 70%, transparent));
+}
+
+/* The string of lights: a sagging wire under the headers (one line across the whole window,
+   rail included), a bulb at the bottom of every dip, six colours round. Drawn over the page but
+   under dialogs and menus, and never in the way of a click. */
+:root[data-theme="christmas"] body::before {
+  --bulb-1: color-mix(in srgb, var(--vc-collab-1) calc(var(--vc-twinkle-1) * 100%), var(--vc-bg-elevated));
+  --bulb-2: color-mix(in srgb, var(--vc-collab-2) calc(var(--vc-twinkle-2) * 100%), var(--vc-bg-elevated));
+  --bulb-3: color-mix(in srgb, var(--vc-collab-3) calc(var(--vc-twinkle-3) * 100%), var(--vc-bg-elevated));
+  --bulb-4: color-mix(in srgb, var(--vc-collab-4) calc(var(--vc-twinkle-2) * 100%), var(--vc-bg-elevated));
+  --bulb-5: color-mix(in srgb, var(--vc-collab-5) calc(var(--vc-twinkle-1) * 100%), var(--vc-bg-elevated));
+  --bulb-6: color-mix(in srgb, var(--vc-collab-6) calc(var(--vc-twinkle-3) * 100%), var(--vc-bg-elevated));
+  --bulb-shape: 4px 6px;
+  --glow: 15px;
+  content: '';
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: calc(var(--vc-app-top, 0px) + var(--vc-header-height) - 2px);
+  height: 24px;
+  pointer-events: none;
+  background:
+    radial-gradient(var(--bulb-shape) at 24px 14px, var(--bulb-1) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
+    radial-gradient(var(--bulb-shape) at 72px 14px, var(--bulb-2) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
+    radial-gradient(var(--bulb-shape) at 120px 14px, var(--bulb-3) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
+    radial-gradient(var(--bulb-shape) at 168px 14px, var(--bulb-4) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
+    radial-gradient(var(--bulb-shape) at 216px 14px, var(--bulb-5) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
+    radial-gradient(var(--bulb-shape) at 264px 14px, var(--bulb-6) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
+    radial-gradient(circle var(--glow) at 24px 14px, color-mix(in srgb, var(--bulb-1) 55%, transparent), transparent) 0 0 / 288px 100% repeat-x,
+    radial-gradient(circle var(--glow) at 72px 14px, color-mix(in srgb, var(--bulb-2) 55%, transparent), transparent) 0 0 / 288px 100% repeat-x,
+    radial-gradient(circle var(--glow) at 120px 14px, color-mix(in srgb, var(--bulb-3) 55%, transparent), transparent) 0 0 / 288px 100% repeat-x,
+    radial-gradient(circle var(--glow) at 168px 14px, color-mix(in srgb, var(--bulb-4) 55%, transparent), transparent) 0 0 / 288px 100% repeat-x,
+    radial-gradient(circle var(--glow) at 216px 14px, color-mix(in srgb, var(--bulb-5) 55%, transparent), transparent) 0 0 / 288px 100% repeat-x,
+    radial-gradient(circle var(--glow) at 264px 14px, color-mix(in srgb, var(--bulb-6) 55%, transparent), transparent) 0 0 / 288px 100% repeat-x;
+  animation: vc-twinkle-1 2.9s ease-in-out infinite, vc-twinkle-2 3.7s ease-in-out infinite, vc-twinkle-3 2.3s ease-in-out 0.6s infinite;
+}
+
+/* The wire the bulbs hang from (a mask, so it's drawn in the theme's colour). */
+:root[data-theme="christmas"] body::after {
+  content: '';
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: calc(var(--vc-app-top, 0px) + var(--vc-header-height) - 2px);
+  height: 24px;
+  pointer-events: none;
+  background-color: var(--vc-border-light);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24'%3E%3Cpath d='M0 2 Q24 14 48 2' fill='none' stroke='black' stroke-width='1.3'/%3E%3Crect x='22' y='6.5' width='4' height='3' rx='0.6'/%3E%3C/svg%3E") 0 0 / 48px 24px repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24'%3E%3Cpath d='M0 2 Q24 14 48 2' fill='none' stroke='black' stroke-width='1.3'/%3E%3Crect x='22' y='6.5' width='4' height='3' rx='0.6'/%3E%3C/svg%3E") 0 0 / 48px 24px repeat-x;
+}
+
+html.has-title-bar[data-theme="christmas"] body::before,
+html.has-title-bar[data-theme="christmas"] body::after {
+  top: calc(var(--vc-title-bar-height) + var(--vc-header-height) - 2px);
+}
+
+/* The tree's lights out of focus: soft coloured glows fixed behind the chat and the channel
+   list (they don't scroll with the messages), faint enough that text keeps its contrast. */
+:root[data-theme="christmas"] :is(#dm-main, #guild-main, .guild-sidebar, .member-list) {
+  background-image:
+    radial-gradient(circle 150px at 10% 16%, color-mix(in srgb, var(--vc-collab-1) 15%, transparent), transparent),
+    radial-gradient(circle 190px at 80% 10%, color-mix(in srgb, var(--vc-collab-2) 12%, transparent), transparent),
+    radial-gradient(circle 120px at 42% 30%, color-mix(in srgb, var(--vc-collab-6) 13%, transparent), transparent),
+    radial-gradient(circle 170px at 60% 52%, color-mix(in srgb, var(--vc-collab-3) 13%, transparent), transparent),
+    radial-gradient(circle 140px at 92% 66%, color-mix(in srgb, var(--vc-collab-5) 14%, transparent), transparent),
+    radial-gradient(circle 180px at 20% 72%, color-mix(in srgb, var(--vc-collab-6) 12%, transparent), transparent),
+    radial-gradient(circle 130px at 70% 94%, color-mix(in srgb, var(--vc-collab-4) 12%, transparent), transparent),
+    radial-gradient(circle 110px at 35% 98%, color-mix(in srgb, var(--vc-collab-2) 12%, transparent), transparent);
+}
+
+/* Every channel's icon a different bulb, glowing. */
+:root[data-theme="christmas"] .guild-channel .guild-channel-icon {
+  --bulb: var(--vc-collab-1);
+  color: var(--bulb);
+  opacity: 1;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--bulb) 60%, transparent));
+}
+
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 2) .guild-channel-icon { --bulb: var(--vc-collab-2); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 3) .guild-channel-icon { --bulb: var(--vc-collab-3); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 4) .guild-channel-icon { --bulb: var(--vc-collab-4); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 5) .guild-channel-icon { --bulb: var(--vc-collab-5); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 6) .guild-channel-icon { --bulb: var(--vc-collab-6); }
+
+/* Guilds on the rail hang like baubles: a coloured ring and glow each. */
+:root[data-theme="christmas"] .rail-guilds > * {
+  --bulb: var(--vc-collab-1);
+}
+
+:root[data-theme="christmas"] .rail-guilds > :nth-child(6n + 2) { --bulb: var(--vc-collab-2); }
+:root[data-theme="christmas"] .rail-guilds > :nth-child(6n + 3) { --bulb: var(--vc-collab-3); }
+:root[data-theme="christmas"] .rail-guilds > :nth-child(6n + 4) { --bulb: var(--vc-collab-4); }
+:root[data-theme="christmas"] .rail-guilds > :nth-child(6n + 5) { --bulb: var(--vc-collab-5); }
+:root[data-theme="christmas"] .rail-guilds > :nth-child(6n + 6) { --bulb: var(--vc-collab-6); }
+
+:root[data-theme="christmas"] .rail-guilds :is(.nav-icon.rail-guild, .nav-icon.rail-folder-icon) {
+  box-shadow: 0 0 0 2px var(--bulb), 0 0 12px color-mix(in srgb, var(--bulb) 50%, transparent);
+}
+
+/* Day dividers are strings of lights too. */
+:root[data-theme="christmas"] .day-divider::before,
+:root[data-theme="christmas"] .day-divider::after {
+  height: 6px;
+  background:
+    radial-gradient(circle 2.5px, var(--vc-collab-1) 90%, transparent) 0 0 / 72px 6px repeat-x,
+    radial-gradient(circle 2.5px, var(--vc-collab-2) 90%, transparent) 12px 0 / 72px 6px repeat-x,
+    radial-gradient(circle 2.5px, var(--vc-collab-3) 90%, transparent) 24px 0 / 72px 6px repeat-x,
+    radial-gradient(circle 2.5px, var(--vc-collab-4) 90%, transparent) 36px 0 / 72px 6px repeat-x,
+    radial-gradient(circle 2.5px, var(--vc-collab-5) 90%, transparent) 48px 0 / 72px 6px repeat-x,
+    radial-gradient(circle 2.5px, var(--vc-collab-6) 90%, transparent) 60px 0 / 72px 6px repeat-x,
+    linear-gradient(var(--vc-border-light), var(--vc-border-light)) 0 50% / 100% 1px no-repeat;
+}
+
+/* Appearance's picture of the theme gets its string of lights too. */
+[data-theme-preview="christmas"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 6px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 2px, var(--vc-collab-1) 90%, transparent) 2px 0 / 60px 6px repeat-x,
+    radial-gradient(circle 2px, var(--vc-collab-2) 90%, transparent) 12px 0 / 60px 6px repeat-x,
+    radial-gradient(circle 2px, var(--vc-collab-3) 90%, transparent) 22px 0 / 60px 6px repeat-x,
+    radial-gradient(circle 2px, var(--vc-collab-4) 90%, transparent) 32px 0 / 60px 6px repeat-x,
+    radial-gradient(circle 2px, var(--vc-collab-5) 90%, transparent) 42px 0 / 60px 6px repeat-x,
+    radial-gradient(circle 2px, var(--vc-collab-6) 90%, transparent) 52px 0 / 60px 6px repeat-x;
+}
+
+/* The docked cards (the message box, the user panel) are trimmed with tinsel: an edge running
+   through every light's colour. */
+:root[data-theme="christmas"] :is(.dm-chat-wrapper, .user-panel) {
+  --card: var(--vc-bg-elevated);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(100deg, var(--vc-collab-1), var(--vc-collab-2), var(--vc-collab-4), var(--vc-collab-3), var(--vc-collab-6), var(--vc-collab-5), var(--vc-collab-1)) border-box;
+}
+
+:root[data-theme="christmas"] .user-panel {
+  --card: var(--vc-bg-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="christmas"] body::before {
+    animation: none;
+  }
 }
 
 /* Slack (added 2026-10-25): Slack's colours, light underneath like Light: a white chat in
