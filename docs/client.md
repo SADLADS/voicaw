@@ -449,7 +449,7 @@
     mixed into each bulb's colour; still under reduced motion); each channel's icon and each
     guild on the rail a different bulb (cycling by `nth-child`); day dividers as strings of
     lights; the bird is the star, gold and glowing, in a Santa hat and beard (`.rail-bird`'s
-    `::before`, the red hat, and `::after`, the white fur and beard: masks drawn in the logo's
+    `::before`, the red hat, and `::after`, the white fur and a side-on beard hanging from the jaw and throat, the beak's hook in front: masks drawn in the logo's
     own coordinates with its viewBox grown 30% each side, turning round with the bird; the
     bird is a little smaller and lower in its slot so the hat fits). Backgrounds and the docked cards stay plain
     (glows behind the chat and a multicoloured edge on the message box were tried and dropped,
