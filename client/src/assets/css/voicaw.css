@@ -550,7 +550,9 @@
   left: 0;
   right: 0;
   top: calc(var(--vc-app-top, 0px) + var(--vc-header-height) - 2px);
-  height: 24px;
+  /* Tall enough for the whole glow (bulbs at 14px, glow 15px round them), so it fades out
+     rather than being cut off along the bottom. */
+  height: 32px;
   pointer-events: none;
   background:
     radial-gradient(var(--bulb-shape) at 24px 14px, var(--bulb-1) 0 85%, transparent 100%) 0 0 / 288px 100% repeat-x,
