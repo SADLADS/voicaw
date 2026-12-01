@@ -491,6 +491,47 @@
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--vc-logo) 70%, transparent));
 }
 
+/* The star wears a Santa hat and beard: two shapes drawn over the bird in its own coordinates
+   (the logo's viewBox grown by 30% on every side, so the hat's tip and bobble can hang past
+   it), red for the hat and snow-white for its fur and the beard. They turn round with the bird. */
+:root[data-theme="christmas"] .rail-bird {
+  position: relative;
+}
+
+/* A little smaller and lower in its slot, so the hat's tip stays inside the window. */
+:root[data-theme="christmas"] .sidebar > .nav-item:first-child .rail-bird {
+  width: 34px;
+  height: 34px;
+  translate: 0 4px;
+}
+
+:root[data-theme="christmas"] .rail-bird::before,
+:root[data-theme="christmas"] .rail-bird::after {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  transform: perspective(200px) rotateY(0deg);
+  transition: transform 0.28s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+:root[data-theme="christmas"] .rail-bird::before {
+  background-color: var(--vc-collab-1);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-86.26 -86.26 430.72 415.29'%3E%3Cpath d='M 50 40 C 72 -44, 170 -92, 245 -66 C 282 -54, 300 -30, 294 -2 L 270 -8 C 264 -30, 248 -40, 226 -38 C 232 -8, 236 16, 240 40 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-86.26 -86.26 430.72 415.29'%3E%3Cpath d='M 50 40 C 72 -44, 170 -92, 245 -66 C 282 -54, 300 -30, 294 -2 L 270 -8 C 264 -30, 248 -40, 226 -38 C 232 -8, 236 16, 240 40 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+:root[data-theme="christmas"] .rail-bird::after {
+  background-color: var(--vc-fg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-86.26 -86.26 430.72 415.29'%3E%3Cpath d='M 46 62 Q 140 4 240 62 L 244 36 Q 140 -24 42 36 Z M 273 0 a 21 21 0 1 0 42 0 a 21 21 0 1 0 -42 0 Z M 72 118 C 108 150, 176 166, 226 146 C 238 184, 230 228, 200 254 Q 196 276 176 270 Q 166 290 148 278 Q 132 292 118 274 Q 98 280 94 260 Q 78 254 82 234 C 70 200, 66 160, 72 118 Z' stroke='black' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-86.26 -86.26 430.72 415.29'%3E%3Cpath d='M 46 62 Q 140 4 240 62 L 244 36 Q 140 -24 42 36 Z M 273 0 a 21 21 0 1 0 42 0 a 21 21 0 1 0 -42 0 Z M 72 118 C 108 150, 176 166, 226 146 C 238 184, 230 228, 200 254 Q 196 276 176 270 Q 166 290 148 278 Q 132 292 118 274 Q 98 280 94 260 Q 78 254 82 234 C 70 200, 66 160, 72 118 Z' stroke='black' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+:root[data-theme="christmas"] .rail-bird:has(> .rail-logo.turned)::before,
+:root[data-theme="christmas"] .rail-bird:has(> .rail-logo.turned)::after {
+  transform: perspective(200px) rotateY(180deg);
+}
+
 /* The string of lights: a sagging wire under the headers (one line across the whole window,
    rail included), a bulb at the bottom of every dip, six colours round. Drawn over the page but
    under dialogs and menus, and never in the way of a click. */
@@ -611,6 +652,11 @@ html.has-title-bar[data-theme="christmas"] body::after {
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="christmas"] body::before {
     animation: none;
+  }
+
+  :root[data-theme="christmas"] .rail-bird::before,
+  :root[data-theme="christmas"] .rail-bird::after {
+    transition: none;
   }
 }
 
