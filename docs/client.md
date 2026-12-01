@@ -446,11 +446,11 @@
     hanging under the headers across the whole window (`body::before` bulbs, `body::after` the
     wire, a mask; fixed, `pointer-events: none`, under dialogs; below the desktop title bar),
     twinkling in three groups on their own clocks (`@property --vc-twinkle-1..3` animated,
-    mixed into each bulb's colour; still under reduced motion); soft out-of-focus glows behind
-    the chat, channel list and member list; each channel's icon and each guild on the rail a
-    different bulb (cycling by `nth-child`); day dividers as strings of lights; the message box
-    and user panel edged with a multicoloured "tinsel" border; the bird is the star, gold and
-    glowing. Appearance's picture shows a string of lights too. Text stays on the theme's own
+    mixed into each bulb's colour; still under reduced motion); each channel's icon and each
+    guild on the rail a different bulb (cycling by `nth-child`); day dividers as strings of
+    lights; the bird is the star, gold and glowing. Backgrounds and the docked cards stay plain
+    (glows behind the chat and a multicoloured edge on the message box were tried and dropped,
+    2026-12-01). Appearance's picture shows a string of lights too. Text stays on the theme's own
     surfaces, so contrast is the plain theme's.
   - **Slack** (`data-theme="slack"`, added 2026-10-25): Slack's colours, colours only (no
     layout or feature changes). Light underneath (`BASES`: Bootstrap light, light code

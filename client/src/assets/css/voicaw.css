@@ -447,9 +447,8 @@
 /* CHRISTMAS LIGHTS (2026-12-01): the Christmas theme is a lit tree. Its pine-green surfaces are
    the tree, and the six --vc-collab-* colours are the lights: a string of fairy lights along
    the line under the headers, twinkling (three groups on their own clocks, so it never blinks
-   all at once), out-of-focus lights glowing behind the chat and the channel list, each
-   channel's icon and each guild on the rail a different bulb, day dividers as strings of
-   lights, and the bird as the star on top. Decoration only: nothing here changes a colour's
+   all at once), each channel's icon and each guild on the rail a different bulb, day
+   dividers as strings of lights, and the bird as the star on top. Decoration only: nothing here changes a colour's
    meaning, and text stays on the theme's own surfaces. Under reduced motion the lights stay on
    without twinkling. */
 @property --vc-twinkle-1 {
@@ -548,20 +547,6 @@ html.has-title-bar[data-theme="christmas"] body::after {
   top: calc(var(--vc-title-bar-height) + var(--vc-header-height) - 2px);
 }
 
-/* The tree's lights out of focus: soft coloured glows fixed behind the chat and the channel
-   list (they don't scroll with the messages), faint enough that text keeps its contrast. */
-:root[data-theme="christmas"] :is(#dm-main, #guild-main, .guild-sidebar, .member-list) {
-  background-image:
-    radial-gradient(circle 150px at 10% 16%, color-mix(in srgb, var(--vc-collab-1) 15%, transparent), transparent),
-    radial-gradient(circle 190px at 80% 10%, color-mix(in srgb, var(--vc-collab-2) 12%, transparent), transparent),
-    radial-gradient(circle 120px at 42% 30%, color-mix(in srgb, var(--vc-collab-6) 13%, transparent), transparent),
-    radial-gradient(circle 170px at 60% 52%, color-mix(in srgb, var(--vc-collab-3) 13%, transparent), transparent),
-    radial-gradient(circle 140px at 92% 66%, color-mix(in srgb, var(--vc-collab-5) 14%, transparent), transparent),
-    radial-gradient(circle 180px at 20% 72%, color-mix(in srgb, var(--vc-collab-6) 12%, transparent), transparent),
-    radial-gradient(circle 130px at 70% 94%, color-mix(in srgb, var(--vc-collab-4) 12%, transparent), transparent),
-    radial-gradient(circle 110px at 35% 98%, color-mix(in srgb, var(--vc-collab-2) 12%, transparent), transparent);
-}
-
 /* Every channel's icon a different bulb, glowing. */
 :root[data-theme="christmas"] .guild-channel .guild-channel-icon {
   --bulb: var(--vc-collab-1);
@@ -621,20 +606,6 @@ html.has-title-bar[data-theme="christmas"] body::after {
     radial-gradient(circle 2px, var(--vc-collab-4) 90%, transparent) 32px 0 / 60px 6px repeat-x,
     radial-gradient(circle 2px, var(--vc-collab-5) 90%, transparent) 42px 0 / 60px 6px repeat-x,
     radial-gradient(circle 2px, var(--vc-collab-6) 90%, transparent) 52px 0 / 60px 6px repeat-x;
-}
-
-/* The docked cards (the message box, the user panel) are trimmed with tinsel: an edge running
-   through every light's colour. */
-:root[data-theme="christmas"] :is(.dm-chat-wrapper, .user-panel) {
-  --card: var(--vc-bg-elevated);
-  border-color: transparent;
-  background:
-    linear-gradient(var(--card), var(--card)) padding-box,
-    linear-gradient(100deg, var(--vc-collab-1), var(--vc-collab-2), var(--vc-collab-4), var(--vc-collab-3), var(--vc-collab-6), var(--vc-collab-5), var(--vc-collab-1)) border-box;
-}
-
-:root[data-theme="christmas"] .user-panel {
-  --card: var(--vc-bg-subtle);
 }
 
 @media (prefers-reduced-motion: reduce) {
