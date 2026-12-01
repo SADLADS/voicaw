@@ -440,24 +440,23 @@
     theme can recolour it. Colours only: no decorations.
   - **Christmas** (`data-theme="christmas"`, added 2026-10-28; lights 2026-12-01): dark
     underneath, and the one theme with decorations: a lit tree (CHRISTMAS LIGHTS in
-    `voicaw.css`). Pine-green neutrals, holly green accent, star gold for attention, red unread
-    markers, frosty blue links. The lights are its six `--vc-collab-*` colours (red, gold, blue,
-    green, pink, violet; also others' cursors in live documents): a string of fairy lights
-    hanging under the headers across the whole window (`body::before` bulbs, `body::after` the
-    wire, a mask; fixed, `pointer-events: none`, under dialogs; below the desktop title bar),
-    twinkling in three groups on their own clocks (`@property --vc-twinkle-1..3` animated,
-    mixed into each bulb's colour; still under reduced motion); each channel's icon and each
-    guild on the rail a different bulb (cycling by `nth-child`, as `--bulb` on the row); unread
-    and mention counts (`.mention-badge`: channels, guilds, unread chats under the bird) are
-    glass bulbs in their row's colour with a socket on top, glowing and twinkling (dark text,
-    5:1 or more on every light colour), and the unread pips glow in it too; day dividers as strings of
-    lights; the bird is the star, gold and glowing, in a Santa hat and beard (`.rail-bird`'s
-    `::before`, the red hat, and `::after`, the white fur and a side-on beard hanging from the jaw and throat, the beak's hook in front: masks drawn in the logo's
-    own coordinates with its viewBox grown 30% each side, turning round with the bird; the
-    bird is a little smaller and lower in its slot so the hat fits). Backgrounds and the docked cards stay plain
-    (glows behind the chat and a multicoloured edge on the message box were tried and dropped,
-    2026-12-01). Appearance's picture shows a string of lights too. Text stays on the theme's own
-    surfaces, so contrast is the plain theme's.
+    `voicaw.css`). Pine-green neutrals, holly green accent, star gold for attention, frosty blue
+    links. The lights are its six `--vc-collab-*` colours (red, gold, blue, green, pink, violet;
+    also others' cursors in live documents). Each channel's icon and each guild on the rail is
+    a different bulb (cycling by `nth-child`, as `--bulb` on the row; guilds get a coloured
+    ring). Unread and mention counts (`.mention-badge`: channels, guilds, unread chats under
+    the bird) are glass bulbs in their row's colour with a socket on top, glowing and
+    twinkling in three groups on their own clocks (`@property --vc-twinkle-1..3`, one animated
+    per badge; still under reduced motion), dark text 5:1 or more on every light colour; the
+    unread pips glow in the row's colour too. Day dividers are strings of lights. The bird is
+    the star, gold and glowing, in a Santa hat and beard (`.rail-bird`'s `::before`, the red
+    hat, and `::after`, the white fur and a side-on beard hanging from the jaw and throat, the
+    beak's hook in front: masks drawn in the logo's own coordinates with its viewBox grown 30%
+    each side, turning round with the bird; the bird is a little smaller and lower in its slot
+    so the hat fits). Appearance's picture shows a row of lights. Tried and dropped on
+    2026-12-01: a string of fairy lights hanging under the headers, glows behind the chat, a
+    multicoloured edge on the message box. Text stays on the theme's own surfaces, so contrast
+    is the plain theme's.
   - **Slack** (`data-theme="slack"`, added 2026-10-25): Slack's colours, colours only (no
     layout or feature changes). Light underneath (`BASES`: Bootstrap light, light code
     highlighting, which now follows `data-bs-theme="light"` rather than the theme's name): a white
