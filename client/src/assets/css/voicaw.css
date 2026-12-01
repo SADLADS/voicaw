@@ -590,19 +590,22 @@ html.has-title-bar[data-theme="christmas"] body::after {
   top: calc(var(--vc-title-bar-height) + var(--vc-header-height) - 2px);
 }
 
-/* Every channel's icon a different bulb, glowing. */
-:root[data-theme="christmas"] .guild-channel .guild-channel-icon {
+/* Every channel is a different bulb (its icon, unread pip and mention count), glowing. */
+:root[data-theme="christmas"] :is(.guild-channel, .guild-thread) {
   --bulb: var(--vc-collab-1);
+}
+
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 2) { --bulb: var(--vc-collab-2); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 3) { --bulb: var(--vc-collab-3); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 4) { --bulb: var(--vc-collab-4); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 5) { --bulb: var(--vc-collab-5); }
+:root[data-theme="christmas"] .guild-channel:nth-child(6n + 6) { --bulb: var(--vc-collab-6); }
+
+:root[data-theme="christmas"] .guild-channel .guild-channel-icon {
   color: var(--bulb);
   opacity: 1;
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--bulb) 60%, transparent));
 }
-
-:root[data-theme="christmas"] .guild-channel:nth-child(6n + 2) .guild-channel-icon { --bulb: var(--vc-collab-2); }
-:root[data-theme="christmas"] .guild-channel:nth-child(6n + 3) .guild-channel-icon { --bulb: var(--vc-collab-3); }
-:root[data-theme="christmas"] .guild-channel:nth-child(6n + 4) .guild-channel-icon { --bulb: var(--vc-collab-4); }
-:root[data-theme="christmas"] .guild-channel:nth-child(6n + 5) .guild-channel-icon { --bulb: var(--vc-collab-5); }
-:root[data-theme="christmas"] .guild-channel:nth-child(6n + 6) .guild-channel-icon { --bulb: var(--vc-collab-6); }
 
 /* Guilds on the rail hang like baubles: a coloured ring and glow each. */
 :root[data-theme="christmas"] .rail-guilds > * {
@@ -617,6 +620,58 @@ html.has-title-bar[data-theme="christmas"] body::after {
 
 :root[data-theme="christmas"] .rail-guilds :is(.nav-icon.rail-guild, .nav-icon.rail-folder-icon) {
   box-shadow: 0 0 0 2px var(--bulb), 0 0 12px color-mix(in srgb, var(--bulb) 50%, transparent);
+}
+
+/* The chats with unread messages under the bird are bulbs of their own colours too. */
+:root[data-theme="christmas"] .sidebar > .nav-item { --bulb: var(--vc-collab-3); }
+:root[data-theme="christmas"] .sidebar > .nav-item:nth-child(3n + 1) { --bulb: var(--vc-collab-5); }
+:root[data-theme="christmas"] .sidebar > .nav-item:nth-child(3n + 2) { --bulb: var(--vc-collab-2); }
+
+/* Notifications are Christmas bulbs. Each count (a channel's, a guild's on the rail, an unread
+   chat's under the bird) is a glass bulb in its row's light colour: lit from the top left, a
+   socket on top, glowing and twinkling. Dark text on every light colour (5:1 or more). Unread
+   pips (the channel list's and the rail's) are small glowing bulbs in the same colour. */
+:root[data-theme="christmas"] .mention-badge {
+  --bulb-glass: var(--bulb, var(--vc-collab-1));
+  position: relative;
+  overflow: visible;
+  border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
+  background:
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--vc-fg) 60%, transparent) 0 2px, transparent 5px),
+    var(--bulb-glass);
+  color: var(--vc-on-mention-badge);
+  /* Each badge animates one of the twinkle numbers (the others stay 1), so their product is
+     its own twinkle. */
+  box-shadow: 0 0 calc(3px + 8px * var(--vc-twinkle-1) * var(--vc-twinkle-2) * var(--vc-twinkle-3)) color-mix(in srgb, var(--bulb-glass) 75%, transparent);
+  animation: vc-twinkle-2 3.7s ease-in-out infinite;
+}
+
+:root[data-theme="christmas"] .mention-badge::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 7px;
+  height: 4px;
+  margin-left: -3.5px;
+  border-radius: 1.5px 1.5px 0 0;
+  background-color: var(--vc-border-light);
+}
+
+:root[data-theme="christmas"] .sidebar > .nav-item:nth-child(even) .mention-badge {
+  animation-name: vc-twinkle-1;
+  animation-duration: 2.9s;
+}
+
+:root[data-theme="christmas"] .guild-channel:nth-child(odd) .mention-badge {
+  animation-name: vc-twinkle-3;
+  animation-duration: 2.3s;
+}
+
+:root[data-theme="christmas"] :is(.guild-channel, .guild-thread).unread::before,
+:root[data-theme="christmas"] .nav-item .dot {
+  background-color: var(--bulb, var(--vc-collab-1));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bulb, var(--vc-collab-1)) 80%, transparent);
 }
 
 /* Day dividers are strings of lights too. */
@@ -652,7 +707,8 @@ html.has-title-bar[data-theme="christmas"] body::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="christmas"] body::before {
+  :root[data-theme="christmas"] body::before,
+  :root[data-theme="christmas"] .mention-badge {
     animation: none;
   }
 

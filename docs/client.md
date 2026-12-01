@@ -447,7 +447,10 @@
     wire, a mask; fixed, `pointer-events: none`, under dialogs; below the desktop title bar),
     twinkling in three groups on their own clocks (`@property --vc-twinkle-1..3` animated,
     mixed into each bulb's colour; still under reduced motion); each channel's icon and each
-    guild on the rail a different bulb (cycling by `nth-child`); day dividers as strings of
+    guild on the rail a different bulb (cycling by `nth-child`, as `--bulb` on the row); unread
+    and mention counts (`.mention-badge`: channels, guilds, unread chats under the bird) are
+    glass bulbs in their row's colour with a socket on top, glowing and twinkling (dark text,
+    5:1 or more on every light colour), and the unread pips glow in it too; day dividers as strings of
     lights; the bird is the star, gold and glowing, in a Santa hat and beard (`.rail-bird`'s
     `::before`, the red hat, and `::after`, the white fur and a side-on beard hanging from the jaw and throat, the beak's hook in front: masks drawn in the logo's
     own coordinates with its viewBox grown 30% each side, turning round with the bird; the
