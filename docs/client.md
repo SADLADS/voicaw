@@ -438,6 +438,22 @@
     The rail's bird logo goes the same pumpkin: it's drawn as a CSS mask of
     `logo-no-border.svg` filled with `--vc-logo` (the bird yellow in every other theme), so a
     theme can recolour it. Colours only: no decorations.
+  - **Christmas** (`data-theme="christmas"`, added 2026-10-28, reworked 2026-12-03 as
+    "Evergreen"): dark underneath like Halloween. Pine-green neutrals, holly green for what you
+    can do, star gold for attention, ruby mention counts, frosty blue links. Unlike the other
+    themes it has decorations, all in `christmas.css` (loaded after `voicaw.css`, every rule
+    under `:root[data-theme="christmas"]`, its own `--xmas-*` colours, which aren't tokens):
+    the rail's bird (still `--vc-logo` gold) wears a Santa hat, `logo-christmas-hat.svg` drawn
+    as `.rail-bird::after` in the bird's own coordinates (the SVG's viewBox is the logo's,
+    widened and raised; the CSS percentages say how) and turning with it (`:has(.rail-logo.turned)`);
+    unread markers (the rail's dot, channel and thread pills) are fairy lights, each a different
+    colour by position, hanging off a wire drawn down the rail's left edge; the typing dots are
+    three lights; the New line is a garland (an SVG tile of four lights); mention counts
+    (`.mention-badge`, Friends' and the user panel's counts) are baubles, ruby or (every other
+    one on the rail and down a channel list) gold, with a gold cap; channel icons take the
+    lights' colours, the header's is gold; online status glows. Lights twinkle slowly, not
+    under `prefers-reduced-motion`. `e2e/christmas.mjs` checks and shoots them. A new unread
+    marker or count elsewhere joins these selectors.
   - **Slack** (`data-theme="slack"`, added 2026-10-25): Slack's colours, colours only (no
     layout or feature changes). Light underneath (`BASES`: Bootstrap light, light code
     highlighting, which now follows `data-bs-theme="light"` rather than the theme's name): a white

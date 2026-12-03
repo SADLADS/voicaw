@@ -200,7 +200,7 @@ elsewhere ("see Guilds", "see Polls"...) are headings in these files.
   (`errorText`, and `ErrorState` / `InlineError` / toasts), never `err.message` or the
   server's `error` written in directly (see Errors in `docs/client.md`). CSS uses the `--vc-*` colour tokens (every
   theme), not literal colours. **Themes** (Dark, Light, Ol' Familiar, Halloween, Christmas,
-  Slack; `voicaw.css`, see Themes in `docs/client.md`): a feature that needs a new colour token
+  Slack; `voicaw.css`, Christmas's decorations in `christmas.css`, see Themes in `docs/client.md`): a feature that needs a new colour token
   adds it to every theme's block, with a value that suits that theme (`themeTokens.test.js`
   fails otherwise), and new UI is looked at in each theme, light ones especially. A new part of
   the left side or the top bar joins Slack's aubergine block's selector; scrollbars are styled only in `voicaw.css`; desktop and phone

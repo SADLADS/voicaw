@@ -405,6 +405,16 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   group DMs are made from friends. DMs don't need friendship (guild members meet there).
   Migration 14 made everyone who had an account then friends with everyone else. Admins get an
   Everyone tab on the Friends page listing every account.
+- **Christmas theme's look** (2026-12-03, see Christmas under Themes in `docs/client.md`): the
+  first one (October) was called ugly, mostly its colours and the red bird. Mocked up as six
+  directions; the user picked "Evergreen": dark (seasonal themes are always dark, so no one is
+  flashbanged), pine green with red, gold, green and blue lights. Kept from the mockups: fairy
+  lights for unread markers, the typing dots and the New line, baubles for mention counts,
+  channel icons in the lights' colours, a glowing online status. The bird keeps its gold and
+  wears a Santa hat (a beard was tried and dropped: hat only; a hat curving with the head was
+  dropped too, the straight one placed with its band's ends on the head's edge was kept).
+  Bauble hooks were dropped: at count size a cap and a loop read as a padlock. Lights twinkle
+  slowly, not with reduced motion.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

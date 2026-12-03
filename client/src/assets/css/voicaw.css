@@ -370,9 +370,11 @@
   color-scheme: dark;
 }
 
-/* Christmas (added 2026-10-28): pine-green neutrals, holly green for what you can do (and the
-   green button), star gold for attention, a red bird and red unread markers, frosty blue links,
-   snow-white text. Errors are a brighter red than the bird so they still read as errors. */
+/* Christmas (added 2026-10-28, reworked 2026-12-03 as "Evergreen"): pine-green neutrals, holly
+   green for what you can do (and the green button), star gold for attention, the bird in its own
+   gold with a Santa hat, ruby mention counts, frosty blue links, snow-white text. Its decorations
+   (fairy lights for unread markers, typing and the New line, baubles for counts, coloured channel
+   icons, the hat) are in christmas.css. */
 :root[data-theme="christmas"],
 [data-theme-preview="christmas"] {
   /* White on the holly is 5.3:1. */
@@ -388,23 +390,23 @@
   --vc-action-text: #e6be3c;
   --vc-action-soft: rgba(230, 190, 60, 0.12);
   --vc-on-action: #141e18;
-  /* The bird goes Christmas red. */
-  --vc-logo: #c42b33;
+  /* The bird keeps its gold; christmas.css gives it the hat. */
+  --vc-logo: #d8b930;
 
   /* Rail, sidebar, chat: three steps of the pine. */
   --vc-bg-rail: #0a120e;
   --vc-bg-base: #0f1a14;
-  --vc-bg-subtle: #15221b;
-  --vc-bg-elevated: #1d2d24;
-  --vc-bg-elevated-hover: #25382d;
+  --vc-bg-subtle: #13221b;
+  --vc-bg-elevated: #1d3328;
+  --vc-bg-elevated-hover: #253f32;
   /* Cards inside messages (invites, polls, events, bot embeds): a step off the chat. */
-  --vc-bg-card: #1b2a22;
-  --vc-bg-hover: #213328;
+  --vc-bg-card: #1a2c23;
+  --vc-bg-hover: #1d3328;
   --vc-border-dark: #23352a;
   --vc-border-light: #3a5244;
 
-  --vc-fg: #f3f1ea;
-  --vc-fg-muted: #a9bcb0;
+  --vc-fg: #f2ede0;
+  --vc-fg-muted: #a8b8ab;
   --vc-placeholder: #829b8b;
 
   --vc-popup: #0b130f;
@@ -413,7 +415,7 @@
   --vc-shadow: rgba(0, 0, 0, 0.3);
   --vc-popup-shadow: rgba(0, 0, 0, 0.5);
 
-  --vc-online: #4fd37a;
+  --vc-online: #62d88a;
   --vc-success: #1b7a48;
   --vc-success-hover: #176a3e;
   --vc-idle: #e6be3c;
@@ -428,9 +430,11 @@
   --vc-warning-soft: rgba(255, 179, 71, 0.16);
 
   --vc-link: #8ec9f5;
+  /* Unread markers are lights (christmas.css), this red where one can't be. Counts are ruby
+     baubles: white on the ruby is 5.2:1. */
   --vc-unread: #ff5a5f;
-  --vc-mention-badge: #e6be3c;
-  --vc-on-mention-badge: #141e18;
+  --vc-mention-badge: #c93541;
+  --vc-on-mention-badge: #ffffff;
 
   --vc-collab-1: #f07a72;
   --vc-collab-2: #e8a33a;
