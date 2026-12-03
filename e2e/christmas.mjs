@@ -1,5 +1,5 @@
 // The Christmas theme's decorations (christmas.css, Themes in docs/client.md): the bird's Santa hat
-// (turning with it), fairy lights for unread markers on the rail and in the channel list, a
+// (clear of the rail's top, turning with it), fairy lights for unread markers on the rail and in the channel list, a
 // garland for the New line, lights for the typing dots, baubles for mention counts (ruby and gold),
 // coloured channel icons; desktop and phone. Checks the decorations are drawn (computed styles,
 // the hat over the bird) and shoots each screen.
@@ -102,11 +102,15 @@ try {
         const bird = document.querySelector('.sidebar > .nav-item:first-child .rail-bird');
         const s = getComputedStyle(bird, '::after');
         const box = bird.getBoundingClientRect();
-        return { image: s.backgroundImage, width: parseFloat(s.width), height: parseFloat(s.height), birdWidth: box.width, top: box.top };
+        const rail = document.querySelector('.sidebar').getBoundingClientRect();
+        // The hat's top: 68.12% of the box's width above its middle (christmas.css).
+        const hatTop = box.top + box.height / 2 - 0.6812 * box.width - rail.top;
+        return { image: s.backgroundImage, width: parseFloat(s.width), height: parseFloat(s.height), birdWidth: box.width, hatTop };
       });
       // Vite inlines the small SVG as a data URL.
       check(/logo-christmas-hat|svg/.test(hat.image), 'the bird wears the hat');
       check(Math.abs(hat.width - hat.birdWidth * 1.1144) < 1, `the hat is 111% of the bird's box (${hat.width.toFixed(1)} / ${hat.birdWidth})`);
+      check(hat.hatTop >= 5, `the hat is clear of the rail's top (${hat.hatTop.toFixed(1)}px)`);
       // Lights and baubles.
       await p.waitForSelector('.guild-channel.unread');
       const looks = await p.evaluate(() => {
@@ -141,6 +145,7 @@ try {
       // In a DM the bird turns: the hat turns with it.
       await p.click('.rail-bird');
       await p.waitForSelector('#dm-main, .dm-sidebar');
+      await p.waitForSelector('.rail-bird');
       await p.waitForTimeout(1200);
       check(await p.evaluate(() => getComputedStyle(document.querySelector('.rail-bird'), '::after').transform !== 'none'), 'the hat turns with the bird');
       if (dir) await p.screenshot({ path: `${dir}/christmas-desktop-dm.png` });

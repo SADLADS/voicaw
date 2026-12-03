@@ -131,9 +131,13 @@
   transform: perspective(200px) rotateY(180deg);
 }
 
-/* The hat stands 8px above the bird: the first slot moves it down so the rail doesn't cut the
-   pompom off. */
+/* The hat stands a fifth of the bird's width above it, so in the first slot (as tall as the
+   headers) the bird shrinks from 38px to 32px and moves down, centring bird and hat together:
+   6px clear above the pompom, rather than the 2px a 38px bird left, which a phone's status bar
+   or a window's frame could take. */
 :root[data-theme="christmas"] .sidebar > .nav-item:first-child .rail-bird {
+  width: 32px;
+  height: 32px;
   top: 3px;
 }
 
