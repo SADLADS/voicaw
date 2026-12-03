@@ -1,0 +1,245 @@
+/* The Christmas theme's decorations (2026-12-03, "Evergreen"; see Themes in docs/client.md). Its
+   colours are the tokens in voicaw.css like every theme's; this file only changes how a few
+   things are drawn while data-theme="christmas" is on:
+   - the rail's bird wears a Santa hat (logo-christmas-hat.svg, drawn over the gold mask);
+   - unread markers (the rail's, a channel's, a thread's) are fairy lights on a wire;
+   - the typing dots are three lights, the New line is a garland of them;
+   - mention counts are baubles, ruby or gold;
+   - the online status glows, channel icons take the lights' colours.
+   The lights' colours are its own (--xmas-*, not --vc-* tokens: no other theme has them). */
+
+:root[data-theme="christmas"] {
+  --xmas-red: #ff5a5f;
+  --xmas-gold: #ffc94d;
+  --xmas-green: #62d88a;
+  --xmas-blue: #63aaff;
+  --xmas-snow: #ffebc2;
+  --xmas-shine: #ffffff;
+  --xmas-cap: #c9a44a;
+  --xmas-cap-dark: #8a6a22;
+  --xmas-cap-light: #f3d27a;
+  --xmas-ruby: #c93541;
+  --xmas-ruby-deep: #5e0f18;
+  --xmas-bauble-gold: #f0c14b;
+  --xmas-bauble-gold-deep: #7c5810;
+  --xmas-on-bauble-gold: #2a1c02;
+  --xmas-bulb: var(--xmas-red);
+}
+
+/* A light: a glass bulb lit from inside, in --xmas-bulb, with a glow around it. */
+/* (Pseudo-elements can't go in :is(), so the channel and thread ones are listed apart.) */
+:root[data-theme="christmas"] :is(.nav-item:not(.active) .dot.visible, .typing-dots span),
+:root[data-theme="christmas"] .guild-channel.unread::before,
+:root[data-theme="christmas"] .guild-thread.unread::before {
+  background: radial-gradient(circle at 42% 34%, var(--xmas-shine) 0 14%, var(--xmas-bulb) 55%);
+  box-shadow:
+    0 0 4px 1px color-mix(in srgb, var(--xmas-bulb) 60%, transparent),
+    0 0 10px 3px color-mix(in srgb, var(--xmas-bulb) 35%, transparent);
+}
+
+/* Lights twinkle, slowly and each out of step (not with reduced motion). */
+@keyframes xmas-twinkle {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(0.68); }
+}
+
+/* ---- The rail: a wire down its left edge, a light hanging off it for each unread guild or
+   chat (pointing at the icon, its cap on the wire). Hovered and open, the marker is the usual
+   pill, in gold. */
+:root[data-theme="christmas"] .sidebar {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='56'%3E%3Cpath d='M4 0Q0.5 14 4 28T4 56' fill='none' stroke='%233f604b' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: repeat-y;
+  background-position: 0 0;
+  background-size: 10px 56px;
+  background-attachment: local;
+}
+
+:root[data-theme="christmas"] .nav-item:not(.active) .dot.visible {
+  width: 11px;
+  height: 8px;
+  margin-left: 3px;
+  border-radius: 40% 60% 60% 40% / 50%;
+  animation: xmas-twinkle 2.6s ease-in-out infinite;
+}
+
+:root[data-theme="christmas"] .nav-item:not(.active) .dot.visible::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: 50%;
+  width: 4px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 1px;
+  background: var(--xmas-cap);
+}
+
+@media (hover: hover) {
+  :root[data-theme="christmas"] .nav-item:hover .dot,
+  :root[data-theme="christmas"] .nav-item:hover:not(.active) .dot.visible {
+    width: 8px;
+    height: 20px;
+    margin-left: -4px;
+    border-radius: 4px;
+    background: var(--vc-action);
+    box-shadow: 0 0 8px 1px color-mix(in srgb, var(--vc-action) 45%, transparent);
+    animation: none;
+  }
+  :root[data-theme="christmas"] .nav-item:hover .dot::before {
+    content: none;
+  }
+}
+
+:root[data-theme="christmas"] .nav-item.active .dot {
+  background: var(--vc-action);
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--vc-action) 45%, transparent);
+}
+
+/* Each light down the rail a different colour, and out of step with its neighbours. */
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 2) { --xmas-bulb: var(--xmas-gold); }
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 3) { --xmas-bulb: var(--xmas-blue); }
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 4) { --xmas-bulb: var(--xmas-green); }
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 5) { --xmas-bulb: var(--xmas-snow); }
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(3n + 2) .dot { animation-delay: -0.9s; }
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(3n + 3) .dot { animation-delay: -1.7s; }
+
+/* ---- The bird's Santa hat. logo-christmas-hat.svg shares the bird's coordinates (its viewBox
+   is the logo's, 56.5 taller above it and 30.8 wider), so in the bird's box (as wide as the bird
+   drawn in it, which is centred) it's 111.44% wide (300 / 269.204) and starts 68.12% of the
+   width above the middle (half the logo's height plus the extra, over its width). It turns with
+   the bird, about the bird's middle. */
+:root[data-theme="christmas"] .rail-bird {
+  position: relative;
+}
+
+:root[data-theme="christmas"] .rail-bird::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 111.44%;
+  margin-top: -68.12%;
+  aspect-ratio: 300 / 310.267;
+  background: url('../images/logo-christmas-hat.svg') 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+  transform-origin: 44.87% 59.1%;
+  transform: perspective(200px) rotateY(0deg);
+  transition: transform 0.28s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+:root[data-theme="christmas"] .rail-bird:has(.rail-logo.turned)::after {
+  transform: perspective(200px) rotateY(180deg);
+}
+
+/* The hat stands 8px above the bird: the first slot moves it down so the rail doesn't cut the
+   pompom off. */
+:root[data-theme="christmas"] .sidebar > .nav-item:first-child .rail-bird {
+  top: 3px;
+}
+
+/* ---- Channels and threads: the unread pill is a light (no cap: the column's edge cuts it). */
+:root[data-theme="christmas"] .guild-channel.unread::before,
+:root[data-theme="christmas"] .guild-thread.unread::before {
+  width: 9px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 40% 60% 60% 40% / 50%;
+  animation: xmas-twinkle 2.6s ease-in-out infinite;
+}
+
+:root[data-theme="christmas"] :is(.guild-channel, .guild-thread):nth-child(4n + 2) { --xmas-bulb: var(--xmas-gold); }
+:root[data-theme="christmas"] :is(.guild-channel, .guild-thread):nth-child(4n + 3) { --xmas-bulb: var(--xmas-green); }
+:root[data-theme="christmas"] :is(.guild-channel, .guild-thread):nth-child(4n + 4) { --xmas-bulb: var(--xmas-blue); }
+:root[data-theme="christmas"] .guild-channel:nth-child(even)::before,
+:root[data-theme="christmas"] .guild-thread:nth-child(even)::before { animation-delay: -1.3s; }
+
+/* Channel icons (#, speaker...) take the lights' colours, one after another down the list; the
+   open chat's header icon is gold. A muted channel's stays dimmed (guilds.css). */
+:root[data-theme="christmas"] .guild-channel .guild-channel-icon {
+  color: var(--xmas-red);
+}
+:root[data-theme="christmas"] .guild-channel:not(.muted) .guild-channel-icon {
+  opacity: 1;
+}
+:root[data-theme="christmas"] .guild-channel:nth-child(5n + 2) .guild-channel-icon { color: var(--xmas-gold); }
+:root[data-theme="christmas"] .guild-channel:nth-child(5n + 3) .guild-channel-icon { color: var(--xmas-blue); }
+:root[data-theme="christmas"] .guild-channel:nth-child(5n + 4) .guild-channel-icon { color: var(--xmas-green); }
+:root[data-theme="christmas"] .guild-channel:nth-child(5n + 5) .guild-channel-icon { color: var(--xmas-snow); }
+:root[data-theme="christmas"] .channel-header .channel-icon {
+  color: var(--xmas-gold);
+}
+
+/* ---- Typing: three lights, red, gold and green, bobbing as the dots do. */
+:root[data-theme="christmas"] .typing-dots {
+  gap: 4px;
+}
+
+:root[data-theme="christmas"] .typing-dots span {
+  width: 6px;
+  height: 8px;
+  border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%;
+}
+:root[data-theme="christmas"] .typing-dots span:nth-child(2) { --xmas-bulb: var(--xmas-gold); }
+:root[data-theme="christmas"] .typing-dots span:nth-child(3) { --xmas-bulb: var(--xmas-green); }
+
+/* ---- The New line: a garland, a wire swagging between lights of four colours (one tile of
+   four, repeated). The NEW tag keeps its red. */
+:root[data-theme="christmas"] .new-divider-line {
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='16'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.5'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M0 3Q22 12 44 3T88 3T132 3T176 3' fill='none' stroke='%233f604b' stroke-width='1.4'/%3E%3Cg%3E%3Ccircle cx='22' cy='11' r='5' fill='%23ff5a5f' opacity='.35'/%3E%3Crect x='20.5' y='6' width='3' height='2.5' rx='.6' fill='%23c9a44a'/%3E%3Cellipse cx='22' cy='11.2' rx='2.6' ry='3.4' fill='%23ff5a5f'/%3E%3Ccircle cx='66' cy='11' r='5' fill='%23ffc94d' opacity='.35'/%3E%3Crect x='64.5' y='6' width='3' height='2.5' rx='.6' fill='%23c9a44a'/%3E%3Cellipse cx='66' cy='11.2' rx='2.6' ry='3.4' fill='%23ffc94d'/%3E%3Ccircle cx='110' cy='11' r='5' fill='%2362d88a' opacity='.35'/%3E%3Crect x='108.5' y='6' width='3' height='2.5' rx='.6' fill='%23c9a44a'/%3E%3Cellipse cx='110' cy='11.2' rx='2.6' ry='3.4' fill='%2362d88a'/%3E%3Ccircle cx='154' cy='11' r='5' fill='%2363aaff' opacity='.35'/%3E%3Crect x='152.5' y='6' width='3' height='2.5' rx='.6' fill='%23c9a44a'/%3E%3Cellipse cx='154' cy='11.2' rx='2.6' ry='3.4' fill='%2363aaff'/%3E%3C/g%3E%3Cg fill='url(%23g)'%3E%3Ccircle cx='21.2' cy='10.2' r='1.3'/%3E%3Ccircle cx='65.2' cy='10.2' r='1.3'/%3E%3Ccircle cx='109.2' cy='10.2' r='1.3'/%3E%3Ccircle cx='153.2' cy='10.2' r='1.3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 176px 16px repeat-x;
+}
+
+/* ---- Counts are baubles: a glossy ruby ball with a gold cap (every other one on the rail and
+   down a guild's channels is gold). No hook: that small, a cap and a loop read as a padlock. */
+:root[data-theme="christmas"] :is(.mention-badge, .friends-badge, .user-panel-alerts) {
+  --xmas-ball: var(--xmas-ruby);
+  --xmas-ball-deep: var(--xmas-ruby-deep);
+  background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--xmas-shine) 80%, transparent) 0 8%, var(--xmas-ball) 44%, var(--xmas-ball-deep) 100%);
+}
+
+:root[data-theme="christmas"] :is(.mention-badge:not(.rail-mention-badge), .friends-badge) {
+  position: relative;
+  overflow: visible;
+}
+
+:root[data-theme="christmas"] :is(.mention-badge, .friends-badge, .user-panel-alerts)::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 7px;
+  height: 4px;
+  margin-left: -3.5px;
+  border-radius: 1px 1px 0 0;
+  background: linear-gradient(90deg, var(--xmas-cap-dark), var(--xmas-cap-light), var(--xmas-cap-dark));
+}
+
+
+
+/* The rail's counts sit in a ring of the rail's colour (guilds.css): the cap sits on the ring,
+   against the ball. */
+:root[data-theme="christmas"] .rail-mention-badge::before { top: -4px; }
+
+:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(even) .rail-mention-badge,
+:root[data-theme="christmas"] .guild-channel:nth-child(even) .mention-badge {
+  --xmas-ball: var(--xmas-bauble-gold);
+  --xmas-ball-deep: var(--xmas-bauble-gold-deep);
+  color: var(--xmas-on-bauble-gold);
+}
+
+/* ---- Online: a green light, glowing. */
+:root[data-theme="christmas"] .status-icon.online {
+  background: radial-gradient(circle at 40% 40%, color-mix(in srgb, var(--xmas-shine) 70%, transparent) 0 18%, var(--vc-online) 60%);
+  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--vc-online) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="christmas"] .guild-channel.unread::before,
+  :root[data-theme="christmas"] .guild-thread.unread::before,
+  :root[data-theme="christmas"] .dot {
+    animation: none;
+  }
+  :root[data-theme="christmas"] .rail-bird::after {
+    transition: none;
+  }
+}
