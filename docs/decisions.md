@@ -424,6 +424,8 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   the user picked candy cane for every rail pip (unread, hovered and open), stripes not moving,
   and then for channel and thread unread pips too. Tinsel under the headers, snow on the
   message box, a wreath speaking ring and holly on the open channel were mocked up and skipped.
+  So was the New line as gift ribbon (satin, with a bow, curling); instead the day separators
+  became the same light garland as the New line.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).
