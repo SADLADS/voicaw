@@ -2,7 +2,7 @@
    colours are the tokens in voicaw.css like every theme's; this file only changes how a few
    things are drawn while data-theme="christmas" is on:
    - the rail's bird wears a Santa hat (logo-christmas-hat.svg, drawn over the gold mask);
-   - unread markers (the rail's, a channel's, a thread's) are fairy lights on a wire;
+   - the rail's pips are candy cane; a channel's or thread's unread marker is a fairy light;
    - the typing dots are three lights, the New line is a garland of them ending in a gift tag;
    - mention counts are baubles, ruby or gold;
    - the online status glows, channel icons take the lights' colours.
@@ -25,12 +25,14 @@
   --xmas-on-bauble-gold: #2a1c02;
   --xmas-tag: #c93541;
   --xmas-tag-deep: #a42633;
+  --xmas-cane-red: #e0474f;
+  --xmas-cane-white: #ffffff;
   --xmas-bulb: var(--xmas-red);
 }
 
 /* A light: a glass bulb lit from inside, in --xmas-bulb, with a glow around it. */
 /* (Pseudo-elements can't go in :is(), so the channel and thread ones are listed apart.) */
-:root[data-theme="christmas"] :is(.nav-item:not(.active) .dot.visible, .typing-dots span),
+:root[data-theme="christmas"] .typing-dots span,
 :root[data-theme="christmas"] .guild-channel.unread::before,
 :root[data-theme="christmas"] .guild-thread.unread::before {
   background: radial-gradient(circle at 42% 34%, var(--xmas-shine) 0 14%, var(--xmas-bulb) 55%);
@@ -45,65 +47,27 @@
   50% { filter: brightness(0.68); }
 }
 
-/* ---- The rail: a wire down its left edge, a light hanging off it for each unread guild or
-   chat (pointing at the icon, its cap on the wire). Hovered and open, the marker is the usual
-   pill, in gold. */
-:root[data-theme="christmas"] .sidebar {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='56'%3E%3Cpath d='M4 0Q0.5 14 4 28T4 56' fill='none' stroke='%233f604b' stroke-width='1.5'/%3E%3C/svg%3E");
-  background-repeat: repeat-y;
-  background-position: 0 0;
-  background-size: 10px 56px;
-  background-attachment: local;
-}
-
-:root[data-theme="christmas"] .nav-item:not(.active) .dot.visible {
-  width: 11px;
-  height: 8px;
-  margin-left: 3px;
-  border-radius: 40% 60% 60% 40% / 50%;
-  animation: xmas-twinkle 2.6s ease-in-out infinite;
-}
-
-:root[data-theme="christmas"] .nav-item:not(.active) .dot.visible::before {
-  content: '';
-  position: absolute;
-  left: -3px;
-  top: 50%;
-  width: 4px;
-  height: 5px;
-  margin-top: -2.5px;
-  border-radius: 1px;
-  background: var(--xmas-cap);
+/* ---- The rail: every pip is candy cane, red and white stripes with a soft red glow. Unread it
+   is the usual short pip, hovered 20px and open 40px (voicaw.css's sizes and easing): the same
+   cane, longer. The stripes stay still. */
+:root[data-theme="christmas"] .sidebar .dot {
+  background: repeating-linear-gradient(-45deg, var(--xmas-cane-white) 0 3px, var(--xmas-cane-red) 3px 6px);
+  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--xmas-cane-red) 40%, transparent);
+  transition:
+    opacity var(--vc-duration-base) var(--vc-ease-out),
+    height var(--vc-duration-base) var(--vc-ease-out),
+    box-shadow var(--vc-duration-base) var(--vc-ease-out);
 }
 
 @media (hover: hover) {
-  :root[data-theme="christmas"] .nav-item:hover .dot,
-  :root[data-theme="christmas"] .nav-item:hover:not(.active) .dot.visible {
-    width: 8px;
-    height: 20px;
-    margin-left: -4px;
-    border-radius: 4px;
-    background: var(--vc-action);
-    box-shadow: 0 0 8px 1px color-mix(in srgb, var(--vc-action) 45%, transparent);
-    animation: none;
-  }
-  :root[data-theme="christmas"] .nav-item:hover .dot::before {
-    content: none;
+  :root[data-theme="christmas"] .sidebar .nav-item:hover .dot {
+    box-shadow: 0 0 6px 1px color-mix(in srgb, var(--xmas-cane-red) 45%, transparent);
   }
 }
 
-:root[data-theme="christmas"] .nav-item.active .dot {
-  background: var(--vc-action);
-  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--vc-action) 45%, transparent);
+:root[data-theme="christmas"] .sidebar .nav-item.active .dot {
+  box-shadow: 0 0 8px 2px color-mix(in srgb, var(--xmas-cane-red) 50%, transparent);
 }
-
-/* Each light down the rail a different colour, and out of step with its neighbours. */
-:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 2) { --xmas-bulb: var(--xmas-gold); }
-:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 3) { --xmas-bulb: var(--xmas-blue); }
-:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 4) { --xmas-bulb: var(--xmas-green); }
-:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(5n + 5) { --xmas-bulb: var(--xmas-snow); }
-:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(3n + 2) .dot { animation-delay: -0.9s; }
-:root[data-theme="christmas"] :is(.sidebar, .rail-guilds) > .nav-item:nth-child(3n + 3) .dot { animation-delay: -1.7s; }
 
 /* ---- The bird's Santa hat. logo-christmas-hat.svg shares the bird's coordinates (its viewBox
    is the logo's, 56.5 taller above it and 30.8 wider), so in the bird's box (as wide as the bird
@@ -285,8 +249,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="christmas"] .guild-channel.unread::before,
-  :root[data-theme="christmas"] .guild-thread.unread::before,
-  :root[data-theme="christmas"] .dot {
+  :root[data-theme="christmas"] .guild-thread.unread::before {
     animation: none;
   }
   :root[data-theme="christmas"] .rail-bird::after {
