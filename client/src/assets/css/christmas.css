@@ -2,7 +2,7 @@
    colours are the tokens in voicaw.css like every theme's; this file only changes how a few
    things are drawn while data-theme="christmas" is on:
    - the rail's bird wears a Santa hat (logo-christmas-hat.svg, drawn over the gold mask);
-   - the rail's pips are candy cane; a channel's or thread's unread marker is a fairy light;
+   - unread pips (the rail's, a channel's, a thread's) are candy cane;
    - the typing dots are three lights, the New line is a garland of them ending in a gift tag;
    - mention counts are baubles, ruby or gold;
    - the online status glows, channel icons take the lights' colours.
@@ -31,21 +31,13 @@
 }
 
 /* A light: a glass bulb lit from inside, in --xmas-bulb, with a glow around it. */
-/* (Pseudo-elements can't go in :is(), so the channel and thread ones are listed apart.) */
-:root[data-theme="christmas"] .typing-dots span,
-:root[data-theme="christmas"] .guild-channel.unread::before,
-:root[data-theme="christmas"] .guild-thread.unread::before {
+:root[data-theme="christmas"] .typing-dots span {
   background: radial-gradient(circle at 42% 34%, var(--xmas-shine) 0 14%, var(--xmas-bulb) 55%);
   box-shadow:
     0 0 4px 1px color-mix(in srgb, var(--xmas-bulb) 60%, transparent),
     0 0 10px 3px color-mix(in srgb, var(--xmas-bulb) 35%, transparent);
 }
 
-/* Lights twinkle, slowly and each out of step (not with reduced motion). */
-@keyframes xmas-twinkle {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(0.68); }
-}
 
 /* ---- The rail: every pip is candy cane, red and white stripes with a soft red glow. Unread it
    is the usual short pip, hovered 20px and open 40px (voicaw.css's sizes and easing): the same
@@ -104,21 +96,13 @@
   top: 4px;
 }
 
-/* ---- Channels and threads: the unread pill is a light (no cap: the column's edge cuts it). */
+/* ---- Channels and threads: the unread pill is candy cane like the rail's pips (its usual size,
+   guilds.css). */
 :root[data-theme="christmas"] .guild-channel.unread::before,
 :root[data-theme="christmas"] .guild-thread.unread::before {
-  width: 9px;
-  height: 7px;
-  margin-top: -3.5px;
-  border-radius: 40% 60% 60% 40% / 50%;
-  animation: xmas-twinkle 2.6s ease-in-out infinite;
+  background: repeating-linear-gradient(-45deg, var(--xmas-cane-white) 0 3px, var(--xmas-cane-red) 3px 6px);
+  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--xmas-cane-red) 40%, transparent);
 }
-
-:root[data-theme="christmas"] :is(.guild-channel, .guild-thread):nth-child(4n + 2) { --xmas-bulb: var(--xmas-gold); }
-:root[data-theme="christmas"] :is(.guild-channel, .guild-thread):nth-child(4n + 3) { --xmas-bulb: var(--xmas-green); }
-:root[data-theme="christmas"] :is(.guild-channel, .guild-thread):nth-child(4n + 4) { --xmas-bulb: var(--xmas-blue); }
-:root[data-theme="christmas"] .guild-channel:nth-child(even)::before,
-:root[data-theme="christmas"] .guild-thread:nth-child(even)::before { animation-delay: -1.3s; }
 
 /* Channel icons (#, speaker...) take the lights' colours, one after another down the list; the
    open chat's header icon is gold. A muted channel's stays dimmed (guilds.css). */
@@ -248,10 +232,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="christmas"] .guild-channel.unread::before,
-  :root[data-theme="christmas"] .guild-thread.unread::before {
-    animation: none;
-  }
   :root[data-theme="christmas"] .rail-bird::after {
     transition: none;
   }
