@@ -828,6 +828,9 @@ textarea,
   height: var(--vc-header-height);
   margin: 0;
   align-items: center;
+  /* The rail is a scrolling column: once its items overflow (a short window) it would shrink
+     this slot to the bird's height, pushing the bird up out of line with the headers. */
+  flex-shrink: 0;
 }
 
 .sidebar > .nav-item:first-child .rail-bird {

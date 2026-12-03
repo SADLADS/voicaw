@@ -110,7 +110,7 @@ try {
       // Vite inlines the small SVG as a data URL.
       check(/logo-christmas-hat|svg/.test(hat.image), 'the bird wears the hat');
       check(Math.abs(hat.width - hat.birdWidth * 1.1144) < 1, `the hat is 111% of the bird's box (${hat.width.toFixed(1)} / ${hat.birdWidth})`);
-      check(hat.hatTop >= 5, `the hat is clear of the rail's top (${hat.hatTop.toFixed(1)}px)`);
+      check(hat.hatTop >= 2.5, `the hat is clear of the rail's top (${hat.hatTop.toFixed(1)}px)`);
       // Lights and baubles.
       await p.waitForSelector('.guild-channel.unread');
       const looks = await p.evaluate(() => {
@@ -130,6 +130,18 @@ try {
       check(looks.garland.includes('svg'), 'the New line is a garland');
       check(new Set(looks.icons).size >= 4, `channel icons in the lights' colours (${new Set(looks.icons).size} colours)`);
       if (dir) await p.screenshot({ path: `${dir}/christmas-desktop-guild.png` });
+      // A short window: the rail overflows and scrolls, and its first slot must keep the
+      // headers' height (it used to shrink to the bird, pushing the hat off the top).
+      await p.setViewportSize({ width: 1078, height: 360 });
+      await p.waitForTimeout(400);
+      const short = await p.evaluate(() => {
+        const rail = document.querySelector('.sidebar');
+        const box = rail.querySelector(':scope > .nav-item:first-child .rail-bird').getBoundingClientRect();
+        return { overflows: rail.scrollHeight > rail.clientHeight, hatTop: box.top + box.height / 2 - 0.6812 * box.width - rail.getBoundingClientRect().top };
+      });
+      check(short.overflows && short.hatTop >= 2.5, `in a short window the hat still clears the rail's top (${short.hatTop.toFixed(1)}px, rail scrolls: ${short.overflows})`);
+      if (dir) await p.screenshot({ path: `${dir}/christmas-desktop-short.png` });
+      await p.setViewportSize({ width: 1280, height: 800 });
       if (dir) await p.locator('.sidebar').screenshot({ path: `${dir}/christmas-desktop-rail.png` });
 
       // Bob typing: three lights.

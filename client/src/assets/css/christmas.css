@@ -131,14 +131,11 @@
   transform: perspective(200px) rotateY(180deg);
 }
 
-/* The hat stands a fifth of the bird's width above it, so in the first slot (as tall as the
-   headers) the bird shrinks from 38px to 32px and moves down, centring bird and hat together:
-   6px clear above the pompom, rather than the 2px a 38px bird left, which a phone's status bar
-   or a window's frame could take. */
+/* The hat stands a fifth of the bird's width above it: in the first slot (as tall as the headers,
+   and kept so in a short window, voicaw.css) the bird moves down 4px so the pompom clears the
+   rail's top by 3px. */
 :root[data-theme="christmas"] .sidebar > .nav-item:first-child .rail-bird {
-  width: 32px;
-  height: 32px;
-  top: 3px;
+  top: 4px;
 }
 
 /* ---- Channels and threads: the unread pill is a light (no cap: the column's edge cuts it). */
