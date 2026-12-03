@@ -448,7 +448,7 @@
     widened and raised; the CSS percentages say how) and turning with it (`:has(.rail-logo.turned)`; in the first slot the bird moves down 4px so the hat clears the rail's top, which needs the slot to keep the header's height in a short window, `flex-shrink: 0`);
     unread markers (the rail's dot, channel and thread pills) are fairy lights, each a different
     colour by position, hanging off a wire drawn down the rail's left edge; the typing dots are
-    three lights; the New line is a garland (an SVG tile of four lights); mention counts
+    three lights; the New line is a garland, a sine wave of wire with a light hanging from each low point (an SVG tile of four waves, `background-repeat: round` so the line holds whole waves and ends on their middle line), running into the NEW pill drawn as a ruby gift tag threaded on it (its shape and punched hole are `::before`, the wire's end and the hole's ring `::after`), and with a date, a garland either side of it; mention counts
     (`.mention-badge`, Friends' and the user panel's counts) are baubles, ruby or (every other
     one on the rail and down a channel list) gold, with a gold cap; channel icons take the
     lights' colours, the header's is gold; online status glows. Lights twinkle slowly, not
