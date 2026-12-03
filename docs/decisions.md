@@ -421,7 +421,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   ending in the gift tag, and a garland either side of the date.
   The rail's unread lights on a wire looked odd: of lights flipped into the icons, hanging,
   glowing pips, beads and stars, then for the expanded pip the same glass, gold or candy cane,
-  the user picked candy cane for every rail pip (unread, hovered and open), stripes not moving.
+  the user picked candy cane for every rail pip (unread, hovered and open), stripes not moving,
+  and then for channel and thread unread pips too. Tinsel under the headers, snow on the
+  message box, a wreath speaking ring and holly on the open channel were mocked up and skipped.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).
