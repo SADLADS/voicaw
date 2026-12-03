@@ -445,7 +445,7 @@
     under `:root[data-theme="christmas"]`, its own `--xmas-*` colours, which aren't tokens):
     the rail's bird (still `--vc-logo` gold) wears a Santa hat, `logo-christmas-hat.svg` drawn
     as `.rail-bird::after` in the bird's own coordinates (the SVG's viewBox is the logo's,
-    widened and raised; the CSS percentages say how) and turning with it (`:has(.rail-logo.turned)`);
+    widened and raised; the CSS percentages say how) and turning with it (`:has(.rail-logo.turned)`; in the first slot the bird shrinks to 32px so bird and hat fit the header's height, 6px clear of the top);
     unread markers (the rail's dot, channel and thread pills) are fairy lights, each a different
     colour by position, hanging off a wire drawn down the rail's left edge; the typing dots are
     three lights; the New line is a garland (an SVG tile of four lights); mention counts
