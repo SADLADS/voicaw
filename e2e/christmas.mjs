@@ -1,7 +1,7 @@
 // The Christmas theme's decorations (christmas.css, Themes in docs/client.md): the bird's Santa hat
 // (clear of the rail's top, turning with it), fairy lights for unread markers on the rail and in the channel list, a
 // garland for the New line, lights for the typing dots, baubles for mention counts (ruby and gold),
-// coloured channel icons; desktop and phone. Checks the decorations are drawn (computed styles,
+// coloured channel icons, candy-cane rail pips; desktop and phone. Checks the decorations are drawn (computed styles,
 // the hat over the bird) and shoots each screen.
 //   node e2e/serve.mjs &   then   node e2e/christmas.mjs [screenshot dir]
 import { mkdirSync } from 'node:fs';
@@ -116,7 +116,8 @@ try {
       const looks = await p.evaluate(() => {
         const bg = (el, pseudo) => (el ? getComputedStyle(el, pseudo).backgroundImage : '');
         return {
-          railLight: bg(document.querySelector('.nav-item:not(.active) .dot.visible')),
+          railPip: bg(document.querySelector('.nav-item:not(.active) .dot.visible')),
+          openPip: bg(document.querySelector('.nav-item.active .dot')),
           channelLight: bg(document.querySelector('.guild-channel.unread'), '::before'),
           bauble: bg(document.querySelector('.guild-channel .mention-badge')),
           railBauble: bg(document.querySelector('.rail-mention-badge')),
@@ -125,7 +126,7 @@ try {
           icons: [...document.querySelectorAll('.guild-channel .guild-channel-icon')].map((i) => getComputedStyle(i).color),
         };
       });
-      check(looks.railLight.includes('radial-gradient'), 'an unread guild on the rail is a light');
+      check(looks.railPip.includes('repeating-linear-gradient') && looks.openPip.includes('repeating-linear-gradient'), "the rail's pips (unread and open) are candy cane");
       check(looks.channelLight.includes('radial-gradient'), `an unread channel is a light (${looks.channelLight.slice(0, 30)})`);
       check(looks.bauble.includes('radial-gradient') && looks.railBauble.includes('radial-gradient'), 'mention counts are baubles');
       check(looks.garland.includes('svg'), 'the New line is a garland');

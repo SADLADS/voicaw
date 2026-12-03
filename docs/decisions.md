@@ -419,6 +419,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   lights hung below the wire and the tag sat above it): of a swag, a string laid flat, a sine
   wave and a gift tag, the user picked a gentle sine wave with lights only at its low points,
   ending in the gift tag, and a garland either side of the date.
+  The rail's unread lights on a wire looked odd: of lights flipped into the icons, hanging,
+  glowing pips, beads and stars, then for the expanded pip the same glass, gold or candy cane,
+  the user picked candy cane for every rail pip (unread, hovered and open), stripes not moving.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).
