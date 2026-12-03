@@ -415,6 +415,10 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   dropped too, the straight one placed with its band's ends on the head's edge was kept).
   Bauble hooks were dropped: at count size a cap and a loop read as a padlock. Lights twinkle
   slowly, not with reduced motion.
+  The New line was redone the same day (the first garland's tile cut off every other dip, its
+  lights hung below the wire and the tag sat above it): of a swag, a string laid flat, a sine
+  wave and a gift tag, the user picked a gentle sine wave with lights only at its low points,
+  ending in the gift tag, and a garland either side of the date.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

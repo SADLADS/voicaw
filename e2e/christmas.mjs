@@ -121,6 +121,7 @@ try {
           bauble: bg(document.querySelector('.guild-channel .mention-badge')),
           railBauble: bg(document.querySelector('.rail-mention-badge')),
           garland: bg(document.querySelector('.new-divider-line')),
+          tag: bg(document.querySelector('.new-divider-pill'), '::before'),
           icons: [...document.querySelectorAll('.guild-channel .guild-channel-icon')].map((i) => getComputedStyle(i).color),
         };
       });
@@ -128,8 +129,10 @@ try {
       check(looks.channelLight.includes('radial-gradient'), `an unread channel is a light (${looks.channelLight.slice(0, 30)})`);
       check(looks.bauble.includes('radial-gradient') && looks.railBauble.includes('radial-gradient'), 'mention counts are baubles');
       check(looks.garland.includes('svg'), 'the New line is a garland');
+      check(looks.tag.includes('linear-gradient'), 'the NEW pill is a gift tag');
       check(new Set(looks.icons).size >= 4, `channel icons in the lights' colours (${new Set(looks.icons).size} colours)`);
       if (dir) await p.screenshot({ path: `${dir}/christmas-desktop-guild.png` });
+      if (dir) await p.locator('.new-divider').screenshot({ path: `${dir}/christmas-new-line.png` });
       // A short window: the rail overflows and scrolls, and its first slot must keep the
       // headers' height (it used to shrink to the bird, pushing the hat off the top).
       await p.setViewportSize({ width: 1078, height: 360 });
@@ -159,7 +162,14 @@ try {
       await p.waitForSelector('#dm-main, .dm-sidebar');
       await p.waitForSelector('.rail-bird');
       await p.waitForTimeout(1200);
-      check(await p.evaluate(() => getComputedStyle(document.querySelector('.rail-bird'), '::after').transform !== 'none'), 'the hat turns with the bird');
+      // The rail re-renders as the chats load: wait for the turned bird rather than reading it once.
+      const turned = await p.waitForFunction(() => {
+        const bird = document.querySelector('.rail-bird');
+        const logo = bird?.querySelector('.rail-logo');
+        // In the DMs the bird faces left (not .turned): the hat's turn must match the bird's.
+        return logo && !logo.classList.contains('turned') && getComputedStyle(bird, '::after').transform === getComputedStyle(logo).transform;
+      }, null, { timeout: 10000 }).then(() => true, () => false);
+      check(turned, 'the hat turns with the bird');
       if (dir) await p.screenshot({ path: `${dir}/christmas-desktop-dm.png` });
     } else {
       if (dir) await p.screenshot({ path: `${dir}/christmas-phone-chat.png` });
