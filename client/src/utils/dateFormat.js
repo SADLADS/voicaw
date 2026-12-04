@@ -78,7 +78,7 @@ export function formatDate(value, { date = settings.date } = {}) {
 
 // The order day, month and year are written in for `date` ('dmy', 'mdy' or 'ymd'; automatic:
 // the browser's).
-function dateOrder(date = settings.date) {
+export function dateOrder(date = settings.date) {
   if (date !== 'auto') return date;
   const order = formatter({}).formatToParts(new Date(2026, 10, 22))
     .map((p) => p.type[0]).filter((c) => 'dmy'.includes(c)).join('');

@@ -2767,6 +2767,17 @@ body.mobile-mode .each-dm-message-wrapper textarea {
   color: var(--vc-fg-muted);
 }
 
+/* "@time" words that aren't a time; "Members" under the timestamps for "@time". */
+.mention-suggestions-hint {
+  padding: 3px 6px 4px;
+  font-size: 13px;
+  color: var(--vc-fg-muted);
+}
+
+.mention-suggestions-section {
+  margin-top: 4px;
+}
+
 .mention-suggestion-note {
   margin-left: auto;
   padding-left: 12px;

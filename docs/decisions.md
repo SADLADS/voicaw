@@ -465,6 +465,14 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   setting: a phone no longer locks by itself mid-call (it still costs battery, and locking it
   yourself still works). Not built: a silent sound to keep the page "playing" (a hack the
   browsers may detect).
+- **"@time" timestamps** (built 2026-12-04, see "@time" under Timestamps in `docs/messages.md`):
+  the user asked for Discord's "@time" shortcut, keeping in mind that "@" also mentions people.
+  "@time" alone lists the formats for now first and the people whose names start with "time"
+  under them (so Enter takes a timestamp; someone called "time" is a few rows down, or reached
+  with "@timex..."); "@t" to "@tim" add one "@time" row after the people. Discord reads the words
+  with the Chrono library; adding a dependency wasn't allowed from the chat, so
+  `utils/timePhrase.js` is a small parser of its own: English words and numbers only (Russian,
+  Japanese and Thai readers get a hint that says so), looking forward like Discord's.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

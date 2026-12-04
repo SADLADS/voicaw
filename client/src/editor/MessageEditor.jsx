@@ -40,7 +40,8 @@ const WORD_KEYS = { [`${WORD_MOD}-Backspace`]: deleteWord(-1), [`${WORD_MOD}-Del
 // replaceBeforeCaret(count, text, { focus }), replaceBeforeCaretWithCustomEmoji(count, emoji),
 // replaceBeforeCaretWithMention(count, { id, name }), replaceBeforeCaretWithRoleMention(count,
 // { id, name, color }), replaceBeforeCaretWithChannelMention(count, { id, name }),
-// insertTimestamp({ unix, style }), removeAttachment(id), and element.
+// insertTimestamp({ unix, style }), replaceBeforeCaretWithTimestamp(count, { unix, style }),
+// removeAttachment(id), and element.
 // Timestamps (`<t:unix:style>`) show as they will read, whether typed, pasted or inserted.
 // The document's markdown as decorations: a class on each styled line, and on each styled
 // stretch of text (see markdownPreview; chips and custom emoji count as one character, as they
@@ -379,6 +380,16 @@ const MessageEditor = forwardRef(function MessageEditor(props, ref) {
         run((tr) => {
           const node = schema.nodes.timestamp.create({ unix: String(timestamp.unix), style: timestamp.style ?? '' });
           return tr.replaceSelection(new Slice(Fragment.from([node, schema.text(' ')]), 0, 0));
+        }, options);
+      },
+      // Replaces the `count` characters before the cursor (an "@time tomorrow 8pm") with a
+      // timestamp ({ unix, style }) and a space.
+      replaceBeforeCaretWithTimestamp(count, timestamp, options) {
+        run((tr, state) => {
+          const { from } = state.selection;
+          const start = Math.max(from - count, state.selection.$from.start());
+          const node = schema.nodes.timestamp.create({ unix: String(timestamp.unix), style: timestamp.style ?? '' });
+          return tr.replaceWith(start, from, Fragment.from([node, schema.text(' ')]));
         }, options);
       },
       // Replaces the `count` characters before the cursor (e.g. a ":smi" being completed).
