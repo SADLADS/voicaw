@@ -161,6 +161,27 @@ describe('DM calls', () => {
     expect((await api.get(alice, '/dm-calls/current')).body).toBeNull();
   });
 
+  it("takes the call's notification down on the callee's open pages once it's answered or declined, not when missed", async () => {
+    const [alice, bob] = [await makeUser(), await makeUser()];
+    const bobEvents = listen(bob);
+    const clears = () => ofType(bobEvents, 'notification_clear').map((e) => e.tags);
+
+    let callId = (await ring(alice, bob)).body.call.id;
+    await api.post(bob, `/dm-calls/${callId}/accept`);
+    expect(clears()).toEqual([[`call-${callId}`]]);
+    await calls.endCall(calls.calls.get(callId), 'ended');
+
+    callId = (await ring(alice, bob)).body.call.id;
+    await api.post(bob, `/dm-calls/${callId}/decline`);
+    expect(clears().at(-1)).toEqual([`call-${callId}`]);
+
+    // A missed call's notification is replaced by the "Missed call" push instead.
+    const before = clears().length;
+    callId = (await ring(alice, bob)).body.call.id;
+    await api.delete(alice, `/dm-calls/${callId}`);
+    expect(clears()).toHaveLength(before);
+  });
+
   it("says whose stream you're watching in the call room's attributes", async () => {
     const [alice, bob] = [await makeUser(), await makeUser()];
     const callId = (await ring(alice, bob)).body.call.id;

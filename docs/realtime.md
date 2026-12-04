@@ -247,6 +247,21 @@ one user at a time).
   endpoint, with the phone's own key), and `sendPushToUser` sends it the same payload through
   FCM, encrypted for that phone (`fcm.js`). Calls also get `call_stop` there
   (`sendToAndroidApps`) to stop the phone ringing. See Android app in `docs/desktop-and-site.md`.
+- **Call notifications in browsers** (2026-12-04): a ringing call's push (`ringing`, `callId`)
+  gets Answer and Decline buttons where the browser has them (Chrome and Edge, Android's Chrome
+  too; not Safari or Firefox) and a ring-like vibration (`RING_VIBRATION`, phones that let a
+  page vibrate: Android's Chrome) (`pushNotifications.js`). The service worker hands a button
+  to an open page (`{ action: 'call' }`; Decline leaves the page where it is); with none open
+  it saves it (`services/callNotificationActions.js`, IndexedDB, good for 75 s, read once) and
+  opens the chat, and the page does it once logged in (`hooks/useNotificationCallActions.js`,
+  `callClient.js` `answerWhenRinging` / `declineWhenRinging`). Not in the page's address, so no
+  link can answer a call for someone. When the call stops ringing without being missed
+  (answered or declined on any device, `calls.js` `stopRinging`), the callee's open pages and
+  desktop apps get `notification_clear` for `call-<id>` and close it; a browser with no page
+  open keeps it until it's dismissed (a push that shows nothing isn't allowed), and a missed
+  call's push replaces it. What a web page can't do (2026-12-04): choose a notification's
+  sound (the browser's own plays, once), ring on repeat or full screen; on an iPhone (Home
+  Screen app) not even buttons or vibration. Ringing like a phone call needs the Android app.
 - **Clearing read chats** (`clearNotifications` in `push.js`): reading a chat anywhere takes its
   notification down on the reader's other devices. The four read routes (`/dm-mark-read`,
   `/group-dms/:id/read`, `/channels/:id/read`, `/bot-dms/:id/read`) call it once nothing is left

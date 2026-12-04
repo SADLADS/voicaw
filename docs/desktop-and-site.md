@@ -707,6 +707,15 @@ native bridge. Check real behaviour on a phone.
   clock may be off), and the ringing screen closes after 45 s even with no push. An Answer button is good for 75 s: Android
   hands the app's starting intent over again if it recreates the app later, which isn't
   someone answering.
+- **Ringtone** (2026-12-04): calls ring with Voicaw's own tone, not the phone's default:
+  `res/raw/ringtone.wav` is the app's Incoming ring (`soundList.js` `incomingRing`) drawn one
+  repeat (3 s) long by `mobile/ringtone.mjs`, louder than in the page, and Android loops it
+  (`FLAG_INSISTENT`). It's the "Incoming calls" channel's sound, and Android never lets an app
+  change a channel's sound once made, so the channel's id became `calls_ringtone` and the old
+  `calls` channel (the default ringtone) is deleted when channels are made: anyone who had
+  changed that channel in Android's settings gets the defaults once. People can still pick
+  another ringtone for the channel there. After changing the Incoming ring, run
+  `node mobile/ringtone.mjs` (`mobile/test/ringtone.test.js` fails until the file matches).
 - **Ongoing call** (`CallService.java`): while in a call or voice channel, a foreground service
   (microphone type, with a wake lock, and a high-performance Wi-Fi lock so Wi-Fi doesn't doze
   and drop the call's connection) keeps the app and its audio running with the screen off

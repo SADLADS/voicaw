@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
-import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
@@ -38,7 +37,11 @@ final class Notifications {
 
     static final String MESSAGES = "messages";
     static final String MENTIONS = "mentions";
-    static final String CALLS = "calls";
+    // Calls ring on their own channel with Voicaw's ringtone (res/raw/ringtone.wav, made by
+    // mobile/ringtone.mjs). A channel's sound can't be changed once it exists, so the ringtone
+    // came with a new id; the old channel (the phone's default ringtone) is deleted.
+    static final String CALLS = "calls_ringtone";
+    private static final String OLD_CALLS = "calls";
     static final String MISSED_CALLS = "missed_calls";
     static final String ONGOING = "ongoing";
     static final String DOWNLOADS = "downloads";
@@ -84,7 +87,7 @@ final class Notifications {
         NotificationChannel calls = new NotificationChannel(CALLS, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH);
         calls.setDescription(context.getString(R.string.channel_calls_description));
         calls.setSound(
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.ringtone),
             new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -103,6 +106,7 @@ final class Notifications {
         downloads.setSound(null, null);
         downloads.setShowBadge(false);
         manager.createNotificationChannels(java.util.Arrays.asList(messages, mentions, calls, missed, ongoing, downloads));
+        if (manager.getNotificationChannel(OLD_CALLS) != null) manager.deleteNotificationChannel(OLD_CALLS);
     }
 
     /** A push has arrived (on PushService's thread: may block). What became of it goes in PushLog. */
