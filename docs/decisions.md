@@ -449,6 +449,18 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   screen would stay after the call was answered elsewhere when no page is open to close it),
   a silent "take it down" web push (browsers must show something for every push; an iPhone
   would sound again).
+- **Voice on phones with the screen off** (built 2026-12-04, see Phones with the screen off in
+  `docs/voice-and-calls.md`): the user was dropped from voice without warning when their phone
+  went to sleep. Most likely an Android browser freezing a page that, muted, neither captures
+  nor plays anything, so on Android phone browsers the microphone is now held (never sent) while
+  muted or deafened in voice; the cost is the browser's microphone indicator staying on while
+  muted. A page the browser threw away rejoins its voice channel on the next load (within 30
+  minutes). iPhones can't be kept in from a web page (iOS suspends it when locked or in the
+  background); they rejoin when shown, as before. The same day the user asked for phone
+  browsers to keep the screen on while in voice or a call (Screen Wake Lock), always, not as a
+  setting: a phone no longer locks by itself mid-call (it still costs battery, and locking it
+  yourself still works). Not built: a silent sound to keep the page "playing" (a hack the
+  browsers may detect).
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).
