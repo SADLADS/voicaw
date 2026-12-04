@@ -3,6 +3,7 @@ import { version as twemojiVersion } from '@twemoji/svg/package.json';
 import { version as dataVersion } from '@emoji-mart/data/package.json';
 import { CATEGORY_SHEETS, sheetKey, sheetPath } from './emoji/emojiSheets';
 import { notificationFromPush, notificationTarget } from './services/pushNotifications';
+import { savePendingCallAction } from './services/callNotificationActions';
 import { apiBaseUrlAnywhere } from './utils/server';
 import { savedPushUpdateSecret } from './services/pushSecret';
 import { isMediaRequest, handleMediaFetch, MEDIA_PING } from './services/mediaStreamWorker';
@@ -161,15 +162,27 @@ async function aPagePlaysMessageSound() {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = notificationTarget(event.notification.data?.url, self.location.origin);
+  const { url, callId } = event.notification.data ?? {};
+  // A ringing call's Answer or Decline (pushNotifications.js): an open page does it (it has the
+  // login; this worker doesn't); with none open, the app opens and does it as it starts
+  // (services/callNotificationActions.js).
+  const callAction = callId && (event.action === 'answer' || event.action === 'decline') ? event.action : null;
+  const chatUrl = notificationTarget(url, self.location.origin);
 
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const existing = windows.find((c) => c.url.startsWith(self.registration.scope) && 'focus' in c);
+    if (existing && callAction) {
+      existing.postMessage({ action: 'call', call: callAction, callId });
+      // Declining needn't bring the app forward.
+      if (callAction === 'decline') return;
+    } else if (callAction) {
+      await savePendingCallAction(callAction, callId);
+    }
     if (existing) {
       // The app navigates itself (SWMessageHandler in App.jsx) to keep its state; told first,
       // so a browser refusing the focus doesn't lose it. The search keeps ?thread= and ?doc=.
-      const { pathname, search } = new URL(targetUrl);
+      const { pathname, search } = new URL(chatUrl);
       existing.postMessage({ action: 'navigate', url: pathname + search });
       try {
         await existing.focus();
@@ -178,7 +191,7 @@ self.addEventListener('notificationclick', (event) => {
         // Not allowed to bring that window forward: open the chat in a new one instead.
       }
     }
-    await self.clients.openWindow(targetUrl);
+    await self.clients.openWindow(chatUrl);
   })());
 });
 

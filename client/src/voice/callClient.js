@@ -514,6 +514,16 @@ export async function declineCall() {
   await declineCallRequest(call.id).catch(() => {});
 }
 
+// Decline on a notification, for `callId`: the call ringing here, or (this page may not have
+// heard of it) straight to the server.
+export async function declineWhenRinging(callId) {
+  if (String(snapshot.call?.id) === String(callId)) {
+    if (snapshot.call.state === 'ringing' && !snapshot.call.outgoing) await declineCall();
+    return;
+  }
+  await declineCallRequest(callId).catch((err) => console.warn('Could not decline the call', err));
+}
+
 // Hangs up (a 1:1 call ends; before it's answered, the caller cancels it) or leaves a group
 // call.
 export async function hangUp() {

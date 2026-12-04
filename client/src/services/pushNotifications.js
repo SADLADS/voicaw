@@ -297,6 +297,14 @@ export function notificationTarget(url, origin) {
   return new URL('/', origin).href;
 }
 
+// A call ringing (server/calls.js `push`): Answer and Decline buttons where the browser has
+// them (Chrome and Edge; Safari and Firefox show none), and a ring-like buzz on phones that let
+// a page vibrate (Android's Chrome). A web page can't choose a notification's sound or make it
+// ring on repeat: the browser's own notification sound plays once. The Android app rings
+// properly, with Voicaw's ringtone (Calls ringing in docs/desktop-and-site.md).
+export const RING_VIBRATION = [800, 400, 800, 400, 800, 400, 800];
+export const isRingingPush = (data) => data?.type === 'call' && Boolean(data.ringing) && data.callId != null;
+
 export async function notificationFromPush(data) {
   let title = data.title || 'Voicaw';
   let body = data.type === 'dm' ? (await dmPreview(data)) || t('app.push.newMessage') : data.body || '';
@@ -329,7 +337,14 @@ export async function notificationFromPush(data) {
       // ...but still alerts.
       renotify: Boolean(data.tag),
       timestamp: data.timestamp ? data.timestamp * 1000 : Date.now(),
-      data: { url: data.url || '/' },
+      data: { url: data.url || '/', ...(isRingingPush(data) ? { callId: String(data.callId) } : {}) },
+      ...(isRingingPush(data) ? {
+        actions: [
+          { action: 'answer', title: t('calls.incoming.accept') },
+          { action: 'decline', title: t('calls.incoming.decline') },
+        ],
+        vibrate: RING_VIBRATION,
+      } : {}),
     },
   };
 }

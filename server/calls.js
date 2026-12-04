@@ -117,9 +117,12 @@ async function push(call, userId, body) {
 }
 
 // The call stopped ringing for `userId` without a "Missed call" (answered, declined, or they
-// left): their Android app stops ringing (web push and the pages learn it otherwise).
+// left): their Android app stops ringing, and their open pages and desktop apps take the
+// call's notification down (a browser with no page open keeps it: web push must show
+// something, so it can't be sent a silent "take it down").
 function stopRinging(call, userId) {
   sendToAndroidApps(userId, { type: 'call_stop', callId: call.id }).catch(() => {});
+  sendToUserSockets(userId, { type: 'notification_clear', tags: [`call-${call.id}`] });
 }
 
 function removeFromRoom(call, userId) {

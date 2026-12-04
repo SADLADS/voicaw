@@ -438,6 +438,17 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   reactions. The same day the user decided the bird never changes colour: `--vc-logo` is the
   bird yellow in every theme (Halloween's pumpkin and Slack's yellow bird went); themes
   decorate it instead.
+- **Call ringing on phones** (2026-12-04, see Ringtone in `docs/desktop-and-site.md` and Call
+  notifications in browsers in `docs/realtime.md`): the user asked for calls to ring with
+  Voicaw's own tone rather than the phone's default, and to behave close to Discord's. The
+  Android app's ringtone is the app's Incoming ring rendered to a file (so the phone and the
+  page sound the same), on a new notification channel (Android can't change an existing
+  channel's sound). Browsers got Answer/Decline buttons, vibration and the notification taken
+  down by open pages once answered elsewhere; a web page can't have its own notification sound
+  or keep ringing, on any browser. Not done: `requireInteraction` (a notification held on
+  screen would stay after the call was answered elsewhere when no page is open to close it),
+  a silent "take it down" web push (browsers must show something for every push; an iPhone
+  would sound again).
 - **Voice on phones with the screen off** (built 2026-12-04, see Phones with the screen off in
   `docs/voice-and-calls.md`): the user was dropped from voice without warning when their phone
   went to sleep. Most likely an Android browser freezing a page that, muted, neither captures
