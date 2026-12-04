@@ -194,6 +194,8 @@ small {
   flex-grow: 1;
   overflow: auto;
   overflow-x: hidden;
+  /* For Jump to present, over the bottom of the message list. */
+  position: relative;
 }
 
 .dm-user-list-container {
@@ -1113,6 +1115,11 @@ small {
   /* Fades into the messages above instead of a hard edge, solid behind the text. */
   background: linear-gradient(to top, var(--vc-bg-subtle) 40%, transparent);
   pointer-events: none;
+}
+
+/* Above Jump to present while it shows. */
+.dm-message-wrapper:has(> .jump-to-present) ~ .typing-indicator-slot .typing-indicator {
+  bottom: var(--vc-jump-bar-height);
 }
 
 .typing-indicator:empty {
@@ -4233,14 +4240,26 @@ body.mobile-mode .dm-user-list-container .dm-user {
   cursor: default;
 }
 
-/* Under older history after a jump (useChannel's jumpTo). */
+/* Scrolled far up, or in older history after a jump (useChannel's jumpTo): a tab over the bottom
+   of the message list, just above the message box. Laid over the list rather than below it, so
+   it doesn't make the chat taller than its pane (which gave it a second scrollbar). */
+:root {
+  --vc-jump-bar-height: 28px;
+}
+
 .jump-to-present {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: var(--vc-jump-bar-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 16px;
-  padding: 4px 10px;
+  padding: 0 10px;
   border-radius: var(--vc-radius-md) var(--vc-radius-md) 0 0;
   background: var(--vc-bg-elevated);
   color: var(--vc-fg-muted);

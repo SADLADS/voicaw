@@ -542,6 +542,7 @@ export default function ChatPane({
             loadMoreMessages={conversation.loadMoreMessages}
             hasNewer={conversation.hasNewer ?? false}
             loadNewerMessages={conversation.loadNewerMessages}
+            onJumpToPresent={conversation.jumpToPresent}
             s3Endpoint={s3Endpoint}
             hoveredMsgId={hoveredMsgId}
             setHoveredMsgId={readOnly ? noHover : setHoveredMsgId}
@@ -588,12 +589,6 @@ export default function ChatPane({
             // The message being replied to stays highlighted until the reply is sent or cancelled.
             replyingToId={replyTo?.id}
           />
-        )}
-        {conversation.hasNewer && !conversation.isLoading && (
-          <div className="jump-to-present" role="status">
-            <span>{t('chat.pane.viewingOlder')}</span>
-            <button type="button" onClick={conversation.jumpToPresent}>{t('chat.pane.jumpToPresent')}</button>
-          </div>
         )}
       </div>
 

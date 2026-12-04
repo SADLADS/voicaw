@@ -579,6 +579,55 @@ describe('MessageList', () => {
     expect(scroller.style.overflowAnchor).toBe('');
   });
 
+  describe('Jump to present', () => {
+    const rows = [{ id: 1, sender_id: 2, sender_username: 'bob', plaintext: 'hi', timestamp: 1000 }];
+    // jsdom has no layout: a 3000px list in a 500px view.
+    function fakeScroller(container, start) {
+      const scroller = container.querySelector('.message-scroller');
+      const view = { top: start };
+      Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => 3000 });
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 500 });
+      Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => view.top, set: (v) => { view.top = Math.min(v, 2500); } });
+      return { scroller, view };
+    }
+
+    it('shows once scrolled far up, outside the scroller, and goes back down to the newest', () => {
+      const onJumpToPresent = vi.fn();
+      const { container } = render(<MessageList {...baseProps({ messages: rows, onJumpToPresent })} />);
+      const { scroller, view } = fakeScroller(container, 2500);
+      fireEvent.scroll(scroller);
+      expect(screen.queryByRole('button', { name: 'Jump to present' })).toBeNull();
+
+      // A little way up: not yet.
+      view.top = 2000;
+      fireEvent.scroll(scroller);
+      expect(screen.queryByRole('button', { name: 'Jump to present' })).toBeNull();
+
+      view.top = 900;
+      fireEvent.scroll(scroller);
+      const bar = container.querySelector('.jump-to-present');
+      expect(bar).not.toBeNull();
+      // Not inside the scroller, so it adds nothing to the height it scrolls.
+      expect(scroller.contains(bar)).toBe(false);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Jump to present' }));
+      expect(view.top).toBe(2500);
+      expect(onJumpToPresent).not.toHaveBeenCalled();
+      expect(container.querySelector('.jump-to-present')).toBeNull();
+      // Following the newest message again.
+      expect(scroller.style.overflowAnchor).toBe('none');
+    });
+
+    it('in older history after a jump, shows at the bottom too and reloads the newest page', () => {
+      const onJumpToPresent = vi.fn();
+      const { container } = render(<MessageList {...baseProps({ messages: rows, hasNewer: true, loadNewerMessages: vi.fn(), onJumpToPresent })} />);
+      const { scroller } = fakeScroller(container, 2500);
+      fireEvent.scroll(scroller);
+      fireEvent.click(screen.getByRole('button', { name: 'Jump to present' }));
+      expect(onJumpToPresent).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('loading older messages', () => {
     // jsdom has no layout: give the scroller a height so "near the top" means something
     // (its scrollTop is always 0 there, i.e. at the very top).
