@@ -115,6 +115,9 @@
    React owns the row's className and would drop them when it redraws mid-swipe. */
 .mobile-mode .each-dm-message-wrapper {
     transition: transform 0.2s ease-out;
+    /* No double-tap zoom where the browser still does it: a double tap on a message can be
+       Settings → Appearance → Double-click on a message (hooks/useDoubleTap.js). */
+    touch-action: manipulation;
 }
 
 .mobile-mode .each-dm-message-wrapper[data-swipe] {

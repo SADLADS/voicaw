@@ -24,6 +24,7 @@ import { recordEmojiReaction, resetEmojiUsage } from '../emoji/emojiUsage';
 import { loadDecryptedAttachment } from '../services/attachmentCache';
 import { buildAttachmentUrl } from '../services/attachmentCrypto';
 import { setMessageDisplay } from '../utils/messageDisplay';
+import { setMessageDoubleClick } from '../utils/messageDoubleClick';
 
 const user = { id: 1, username: 'alice' };
 
@@ -1089,5 +1090,77 @@ describe('imported messages (history imports)', () => {
     expect(document.querySelector('.reply-author')).toHaveTextContent('kestrel99');
     expect(document.querySelector('.reply-avatar.imported-avatar-initial')).toHaveTextContent('K');
   });
-});
 
+  describe('double-clicking a message (Settings → Appearance, per device)', () => {
+    afterEach(() => setMessageDoubleClick({ action: 'none', emoji: '\u{1F44D}' }));
+    const messages = [
+      { id: 1, sender_id: 2, sender_username: 'bob', plaintext: 'hi [site](https://example.com)', timestamp: 1000, reactions: [] },
+    ];
+    const text = () => screen.getByText(/^hi/);
+    const doubleClick = (element) => {
+      fireEvent.pointerDown(element, { pointerType: 'mouse' });
+      fireEvent.doubleClick(element);
+    };
+
+    it('does nothing by default', () => {
+      const props = baseProps({ messages, onToggleReaction: vi.fn() });
+      render(<MessageList {...props} />);
+      doubleClick(text());
+      expect(props.handleReply).not.toHaveBeenCalled();
+      expect(props.onToggleReaction).not.toHaveBeenCalled();
+    });
+
+    it('replies, but not from a link, nor where replying isn\'t allowed', () => {
+      setMessageDoubleClick({ action: 'reply' });
+      const props = baseProps({ messages });
+      const { unmount } = render(<MessageList {...props} />);
+      doubleClick(screen.getByRole('link', { name: 'site' }));
+      expect(props.handleReply).not.toHaveBeenCalled();
+      doubleClick(text());
+      expect(props.handleReply).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+      unmount();
+
+      const readOnly = baseProps({ messages, canReply: false });
+      render(<MessageList {...readOnly} />);
+      doubleClick(text());
+      expect(readOnly.handleReply).not.toHaveBeenCalled();
+    });
+
+    it('toggles the chosen reaction; without Add Reactions, only takes yours off', () => {
+      setMessageDoubleClick({ action: 'react', emoji: '\u{2764}\u{FE0F}' });
+      const props = baseProps({ messages, onToggleReaction: vi.fn() });
+      const { unmount } = render(<MessageList {...props} />);
+      doubleClick(text());
+      expect(props.onToggleReaction).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), '\u{2764}\u{FE0F}');
+      unmount();
+
+      const noPermission = baseProps({ messages, onToggleReaction: vi.fn(), canAddReactions: false });
+      const { unmount: unmountNone } = render(<MessageList {...noPermission} />);
+      doubleClick(text());
+      expect(noPermission.onToggleReaction).not.toHaveBeenCalled();
+      unmountNone();
+
+      const reacted = [{ ...messages[0], reactions: [{ user_id: 1, emoji: '\u{2764}\u{FE0F}' }] }];
+      const takeOff = baseProps({ messages: reacted, onToggleReaction: vi.fn(), canAddReactions: false });
+      render(<MessageList {...takeOff} />);
+      doubleClick(text());
+      expect(takeOff.onToggleReaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('on a touch screen, two quick taps count (and its own dblclick doesn\'t again)', () => {
+      setMessageDoubleClick({ action: 'reply' });
+      const props = baseProps({ messages, isMobile: true });
+      render(<MessageList {...props} />);
+      const tap = () => {
+        fireEvent.pointerDown(text(), { pointerType: 'touch' });
+        fireEvent.click(text(), { clientX: 10, clientY: 10 });
+      };
+      tap();
+      expect(props.handleReply).not.toHaveBeenCalled();
+      tap();
+      expect(props.handleReply).toHaveBeenCalledTimes(1);
+      fireEvent.doubleClick(text());
+      expect(props.handleReply).toHaveBeenCalledTimes(1);
+    });
+  });
+});

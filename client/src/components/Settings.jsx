@@ -24,6 +24,7 @@ import ImportedMessagesSettings from './ImportedMessagesSettings';
 import ContentSettings from "./ContentSettings";
 import ThemeSettings, { SeasonalThemeSettings } from "./ThemeSettings";
 import MessageDisplaySettings from "./MessageDisplaySettings";
+import MessageDoubleClickSettings from "./MessageDoubleClickSettings";
 import PipSettings from "./PipSettings";
 import LanguageSettings from "./LanguageSettings";
 import SoundSettings from "./SoundSettings";
@@ -123,6 +124,7 @@ export default function Settings({ onLogout }) {
         sub('theme', 'theme', { content: <ThemeSettings /> }),
         sub('seasonal-themes', 'seasonalThemes', { content: <SeasonalThemeSettings /> }),
         sub('message-display', 'messageDisplay', { content: <MessageDisplaySettings /> }),
+        sub('double-click', 'messageDoubleClick', { aliases: ['double-tap'], content: <MessageDoubleClickSettings /> }),
         sub('picture-in-picture', 'pictureInPicture', { aliases: ['pip'], content: <PipSettings /> }),
       ],
     },

@@ -473,6 +473,12 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   with the Chrono library; adding a dependency wasn't allowed from the chat, so
   `utils/timePhrase.js` is a small parser of its own: English words and numbers only (Russian,
   Japanese and Thai readers get a hint that says so), looking forward like Discord's.
+- **Double-click on a message** (built 2026-12-04, see Double-click on a message in
+  `docs/client.md`): the user asked for a setting, saved per device rather than on the account,
+  for what double-clicking a message does: nothing by default, reply, or react with an emoji
+  they choose. React toggles (as the hover menu's quick reactions do). A double tap on touch
+  screens does the same; with it set, double-clicking a message's text no longer selects a word
+  (code blocks and links keep theirs).
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).
