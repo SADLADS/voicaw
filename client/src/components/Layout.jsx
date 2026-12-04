@@ -18,6 +18,7 @@ import UserProfileHost from './UserProfileHost';
 import { ShareHost } from './ShareDialog';
 import BotModal from './BotModal';
 import { initCalls } from '../voice/callClient';
+import { resumeVoiceAfterReload } from '../voice/voiceClient';
 import { initSoundboard } from '../voice/soundboard';
 import { connectWebSocket, onNewDm } from '../utils/ws-client';
 import { isOfflineMode } from '../utils/offlineMode';
@@ -344,6 +345,12 @@ export default function Layout({ user, onLogout }) {
     initCalls(user?.id ? user : null);
     return () => initCalls(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Back in the voice channel this tab was in when the browser threw the page away (a phone with
+  // the screen off; see resumeVoiceAfterReload).
+  useEffect(() => {
+    if (user?.id) resumeVoiceAfterReload().catch(() => {});
   }, [user?.id]);
 
   // Soundboard sounds played in your voice channel, from any page.
