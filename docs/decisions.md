@@ -438,6 +438,17 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   reactions. The same day the user decided the bird never changes colour: `--vc-logo` is the
   bird yellow in every theme (Halloween's pumpkin and Slack's yellow bird went); themes
   decorate it instead.
+- **Voice on phones with the screen off** (built 2026-12-04, see Phones with the screen off in
+  `docs/voice-and-calls.md`): the user was dropped from voice without warning when their phone
+  went to sleep. Most likely an Android browser freezing a page that, muted, neither captures
+  nor plays anything, so on Android phone browsers the microphone is now held (never sent) while
+  muted or deafened in voice; the cost is the browser's microphone indicator staying on while
+  muted. A page the browser threw away rejoins its voice channel on the next load (within 30
+  minutes). iPhones can't be kept in from a web page (iOS suspends it when locked or in the
+  background); they rejoin when shown, as before. Not built: keeping the screen on while in
+  voice (Screen Wake Lock), which would stop a phone locking by itself but costs battery and
+  leaves an unlocked screen in a pocket; a silent sound to keep the page "playing" (a hack the
+  browsers may detect).
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

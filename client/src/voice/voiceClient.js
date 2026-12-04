@@ -21,6 +21,7 @@ import { isAndroidApp } from '../utils/android';
 import {
   joinRefused, REJOIN_FOR_MS, rejoinDelay, shouldRejoin, STALE_AFTER_HIDDEN_MS, TAKE_OVER_AFTER_MS,
 } from './rejoin';
+import { holdMicrophone, holdsMicrophoneWhileMuted } from './holdMicrophone';
 import { t } from '../i18n';
 import { errorText } from '../utils/errors';
 import { desktop } from '../utils/desktop';
@@ -150,6 +151,18 @@ function update(changes) {
   snapshot = { ...snapshot, ...changes };
   for (const listener of listeners) listener();
   reportWatching();
+  syncMicrophoneHold();
+  rememberChannel();
+}
+
+// An Android phone browser holds the microphone open while you're in voice but muted or
+// deafened, so it keeps the page running with the screen off (holdMicrophone.js). Through a
+// rejoin too (still 'reconnecting'); let go on leaving, unmuting (LiveKit's capture takes
+// over), or when there's no microphone to hold.
+function syncMicrophoneHold() {
+  const wanted = snapshot.status !== 'idle' && snapshot.canSpeak && !snapshot.micError
+    && (snapshot.selfMute || snapshot.selfDeaf) && holdsMicrophoneWhileMuted();
+  holdMicrophone(wanted, wanted ? captureOptions() : undefined);
 }
 
 export const getVoiceSnapshot = () => snapshot;
@@ -1095,6 +1108,69 @@ if (typeof document !== 'undefined') {
     }
   });
   window.addEventListener('online', retryNow);
+}
+
+// A page the browser threw away while you were in a voice channel (a phone's browser short of
+// memory with the screen off, or Chrome discarding a background tab; iOS kills a suspended page
+// too) comes back as a fresh load, out of voice with nothing said. So the channel is kept in
+// sessionStorage (this tab only) while you're in it, and forgotten on leaving and when the page
+// is closed or reloaded on purpose (`pagehide`, which a discarded or killed page never gets).
+// Found on the next load (resumeVoiceAfterReload, from Layout): the channel is joined again,
+// the voice bar showing it as for any join (and "Click to turn on sound", since nobody clicked).
+const RESUME_KEY = 'voiceResume';
+export const RESUME_WITHIN_MS = 30 * 60 * 1000;
+let remembered = null;
+let pageGoing = false; // after pagehide: nothing is remembered any more
+
+function rememberChannel(force = false) {
+  if (pageGoing) return;
+  const key = snapshot.status !== 'idle' && snapshot.channelId != null ? `${snapshot.guildId}:${snapshot.channelId}` : null;
+  if (key === remembered && !force) return;
+  remembered = key;
+  try {
+    if (key) sessionStorage.setItem(RESUME_KEY, JSON.stringify({ guildId: snapshot.guildId, channelId: snapshot.channelId, at: Date.now() }));
+    else sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    // No sessionStorage: not resumed, then.
+  }
+}
+
+// Joins the voice channel this tab was in when the browser threw the page away (above), once,
+// if that was within RESUME_WITHIN_MS. Resolves true when it tried.
+export async function resumeVoiceAfterReload() {
+  let saved = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null');
+    sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    return false;
+  }
+  if (!saved || snapshot.status !== 'idle' || Date.now() - saved.at > RESUME_WITHIN_MS) return false;
+  if (!Number.isInteger(saved.guildId) || !Number.isInteger(saved.channelId)) return false;
+  await joinVoice(saved.guildId, saved.channelId);
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return; // kept in the back/forward cache: still this page
+    pageGoing = true;
+    remembered = null;
+    try {
+      sessionStorage.removeItem(RESUME_KEY);
+    } catch {
+      // Nothing kept.
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    pageGoing = false; // back from the back/forward cache
+    rememberChannel(true);
+  });
+  // Going into the background is when a page gets thrown away: note when, for RESUME_WITHIN_MS.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && remembered) rememberChannel(true);
+  });
 }
 
 // Shows `error` in the voice bar (e.g. why a call couldn't start).

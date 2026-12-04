@@ -208,7 +208,7 @@ vi.mock('../utils/ws-client', () => ({ onGuildEvent: (cb) => guildEvents.listene
 const sendGuildEvent = (event) => guildEvents.listeners.forEach((cb) => cb(event));
 // A phone (isMobileDevice) while `device.mobile`, the Android app (isAndroidApp) while
 // `device.androidApp`; the screen kept on (keepScreenOn) while `device.screenOn`.
-const device = vi.hoisted(() => ({ mobile: false, androidApp: false, screenOn: false }));
+const device = vi.hoisted(() => ({ mobile: false, androidApp: false, screenOn: false, holdsMic: false, micHeld: false }));
 vi.mock('../utils/android', async (importOriginal) => ({
   ...(await importOriginal()),
   isAndroidApp: () => device.androidApp,
@@ -222,6 +222,12 @@ vi.mock('../utils/keepScreenOn', () => ({
     device.screenOn = true;
     return () => { device.screenOn = false; };
   },
+}));
+// The microphone held while muted (holdMicrophone.js): an Android phone browser while
+// `device.holdsMic`; `device.micHeld` is whether it's held now.
+vi.mock('./holdMicrophone', () => ({
+  holdsMicrophoneWhileMuted: () => device.holdsMic,
+  holdMicrophone: (on) => { device.micHeld = on; },
 }));
 vi.mock('./noise/noiseStages', () => ({ VOICE_SAMPLE_RATE: 48000, voiceProcessingStage: vi.fn() }));
 // Game capture's frames (gameCapture.js): what startGameFrames does is up to each test.
@@ -1085,5 +1091,73 @@ describe('voiceClient lost connections', () => {
   });
   afterAll(() => {
     lk.state.permissions = undefined;
+  });
+});
+
+describe('voiceClient on an Android phone browser with the screen off', () => {
+  beforeEach(async () => {
+    await voice.leaveVoice();
+    device.holdsMic = true;
+  });
+  afterAll(() => {
+    device.holdsMic = false;
+  });
+
+  it('holds the microphone while muted or deafened in voice, and lets it go otherwise', async () => {
+    await joinMuted();
+    expect(device.micHeld).toBe(true);
+    voice.setSelfMute(false);
+    lk.state.capture.resolve();
+    await flush();
+    expect(device.micHeld).toBe(false);
+    voice.setSelfDeaf(true);
+    await flush();
+    expect(device.micHeld).toBe(true);
+    await voice.leaveVoice();
+    expect(device.micHeld).toBe(false);
+  });
+
+  it('never holds it elsewhere', async () => {
+    device.holdsMic = false;
+    await joinMuted();
+    expect(device.micHeld).toBe(false);
+  });
+});
+
+describe('voiceClient after the browser threw the page away', () => {
+  beforeEach(async () => {
+    await voice.leaveVoice();
+    sessionStorage.clear();
+  });
+
+  it('remembers the channel while in it, and forgets it on leaving', async () => {
+    await joinMuted();
+    expect(JSON.parse(sessionStorage.getItem('voiceResume'))).toMatchObject({ guildId: 1, channelId: 2 });
+    await voice.leaveVoice();
+    expect(sessionStorage.getItem('voiceResume')).toBeNull();
+  });
+
+  it('joins the remembered channel again on the next load, once', async () => {
+    sessionStorage.setItem('voiceResume', JSON.stringify({ guildId: 1, channelId: 2, at: Date.now() - 60 * 1000 }));
+    expect(await voice.resumeVoiceAfterReload()).toBe(true);
+    expect(voice.getVoiceSnapshot()).toMatchObject({ status: 'connected', guildId: 1, channelId: 2 });
+    await voice.leaveVoice();
+    expect(await voice.resumeVoiceAfterReload()).toBe(false);
+  });
+
+  it('not after RESUME_WITHIN_MS', async () => {
+    sessionStorage.setItem('voiceResume', JSON.stringify({ guildId: 1, channelId: 2, at: Date.now() - voice.RESUME_WITHIN_MS - 1000 }));
+    expect(await voice.resumeVoiceAfterReload()).toBe(false);
+    expect(voice.getVoiceSnapshot().status).toBe('idle');
+  });
+
+  // Last: a page that's going stays gone for the rest of the file.
+  it('forgets it when the page is closed or reloaded on purpose', async () => {
+    await joinMuted();
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+    expect(sessionStorage.getItem('voiceResume')).toBeNull();
+    voice.setSelfMute(false);
+    await flush();
+    expect(sessionStorage.getItem('voiceResume')).toBeNull();
   });
 });
