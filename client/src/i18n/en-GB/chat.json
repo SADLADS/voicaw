@@ -227,7 +227,11 @@
       "emojiTitle": "Emoji matching <b>{{query}}</b>",
       "channels": "Channels",
       "mentions": "Mentions",
-      "matching": "Matching <b>{{query}}</b>"
+      "matching": "Matching <b>{{query}}</b>",
+      "time": "Timestamp",
+      "timeFor": "Timestamp for <b>{{query}}</b>",
+      "timeHint": "Not a time I can read. Try “tomorrow 8pm”, “in 2 hours”, “friday noon” or “25/12 18:00”.",
+      "timeShortcut": "Insert a timestamp"
     },
     "mentions": {
       "unknownUser": "unknown-user",

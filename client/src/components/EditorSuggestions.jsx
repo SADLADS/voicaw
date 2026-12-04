@@ -11,6 +11,7 @@ export default function EditorSuggestions({ suggest, s3Endpoint }) {
     onPick: suggest.pick,
     onHover: suggest.setActiveIndex,
   };
+  if (suggest.kind === 'time') return <MentionSuggestions {...common} time items={suggest.items} />;
   if (suggest.kind === 'emoji') return <EmojiSuggestions {...common} emojis={suggest.items} s3Endpoint={s3Endpoint} />;
   if (suggest.kind === 'channel') return <MentionSuggestions {...common} symbol="#" items={suggest.items} />;
   return <MentionSuggestions {...common} items={suggest.items} s3Endpoint={s3Endpoint} />;

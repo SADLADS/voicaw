@@ -223,7 +223,11 @@
       "emojiTitle": "อีโมจิที่ตรงกับ <b>{{query}}</b>",
       "channels": "ช่อง",
       "mentions": "การกล่าวถึง",
-      "matching": "ตรงกับ <b>{{query}}</b>"
+      "matching": "ตรงกับ <b>{{query}}</b>",
+      "time": "การประทับเวลา",
+      "timeFor": "การประทับเวลาสำหรับ <b>{{query}}</b>",
+      "timeHint": "อ่านเป็นเวลาไม่ได้ ลองพิมพ์เป็นภาษาอังกฤษหรือตัวเลข เช่น “tomorrow 8pm”, “in 2 hours”, “friday noon” หรือ “25/12 18:00”",
+      "timeShortcut": "แทรกการประทับเวลา"
     },
     "mentions": {
       "unknownUser": "ผู้ใช้ที่ไม่รู้จัก",

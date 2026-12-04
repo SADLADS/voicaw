@@ -235,7 +235,11 @@
       "emojiTitle": "Эмодзи по запросу <b>{{query}}</b>",
       "channels": "Каналы",
       "mentions": "Упоминания",
-      "matching": "Совпадения с <b>{{query}}</b>"
+      "matching": "Совпадения с <b>{{query}}</b>",
+      "time": "Метка времени",
+      "timeFor": "Метка времени для <b>{{query}}</b>",
+      "timeHint": "Не удаётся распознать время. Попробуйте «tomorrow 8pm», «in 2 hours», «friday noon» или «25/12 18:00» (слова по-английски).",
+      "timeShortcut": "Вставить метку времени"
     },
     "mentions": {
       "unknownUser": "неизвестный-пользователь",

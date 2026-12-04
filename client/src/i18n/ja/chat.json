@@ -223,7 +223,11 @@
       "emojiTitle": "<b>{{query}}</b> に一致する絵文字",
       "channels": "チャンネル",
       "mentions": "メンション",
-      "matching": "<b>{{query}}</b> に一致"
+      "matching": "<b>{{query}}</b> に一致",
+      "time": "タイムスタンプ",
+      "timeFor": "<b>{{query}}</b> のタイムスタンプ",
+      "timeHint": "時刻として読み取れません。「tomorrow 8pm」「in 2 hours」「friday noon」「25/12 18:00」のように英語か数字で入力してください。",
+      "timeShortcut": "タイムスタンプを挿入"
     },
     "mentions": {
       "unknownUser": "不明なユーザー",

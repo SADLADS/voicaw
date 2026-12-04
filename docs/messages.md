@@ -589,6 +589,20 @@ stays text, as do timestamps inside code.
 - **+ menu → Timestamps** (computers; on phones the last button of the + panel's bar):
   `TimestampDialog`, a date and time (the next full hour to start), the seven formats each
   previewed, the code it'll put in; Insert puts it where the cursor is.
+- **"@time"** (Discord's shortcut; `useEditorSuggestions`, `utils/timePhrase.js`, drawn by
+  `MentionSuggestions` with `time`): in the message box and the in-place edit box, anywhere
+  (notes too, where nothing else follows "@"). "@t" to "@tim" add an "@time" row after the
+  people (picking it types "@time "). "@time" alone lists a timestamp for now in each format
+  (`f`, `F`, `R`, `t`, `T`, `d`, `D`; each previewed, `R` counting), then under Members up to 3
+  people whose names start with "time", so someone called that can still be mentioned. "@time
+  words" lists the time the words say (`parseTimePhrase`): English words and numbers ("tomorrow
+  8pm", "in 1h30m", "3 days ago", "friday noon", "next week", "25 dec 9am", "25/12 18:00" in the
+  date order of Settings → Date & time, "2026-12-25"), looking forward like Discord's (a time
+  gone today is tomorrow's, a weekday the next one, a date without a year the next one); a day
+  alone is noon, today/tomorrow keep the current time. Words it can't read show a hint and
+  nothing to pick, so Enter still sends. Picking reads the words again (so "now" is when it's
+  picked) and replaces "@time ..." with a `timestamp` node (`replaceBeforeCaretWithTimestamp`).
+  Escape closes it until the words change. All on the device: nothing is sent anywhere.
 - **Plain-text places** (reply previews, copying, DM push previews): `mentionsToText` writes them
   as they read now. Guild pushes are written by the server, which doesn't know the reader's time
   zone: `R` as it reads at sending, the rest in UTC ("9 October 2026, 17:00 UTC";
