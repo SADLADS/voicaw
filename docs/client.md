@@ -538,7 +538,8 @@
   page) on top, Discord style. In Settings a page goes over the list with `replace` (Settings'
   `go()`) and its own entry above it, so Back shows the list and Back again closes Settings;
   `/settings` alone opens on the list (`opensOnList`), My Account behind it. A sideways swipe
-  (decided after 8px, so scrolling never moves them; not in pickers, sheets, member panels or
+  (decided after 8px, so scrolling never moves them; not in pickers, sheets, member panels,
+  sliders, the corner players (dragging one moves only it, 2026-12-04; `e2e/videocorner.mjs`) or
   anything that scrolls sideways itself) drags the chat with the finger, and letting go
   finishes or undoes it by position and speed (a critically damped spring, computed exactly
   from the time since letting go, not stepped per frame: stepping made it shake back and forth
