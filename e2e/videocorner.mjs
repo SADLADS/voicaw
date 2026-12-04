@@ -246,6 +246,36 @@ try {
   check(!(await phone.page.$('.floating-video.corner button[aria-label="Pop out"]')), 'phone: no Pop out');
   await stillPlaying(phone.page, 'phone: plays on');
   await shot(phone.page, '4-phone');
+  // A finger drags it straight left to the other top corner: the list showing, that's the way
+  // a swipe brings the chat back, but a drag on the player moves only the player.
+  {
+    const cdp = await phone.page.context().newCDPSession(phone.page);
+    const r = await phone.page.$eval('.floating-video.corner .video-surface', (el) => {
+      const b = el.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    });
+    const panes = () => phone.page.evaluate(() => ({
+      classes: [...document.querySelector('.main-wrapper').classList].filter((k) => k.startsWith('pane')).join(' '),
+    }));
+    const before = await panes();
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await touch('touchStart', r.x, r.y);
+    let mid = null;
+    for (let i = 1; i <= 16; i++) {
+      await touch('touchMove', r.x - (r.x - 40) * (i / 16), r.y);
+      await new Promise((resolve) => setTimeout(resolve, 16));
+      if (i === 8) mid = await phone.page.evaluate(() => ({ moving: !!document.querySelector('.panes-moving'), dragging: !!document.querySelector('.corner-players.dragging') }));
+    }
+    await touch('touchEnd');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const after = await panes();
+    const left = await phone.page.$eval('.floating-video.corner', (el) => el.getBoundingClientRect().left);
+    console.log('phone drag: before', JSON.stringify(before), 'mid', JSON.stringify(mid), 'after', JSON.stringify(after), 'left', left);
+    check(mid.dragging && !mid.moving, 'phone: dragging the player sideways drags it, the panes stay put');
+    check(after.classes === before.classes && before.classes.includes('pane-list'), 'phone: still on the list after the drag');
+    check(left < 40, `phone: snapped to the top left (${left}px)`);
+    await stillPlaying(phone.page, 'phone: plays on after the drag');
+  }
   // Back into the chat from the list: the video goes back into its message.
   await phone.page.tap('#dm-sidebar >> text=alice');
   await phone.page.waitForFunction(() => !!window.__v?.closest('.each-dm-message-wrapper') && !document.querySelector('.floating-video.corner'), null, { timeout: 5000 });

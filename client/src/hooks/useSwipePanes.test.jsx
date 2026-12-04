@@ -36,6 +36,7 @@ function Panes() {
       <div ref={listRef} />
       <div ref={scrimRef} />
       <div ref={contentRef}><Panel /><span data-testid="chat" /><span role="slider" data-testid="seek" /></div>
+      <div className="corner-players"><span data-testid="corner-video" /></div>
     </div>
   );
 }
@@ -266,6 +267,15 @@ describe('useSwipePanes swipe', () => {
       await popped;
     });
     expect(pane()).toBe('list');
+  });
+
+  // Dragging the small player in the corner (a video playing on after leaving its chat) to
+  // another corner mustn't move the panes.
+  it('leaves a touch on the corner player alone', () => {
+    const pane = start('/dm/1');
+    swipeRight(within(document.body).getByTestId('corner-video'));
+    expect(pane()).toBe('content');
+    expect(document.querySelector('.panes-moving')).toBeNull();
   });
 });
 
