@@ -22,6 +22,7 @@ import '@fontsource-variable/figtree';
 // Global css
 import './assets/css/voicaw.css';
 import './assets/css/christmas.css';
+import './assets/css/halloween.css';
 import './assets/css/twemoji-font.css';
 import App from './App.jsx';
 

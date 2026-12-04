@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5.5 -110 269.204 358.267">
+<!-- The Halloween theme's witch hat (halloween.css), drawn over the rail's bird: the viewBox is
+     logo-no-border.svg's, raised 104.5 above it, so the bird's own coordinates place the hat.
+     Its colours are the Halloween theme's (voicaw.css): the night purple, the rail, the pumpkin
+     and the candlelight. -->
+<defs><clipPath id="cone"><path d="M64 22 C80 -6 92 -46 106 -76 Q120 -102 154 -94 Q132 -84 129 -60 C131 -28 143 2 156 22 Z"/></clipPath></defs>
+<g transform="rotate(-10 110 22)" stroke-linejoin="round">
+<path d="M20 26 Q110 0 200 26 Q110 46 20 26 Z" fill="#4a3a55" stroke="#0b0810" stroke-width="6"/>
+<path d="M64 22 C80 -6 92 -46 106 -76 Q120 -102 154 -94 Q132 -84 129 -60 C131 -28 143 2 156 22 Z" fill="#4a3a55" stroke="#0b0810" stroke-width="6"/>
+<path d="M86 12 C95 -14 103 -44 113 -70" fill="none" stroke="#b0a2b5" stroke-opacity="0.3" stroke-width="9" stroke-linecap="round"/>
+<rect x="30" y="-2" width="160" height="20" fill="#b8500d" clip-path="url(#cone)"/>
+<rect x="101" y="0" width="17" height="16" rx="2" fill="none" stroke="#e8b830" stroke-width="4"/>
+<path d="M20 26 Q110 46 200 26 Q110 36 20 26 Z" fill="#4a3a55" stroke="#0b0810" stroke-width="4"/>
+</g>
+</svg>

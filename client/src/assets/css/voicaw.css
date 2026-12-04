@@ -41,7 +41,8 @@
   /* The mention highlight. */
   --vc-action-soft: rgba(216, 185, 48, 0.12);
   --vc-on-action: #17151d;
-  /* The rail's bird logo: the bird yellow, except where a theme recolours it (Halloween). */
+  /* The rail's bird logo: the bird yellow in every theme (it never changes colour, 2026-12-04;
+     themes decorate it instead, christmas.css, halloween.css). */
   --vc-logo: #d8b930;
 
   /* Three surface tiers, darkest at the back: the rail, the sidebar beside it (--vc-bg-base),
@@ -316,8 +317,8 @@
   --vc-action-text: #e8b830;
   --vc-action-soft: rgba(232, 184, 48, 0.12);
   --vc-on-action: #120d17;
-  /* The bird goes pumpkin, the buttons' orange. */
-  --vc-logo: #b8500d;
+  /* The bird keeps its yellow; halloween.css gives it the hat. */
+  --vc-logo: #d8b930;
 
   /* Rail, sidebar, chat: three steps of the night purple. */
   --vc-bg-rail: #0b0810;
@@ -464,7 +465,7 @@
   --vc-action-text: #8a6100;
   --vc-action-soft: rgba(236, 178, 46, 0.2);
   --vc-on-action: #1d1c1d;
-  --vc-logo: #ecb22e;
+  --vc-logo: #d8b930;
 
   --vc-bg-rail: #f8f8f8;
   --vc-bg-base: #f8f8f8;
