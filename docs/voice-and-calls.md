@@ -134,6 +134,13 @@ LiveKit carries the audio.
   Audio) whenever Safari or the home screen app is in the background or the phone locks, so
   nothing a page does keeps it in; it rejoins when shown again (above). Not computers, and not
   the Android app (its call service keeps it running). Not checked on a real phone yet.
+  **The screen kept on** (asked for by the user the same day): a phone browser (`isMobileDevice`,
+  not the Android app) keeps the screen on all the time you're in voice (a channel or a call,
+  rejoins included) and the page is shown (`syncScreenOn`, `utils/keepScreenOn.js`'s Screen
+  Wake Lock), so a phone doesn't go to sleep by itself mid-call, which on an iPhone always drops
+  you. Locking it yourself still works (the browser lets go of the lock when the page is hidden),
+  and it's taken again when the page is back. Computers and the Android app only keep it on
+  while your camera is on (Cameras).
   **A page thrown away** (a phone short of memory, Chrome discarding a background tab, iOS
   killing a suspended page) comes back as a fresh load: `voiceClient` keeps the voice channel
   this tab is in in `sessionStorage` (`voiceResume`, with when the page was last hidden),

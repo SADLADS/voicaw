@@ -445,9 +445,10 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   muted or deafened in voice; the cost is the browser's microphone indicator staying on while
   muted. A page the browser threw away rejoins its voice channel on the next load (within 30
   minutes). iPhones can't be kept in from a web page (iOS suspends it when locked or in the
-  background); they rejoin when shown, as before. Not built: keeping the screen on while in
-  voice (Screen Wake Lock), which would stop a phone locking by itself but costs battery and
-  leaves an unlocked screen in a pocket; a silent sound to keep the page "playing" (a hack the
+  background); they rejoin when shown, as before. The same day the user asked for phone
+  browsers to keep the screen on while in voice or a call (Screen Wake Lock), always, not as a
+  setting: a phone no longer locks by itself mid-call (it still costs battery, and locking it
+  yourself still works). Not built: a silent sound to keep the page "playing" (a hack the
   browsers may detect).
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing

@@ -153,6 +153,7 @@ function update(changes) {
   reportWatching();
   syncMicrophoneHold();
   rememberChannel();
+  syncScreenOn();
 }
 
 // An Android phone browser holds the microphone open while you're in voice but muted or
@@ -395,11 +396,19 @@ function updateCameras() {
 }
 
 // While your camera is on and the page is shown, the screen is kept on (keepScreenOn), so a
-// phone doesn't time out and go to sleep in the middle of a video, as video calls do.
+// phone doesn't time out and go to sleep in the middle of a video, as video calls do. A phone
+// browser keeps it on all the time you're in voice (a channel or a call, rejoins included) and
+// the page is shown: a phone that sleeps stops its page (iOS always, Android browsers often),
+// which drops you (Phones with the screen off in docs/voice-and-calls.md). Locking it yourself
+// still works (the browser lets go once the page is hidden), and it's back when you return. Not
+// the Android app (it keeps running with the screen off) or computers.
 let releaseScreen = null;
 
+const keepsScreenOnInVoice = () => isMobileDevice() && !isAndroidApp();
+
 function syncScreenOn() {
-  const keep = room != null && snapshot.cameraOn && !(typeof document !== 'undefined' && document.hidden);
+  const shown = !(typeof document !== 'undefined' && document.hidden);
+  const keep = shown && ((room != null && snapshot.cameraOn) || (snapshot.status !== 'idle' && keepsScreenOnInVoice()));
   if (keep && !releaseScreen) {
     releaseScreen = keepScreenOn();
   } else if (!keep && releaseScreen) {

@@ -944,7 +944,9 @@ describe('voiceClient camera', () => {
   });
 
   it("keeps the screen on while the camera is on and shown", async () => {
+    // (The Android app: a phone browser keeps it on all the time in voice.)
     device.mobile = true;
+    device.androidApp = true;
     try {
       await joinWithCamera();
       expect(device.screenOn).toBe(true);
@@ -960,6 +962,7 @@ describe('voiceClient camera', () => {
       expect(device.screenOn).toBe(false);
     } finally {
       device.mobile = false;
+      device.androidApp = false;
       hidden = false;
     }
   });
@@ -1115,6 +1118,38 @@ describe('voiceClient on an Android phone browser with the screen off', () => {
     expect(device.micHeld).toBe(true);
     await voice.leaveVoice();
     expect(device.micHeld).toBe(false);
+  });
+
+  it('a phone browser keeps the screen on while in voice and shown', async () => {
+    device.mobile = true;
+    try {
+      await joinMuted();
+      expect(device.screenOn).toBe(true);
+      await setHidden(true);
+      expect(device.screenOn).toBe(false);
+      await setHidden(false);
+      expect(device.screenOn).toBe(true);
+      await voice.leaveVoice();
+      expect(device.screenOn).toBe(false);
+    } finally {
+      device.mobile = false;
+      hidden = false;
+    }
+  });
+
+  it('a computer and the Android app leave the screen alone without a camera', async () => {
+    await joinMuted();
+    expect(device.screenOn).toBe(false);
+    await voice.leaveVoice();
+    device.mobile = true;
+    device.androidApp = true;
+    try {
+      await joinMuted();
+      expect(device.screenOn).toBe(false);
+    } finally {
+      device.mobile = false;
+      device.androidApp = false;
+    }
   });
 
   it('never holds it elsewhere', async () => {
