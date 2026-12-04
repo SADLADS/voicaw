@@ -956,6 +956,15 @@ instead of older pages one by one; the list then loads newer pages as you scroll
 "You're viewing older messages · Jump to present", doesn't follow the bottom, and holds live
 messages until it's back at the present (or a reload).
 
+**Jump to present** ("You're viewing older messages · Jump to present", `MessageList`) shows in
+every chat (DMs, group DMs, notes, channels, threads) once you're more than two screens above the
+newest message (`JUMP_TO_PRESENT_AFTER_VIEWPORTS`), and always in a guild channel's older
+history after a jump (`hasNewer`). Its button scrolls back down to the newest message, or, after
+a jump, reloads the newest page (`onJumpToPresent`, useChannel's `jumpToPresent`). It's laid over
+the bottom of the list (absolute, in `.dm-message-wrapper`, outside the scroller), not below it:
+below it, it made the chat taller than its pane, which then got a second scrollbar. While it
+shows, the typing line moves up above it (`--vc-jump-bar-height`). `e2e/jumptopresent.mjs`.
+
 While a reply is being written (the composer's "Replying to" bar), the message it answers stays
 highlighted, as in Discord: `ChatPane` passes `replyTo`'s id to `MessageList` as `replyingToId`
 and that row gets `.replying`, tinted in the accent with a bar on the left (purple, so it reads

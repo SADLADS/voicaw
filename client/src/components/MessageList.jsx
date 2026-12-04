@@ -904,6 +904,9 @@ const LOAD_OLDER_WITHIN_VIEWPORTS = 1.5;
 // on top of the blank space under the newest message (the list's bottom padding): a finger
 // scroll that stops anywhere in that space shows the newest message whole, so it's the bottom.
 const PINNED_TOLERANCE_PX = 4;
+// Scrolled more than this many viewport heights above the newest message, "You're viewing older
+// messages · Jump to present" shows (as it always does after a jump into older history).
+const JUMP_TO_PRESENT_AFTER_VIEWPORTS = 2;
 
 const rowKey = (msg) => String(msg.clientKey ?? msg.id);
 
@@ -994,6 +997,9 @@ export default function MessageList({
   // and the list doesn't stick to the bottom meanwhile.
   hasNewer = false,
   loadNewerMessages,
+  // Jump to present while `hasNewer`: reload the newest page (useChannel's jumpToPresent).
+  // Otherwise the newest messages are loaded and the list just scrolls down to them.
+  onJumpToPresent,
 }) {
   const scrollerRef = useRef(null);
   const contentRef = useRef(null);
@@ -1010,6 +1016,8 @@ export default function MessageList({
   // Scrolling doesn't change that position; content changing above the row does, and that
   // difference is exactly how far to scroll to keep the row still.
   const anchor = useRef(null);
+  // Scrolled far up from the newest message (JUMP_TO_PRESENT_AFTER_VIEWPORTS).
+  const [farFromBottom, setFarFromBottom] = useState(false);
 
   const latest = useRef({ hasMore, loadMoreMessages, hasNewer, loadNewerMessages, messages, hoveredMsgId, setHoveredMsgId, isMobile, onRemovePreviews });
   latest.current = { hasMore, loadMoreMessages, hasNewer, loadNewerMessages, messages, hoveredMsgId, setHoveredMsgId, isMobile, onRemovePreviews };
@@ -1198,6 +1206,27 @@ export default function MessageList({
     if (below < scroller.clientHeight * LOAD_OLDER_WITHIN_VIEWPORTS) load();
   }, []);
 
+  const measureFarFromBottom = useCallback(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    setFarFromBottom(below > scroller.clientHeight * JUMP_TO_PRESENT_AFTER_VIEWPORTS);
+  }, []);
+
+  const jumpToPresent = () => {
+    if (latest.current.hasNewer) {
+      onJumpToPresent?.();
+      return;
+    }
+    follow(true);
+    const scroller = scrollerRef.current;
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+      lastScrollTop.current = scroller.scrollTop;
+    }
+    setFarFromBottom(false);
+  };
+
   // Older history after a jump isn't the bottom to follow.
   useLayoutEffect(() => {
     if (hasNewer) follow(false);
@@ -1231,6 +1260,7 @@ export default function MessageList({
     // the same frame as this scroll): correct that before recording the new position.
     if (!pinnedToBottom.current) keepAnchorInPlace();
     rememberAnchor();
+    measureFarFromBottom();
     maybeLoadOlder();
     maybeLoadNewer();
   };
@@ -1249,10 +1279,11 @@ export default function MessageList({
     lastRowKey.current = lastKey;
     keepAnchorInPlace();
     rememberAnchor();
+    measureFarFromBottom();
     // Keep fetching until the viewport is filled or history runs out.
     maybeLoadOlder();
     rehover();
-  }, [messages, hasMore, user.id, follow, keepAnchorInPlace, rememberAnchor, maybeLoadOlder, rehover]);
+  }, [messages, hasMore, user.id, follow, keepAnchorInPlace, rememberAnchor, measureFarFromBottom, maybeLoadOlder, rehover]);
 
   // Rows changing size (images/videos loading, code highlighting, edits), and the list itself
   // changing height (keyboard or mobile emoji panel opening). ResizeObserver callbacks run
@@ -1262,13 +1293,14 @@ export default function MessageList({
       measureBottomSlack();
       keepAnchorInPlace();
       rememberAnchor();
+      measureFarFromBottom();
       lastListHeight.current = scrollerRef.current?.clientHeight ?? null;
       rehover();
     });
     observer.observe(contentRef.current);
     observer.observe(scrollerRef.current);
     return () => observer.disconnect();
-  }, [measureBottomSlack, keepAnchorInPlace, rememberAnchor, rehover]);
+  }, [measureBottomSlack, keepAnchorInPlace, rememberAnchor, measureFarFromBottom, rehover]);
 
   // The "New" divider goes above the first message from `newFrom` on (useNewDivider).
   const newIndex = useMemo(
@@ -1277,39 +1309,48 @@ export default function MessageList({
   );
 
   return (
-    <div
-      className={`message-scroller${focusedMsgId != null ? ' has-focused-message' : ''}`}
-      ref={scrollerRef}
-      onScroll={handleScroll}
-    >
-      <div className="message-scroller-content" ref={contentRef}>
-        {/* What comes before the first message (a thread's start), once history reaches it. */}
-        {head && !hasMore && <div data-key="list-head">{head}</div>}
-        {messages.map((msg, i) => (
-          <div key={rowKey(msg)} data-key={rowKey(msg)}>
-            {i === newIndex
-              ? <NewDivider time={startsNewDay(messages[i - 1], msg, { hasMore }) ? rowTime(msg) : null} />
-              : startsNewDay(messages[i - 1], msg, { hasMore }) && <DayDivider time={rowTime(msg)} />}
-            {/* A poll's result when it closed, a pin, a call; group DMs: membership changes, between the messages. */}
-            {msg.system === 'poll_end'
-              ? <PollEndRow msg={msg} {...rowProps} {...rowState(msg)} />
-              : msg.system === 'pin'
-              ? <PinNotice msg={msg} onJump={onJumpToMessage} onShowPins={onShowPins} />
-              : msg.system === 'call'
-              ? <CallLogNotice msg={msg} meId={user?.id} />
-              : msg.system === 'thread'
-              ? <ThreadStartNotice msg={msg} />
-              : msg.system === 'member_join' || msg.system === 'member_leave'
-              ? <JoinLogNotice msg={msg} onOpenProfile={openProfile} />
-              : msg.system
-              ? <p className="message-system">{msg.text}</p>
-              : (msg.webhook_id ? blockedWebhooks.has(Number(msg.webhook_id)) : blocked.has(Number(msg.sender_id)))
-              ? <BlockedMessage><MessageRow msg={msg} grouped={false} {...rowProps} {...rowState(msg)} /></BlockedMessage>
-              : <MessageRow msg={msg} grouped={i !== newIndex && continuesGroup(messages[i - 1], msg)} {...rowProps} {...rowState(msg)} />}
-          </div>
-        ))}
+    <>
+      <div
+        className={`message-scroller${focusedMsgId != null ? ' has-focused-message' : ''}`}
+        ref={scrollerRef}
+        onScroll={handleScroll}
+      >
+        <div className="message-scroller-content" ref={contentRef}>
+          {/* What comes before the first message (a thread's start), once history reaches it. */}
+          {head && !hasMore && <div data-key="list-head">{head}</div>}
+          {messages.map((msg, i) => (
+            <div key={rowKey(msg)} data-key={rowKey(msg)}>
+              {i === newIndex
+                ? <NewDivider time={startsNewDay(messages[i - 1], msg, { hasMore }) ? rowTime(msg) : null} />
+                : startsNewDay(messages[i - 1], msg, { hasMore }) && <DayDivider time={rowTime(msg)} />}
+              {/* A poll's result when it closed, a pin, a call; group DMs: membership changes, between the messages. */}
+              {msg.system === 'poll_end'
+                ? <PollEndRow msg={msg} {...rowProps} {...rowState(msg)} />
+                : msg.system === 'pin'
+                ? <PinNotice msg={msg} onJump={onJumpToMessage} onShowPins={onShowPins} />
+                : msg.system === 'call'
+                ? <CallLogNotice msg={msg} meId={user?.id} />
+                : msg.system === 'thread'
+                ? <ThreadStartNotice msg={msg} />
+                : msg.system === 'member_join' || msg.system === 'member_leave'
+                ? <JoinLogNotice msg={msg} onOpenProfile={openProfile} />
+                : msg.system
+                ? <p className="message-system">{msg.text}</p>
+                : (msg.webhook_id ? blockedWebhooks.has(Number(msg.webhook_id)) : blocked.has(Number(msg.sender_id)))
+                ? <BlockedMessage><MessageRow msg={msg} grouped={false} {...rowProps} {...rowState(msg)} /></BlockedMessage>
+                : <MessageRow msg={msg} grouped={i !== newIndex && continuesGroup(messages[i - 1], msg)} {...rowProps} {...rowState(msg)} />}
+            </div>
+          ))}
+        </div>
+        {profileFor && <ProfilePopover user={profileFor.user} webhook={profileFor.webhook} imported={profileFor.imported} anchor={profileFor.anchor} onClose={closeProfile} />}
       </div>
-      {profileFor && <ProfilePopover user={profileFor.user} webhook={profileFor.webhook} imported={profileFor.imported} anchor={profileFor.anchor} onClose={closeProfile} />}
-    </div>
+      {/* Over the bottom of the list (outside the scroller, so it adds no height to scroll). */}
+      {(hasNewer || farFromBottom) && (
+        <div className="jump-to-present" role="status">
+          <span>{t('chat.pane.viewingOlder')}</span>
+          <button type="button" onClick={jumpToPresent}>{t('chat.pane.jumpToPresent')}</button>
+        </div>
+      )}
+    </>
   );
 }
