@@ -6,7 +6,7 @@
    - the typing dots are three lights, the New line is a garland of them ending in a gift tag,
      and the day separators are the same garland;
    - mention counts are baubles, ruby or gold;
-   - the online status glows, channel icons take the lights' colours.
+   - channel icons take the lights' colours (online status diamonds stay plain, 2026-12-04).
    The lights' colours are its own (--xmas-*, not --vc-* tokens: no other theme has them). */
 
 :root[data-theme="christmas"] {
@@ -229,12 +229,6 @@
   --xmas-ball: var(--xmas-bauble-gold);
   --xmas-ball-deep: var(--xmas-bauble-gold-deep);
   color: var(--xmas-on-bauble-gold);
-}
-
-/* ---- Online: a green light, glowing. */
-:root[data-theme="christmas"] .status-icon.online {
-  background: radial-gradient(circle at 40% 40%, color-mix(in srgb, var(--xmas-shine) 70%, transparent) 0 18%, var(--vc-online) 60%);
-  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--vc-online) 60%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

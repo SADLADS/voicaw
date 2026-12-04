@@ -426,6 +426,10 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   message box, a wreath speaking ring and holly on the open channel were mocked up and skipped.
   So was the New line as gift ribbon (satin, with a bow, curling); instead the day separators
   became the same light garland as the New line.
+  On 2026-12-04 the glowing online status went: the user found the green glow odd next to the
+  plain idle and offline diamonds. Mocked up and passed over: fairy-light diamonds (lit, dim,
+  unlit), faceted gem diamonds, and other shapes (baubles, bulbs, stars, little trees, a star,
+  moon and ring per status). Status diamonds are plain, as in every other theme.
 - **Halloween decorations** (decided 2026-12-04, see Halloween under Themes in `docs/client.md`): the user kept
   Halloween's colours (Pumpkin Patch, over Witching Hour, Blood Moon and Graveyard Fog mocked up
   as alternatives) and chose these decorations, like Christmas's: a bent-tip witch hat on the
