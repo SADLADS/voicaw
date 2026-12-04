@@ -1319,6 +1319,14 @@ pre code {
   font-weight: 400;
 }
 
+/* Double-click on a message: the emoji it reacts with, after its choices. */
+.double-click-emoji {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px 26px;
+}
+
 /* An on/off setting: its name on the left, a switch on the right, its description under it. */
 .settings-card > .settings-toggle:has(> input[type="checkbox"]) {
   display: flex;

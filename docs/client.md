@@ -325,6 +325,19 @@
   (localStorage `messageDisplay`, never sent), put on `<html>` as `data-message-display`; the
   layout is CSS (dms.css, COMPACT MESSAGES) but for MessageList giving follow-up lines their name
   and a short time column in compact.
+- **Double-click on a message** (`utils/messageDoubleClick.js`, Settings → Appearance →
+  Double-click on a message, `MessageDoubleClickSettings.jsx`, 2026-12-04): Nothing (the
+  default), Reply, or React with an emoji picked there (any, custom ones too; 👍 until one is
+  picked, and picking one also chooses React). React toggles: a second double-click takes your
+  reaction off (and without Add Reactions it only takes one off). Per device (localStorage
+  `messageDoubleClick`, JSON `{ action, emoji }`, never sent). MessageRow uses
+  `hooks/useDoubleTap.js`: with a mouse the browser's dblclick, its second mousedown cancelled so
+  the word isn't selected as well (dragging and triple-clicking still select); on a touch screen
+  two taps (clicks) within 350 ms and 30 px, so long presses, swipes and scrolls never count, and
+  the touch screen's own dblclick is ignored. Clicks on links, buttons (reactions, spoilers,
+  mentions, the hover menu), pictures, videos, code and the inline editor never count. Message
+  rows on phones have `touch-action: manipulation` (no double-tap zoom). Only ordinary message
+  rows (not "poll ended" or other notices), and only once the message is sent.
 - **Themes** (`utils/theme.js`, Settings → Appearance, `ThemeSettings.jsx`): Dark (default),
   Light, Ol' Familiar, Halloween, Christmas, Slack or Match system (follows `prefers-color-scheme` live, light or dark),
   **per device only**

@@ -25,6 +25,8 @@ import defaultAvatar from '../assets/images/default.png';
 import { useLongPress } from '../hooks/useLongPress';
 import { openPersonMenu } from '../utils/personMenu';
 import { useSwipeToReply } from '../hooks/useSwipeToReply';
+import { useDoubleTap } from '../hooks/useDoubleTap';
+import { useMessageDoubleClick } from '../utils/messageDoubleClick';
 import InlineMessageEdit from './InlineMessageEdit';
 import { isVoiceMessage, placeholderIdFromUrl, summarizeAttachments } from '../utils/attachmentMarkup';
 import { useEmojiIndex } from '../emoji/emojiContext';
@@ -396,6 +398,11 @@ function HoverQuickReactions({ msg, userId, onToggle }) {
   );
 }
 
+// Whether `userId` has reacted to `msg` with `emoji` (one they have can always be taken off).
+function hasMyReaction(msg, userId, emoji) {
+  return (msg.reactions ?? []).some((r) => r.user_id === userId && r.emoji === emoji);
+}
+
 // Memoised: MessageList gives each row only what concerns it (whether its menu shows, it's
 // focused, edited or replied to) and the same functions every render, so a row redraws only
 // when its message or what it shows changes, not on every hover, picker, reply or new message.
@@ -524,6 +531,15 @@ const MessageRow = memo(function MessageRow({
   const sent = msg.status !== 'pending' && msg.status !== 'failed';
   const canReact = Boolean(onToggleReaction) && sent && !ephemeral;
   const pinned = Boolean(msg.pinned_at);
+  // Settings → Appearance → Double-click on a message (per device, utils/messageDoubleClick.js):
+  // nothing, reply, or toggle your reaction with the chosen emoji. A double tap on a phone too.
+  const doubleClick = useMessageDoubleClick();
+  const doubleClickDoes = !sent || ephemeral || editing ? null
+    : doubleClick.action === 'reply' && canReply ? () => handleReply(msg)
+      : doubleClick.action === 'react' && canReact && (canAddReactions || hasMyReaction(msg, user.id, doubleClick.emoji))
+        ? () => onToggleReaction(msg, doubleClick.emoji)
+        : null;
+  const doubleTap = useDoubleTap(() => doubleClickDoes?.(), { enabled: Boolean(doubleClickDoes) });
   // Pinned: a pin by the time (or after the text, without a header).
   const pinMark = pinned ? (
     <Icon icon={faThumbtack} className="message-pinned" title={t('chat.message.pinned')} aria-label={t('chat.message.pinned')} />
@@ -561,8 +577,12 @@ const MessageRow = memo(function MessageRow({
       onMouseEnter={() => setHoveredMsgId(msg.id)}
       onMouseLeave={() => setHoveredMsgId(null)}
       onContextMenu={onContextMenu}
-      onClick={(e) => { if (cannotHover()) flashRow(e.currentTarget, 'tap-highlight'); }}
+      onClick={(e) => {
+        if (cannotHover()) flashRow(e.currentTarget, 'tap-highlight');
+        doubleTap.tap(e);
+      }}
       {...longPress}
+      {...doubleTap.props}
     >
       <InteractionHeader interaction={msg.interaction} />
       {parent && (

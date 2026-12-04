@@ -106,6 +106,10 @@
         "title": "Message display",
         "keywords": "compact cosy cozy messages pictures avatars dense layout spacing"
       },
+      "messageDoubleClick": {
+        "title": "Double-click on a message",
+        "keywords": "double click double tap tap twice reply react reaction emoji quick shortcut gesture"
+      },
       "pictureInPicture": {
         "title": "Picture in picture",
         "keywords": "pip picture in picture video corner mini player pop out floating keep playing scroll"
@@ -778,6 +782,17 @@
       "cozyHint": "Profile pictures, with the name and time above each group of messages.",
       "compact": "Compact",
       "compactHint": "No profile pictures: the time, name and message on one line, so more fit on screen."
+    },
+    "messageDoubleClick": {
+      "title": "Double-click on a message",
+      "none": "Nothing",
+      "noneHint": "Double-clicking selects a word, as anywhere else.",
+      "reply": "Reply",
+      "replyHint": "Starts a reply to the message.",
+      "react": "React",
+      "reactHint": "Adds your reaction with the emoji below, or takes it off if it's already there.",
+      "emoji": "Emoji to react with",
+      "hint": "On a touch screen, it's a double tap. Saved on this device only."
     },
     "pip": {
       "title": "Picture in picture",
