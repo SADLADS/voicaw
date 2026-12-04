@@ -426,6 +426,18 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   message box, a wreath speaking ring and holly on the open channel were mocked up and skipped.
   So was the New line as gift ribbon (satin, with a bow, curling); instead the day separators
   became the same light garland as the New line.
+- **Halloween decorations** (decided 2026-12-04, see Halloween under Themes in `docs/client.md`): the user kept
+  Halloween's colours (Pumpkin Patch, over Witching Hour, Blood Moon and Graveyard Fog mocked up
+  as alternatives) and chose these decorations, like Christmas's: a bent-tip witch hat on the
+  bird, candy-corn pips, open-guild bar and channel unread pills, thin orange drips off the new-messages line and the date
+  separators (five and three a side, fewer on phones; not a slime-green drip between sidebar
+  sections, which stay plain), bubbling typing
+  dots (no cauldron: too big) and a glowing speaking ring. Dropped: a toe-tag "NEW" (read as a
+  gift tag), lanterns, bats, a spider, headstones, candles and a moon as dividers, a ghost on
+  "Jump to present", cobwebs, a witch-hat owner crown, a bat spinner and bats from pumpkin
+  reactions. The same day the user decided the bird never changes colour: `--vc-logo` is the
+  bird yellow in every theme (Halloween's pumpkin and Slack's yellow bird went); themes
+  decorate it instead.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

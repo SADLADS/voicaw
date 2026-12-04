@@ -435,9 +435,24 @@
     Familiar. Night-purple neutrals, pumpkin orange accent (white on it 5:1), candlelight
     yellow for attention and mention counts, orange unread markers, witch-purple links, slime
     green online, blood red errors; warnings are a pale amber so they don't read as the accent.
-    The rail's bird logo goes the same pumpkin: it's drawn as a CSS mask of
-    `logo-no-border.svg` filled with `--vc-logo` (the bird yellow in every other theme), so a
-    theme can recolour it. Colours only: no decorations.
+    The rail's bird logo is drawn as a CSS mask of `logo-no-border.svg` filled with
+    `--vc-logo`; it was pumpkin here until 2026-12-04, when the bird became the bird yellow in
+    every theme (it never changes colour; Slack's was its own yellow too), so the token stays but no
+    theme recolours it. Since 2026-12-04 Halloween has decorations too, all in `halloween.css`
+    (loaded after `christmas.css`, every rule under `:root[data-theme="halloween"]`, every colour
+    a `--vc-*` token but the hat's): the rail's bird wears a bent-tip witch hat,
+    `logo-halloween-hat.svg` drawn as `.rail-bird::after` in the bird's own coordinates as
+    Christmas's Santa hat is (viewBox the logo's, raised 104.5) and turning with it; the hat is
+    tall, so in the first slot the bird is 34px and 7px lower. The rail's pips and channel and
+    thread unread pills are candy corn (`--vc-fg`, `--vc-unread`, `--vc-accent`, tip to base).
+    The New line is the unread orange (not red) with a plain NEW pill, the line before the pill
+    2px with five thin drips hanging off it (three below 600px), and the day separators are the
+    same orange with three drips on each half (two below 600px): one mask shape,
+    `halloween-drip.svg`, at several positions and lengths (each day-separator half is masked to
+    its 2px line plus its drips). Typing dots are `--vc-online` bubbles that rise and pop; the
+    avatar speaking ring (`.user-avatar.speaking`) breathes a soft glow (voice tiles keep their
+    plain ring). Sidebar section dividers stay plain. Nothing moves under
+    `prefers-reduced-motion`.
   - **Christmas** (`data-theme="christmas"`, added 2026-10-28, reworked 2026-12-03 as
     "Evergreen"): dark underneath like Halloween. Pine-green neutrals, holly green for what you
     can do, star gold for attention, ruby mention counts, frosty blue links. Unlike the other
@@ -459,7 +474,7 @@
     layout or feature changes). Light underneath (`BASES`: Bootstrap light, light code
     highlighting, which now follows `data-bs-theme="light"` rather than the theme's name): a white
     chat in Slack's neutral greys, its green (`#007a5a`) for what you can do, blue links,
-    red counts, unread markers and errors, its yellow for mentions and the bird. The left side
+    red counts, unread markers and errors, its yellow for mentions (the bird keeps the bird yellow). The left side
     (rail, the column beside it, the user card) is its aubergine: a second block sets the same
     tokens again on `.sidebar-wrapper` (and the picture's rail and sidebar), white text, a
     lighter aubergine for the open row, white unread markers, a light red for Log Out, and
