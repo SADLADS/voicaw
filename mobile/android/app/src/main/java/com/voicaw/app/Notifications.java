@@ -12,6 +12,8 @@ import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
@@ -25,6 +27,8 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,6 +51,13 @@ final class Notifications {
     static final String EXTRA_ANSWER = "voicaw.answer";
     static final String EXTRA_ANSWER_UNTIL = "voicaw.answerUntil";
     static final String EXTRA_CALL_ID = "voicaw.callId";
+
+    // Every chat's notification is in one group, under a summary of our own (updateSummary).
+    // Left ungrouped, Android bundles an app's notifications itself once there are a few, under a
+    // summary that opens the app's launcher intent: tapping that bundle opened whatever chat was
+    // last on screen, not one of theirs.
+    static final String GROUP = "voicaw.chats";
+    private static final String SUMMARY_TAG = "summary";
 
     // How long a call rings (server/calls.js RING_MS), in case its "missed" push never comes.
     static final long RING_MS = 45_000;
@@ -121,6 +132,7 @@ final class Notifications {
                 JSONArray tags = payload.optJSONArray("tags");
                 int count = tags == null ? 0 : tags.length();
                 for (int i = 0; i < count; i++) NotificationManagerCompat.from(context).cancel(tags.optString(i), 0);
+                updateSummary(context);
                 PushLog.add(context, type, "took down " + count);
                 return;
             }
@@ -182,6 +194,74 @@ final class Notifications {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
 
+    private static Bundle urlExtra(String url) {
+        Bundle extras = new Bundle();
+        extras.putString(EXTRA_URL, url);
+        return extras;
+    }
+
+    /** A chat's notification in the shade: when it was posted, the page it opens, its title. */
+    static final class Shown {
+        final long postedAt;
+        final String url;
+        final CharSequence title;
+
+        Shown(long postedAt, String url, CharSequence title) {
+            this.postedAt = postedAt;
+            this.url = url;
+            this.title = title;
+        }
+    }
+
+    /** The newest of them (the summary opens its chat), or null if there are none. */
+    static Shown newest(List<Shown> shown) {
+        Shown newest = null;
+        for (Shown each : shown) if (newest == null || each.postedAt > newest.postedAt) newest = each;
+        return newest;
+    }
+
+    /**
+     * Puts the group's summary up to date with the chats' notifications still in the shade, or
+     * takes it down once there are none. Tapping it (the group collapsed) opens the newest one's
+     * chat; it isn't auto-cancelled, since Android would take the whole group down with it, so the
+     * others stay until they're read. Called whenever one is shown or taken down, and when the
+     * app comes to the front (a tapped notification goes by itself, leaving the summary).
+     */
+    static void updateSummary(Context context) {
+        try {
+            List<Shown> shown = new ArrayList<>();
+            for (StatusBarNotification each : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+                Notification notification = each.getNotification();
+                if (!GROUP.equals(notification.getGroup()) || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+                String url = notification.extras.getString(EXTRA_URL);
+                if (url == null) continue;
+                shown.add(new Shown(each.getPostTime(), url, notification.extras.getCharSequence(Notification.EXTRA_TITLE)));
+            }
+            Shown newest = newest(shown);
+            if (newest == null) {
+                NotificationManagerCompat.from(context).cancel(SUMMARY_TAG, 0);
+                return;
+            }
+            NotificationCompat.InboxStyle lines = new NotificationCompat.InboxStyle();
+            for (Shown each : shown) if (each.title != null) lines.addLine(each.title);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.notification))
+                .setContentTitle(newest.title)
+                .setStyle(lines)
+                .setGroup(GROUP)
+                .setGroupSummary(true)
+                // Only the chats' own notifications alert, never the summary.
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setContentIntent(PendingIntent.getActivity(context, SUMMARY_TAG.hashCode(), openApp(context, newest.url), flags()));
+            post(context, SUMMARY_TAG, MESSAGES, builder.build());
+        } catch (Exception e) {
+            Log.w(TAG, "Couldn't update the notifications' summary", e);
+        }
+    }
+
     static int flags() {
         return PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
     }
@@ -202,6 +282,8 @@ final class Notifications {
             .setAutoCancel(true)
             .setCategory("call".equals(type) ? NotificationCompat.CATEGORY_MISSED_CALL : NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup(GROUP)
+            .addExtras(urlExtra(url))
             .setContentIntent(PendingIntent.getActivity(context, tag.hashCode(), openApp(context, url), flags()));
         long timestamp = payload.optLong("timestamp", 0);
         if (timestamp > 0) builder.setWhen(timestamp * 1000).setShowWhen(true);
@@ -212,6 +294,7 @@ final class Notifications {
         Bitmap picture = loadPicture(context, rendered != null ? rendered.optString("icon", null) : null, PICTURE_MS);
         if (picture != null) builder.setLargeIcon(picture);
         String posted = post(context, tag, channel, builder.build());
+        if (posted == null) updateSummary(context);
         return posted == null ? (silent ? "shown silently (the app was open)" : "shown") : posted;
     }
 

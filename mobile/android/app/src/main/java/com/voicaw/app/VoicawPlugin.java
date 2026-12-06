@@ -76,11 +76,13 @@ public class VoicawPlugin extends Plugin {
 
     /**
      * Back in front, also from Android's microphone question: the ongoing-call service, if it
-     * couldn't start when the page asked.
+     * couldn't start when the page asked; and the notifications' summary.
      */
     @Override
     protected void handleOnResume() {
         CallService.retry(getContext());
+        // A tapped notification went by itself: the summary follows if it was the last one.
+        Notifications.updateSummary(getContext());
     }
 
     /** A notification was tapped, or something shared to the app (also the intent that started it). */

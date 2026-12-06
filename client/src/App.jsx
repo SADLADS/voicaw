@@ -56,11 +56,9 @@ function SWMessageHandler() {
     if ('serviceWorker' in navigator) {
       const handler = (event) => {
         if (event.data?.action === 'navigate' && event.data.url) {
-          if (window.location.hash) {
-            navigate(`#${event.data.url}`);
-          } else {
-            navigate(event.data.url);
-          }
+          // A path, whichever router (HashRouter puts it after the # itself). Prefixing a # when
+          // the address had one (a Settings section) only changed the hash: the page stayed.
+          navigate(event.data.url);
           showContent();
         }
       };
