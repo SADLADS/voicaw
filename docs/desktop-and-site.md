@@ -681,7 +681,11 @@ native bridge. Check real behaviour on a phone.
   settings): Messages, Mentions, Incoming calls, Missed calls, Ongoing call. One notification per
   conversation (its tag), cancelled by a `notification_clear` push once that chat is read on any
   device (reaction notifications once it's on screen) (see Clearing read chats in `docs/realtime.md`); silent while the app is in front (the
-  page plays its sounds). A token
+  page plays its sounds). The chats' notifications are one group (`Notifications.GROUP`) under a
+  summary of the app's own (`updateSummary`, kept in step whenever one is shown or taken down and
+  when the app comes to the front): tapping the collapsed group opens the newest one's chat.
+  Ungrouped, Android bundled them itself once there were a few, under a summary that opens the
+  launcher intent, so tapping the bundle opened whatever chat was last on screen (2026-12-06). A token
   Firebase drops is forgotten (`UNREGISTERED`); a new token is registered the next time the app
   opens. Every logout (`forgetLogin`) also sets a "logged out" flag in the app's private
   storage (`setAndroidLoggedOut`, `PushService.setLoggedOut`), and PushService drops every push

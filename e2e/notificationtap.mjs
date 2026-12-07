@@ -26,6 +26,21 @@ function fakeAndroid() {
     setOngoing: () => undefined,
     clearOngoing: () => undefined,
     stopRinging: () => undefined,
+    // The native side making the page's API requests (ApiLogin.java); here the browser's own
+    // cookie stands in for the login it keeps (as in android.mjs).
+    apiRequest: async ({ request }) => {
+      const r = JSON.parse(request);
+      const headers = { ...r.headers };
+      delete headers['User-Agent'];
+      const body = r.bodyBase64 ? Uint8Array.from(atob(r.bodyBase64), (c) => c.charCodeAt(0)) : r.body;
+      try {
+        const res = await fetch(r.url, { method: r.method, headers, body: ['GET', 'HEAD'].includes(r.method) ? undefined : body, credentials: 'include' });
+        return { status: res.status, statusText: res.statusText, headers: Object.fromEntries(res.headers), body: await res.text() };
+      } catch {
+        return { error: 'network' };
+      }
+    },
+    forgetApiLogin: () => undefined,
   };
   const emit = (event, data) => {
     const now = [...(listeners[event]?.values() ?? [])];
@@ -153,6 +168,17 @@ try {
   check(await paneShowing(page) === 'list', 'phone: back shows the list');
   await tap(`/dm/${carol.id}`, 'from the list, a DM');
   await tap(`/dm/${carol.id}`, 'the chat already open, its own notification');
+  // With something over the chat that keeps its own history entry (useBackCloses).
+  for (const [button, what] of [['.attach-button', 'the + panel'], ['.emoji-button', 'the emoji panel']]) {
+    await page.goto(`${BASE}/dm/${bob.id}`);
+    await page.waitForSelector('#dm-input');
+    await page.waitForTimeout(500);
+    await page.click(button);
+    await page.waitForTimeout(600);
+    await tap(`/dm/${carol.id}`, `${what} open, a DM`);
+    await page.waitForTimeout(1000);
+    check(await path(page) === `/dm/${carol.id}`, `phone: ${what} open, still there a second later (at ${await path(page)})`);
+  }
   await page.goto(`${BASE}/settings`);
   await page.waitForTimeout(500);
   await tap(`/dm/${bob.id}`, 'from Settings, a DM');
