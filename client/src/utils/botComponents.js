@@ -50,7 +50,7 @@ export function selectChoices(component, { names = {}, roles = {}, channels = []
   if (component.type === COMPONENT.USER_SELECT) return users;
   if (component.type === COMPONENT.ROLE_SELECT) return roleList;
   if (component.type === COMPONENT.MENTIONABLE_SELECT) return [...users, ...roleList];
-  // Channel selects: text, voice and threads, or as `channel_types` says (list channels only then).
+  // Channel selects: text, voice and threads, or as `channel_types` says (list and document channels only then).
   return channels
     .filter((c) => channelTypeAllowed(c.type, component.channel_types))
     .map((c) => ({ value: String(c.id), label: c.name, kind: 'channel', channelType: c.type }));

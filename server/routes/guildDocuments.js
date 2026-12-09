@@ -8,6 +8,7 @@ const { releaseUploads } = require('../uploads');
 const levels = require('../guildLevels');
 const collab = require('../documentCollab');
 const { limit } = require('../guildLimits');
+const { ActionError, withActionErrors } = require('../actionError');
 const {
   MAX_TITLE,
   MAX_CONTENT,
@@ -77,26 +78,31 @@ const mayChange = (req) => editing(req.access.permissions, req.document, req.use
 
 const event = (access, type, fields) => ({ type, guildId: access.channel.guild_id, channelId: access.channel.id, ...fields });
 
-async function announceCard(access, documentId) {
-  await sendToChannel(access.channel, event(access, 'guild_document_upsert', { document: await documentCard(documentId) }));
+async function announceCard(access, documentId, extra = {}) {
+  await sendToChannel(access.channel, event(access, 'guild_document_upsert', { document: await documentCard(documentId), ...extra }));
 }
 
-// The feed: every document, newest first, without its content (`content_start` instead).
-router.get('/channels/:channelId/documents', authenticateJWT, requireDocChannel, async (req, res) => {
-  res.json(await channelDocuments(req.access.channel.id));
-});
+// ---- Actions ----
+// Shared by the routes below and the bot API (routes/botApi.js): each takes the channel's access
+// ({ channel, permissions }, as docChannelAccess gives it) and the acting user's id, and throws
+// ActionError when refused.
 
-// { title, cover?, content?, open_editing? }
-router.post('/channels/:channelId/documents', authenticateJWT, limit('documents'), requireDocChannel, async (req, res) => {
-  if (!has(req.access.permissions, PERMISSIONS.CREATE_DOCUMENTS)) return forbidden(res);
-  const title = cleanTitle(req.body?.title);
-  if (!title) return res.status(400).json({ error: `Titles are 1–${MAX_TITLE} characters` });
-  const content = cleanContent(req.body?.content ?? '');
-  if (content === null) return res.status(400).json({ error: `Documents are at most ${MAX_CONTENT} characters` });
-  const cover = cleanCover(req.body?.cover);
-  if (cover === false) return res.status(400).json({ error: 'Invalid cover image' });
+const refused = () => new ActionError(403, "You don't have permission to do that");
+const titleError = () => new ActionError(400, `Titles are 1–${MAX_TITLE} characters`);
+const contentError = () => new ActionError(400, `Documents are at most ${MAX_CONTENT} characters`);
+const coverError = () => new ActionError(400, 'Invalid cover image');
 
-  const { channel } = req.access;
+// { title, cover?, content?, open_editing? }. Resolves to the new document.
+async function createDocument(access, actorId, body = {}) {
+  if (!has(access.permissions, PERMISSIONS.CREATE_DOCUMENTS)) throw refused();
+  const title = cleanTitle(body.title);
+  if (!title) throw titleError();
+  const content = cleanContent(body.content ?? '');
+  if (content === null) throw contentError();
+  const cover = cleanCover(body.cover);
+  if (cover === false) throw coverError();
+
+  const { channel } = access;
   const id = await db.transaction(async () => {
     const { count } = await db.get('SELECT COUNT(*) AS count FROM guild_documents WHERE channel_id = ?', [channel.id]);
     if (count >= MAX_DOCUMENTS_PER_CHANNEL) return null;
@@ -104,91 +110,151 @@ router.post('/channels/:channelId/documents', authenticateJWT, limit('documents'
     const { lastID } = await db.run(
       `INSERT INTO guild_documents (channel_id, title, cover, content, created_by, created_at, updated_by, updated_at, open_editing)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [channel.id, title, cover ?? null, content, req.user.id, at, req.user.id, at, req.body?.open_editing ? 1 : 0]
+      [channel.id, title, cover ?? null, content, actorId, at, actorId, at, body.open_editing ? 1 : 0]
     );
     await linkDocumentUploads(lastID);
     return lastID;
   });
-  if (!id) return res.status(400).json({ error: `A channel holds at most ${MAX_DOCUMENTS_PER_CHANNEL} documents` });
-  await announceCard(req.access, id);
-  await levels.award(channel.guild_id, req.user.id, 'documentCreated', { per: `document:${req.user.id}` });
-  res.status(201).json(await getDocument(id));
-});
-
-router.get('/documents/:documentId', authenticateJWT, requireDocument, (req, res) => {
-  res.json(req.document);
-});
+  if (!id) throw new ActionError(400, `A channel holds at most ${MAX_DOCUMENTS_PER_CHANNEL} documents`);
+  // `created` tells the bot gateway a new document from a changed one (the app needn't know).
+  await announceCard(access, id, { created: true });
+  await levels.award(channel.guild_id, actorId, 'documentCreated', { per: `document:${actorId}` });
+  return getDocument(id);
+}
 
 // { version, title?, cover?, content?, open_editing? }: `version` is the one the edit started
-// from. Anything the live session (if any) hasn't saved yet counts as a newer save; a save that
-// goes through ends the session (its editors load the document again).
-router.patch('/documents/:documentId', authenticateJWT, requireDocument, async (req, res) => {
-  if (!mayChange(req)) return forbidden(res);
-  const body = req.body ?? {};
+// from (409 with the newer `document` when someone saved since). Anything the live session (if
+// any) hasn't saved yet counts as a newer save; a save that goes through ends the session (its
+// editors load the document again). With `versionOptional` (the bot API) a missing `version`
+// means "whatever is saved now". Resolves to the document.
+async function updateDocument(access, document, actorId, body = {}, { versionOptional = false } = {}) {
+  if (!editing(access.permissions, document, actorId)) throw refused();
   const changes = {};
   if (body.open_editing !== undefined) {
-    if (!mayManage(req)) return forbidden(res);
+    if (!managing(access.permissions, document, actorId)) throw refused();
     changes.open_editing = body.open_editing ? 1 : 0;
   }
   if (body.title !== undefined) {
     changes.title = cleanTitle(body.title);
-    if (!changes.title) return res.status(400).json({ error: `Titles are 1–${MAX_TITLE} characters` });
+    if (!changes.title) throw titleError();
   }
   if (body.content !== undefined) {
     changes.content = cleanContent(body.content);
-    if (changes.content === null) return res.status(400).json({ error: `Documents are at most ${MAX_CONTENT} characters` });
+    if (changes.content === null) throw contentError();
   }
   const cover = cleanCover(body.cover);
-  if (cover === false) return res.status(400).json({ error: 'Invalid cover image' });
+  if (cover === false) throw coverError();
   if (cover !== undefined) changes.cover = cover;
-  if (!Number.isInteger(body.version)) return res.status(400).json({ error: 'Missing version' });
+  const versionGiven = body.version !== undefined && body.version !== null;
+  if (versionGiven ? !Number.isInteger(body.version) : !versionOptional) throw new ActionError(400, 'Missing version');
 
-  await collab.flush(req.document.id);
+  await collab.flush(document.id);
+  const version = versionGiven
+    ? body.version
+    : (await db.get('SELECT version FROM guild_documents WHERE id = ?', [document.id]))?.version;
   const saved = await db.transaction(async () => {
     const sets = Object.keys(changes).map((column) => `${column} = ?`);
     const { changes: updated } = await db.run(
       `UPDATE guild_documents SET ${[...sets, 'updated_by = ?', 'updated_at = ?', 'version = version + 1'].join(', ')}
        WHERE id = ? AND version = ?`,
-      [...Object.values(changes), req.user.id, now(), req.document.id, body.version]
+      [...Object.values(changes), actorId, now(), document.id, version]
     );
-    if (updated) await linkDocumentUploads(req.document.id);
+    if (updated) await linkDocumentUploads(document.id);
     return updated > 0;
   });
   if (saved) releaseUploads();
   if (!saved) {
-    return res.status(409).json({
-      error: 'Someone else saved this document since you opened it',
-      document: await getDocument(req.document.id),
-    });
+    const newer = await getDocument(document.id);
+    if (!newer) throw new ActionError(404, 'Document not found');
+    throw new ActionError(409, 'Someone else saved this document since you opened it', null, { document: newer });
   }
-  await collab.closeSession(req.document.id);
-  const document = await getDocument(req.document.id);
-  await sendToChannel(req.access.channel, event(req.access, 'guild_document_update', { document }));
-  await announceCard(req.access, req.document.id);
-  res.json(document);
-});
+  await collab.closeSession(document.id);
+  const updated = await getDocument(document.id);
+  await sendToChannel(access.channel, event(access, 'guild_document_update', { document: updated }));
+  await announceCard(access, document.id);
+  return updated;
+}
 
 // With its replies and reactions. In the audit log like a message delete (never its text).
-router.delete('/documents/:documentId', authenticateJWT, requireDocument, async (req, res) => {
-  if (!mayManage(req)) return forbidden(res);
-  const { channel } = req.access;
-  await collab.closeSession(req.document.id);
+// Resolves to the ids of the replies deleted with it.
+async function deleteDocument(access, document, actorId) {
+  if (!managing(access.permissions, document, actorId)) throw refused();
+  const { channel } = access;
+  await collab.closeSession(document.id);
   const replyIds = await db.transaction(async () => {
     await logAudit({
       guildId: channel.guild_id,
       action: 'document_delete',
-      actorId: req.user.id,
+      actorId,
       targetType: 'user',
-      targetId: req.document.created_by,
+      targetId: document.created_by,
       channelId: channel.id,
-      details: { documentId: req.document.id, createdAt: req.document.created_at, channelName: channel.name },
+      details: { documentId: document.id, createdAt: document.created_at, channelName: channel.name },
     });
-    return deleteDocumentRows(req.document.id);
+    return deleteDocumentRows(document.id);
   });
   releaseUploads();
-  await sendToChannel(channel, event(req.access, 'guild_document_delete', { documentId: req.document.id, replyIds }));
-  res.json({ success: true, deletedId: req.document.id });
+  await sendToChannel(channel, event(access, 'guild_document_delete', { documentId: document.id, replyIds }));
+  return replyIds;
+}
+
+// A plain emoji, one of each per person (409 if already there). Resolves to the reaction
+// ({ id, document_id, user_id, emoji, timestamp }).
+async function addDocumentReaction(access, document, actorId, emoji) {
+  if (!has(access.permissions, PERMISSIONS.ADD_REACTIONS)) throw refused();
+  if (typeof emoji !== 'string' || !emoji || emoji.length > MAX_EMOJI_LENGTH || /\s/.test(emoji)) {
+    throw new ActionError(400, 'Invalid reaction', 10014);
+  }
+  const { count } = await db.get(
+    'SELECT COUNT(*) AS count FROM guild_document_reactions WHERE document_id = ? AND user_id = ?',
+    [document.id, actorId]
+  );
+  if (count >= MAX_REACTIONS_PER_USER) throw new ActionError(400, 'Too many reactions on this document', 30010);
+  const { changes, lastID } = await db.run(
+    'INSERT OR IGNORE INTO guild_document_reactions (document_id, user_id, emoji, timestamp) VALUES (?, ?, ?, ?)',
+    [document.id, actorId, emoji, now()]
+  );
+  if (!changes) throw new ActionError(409, 'Already reacted with that');
+  const reaction = await db.get('SELECT id, document_id, user_id, emoji, timestamp FROM guild_document_reactions WHERE id = ?', [lastID]);
+  await sendToChannel(access.channel, event(access, 'guild_document_reaction_add', { reaction }));
+  return reaction;
+}
+
+// `reaction` ({ id, document_id, user_id, emoji }): only your own.
+async function removeDocumentReaction(access, reaction, actorId) {
+  if (reaction.user_id !== actorId) throw new ActionError(403, 'Not your reaction');
+  await db.run('DELETE FROM guild_document_reactions WHERE id = ?', [reaction.id]);
+  // `userId` and `emoji` are for the bot gateway (the app goes by the reaction's id).
+  await sendToChannel(access.channel, event(access, 'guild_document_reaction_remove', {
+    documentId: reaction.document_id, reactionId: reaction.id, userId: reaction.user_id, emoji: reaction.emoji,
+  }));
+}
+
+// ---- Documents ----
+
+// The feed: every document, newest first, without its content (`content_start` instead).
+router.get('/channels/:channelId/documents', authenticateJWT, requireDocChannel, async (req, res) => {
+  res.json(await channelDocuments(req.access.channel.id));
 });
+
+// { title, cover?, content?, open_editing? }
+router.post('/channels/:channelId/documents', authenticateJWT, limit('documents'), requireDocChannel, withActionErrors(async (req, res) => {
+  res.status(201).json(await createDocument(req.access, req.user.id, req.body ?? {}));
+}));
+
+router.get('/documents/:documentId', authenticateJWT, requireDocument, (req, res) => {
+  res.json(req.document);
+});
+
+// { version, title?, cover?, content?, open_editing? } (see updateDocument).
+router.patch('/documents/:documentId', authenticateJWT, requireDocument, withActionErrors(async (req, res) => {
+  res.json(await updateDocument(req.access, req.document, req.user.id, req.body ?? {}));
+}));
+
+router.delete('/documents/:documentId', authenticateJWT, requireDocument, withActionErrors(async (req, res) => {
+  await deleteDocument(req.access, req.document, req.user.id);
+  res.json({ success: true, deletedId: req.document.id });
+}));
 
 // ---- Live editing (documentCollab.js) ----
 
@@ -267,42 +333,28 @@ router.post('/documents/:documentId/collab/leave', authenticateJWT, requireDocum
 
 // ---- Reactions (plain emoji, one of each per person) ----
 
-router.post('/documents/:documentId/reactions', authenticateJWT, requireDocument, async (req, res) => {
-  if (!has(req.access.permissions, PERMISSIONS.ADD_REACTIONS)) return forbidden(res);
-  const { emoji } = req.body ?? {};
-  if (typeof emoji !== 'string' || !emoji || emoji.length > MAX_EMOJI_LENGTH || /\s/.test(emoji)) {
-    return res.status(400).json({ error: 'Invalid reaction' });
-  }
-  const documentId = req.document.id;
-  const { count } = await db.get(
-    'SELECT COUNT(*) AS count FROM guild_document_reactions WHERE document_id = ? AND user_id = ?',
-    [documentId, req.user.id]
-  );
-  if (count >= MAX_REACTIONS_PER_USER) return res.status(400).json({ error: 'Too many reactions on this document' });
-  const { changes, lastID } = await db.run(
-    'INSERT OR IGNORE INTO guild_document_reactions (document_id, user_id, emoji, timestamp) VALUES (?, ?, ?, ?)',
-    [documentId, req.user.id, emoji, now()]
-  );
-  if (!changes) return res.status(409).json({ error: 'Already reacted with that' });
-  const reaction = await db.get('SELECT id, document_id, user_id, emoji, timestamp FROM guild_document_reactions WHERE id = ?', [lastID]);
-  await sendToChannel(req.access.channel, event(req.access, 'guild_document_reaction_add', { reaction }));
-  res.status(201).json(reaction);
-});
+router.post('/documents/:documentId/reactions', authenticateJWT, requireDocument, withActionErrors(async (req, res) => {
+  res.status(201).json(await addDocumentReaction(req.access, req.document, req.user.id, req.body?.emoji));
+}));
 
 // Only your own reactions can be removed.
-router.delete('/document-reactions/:reactionId', authenticateJWT, async (req, res) => {
+router.delete('/document-reactions/:reactionId', authenticateJWT, withActionErrors(async (req, res) => {
   const reactionId = Number(req.params.reactionId);
   const reaction = Number.isInteger(reactionId) && await db.get(
-    `SELECT r.id, r.document_id, r.user_id, d.channel_id FROM guild_document_reactions r
+    `SELECT r.id, r.document_id, r.user_id, r.emoji, d.channel_id FROM guild_document_reactions r
      JOIN guild_documents d ON d.id = r.document_id WHERE r.id = ?`,
     [reactionId]
   );
   const access = reaction && await docChannelAccess(reaction.channel_id, req.user.id);
   if (!access) return notFound(res, 'Reaction');
-  if (reaction.user_id !== req.user.id) return res.status(403).json({ error: 'Not your reaction' });
-  await db.run('DELETE FROM guild_document_reactions WHERE id = ?', [reactionId]);
-  await sendToChannel(access.channel, event(access, 'guild_document_reaction_remove', { documentId: reaction.document_id, reactionId }));
+  await removeDocumentReaction(access, reaction, req.user.id);
   res.json({ success: true });
-});
+}));
 
 module.exports = router;
+module.exports.docChannelAccess = docChannelAccess;
+module.exports.createDocument = createDocument;
+module.exports.updateDocument = updateDocument;
+module.exports.deleteDocument = deleteDocument;
+module.exports.addDocumentReaction = addDocumentReaction;
+module.exports.removeDocumentReaction = removeDocumentReaction;

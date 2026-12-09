@@ -58,13 +58,13 @@
       </p>
       <div class="table"><table>
         <tr><th>Intent</th><th>Bit</th><th>Events</th></tr>
-        <tr><td>Guilds</td><td><code>1 &lt;&lt; 0</code></td><td><code>GUILD_CREATE</code>, <code>GUILD_UPDATE</code>, <code>GUILD_DELETE</code>, <code>GUILD_ROLE_CREATE</code>, <code>GUILD_ROLE_UPDATE</code>, <code>GUILD_ROLE_DELETE</code>, <code>CHANNEL_CREATE</code>, <code>CHANNEL_UPDATE</code>, <code>CHANNEL_DELETE</code>, <code>CHANNEL_PINS_UPDATE</code>, <code>THREAD_CREATE</code>, <code>THREAD_UPDATE</code>, <code>THREAD_DELETE</code>, and Voicaw's <a href="#tasks">task events</a></td></tr>
+        <tr><td>Guilds</td><td><code>1 &lt;&lt; 0</code></td><td><code>GUILD_CREATE</code>, <code>GUILD_UPDATE</code>, <code>GUILD_DELETE</code>, <code>GUILD_ROLE_CREATE</code>, <code>GUILD_ROLE_UPDATE</code>, <code>GUILD_ROLE_DELETE</code>, <code>CHANNEL_CREATE</code>, <code>CHANNEL_UPDATE</code>, <code>CHANNEL_DELETE</code>, <code>CHANNEL_PINS_UPDATE</code>, <code>THREAD_CREATE</code>, <code>THREAD_UPDATE</code>, <code>THREAD_DELETE</code>, and Voicaw's <a href="#tasks">task</a> and <a href="#documents">document</a> events</td></tr>
         <tr><td>Guild Members</td><td><code>1 &lt;&lt; 1</code></td><td><code>GUILD_MEMBER_ADD</code>, <code>GUILD_MEMBER_UPDATE</code>, <code>GUILD_MEMBER_REMOVE</code></td></tr>
         <tr><td>Guild Expressions</td><td><code>1 &lt;&lt; 3</code></td><td><code>GUILD_EMOJIS_UPDATE</code></td></tr>
         <tr><td>Guild Voice States</td><td><code>1 &lt;&lt; 7</code></td><td><code>VOICE_STATE_UPDATE</code> (people joining, leaving, muting in voice channels)</td></tr>
         <tr><td>Guild Presences</td><td><code>1 &lt;&lt; 8</code></td><td><code>PRESENCE_UPDATE</code>, and presences in <code>GUILD_CREATE</code></td></tr>
         <tr><td>Guild Messages</td><td><code>1 &lt;&lt; 9</code></td><td><code>MESSAGE_CREATE</code>, <code>MESSAGE_UPDATE</code>, <code>MESSAGE_DELETE</code></td></tr>
-        <tr><td>Guild Message Reactions</td><td><code>1 &lt;&lt; 10</code></td><td><code>MESSAGE_REACTION_ADD</code>, <code>MESSAGE_REACTION_REMOVE</code></td></tr>
+        <tr><td>Guild Message Reactions</td><td><code>1 &lt;&lt; 10</code></td><td><code>MESSAGE_REACTION_ADD</code>, <code>MESSAGE_REACTION_REMOVE</code>, and Voicaw's <a href="#documents">document reaction events</a></td></tr>
         <tr><td>Guild Message Typing</td><td><code>1 &lt;&lt; 11</code></td><td><code>TYPING_START</code></td></tr>
         <tr><td>Guild Scheduled Events</td><td><code>1 &lt;&lt; 16</code></td><td><code>GUILD_SCHEDULED_EVENT_CREATE</code>, <code>GUILD_SCHEDULED_EVENT_UPDATE</code> (also when one starts, ends with status 3, or moves on to its next occurrence), <code>GUILD_SCHEDULED_EVENT_DELETE</code>, <code>GUILD_SCHEDULED_EVENT_USER_ADD</code>, <code>GUILD_SCHEDULED_EVENT_USER_REMOVE</code>; with Guilds, <code>guild_scheduled_events</code> in <code>GUILD_CREATE</code></td></tr>
       </table></div>
@@ -103,6 +103,20 @@
         <tr><td><code>TASK_COMMENT_DELETE</code></td><td><code>{ id, task_id, channel_id, guild_id }</code></td></tr>
         <tr><td><code>TASK_LABEL_CREATE</code>, <code>TASK_LABEL_UPDATE</code></td><td>The label</td></tr>
         <tr><td><code>TASK_LABEL_DELETE</code></td><td><code>{ id, channel_id, guild_id }</code>: tasks that had it get no <code>TASK_UPDATE</code>, so take the ID off them yourself</td></tr>
+      </table></div>
+
+      <h2 id="documents">Document events</h2>
+      <p>
+        Voicaw's own, for document channels (see <a href="/developers/docs/rest/#documents">Documents</a>),
+        from channels the bot can see; read them from the raw payloads as task events. Replies to
+        documents come as <code>MESSAGE_CREATE</code>, <code>MESSAGE_UPDATE</code> and
+        <code>MESSAGE_DELETE</code> (Guild Messages), with <code>document_id</code>.
+      </p>
+      <div class="table"><table>
+        <tr><th>Event</th><th>Intent</th><th>Data</th></tr>
+        <tr><td><code>DOCUMENT_CREATE</code>, <code>DOCUMENT_UPDATE</code></td><td>Guilds</td><td>The whole document. While people edit a document in the app it's saved every few seconds, and each save is a <code>DOCUMENT_UPDATE</code></td></tr>
+        <tr><td><code>DOCUMENT_DELETE</code></td><td>Guilds</td><td><code>{ id, channel_id, guild_id, message_ids }</code>: <code>message_ids</code> are the replies deleted with it</td></tr>
+        <tr><td><code>DOCUMENT_REACTION_ADD</code>, <code>DOCUMENT_REACTION_REMOVE</code></td><td>Guild Message Reactions</td><td><code>{ user_id, document_id, channel_id, guild_id, emoji }</code></td></tr>
       </table></div>
 
       <h2 id="limits">Limits and sharding</h2>

@@ -32,10 +32,12 @@ describe('groupCommandsByBot', () => {
 
 describe('channelTypeAllowed', () => {
   const channels = [{ id: 1, type: 'text' }, { id: 2, type: 'voice' }, { id: 3, type: 'list' }, { id: 4, type: 'doc' }, { id: 5 }];
-  it("offers text and voice channels by default, and list channels only when asked for", () => {
+  it("offers text and voice channels by default, and list and document channels only when asked for", () => {
     expect(channelsFor({}, channels).map((c) => c.id)).toEqual([1, 2, 5]);
     expect(channelsFor({ channel_types: [1000] }, channels).map((c) => c.id)).toEqual([3]);
     expect(channelsFor({ channel_types: [0, 1000] }, channels).map((c) => c.id)).toEqual([1, 3, 5]);
     expect(channelTypeAllowed('doc', [0, 2, 11, 1000])).toBe(false);
+    expect(channelsFor({ channel_types: [1001] }, channels).map((c) => c.id)).toEqual([4]);
+    expect(channelsFor({ channel_types: [1000, 1001] }, channels).map((c) => c.id)).toEqual([3, 4]);
   });
 });

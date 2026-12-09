@@ -78,6 +78,17 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   making, changing and deleting list channels stays in the app. Task events come with the Guilds
   intent; slash-command options and channel selects offer list channels only when their
   `channel_types` names 1000, so existing bots never get a type they don't know.
+  Document channels (2026-12-09, see Document channels' documents in `docs/bots.md`): the user
+  asked for document channels in the bot API. Built like list channels (type `1001`, documents and
+  their reactions under `/channels/:id/documents`, the channels themselves only in the app, offered
+  to commands only when `channel_types` names 1001). Chosen while building it, not yet confirmed
+  by the user: replies go through the ordinary message routes with `document_id` (so libraries'
+  reply, edit, delete and react work) rather than routes of their own, which also means replies
+  now reach bots as `MESSAGE_CREATE`/`UPDATE`; a bot's edit is the app's whole-document save
+  (editing live, what people sent is saved first and then they load the bot's version; the
+  last moment of typing still on its way is dropped, with a notice) rather
+  than steps in the live session; and `version` is optional for bots (last save wins without it).
+  Dropped: bots taking part in live editing (steps, carets).
 - **Task labels** (built 2026-12-09, see Labels under List channels in `docs/guilds.md`): asked
   for as "custom categories" (a name and colour, one or more per task, shown inline on desktop),
   mocked up first. The user chose the name "Labels", labels per board (not per guild), Edit

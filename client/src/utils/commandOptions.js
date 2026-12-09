@@ -130,22 +130,22 @@ export function buildOptions(entry, values, { focused = null } = {}) {
 }
 
 // Discord's channel types for our channels, for channel options' and selects' `channel_types`
-// (server/discord.js CHANNEL_TYPES). List channels (1000) are ours only: offered only when
-// `channel_types` names them, so bots that don't know the type never get one.
-const DISCORD_CHANNEL_TYPE = { text: 0, voice: 2, thread: 11, list: 1000 };
-const LIST_TYPE = DISCORD_CHANNEL_TYPE.list;
+// (server/discord.js CHANNEL_TYPES). List (1000) and document (1001) channels are ours only:
+// offered only when `channel_types` names them, so bots that don't know the type never get one.
+const DISCORD_CHANNEL_TYPE = { text: 0, voice: 2, thread: 11, list: 1000, doc: 1001 };
+const OUR_TYPES = [DISCORD_CHANNEL_TYPE.list, DISCORD_CHANNEL_TYPE.doc];
 
 // Whether a channel of our `type` (a missing one is a text channel) may be chosen where
 // `channelTypes` (Discord's numbers; empty or missing: any of Discord's) are allowed.
 export function channelTypeAllowed(type, channelTypes) {
   const discordType = DISCORD_CHANNEL_TYPE[type ?? 'text'];
   if (discordType == null) return false;
-  if (!channelTypes?.length) return discordType !== LIST_TYPE;
+  if (!channelTypes?.length) return !OUR_TYPES.includes(discordType);
   return channelTypes.includes(discordType);
 }
 
 // The channels a channel option may name (text and voice channels and threads; `channel_types`
-// narrows, or adds list channels).
+// narrows, or adds list and document channels).
 export function channelsFor(option, channels) {
   return (channels ?? []).filter((c) => channelTypeAllowed(c.type, option.channel_types));
 }
