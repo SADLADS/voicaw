@@ -15,13 +15,16 @@ const { parseForward } = require('./forwards');
 //   don't have are implied by the nearest of ours (Read Message History by View Channel, Embed
 //   Links and Attach Files by Send Messages...). Edit Tasks and Create Documents are ours only.
 // - Channels: text (0), voice (2, with its chat's messages, as Discord's), category (4),
-//   threads (11) and list channels (VOICAW_LIST, ours only: Discord's libraries skip types they
-//   don't know). Document channels aren't in the bot API.
+//   threads (11), and list (VOICAW_LIST) and document (VOICAW_DOCUMENTS) channels, ours only:
+//   Discord's libraries skip types they don't know.
 
 const CATEGORY_ID_BASE = 2 ** 40;
 
-// Ours only (list channels' tasks: taskObject) from 1000, well clear of Discord's.
-const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, thread: 11, list: 1000 };
+// Ours only (list channels' tasks: taskObject; document channels' documents: documentObject)
+// from 1000, well clear of Discord's.
+const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, thread: 11, list: 1000, doc: 1001 };
+// The types only offered to commands and selects that name them (`channel_types`).
+const OUR_CHANNEL_TYPES = [CHANNEL_TYPES.list, CHANNEL_TYPES.doc];
 const isBotChannel = (channel) => channel && Object.hasOwn(CHANNEL_TYPES, channel.type) && channel.type !== 'category';
 
 // Ours -> Discord's bit numbers: the first is the one it stands for, the rest are implied.
@@ -285,7 +288,7 @@ function channelObject(channel, { everyoneRoleId, overrides = [], lastMessageId 
     parent_id: categoryId(channel.category_id),
     nsfw: Boolean(channel.nsfw),
   };
-  if (channel.type === 'list') return shared;
+  if (channel.type === 'list' || channel.type === 'doc') return shared;
   if (channel.type === 'voice') {
     // rtc_region: the voice region's id as a string (voiceRegions.js), null for Automatic.
     return { ...shared, bitrate: channel.bitrate ?? 64000, user_limit: channel.user_limit ?? 0,
@@ -348,6 +351,31 @@ function taskCommentObject(comment, guildId, author) {
     timestamp: iso(comment.timestamp),
     edited_timestamp: iso(comment.edited_at),
   };
+}
+
+// A document channel's document (guildDocuments.js's row, with `reactions` and the reply
+// fields). Ours only. A whole document has `content`; a feed's card has `content_start` (its
+// first 1000 characters) instead. `reactions` are messages' (by emoji, `me` the bot's).
+function documentObject(document, guildId, botId = null) {
+  const object = {
+    id: id(document.id),
+    channel_id: id(document.channel_id),
+    guild_id: id(guildId),
+    title: document.title,
+    cover: document.cover ?? null,
+    author_id: id(document.created_by),
+    created_at: iso(document.created_at),
+    updated_by: id(document.updated_by),
+    updated_at: iso(document.updated_at),
+    version: document.version,
+    open_editing: Boolean(document.open_editing),
+    reply_count: document.reply_count ?? 0,
+    last_message_id: id(document.last_reply_id),
+    reactions: reactionsObject(document.reactions, botId),
+  };
+  if (document.content !== undefined) object.content = document.content;
+  else object.content_start = document.content_start ?? '';
+  return object;
 }
 
 const guildIconHash = (guild) => (guild.icon_version > 0 ? `v${guild.icon_version}` : null);
@@ -626,6 +654,8 @@ async function messageObjects(rows, { botId = null, guildId = null, references =
       flags: (m.flags ?? 0) | (m.ephemeral ? 1 << 6 : 0),
       components: m.components ?? [],
       sticker_items: [],
+      // Ours: a document channel's reply names its document.
+      ...(m.document_id ? { document_id: id(m.document_id) } : {}),
     };
     // An answer to an interaction (interactions.js): who used which command or component.
     if (m.interaction) {
@@ -684,6 +714,7 @@ module.exports = {
   scheduledEventObject,
   CATEGORY_ID_BASE,
   CHANNEL_TYPES,
+  OUR_CHANNEL_TYPES,
   DISCORD_PERMISSIONS,
   isBotChannel,
   toDiscordPermissions,
@@ -705,6 +736,7 @@ module.exports = {
   taskObject,
   taskCommentObject,
   taskPositionObject,
+  documentObject,
   categoryObject,
   guildObject,
   reactionEmoji,

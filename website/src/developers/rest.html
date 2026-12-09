@@ -9,7 +9,7 @@
       <h2 id="messages">Messages</h2>
       <div class="table"><table class="endpoints">
         <tr><th>Endpoint</th><th>Needs</th><th>Notes</th></tr>
-        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/messages</code></td><td>View Channel</td><td><code>limit</code> 1–100 (50), and <code>before</code>, <code>after</code> or <code>around</code>. Newest first.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/messages</code></td><td>View Channel</td><td><code>limit</code> 1–100 (50), and <code>before</code>, <code>after</code> or <code>around</code>. Newest first. In a document channel, <code>document_id</code> (required) picks the document whose replies you get.</td></tr>
         <tr><td><span class="method get">GET</span> <code>/channels/{channel}/messages/{message}</code></td><td>View Channel</td><td></td></tr>
         <tr><td><span class="method post">POST</span> <code>/channels/{channel}/messages</code></td><td>Send Messages (Send Messages in Threads in a thread)</td><td>See <a href="#sending">Sending messages</a>.</td></tr>
         <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/messages/{message}</code></td><td>Its own messages only</td><td><code>content</code>, <code>embeds</code>, <code>components</code>, <code>flags</code>, <code>allowed_mentions</code>, <code>attachments</code> (those listed are kept) and new files.</td></tr>
@@ -56,10 +56,10 @@
       <h2 id="channels">Channels</h2>
       <div class="table"><table class="endpoints">
         <tr><th>Endpoint</th><th>Needs</th><th>Notes</th></tr>
-        <tr><td><span class="method get">GET</span> <code>/channels/{channel}</code></td><td>View Channel</td><td>Text, voice and list channels, threads and categories.</td></tr>
-        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}</code></td><td>Manage Channels</td><td><code>name</code>, <code>topic</code>, <code>nsfw</code>, <code>parent_id</code> (a category, or null), <code>permission_overwrites</code>. A thread: <code>name</code> and <code>archived</code> (see <a href="#threads">Threads</a>). Categories and list channels can't be changed.</td></tr>
-        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}</code></td><td>Manage Channels (Manage Messages for a thread)</td><td>Gives back the channel. Categories and list channels can't be deleted.</td></tr>
-        <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/permissions/{overwrite}</code></td><td>Manage Roles</td><td><code>type</code> 0 (role) or 1 (member), <code>allow</code>, <code>deny</code>. Only permissions the bot has in the channel, only for roles below its own; bits that can't be set per channel are dropped. Not on threads (they follow their channel) or list channels.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}</code></td><td>View Channel</td><td>Text, voice, list and document channels, threads and categories.</td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}</code></td><td>Manage Channels</td><td><code>name</code>, <code>topic</code>, <code>nsfw</code>, <code>parent_id</code> (a category, or null), <code>permission_overwrites</code>. A thread: <code>name</code> and <code>archived</code> (see <a href="#threads">Threads</a>). Categories, list and document channels can't be changed.</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}</code></td><td>Manage Channels (Manage Messages for a thread)</td><td>Gives back the channel. Categories, list and document channels can't be deleted.</td></tr>
+        <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/permissions/{overwrite}</code></td><td>Manage Roles</td><td><code>type</code> 0 (role) or 1 (member), <code>allow</code>, <code>deny</code>. Only permissions the bot has in the channel, only for roles below its own; bits that can't be set per channel are dropped. Not on threads (they follow their channel), list or document channels.</td></tr>
         <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/permissions/{overwrite}</code></td><td>Manage Roles</td><td></td></tr>
         <tr><td><span class="method get">GET</span> <code>/guilds/{guild}/channels</code></td><td></td><td>The channels the bot can see, and their categories.</td></tr>
         <tr><td><span class="method post">POST</span> <code>/guilds/{guild}/channels</code></td><td>Manage Channels</td><td><code>type</code> 0 (text) or 2 (voice), <code>name</code> (lower-cased, spaces become dashes), <code>topic</code>, <code>nsfw</code>, <code>parent_id</code>, <code>permission_overwrites</code>. Categories can't be made.</td></tr>
@@ -117,6 +117,53 @@ await bot.http.request(Route('PATCH', '/channels/{channel_id}/tasks/{task_id}', 
 
 // discord.js
 await client.rest.patch(`/channels/${listId}/tasks/${taskId}`, { body: { completed: true } });</code></pre>
+
+      <h2 id="documents">Documents</h2>
+      <p>
+        Voicaw's own: the documents in document channels (type <code>1001</code>; see
+        <a href="/developers/docs/objects/#documents">Documents</a> for the object). Everything here is
+        under <code>/channels/{channel}/documents</code>, where <code>{channel}</code> is a document
+        channel: any other channel answers <code>50024</code>, and a document from another channel
+        <code>10000</code> (Unknown Document). Bots can't make, change or delete document channels
+        themselves.
+      </p>
+      <div class="table"><table class="endpoints">
+        <tr><th>Endpoint</th><th>Needs</th><th>Notes</th></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/documents</code></td><td>View Channel</td><td>Every document, newest first, each with <code>content_start</code> (its first 1000 characters) instead of <code>content</code>.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/documents/{document}</code></td><td>View Channel</td><td>The whole document.</td></tr>
+        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/documents</code></td><td>Create Documents</td><td><code>title</code>, and optionally <code>content</code>, <code>cover</code> (an upload's address on Voicaw) and <code>open_editing</code>. <code>201</code> with the document.</td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/documents/{document}</code></td><td>Its own (with Create Documents), others' opened to editing, or Manage Messages</td><td>Any of <code>title</code>, <code>content</code> (the whole text), <code>cover</code> (null removes it), <code>open_editing</code> (its author or Manage Messages only), and <code>version</code>. With <code>version</code>, a document someone saved since is <code>409</code> with the newer <code>document</code>; without it, the edit replaces whatever is saved.</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/documents/{document}</code></td><td>Its own (with Create Documents), or Manage Messages</td><td>With its replies and reactions. Goes in the guild's audit log. <code>204</code>.</td></tr>
+        <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/documents/{document}/reactions/{emoji}/@me</code></td><td>Add Reactions</td><td>As a message's. Up to 20 emoji per person per document.</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/documents/{document}/reactions/{emoji}/@me</code></td><td></td><td>Its own reaction only.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/documents/{document}/reactions/{emoji}</code></td><td>View Channel</td><td>Who reacted: <code>limit</code> 1–100 (25), <code>after</code>.</td></tr>
+      </table></div>
+      <p>
+        <strong>Replies</strong> are messages, through the <a href="#messages">message endpoints</a>
+        on the document channel: <code>GET /channels/{channel}/messages?document_id=…</code> reads a
+        document's replies, and a new message needs <code>document_id</code>, or a
+        <code>message_reference</code> to another reply (so a library's reply method works). Editing,
+        deleting and reacting to replies are as for any message; there are no pins, threads or typing
+        in document channels.
+      </p>
+      <p>
+        People may be editing a document in the app while your bot changes it: what they've
+        written is saved first, then your edit is saved and they see it. Anything they typed in the
+        last moment that hadn't reached Voicaw yet is lost (the app tells them), so avoid editing
+        documents people are working on. Send <code>version</code> to be sure
+        not to overwrite what they wrote since you read it. Create Documents is bit
+        <code>1 &lt;&lt; 57</code> (see <a href="/developers/docs/permissions/">Permissions</a>);
+        everyone has it by default, so a bot usually does too, unless the channel's permissions take
+        it away. Changes come over the gateway (see <a href="/developers/docs/gateway/#documents">Gateway</a>).
+      </p>
+      <pre><code># discord.py: add a line to a document, safely
+from discord.http import Route
+doc = await bot.http.request(Route('GET', '/channels/{channel_id}/documents/{document_id}', channel_id=docs_id, document_id=doc_id))
+await bot.http.request(Route('PATCH', '/channels/{channel_id}/documents/{document_id}', channel_id=docs_id, document_id=doc_id),
+                       json={'content': doc['content'] + '\n\n- Done', 'version': doc['version']})
+
+// discord.js
+await client.rest.post(`/channels/${docsId}/documents`, { body: { title: 'Release notes', content: '# v2\n\n- Faster' } });</code></pre>
 
       <h2 id="guilds">Guilds</h2>
       <div class="table"><table class="endpoints">

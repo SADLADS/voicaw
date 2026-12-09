@@ -165,8 +165,8 @@ elsewhere ("see Guilds", "see Polls"...) are headings in these files.
   user chose and what was dropped), and the known issues. Read the entries for your area first.
 - `docs/bots.md`: bots: applications and bot users, the developer portal, adding bots to guilds,
   Discord's REST API (`/api/v10`) and gateway (`/api/gateway`), ids and permission bits,
-  slash and context-menu commands, buttons, selects, forms and ephemeral replies, levels and list
-  channels' tasks (Voicaw's own), Login with Voicaw (OAuth2 for websites, Settings → Authorised apps).
+  slash and context-menu commands, buttons, selects, forms and ephemeral replies, levels, list
+  channels' tasks and document channels' documents (Voicaw's own), Login with Voicaw (OAuth2 for websites, Settings → Authorised apps).
 
 ## Rules that apply everywhere
 

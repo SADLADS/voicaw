@@ -44,12 +44,14 @@
         <tr><td><code>4</code></td><td>Category</td></tr>
         <tr><td><code>11</code></td><td>Thread (all of Voicaw's threads are public)</td></tr>
         <tr><td><code>1000</code></td><td>List channel: Voicaw's own, a board of tasks with no messages (see <a href="#tasks">Tasks</a>)</td></tr>
+        <tr><td><code>1001</code></td><td>Document channel: Voicaw's own, a feed of documents whose messages are replies to one of them (see <a href="#documents">Documents</a>)</td></tr>
       </table></div>
       <p>
-        Voicaw's document channels aren't in the bot API: bots don't see them. List channels have
-        type <code>1000</code>, which Discord doesn't have: discord.js and discord.py skip channels
-        of types they don't know, so they aren't in your library's channel cache. Read them from the
-        raw payloads, or call the <a href="/developers/docs/rest/#tasks">task endpoints</a> yourself. Channel names are lower case without spaces, as on Discord. Categories carry no
+        List channels (type <code>1000</code>) and document channels (<code>1001</code>) are types
+        Discord doesn't have: discord.js and discord.py skip channels of types they don't know, so
+        they aren't in your library's channel cache. Read them from the raw payloads, or call the
+        <a href="/developers/docs/rest/#tasks">task</a> and <a href="/developers/docs/rest/#documents">document</a>
+        endpoints yourself. Channel names are lower case without spaces, as on Discord. Categories carry no
         permission overwrites. Threads follow their channel's permissions: they have no overwrites
         of their own. Slow mode doesn't exist (<code>rate_limit_per_user</code> is 0).
       </p>
@@ -80,6 +82,26 @@
         <tr><td><code>timestamp</code>, <code>edited_timestamp</code></td><td>ISO 8601; <code>edited_timestamp</code> null until edited</td></tr>
       </table></div>
 
+      <h2 id="documents">Documents</h2>
+      <p>
+        A document channel holds up to 1000 documents, newest first. A document is markdown (every
+        heading level, tables, task lists and rules, besides what messages have), with a title, an
+        optional cover picture, reactions and replies. These objects are Voicaw's own.
+      </p>
+      <div class="table"><table>
+        <tr><th>Document field</th><th>What</th></tr>
+        <tr><td><code>id</code>, <code>channel_id</code>, <code>guild_id</code></td><td>IDs, as strings</td></tr>
+        <tr><td><code>title</code></td><td>1–200 characters</td></tr>
+        <tr><td><code>content</code></td><td>Up to 100,000 characters of markdown. Lists of documents have <code>content_start</code> instead: its first 1000 characters</td></tr>
+        <tr><td><code>cover</code></td><td>The cover picture's address (an upload of Voicaw's), or null</td></tr>
+        <tr><td><code>author_id</code>, <code>created_at</code></td><td>Who wrote it and when (ISO 8601)</td></tr>
+        <tr><td><code>updated_by</code>, <code>updated_at</code></td><td>Who changed it last and when</td></tr>
+        <tr><td><code>version</code></td><td>Goes up by one with every save; send it back when editing to be told if someone saved since</td></tr>
+        <tr><td><code>open_editing</code></td><td>Whether everyone with Create Documents can edit it, not just its author (and those with Manage Messages)</td></tr>
+        <tr><td><code>reply_count</code>, <code>last_message_id</code></td><td>How many replies it has, and the newest one's ID (or null)</td></tr>
+        <tr><td><code>reactions</code></td><td>As a message's: each emoji's <code>count</code>, <code>me</code> for the bot's own</td></tr>
+      </table></div>
+
       <h2 id="members">Members and roles</h2>
       <p>
         Members have their <code>roles</code> (without @everyone) and <code>joined_at</code>. There
@@ -98,5 +120,6 @@
         <li><code>reactions</code> count each emoji, with <code>me</code> for the bot's own. Custom emoji are <code>{ id, name }</code>.</li>
         <li>Webhook messages have <code>webhook_id</code> and the webhook as a bot author.</li>
         <li>In gateway events, messages also have <code>guild_id</code> and the author's <code>member</code>.</li>
+        <li>A reply to a document (in a document channel) has <code>document_id</code>, Voicaw's own.</li>
         <li>Polls in Voicaw are written in the message text: there's no <code>poll</code> object.</li>
       </ul>

@@ -27,6 +27,8 @@ const levels = require('../guildLevels');
 const soundboard = require('../soundboard');
 const taskActions = require('./guildTasks');
 const { boardTasks, getTask } = require('../guildTasks');
+const documentActions = require('./guildDocuments');
+const { channelDocuments, getDocument } = require('../guildDocuments');
 
 // The bot API: Discord's REST API (https://discord.com/developers/docs/reference), for bots made
 // in the developer portal (bots.js, docs/bots.md), at /api/v10 (and /api/v9), so Discord's
@@ -37,8 +39,8 @@ const { boardTasks, getTask } = require('../guildTasks');
 // Bots are in guilds, and in DMs with people (botDms.js: not end-to-end encrypted, unlike
 // people's DMs, which bots never see). Commands and interactions
 // (buttons, selects, forms) are here too (commands.js, interactions.js). Not here (yet):
-// webhooks by bot token, nicknames, timeouts, stickers, guild creation. List channels' tasks are
-// ours only (Discord has nothing like them), near the end.
+// webhooks by bot token, nicknames, timeouts, stickers, guild creation. List channels' tasks and
+// document channels' documents are ours only (Discord has nothing like them), near the end.
 const router = express.Router();
 const fail = webhooks.fail;
 
@@ -174,8 +176,8 @@ async function inGuild(req, res, next) {
   next();
 }
 
-// req.access ({ channel, member, permissions }) for :channelId, a text, voice or list channel or
-// a thread the bot can see; or req.category for a category id.
+// req.access ({ channel, member, permissions }) for :channelId, a text, voice, list or document
+// channel or a thread the bot can see; or req.category for a category id.
 async function inChannel(req, res, next) {
   // A DM channel (botDms.js) only has the routes that take inDm, below.
   if (botDms.isDmChannelId(req.params.channelId)) return fail(res, 400, 50003, 'Cannot execute action on a DM channel');
@@ -197,7 +199,8 @@ async function inChannel(req, res, next) {
   next();
 }
 
-// As inChannel: text channels, threads and voice channels (their chats) all have messages; list
+// As inChannel: text channels, threads and voice channels (their chats) all have messages, and
+// document channels (their documents' replies, each naming its document: replyDocument); list
 // channels don't.
 async function inTextChannel(req, res, next) {
   await inChannel(req, res, () => {
@@ -658,7 +661,7 @@ async function guildChannels(guildId, botId) {
   const layout = await getGuildLayout(guildId, botId);
   const overrides = await getOverrides({ guildId });
   const everyone = await everyoneRoleId(guildId);
-  const rows = await db.all("SELECT * FROM guild_channels WHERE guild_id = ? AND type IN ('text', 'voice', 'list')", [guildId]);
+  const rows = await db.all("SELECT * FROM guild_channels WHERE guild_id = ? AND type IN ('text', 'voice', 'list', 'doc')", [guildId]);
   const visible = new Set(layout.channels.map((c) => c.id));
   const channels = [];
   for (const row of rows) {
@@ -1112,6 +1115,20 @@ router.post('/channels/:channelId/invites', auth, limit('invite', 5, 5000), inCh
   res.json(await inviteObject(invite, req.access.channel));
 }));
 
+// The document whose replies a message route in a document channel works with (`raw`, the
+// bot's `document_id`): its id, or null in any other channel (where `document_id` is ignored).
+async function replyDocument(req, raw) {
+  const { channel } = req.access;
+  if (channel.type !== 'doc') return null;
+  if (raw == null || raw === '') {
+    throw new webhooks.FormError(['document_id'], 'Messages in a document channel need document_id.', 'BASE_TYPE_REQUIRED');
+  }
+  const documentId = D.ourId(raw);
+  const document = documentId != null && await db.get('SELECT id FROM guild_documents WHERE id = ? AND channel_id = ?', [documentId, channel.id]);
+  if (!document) throw new ActionError(404, 'Unknown Document', 10000);
+  return document.id;
+}
+
 // ---- Channels ----
 
 router.get('/channels/:channelId', auth, inChannel, route(async (req, res) => {
@@ -1119,10 +1136,12 @@ router.get('/channels/:channelId', auth, inChannel, route(async (req, res) => {
   res.json(await channelOf(req.access.channel));
 }));
 
-// List channels are made, changed and deleted in the app only (decided 2026-12-09): bots work
-// with their tasks.
+// List and document channels are made, changed and deleted in the app only (decided 2026-12-09):
+// bots work with their tasks and documents.
 function refuseList(req) {
-  if (req.access?.channel.type === 'list') throw new ActionError(400, "List channels can't be changed through the bot API", 50024);
+  const type = req.access?.channel.type;
+  if (type === 'list') throw new ActionError(400, "List channels can't be changed through the bot API", 50024);
+  if (type === 'doc') throw new ActionError(400, "Document channels can't be changed through the bot API", 50024);
 }
 
 // A category as Discord's channel object, with its overwrites (categoryOverrides.js).
@@ -1229,6 +1248,7 @@ router.delete('/channels/:channelId/permissions/:overwriteId', auth, limit('over
 // "<bot> is typing…" for a few seconds, as people's.
 router.post('/channels/:channelId/typing', auth, limit('typing', 5, 5000), inTextChannel, route(async (req, res) => {
   const { channel, permissions } = req.access;
+  if (channel.type === 'doc') throw new ActionError(400, 'Cannot execute action on this channel type', 50024);
   requirePermission(permissions, PERMISSIONS.SEND_MESSAGES);
   const event = { type: 'typing', chatId: `channel-${channel.id}`, userId: req.bot.id };
   for (const userId of await getChannelViewers(channel)) if (userId !== req.bot.id) sendToUserSockets(userId, event);
@@ -1239,14 +1259,16 @@ router.post('/channels/:channelId/typing', auth, limit('typing', 5, 5000), inTex
 
 // Newest first, as Discord: `limit` (1–100, default 50), and `before`, `after` or `around`.
 // In time order, (timestamp, id), as the app's (imported messages have old times and new ids;
-// see routes/guildMessages.js). A cursor that isn't a message here compares by id.
+// see routes/guildMessages.js). A cursor that isn't a message here compares by id. In a document
+// channel, one document's replies (`document_id`, required there).
 router.get('/channels/:channelId/messages', auth, limit('messages-get', 10, 1000), inTextChannel, route(async (req, res) => {
   const max = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
   const channelId = req.access.channel.id;
+  const documentId = await replyDocument(req, req.query.document_id);
   const select = (where, params, order, count) => db.all(
-    `${messages.MESSAGE_SELECT} WHERE m.channel_id = ? AND m.document_id IS NULL ${where}
+    `${messages.MESSAGE_SELECT} WHERE m.channel_id = ? AND m.document_id IS ? ${where}
      ORDER BY m.timestamp ${order}, m.id ${order} LIMIT ?`,
-    [channelId, ...params, count]
+    [channelId, documentId, ...params, count]
   );
   // `AND <m before/after the cursor (or at it, `inclusive`)>` and its parameters.
   const relative = async (raw, op, inclusive = false) => {
@@ -1311,15 +1333,23 @@ router.post('/channels/:channelId/messages', auth, limit('message-create', 5, 50
   const { channel, permissions } = req.access;
   requirePermission(permissions, PERMISSIONS.SEND_MESSAGES);
   const { body: raw } = await webhooks.readBody(req);
-  // A reply, to a message in this same channel (checked before any file is uploaded).
-  let parentMessageId = null;
   const reference = raw.message_reference;
+  const referenced = reference?.message_id != null ? D.ourId(reference.message_id) : null;
+  // In a document channel, a reply to one of its documents: `document_id`, or the document of
+  // the message it answers (so a library's message.reply() works there).
+  let documentRaw = raw.document_id;
+  if (channel.type === 'doc' && documentRaw == null && referenced != null) {
+    documentRaw = (await db.get('SELECT document_id FROM guild_messages WHERE id = ? AND channel_id = ?', [referenced, channel.id]))?.document_id;
+  }
+  const documentId = await replyDocument(req, documentRaw);
+  // A reply, to a message in this same channel (and document; checked before any file is uploaded).
+  let parentMessageId = null;
   if (reference != null && reference.message_id != null) {
     if (reference.type === 1) throw new webhooks.FormError(['message_reference', 'type'], "Forwarding isn't supported on Voicaw.", 'BASE_TYPE_CHOICES');
-    const parentId = D.ourId(reference.message_id);
+    const parentId = referenced;
     const parent = parentId != null && await db.get(
-      'SELECT id FROM guild_messages WHERE id = ? AND channel_id = ? AND document_id IS NULL',
-      [parentId, channel.id]
+      'SELECT id FROM guild_messages WHERE id = ? AND channel_id = ? AND document_id IS ?',
+      [parentId, channel.id, documentId]
     );
     if (parent) parentMessageId = parent.id;
     else if (reference.fail_if_not_exists !== false) {
@@ -1328,7 +1358,7 @@ router.post('/channels/:channelId/messages', auth, limit('message-create', 5, 50
   }
   const built = await readBody(() => botMessages.readNewMessage(req));
   const message = await messages.createMessage({
-    channel, permissions, senderId: req.bot.id, parentMessageId, ...built,
+    channel, permissions, senderId: req.bot.id, parentMessageId, documentId, ...built,
     silent: Boolean(built.flags & webhooks.FLAGS.SUPPRESS_NOTIFICATIONS),
   });
   const [object] = await D.messageObjects([message], { botId: req.bot.id });
@@ -1847,6 +1877,106 @@ router.patch('/channels/:channelId/tasks/:taskId/comments/:commentId', auth, lim
 router.delete('/channels/:channelId/tasks/:taskId/comments/:commentId', auth, limit('task-comment', 5, 5000), inBoard, inTask, inTaskComment, route(async (req, res) => {
   await taskActions.deleteComment(req.access, req.comment, req.bot.id);
   res.status(204).end();
+}));
+
+// ---- Document channels' documents (Voicaw's own) ----
+// A document channel (type VOICAW_DOCUMENTS) holds markdown documents, each with reactions and
+// replies (docs/guilds.md, Document channels). The same actions and rules as the app's
+// (routes/guildDocuments.js): View Channel sees them, Create Documents writes new ones and edits
+// its own (and others' opened to editing), Manage Messages edits and deletes anyone's, Add
+// Reactions reacts. Replies are messages with `document_id`, through the message routes above.
+
+// req.access for :channelId, a document channel the bot can see.
+async function inDocChannel(req, res, next) {
+  await inChannel(req, res, () => {
+    if (req.access?.channel.type !== 'doc') return fail(res, 400, 50024, 'Cannot execute action on this channel type');
+    next();
+  });
+}
+
+// req.document: :documentId in req.access's channel, content and all.
+async function inDocument(req, res, next) {
+  const document = await getDocument(D.ourId(req.params.documentId));
+  if (!document || document.channel_id !== req.access.channel.id) return fail(res, 404, 10000, 'Unknown Document');
+  req.document = document;
+  next();
+}
+
+const documentOf = (req, document) => D.documentObject(document, req.access.channel.guild_id, req.bot.id);
+
+// The bot API's document body as the actions take it (they check each field).
+function documentBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
+  const { title, content, cover, open_editing: openEditing, version } = body;
+  return { title, content, cover, open_editing: openEditing, version };
+}
+
+// Every document, newest first, each without its content (`content_start`: its first 1000
+// characters).
+router.get('/channels/:channelId/documents', auth, inDocChannel, route(async (req, res) => {
+  res.json((await channelDocuments(req.access.channel.id)).map((document) => documentOf(req, document)));
+}));
+
+router.get('/channels/:channelId/documents/:documentId', auth, inDocChannel, inDocument, route(async (req, res) => {
+  res.json(documentOf(req, req.document));
+}));
+
+// { title, content?, cover?, open_editing? }
+router.post('/channels/:channelId/documents', auth, limit('document-create', 5, 10000), inDocChannel, route(async (req, res) => {
+  const body = documentBody(req.body);
+  delete body.version;
+  res.status(201).json(documentOf(req, await documentActions.createDocument(req.access, req.bot.id, body)));
+}));
+
+// Any of { title, content, cover, open_editing }, and `version` (the one the bot read): given,
+// a document saved since is 409 with the newer `document`; left out, the edit replaces whatever
+// is saved. Either way, people editing it live save first and then load the bot's version.
+router.patch('/channels/:channelId/documents/:documentId', auth, limit('document-update', 5, 5000), inDocChannel, inDocument, route(async (req, res) => {
+  try {
+    const document = await documentActions.updateDocument(req.access, req.document, req.bot.id, documentBody(req.body), { versionOptional: true });
+    res.json(documentOf(req, document));
+  } catch (err) {
+    if (!(err instanceof ActionError && err.status === 409 && err.extra?.document)) throw err;
+    res.status(409).json({ message: err.message, code: 0, error: err.message, document: documentOf(req, err.extra.document) });
+  }
+}));
+
+// With its replies and reactions.
+router.delete('/channels/:channelId/documents/:documentId', auth, limit('document-delete', 5, 5000), inDocChannel, inDocument, route(async (req, res) => {
+  await documentActions.deleteDocument(req.access, req.document, req.bot.id);
+  res.status(204).end();
+}));
+
+router.put('/channels/:channelId/documents/:documentId/reactions/:emoji/@me', auth, limit('reaction', 4, 1000), inDocChannel, inDocument, route(async (req, res) => {
+  const emoji = await emojiFromUrl(req, { adding: true });
+  try {
+    await documentActions.addDocumentReaction(req.access, req.document, req.bot.id, emoji);
+  } catch (err) {
+    if (!(err instanceof ActionError && err.status === 409)) throw err; // already there: fine, as in Discord
+  }
+  res.status(204).end();
+}));
+
+router.delete('/channels/:channelId/documents/:documentId/reactions/:emoji/@me', auth, limit('reaction', 4, 1000), inDocChannel, inDocument, route(async (req, res) => {
+  const emoji = await emojiFromUrl(req);
+  const reaction = await db.get(
+    'SELECT id, document_id, user_id, emoji FROM guild_document_reactions WHERE document_id = ? AND user_id = ? AND emoji = ?',
+    [req.document.id, req.bot.id, emoji]
+  );
+  if (reaction) await documentActions.removeDocumentReaction(req.access, reaction, req.bot.id);
+  res.status(204).end();
+}));
+
+// Who reacted with `emoji`: `limit` (1–100, default 25) users `after` a user id.
+router.get('/channels/:channelId/documents/:documentId/reactions/:emoji', auth, inDocChannel, inDocument, route(async (req, res) => {
+  const emoji = await emojiFromUrl(req);
+  const max = Math.min(Math.max(Number(req.query.limit) || 25, 1), 100);
+  const rows = await db.all(
+    `SELECT ${D.USER_COLUMNS} FROM guild_document_reactions r JOIN users u ON u.id = r.user_id
+     WHERE r.document_id = ? AND r.emoji = ? AND r.user_id > ? ORDER BY r.user_id LIMIT ?`,
+    [req.document.id, emoji, D.ourId(req.query.after) ?? 0, max]
+  );
+  res.json(rows.map(D.userObject));
 }));
 
 // ---- Discord's CDN ----

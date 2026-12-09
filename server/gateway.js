@@ -399,6 +399,43 @@ class Session {
           });
         }
         return;
+      // Voicaw's own: document channels' documents (routes/guildDocuments.js, documentCollab.js),
+      // with the Guilds intent; their reactions with Guild Message Reactions. DOCUMENT_CREATE is
+      // the whole document; DOCUMENT_UPDATE too, on every save (live editing saves every few
+      // seconds while people type). Replies are MESSAGE_* with `document_id`.
+      case 'guild_document_upsert':
+        if (event.created && this.wants(INTENTS.GUILDS)) {
+          const { getDocument } = require('./guildDocuments');
+          const document = await getDocument(event.document.id);
+          if (document) this.dispatch('DOCUMENT_CREATE', D.documentObject(document, guildId, this.bot.id));
+        }
+        return;
+      case 'guild_document_update':
+        if (this.wants(INTENTS.GUILDS)) this.dispatch('DOCUMENT_UPDATE', D.documentObject(event.document, guildId, this.bot.id));
+        return;
+      case 'guild_document_delete':
+        if (this.wants(INTENTS.GUILDS)) {
+          this.dispatch('DOCUMENT_DELETE', {
+            id: String(event.documentId), channel_id: String(event.channelId), guild_id: g, message_ids: (event.replyIds ?? []).map(String),
+          });
+        }
+        return;
+      case 'guild_document_reaction_add':
+      case 'guild_document_reaction_remove': {
+        if (!this.wants(INTENTS.GUILD_MESSAGE_REACTIONS)) return;
+        const add = event.type === 'guild_document_reaction_add';
+        const userId = add ? event.reaction.user_id : event.userId;
+        const emoji = add ? event.reaction.emoji : event.emoji;
+        if (userId == null || !emoji) return;
+        this.dispatch(add ? 'DOCUMENT_REACTION_ADD' : 'DOCUMENT_REACTION_REMOVE', {
+          user_id: String(userId),
+          document_id: String(add ? event.reaction.document_id : event.documentId),
+          channel_id: String(event.channelId),
+          guild_id: g,
+          emoji: D.reactionEmoji(emoji),
+        });
+        return;
+      }
       default:
         // Everything else (DMs never reach a bot; reading state, mutes...) has no Discord event.
     }
@@ -437,7 +474,7 @@ class Session {
     if (!this.wants(INTENTS.GUILD_MESSAGES)) return;
     const { MESSAGE_SELECT, withReactions } = require('./routes/guildMessages');
     const row = await db.get(
-      `${MESSAGE_SELECT} JOIN guild_channels c ON c.id = m.channel_id WHERE m.id = ? AND m.document_id IS NULL AND c.type IN ('text', 'thread', 'voice')`,
+      `${MESSAGE_SELECT} JOIN guild_channels c ON c.id = m.channel_id WHERE m.id = ? AND c.type IN ('text', 'thread', 'voice', 'doc')`,
       [messageId]
     );
     if (!row) return;

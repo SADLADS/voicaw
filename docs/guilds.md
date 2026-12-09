@@ -599,6 +599,11 @@ take a 1 MB JSON body, `server/index.js`), a channel holds 1000.
   `assets/css/documents.css`. ProseMirror reads the selection from the browser's
   `selectionchange`, so a script pressing keys back to back must pause after one that only moves
   the selection (`e2e/docs.mjs` `move`); people can't type that fast.
+- **Bots** (2026-12-09) read, write, edit, delete and react to documents through the bot API,
+  reply through its message routes, and get their events on the gateway, by the same rules (the
+  routes' actions are shared; see Document channels' documents in `docs/bots.md`). A bot's edit
+  is a whole-document save: what people editing live had sent is saved first, then they load the
+  bot's version (anything still on its way is dropped, with "some changes couldn't be kept"). Bots can't make, change or delete document channels.
 - **Not done yet:** a document's history (old versions), mentions in a
   document notifying anyone, searching documents (and their replies), pinning or ordering
   documents in the feed, comments on a passage, and templates.
