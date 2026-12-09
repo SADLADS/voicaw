@@ -134,6 +134,7 @@ await client.rest.patch(`/channels/${listId}/tasks/${taskId}`, { body: { complet
         <tr><td><span class="method post">POST</span> <code>/channels/{channel}/documents</code></td><td>Create Documents</td><td><code>title</code>, and optionally <code>content</code>, <code>cover</code> (an upload's address on Voicaw) and <code>open_editing</code>. <code>201</code> with the document.</td></tr>
         <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/documents/{document}</code></td><td>Its own (with Create Documents), others' opened to editing, or Manage Messages</td><td>Any of <code>title</code>, <code>content</code> (the whole text), <code>cover</code> (null removes it), <code>open_editing</code> (its author or Manage Messages only), and <code>version</code>. With <code>version</code>, a document someone saved since is <code>409</code> with the newer <code>document</code>; without it, the edit replaces whatever is saved.</td></tr>
         <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/documents/{document}</code></td><td>Its own (with Create Documents), or Manage Messages</td><td>With its replies and reactions. Goes in the guild's audit log. <code>204</code>.</td></tr>
+        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/documents/attachments</code></td><td>Create Documents</td><td>Images for documents: up to 10 PNG, JPEG, GIF, WebP or AVIF files, sent as a message's files are (multipart, <code>files[n]</code>). <code>201</code> with their attachment objects: put a <code>url</code> in a document's <code>content</code> (<code>![alt](url)</code>) or use it as its <code>cover</code>. An image no document uses within a day is deleted.</td></tr>
         <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/documents/{document}/reactions/{emoji}/@me</code></td><td>Add Reactions</td><td>As a message's. Up to 20 emoji per person per document.</td></tr>
         <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/documents/{document}/reactions/{emoji}/@me</code></td><td></td><td>Its own reaction only.</td></tr>
         <tr><td><span class="method get">GET</span> <code>/channels/{channel}/documents/{document}/reactions/{emoji}</code></td><td>View Channel</td><td>Who reacted: <code>limit</code> 1–100 (25), <code>after</code>.</td></tr>
@@ -162,8 +163,13 @@ doc = await bot.http.request(Route('GET', '/channels/{channel_id}/documents/{doc
 await bot.http.request(Route('PATCH', '/channels/{channel_id}/documents/{document_id}', channel_id=docs_id, document_id=doc_id),
                        json={'content': doc['content'] + '\n\n- Done', 'version': doc['version']})
 
-// discord.js
-await client.rest.post(`/channels/${docsId}/documents`, { body: { title: 'Release notes', content: '# v2\n\n- Faster' } });</code></pre>
+// discord.js: upload a chart, then a document with it as the cover and in the text
+const [chart] = await client.rest.post(`/channels/${docsId}/documents/attachments`, {
+  files: [{ name: 'chart.png', data: pngBuffer }],
+});
+await client.rest.post(`/channels/${docsId}/documents`, {
+  body: { title: 'Release notes', cover: chart.url, content: `# v2\n\n![Chart](${chart.url})` },
+});</code></pre>
 
       <h2 id="guilds">Guilds</h2>
       <div class="table"><table class="endpoints">

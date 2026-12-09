@@ -88,7 +88,10 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   (editing live, what people sent is saved first and then they load the bot's version; the
   last moment of typing still on its way is dropped, with a notice) rather
   than steps in the live session; and `version` is optional for bots (last save wins without it).
-  Dropped: bots taking part in live editing (steps, carets).
+  Dropped: bots taking part in live editing (steps, carets). The user then asked (same day) for
+  an upload route for document images (`POST /channels/:id/documents/attachments`), so bots don't
+  have to post an image in a message to get it stored; images only, kept while a document shows
+  them, deleted after a day otherwise.
 - **Login with Voicaw** (built 2026-10-06, see `docs/bots.md`): Discord's OAuth2 code grant for
   applications' websites (first for slotto, a Discord games site being moved over), so sites
   only change URLs. Only `identify` (id, username, display name, picture); tokens and secrets

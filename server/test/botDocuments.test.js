@@ -1,4 +1,4 @@
-import './helpers/mockS3.js';
+import { objects } from './helpers/mockS3.js';
 import { describe, it, expect, afterAll } from 'vitest';
 import request from 'supertest';
 import { registerUser, loginUser } from './helpers/authFlow.js';
@@ -9,6 +9,8 @@ const app = require('../index.js');
 const { attachWebSocketServer } = require('../sockets.js');
 const { PERMISSIONS: P } = require('../permissions.js');
 const { toDiscordPermissions } = require('../discord.js');
+const sharp = require('sharp');
+const db = require('../db.js');
 
 // Document channels in the bot API and on the gateway (docs/bots.md, Document channels' documents).
 
@@ -127,6 +129,40 @@ describe('document channels in the bot API', () => {
     // Without View Channel, the channel isn't there at all.
     await api.put(owner, `/guilds/${guild.id}/channels/${docs.id}/overrides/role/${everyone.id}`, { allow: 0, deny: P.VIEW_CHANNEL });
     expect((await discord.get(bot, `/channels/${docs.id}/documents`)).body.code).toBe(10003);
+  });
+
+  it('uploads images for documents, which a document then keeps', async () => {
+    const { owner, guild, docs, bot, everyone } = await setUp();
+    const png = await sharp({ create: { width: 4, height: 3, channels: 3, background: '#f00' } }).png().toBuffer();
+    const upload = (files) => {
+      let req = request(app).post(`/api/v10/channels/${docs.id}/documents/attachments`).set(botAuth(bot));
+      for (const [i, [data, filename]] of files.entries()) req = req.attach(`files[${i}]`, data, filename);
+      return req;
+    };
+    // Its type comes from what it holds, not its name.
+    const res = await upload([[png, 'chart.bin']]);
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveLength(1);
+    const [image] = res.body;
+    expect(image).toMatchObject({ filename: 'chart.bin', content_type: 'image/png', width: 4, height: 3 });
+    const key = image.url.split('/uploads/')[1];
+    expect(objects.get(`uploads/${key}`).contentType).toBe('image/png');
+
+    const doc = (await discord.post(bot, `/channels/${docs.id}/documents`, {
+      title: 'Charts', cover: image.url, content: `Here:\n\n![Chart](${image.url})`,
+    })).body;
+    expect(doc.cover).toBe(image.url);
+    expect((await api.get(owner, `/documents/${doc.id}`)).body.content).toContain(image.url);
+    expect(await db.get("SELECT 1 AS linked FROM upload_refs WHERE kind = 'doc' AND owner_id = ? AND key = ?", [Number(doc.id), key])).toEqual({ linked: 1 });
+
+    // Images only, at least one, and only with Create Documents.
+    const text = await upload([[Buffer.from('not a picture'), 'note.png']]);
+    expect(text.status).toBe(400);
+    expect(text.body.code).toBe(50035);
+    expect((await request(app).post(`/api/v10/channels/${docs.id}/documents/attachments`).set(botAuth(bot)).send({})).body.code).toBe(50035);
+    expect((await request(app).post(`/api/v10/channels/${guild.channels[0].id}/documents/attachments`).set(botAuth(bot)).attach('files[0]', png, 'a.png')).body.code).toBe(50024);
+    await api.put(owner, `/guilds/${guild.id}/channels/${docs.id}/overrides/role/${everyone.id}`, { allow: 0, deny: P.CREATE_DOCUMENTS });
+    expect((await upload([[png, 'a.png']])).status).toBe(403);
   });
 
   it('reacts to documents', async () => {

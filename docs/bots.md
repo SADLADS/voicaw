@@ -390,7 +390,16 @@ by discord.js and discord.py.
   channel): `GET`, `POST { title, content?, cover?, open_editing? }` (201), `GET/PATCH/DELETE
   /:document_id` (PATCH any of `title`, `content`, `cover`, `open_editing`, `version`; DELETE
   204), `PUT/DELETE /:document_id/reactions/:emoji/@me` (204 either way, as messages' reactions)
-  and `GET /:document_id/reactions/:emoji` (who). **Editing while people edit live**: a bot's PATCH
+  and `GET /:document_id/reactions/:emoji` (who). **Images**: `POST /attachments` (Create
+  Documents; bucket 5 per 10 s) takes up to 10 files as a message's attachments are (multipart,
+  `files[n]`, the bot upload limit) and stores them with `webhooks.storeFiles`, answering their
+  attachment objects (201). Only PNG, JPEG, GIF, WebP and AVIF, decided by sharp reading the file
+  (`documentImage`), whose type then replaces the one sent, so the store always serves an image.
+  A `url` (`<S3>/uploads/webhooks/<id>/<name>`) goes in the content (`![alt](url)`) or `cover`
+  (which takes any `<S3>/uploads/` address); saving the document links it (`linkDocumentUploads`),
+  and one no document takes within a day is swept (`UNSENT_SECONDS`). Unencrypted, as the rest of
+  a guild; the app shows them straight from the store (no gate, as for other sites' pictures).
+  Without it a bot could only use an image it had posted in a message, or another site's. **Editing while people edit live**: a bot's PATCH
   is the app's whole-document save (`updateDocument`): the live session is saved first, then the
   bot's version is saved and the session ended, so the editors load it. Steps an editor had sent
   that the server hadn't taken yet (the last moment of typing) can't go on top of it: the client's

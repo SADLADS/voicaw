@@ -27,6 +27,7 @@ const levels = require('../guildLevels');
 const soundboard = require('../soundboard');
 const taskActions = require('./guildTasks');
 const { boardTasks, getTask } = require('../guildTasks');
+const sharp = require('sharp');
 const documentActions = require('./guildDocuments');
 const { channelDocuments, getDocument } = require('../guildDocuments');
 
@@ -1910,6 +1911,37 @@ function documentBody(body) {
   const { title, content, cover, open_editing: openEditing, version } = body;
   return { title, content, cover, open_editing: openEditing, version };
 }
+
+// Images for documents: up to 10 files, sent as messages' attachments are (multipart, `files[n]`,
+// optional `payload_json` with `attachments: [{ id, filename, description }]`), stored on Voicaw
+// as a message's files are. Answers their attachment objects; a `url` goes in a document's
+// content (`![alt](url)`) or `cover`. A document showing one keeps it (uploads.js links it when
+// the document is saved); one no document uses within a day is deleted (UNSENT_SECONDS).
+// Only PNG, JPEG, GIF, WebP and AVIF, by what the file holds: its type is set from that, so it's
+// always served as the image it is.
+const DOCUMENT_IMAGE_TYPES = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+async function documentImage({ field, file }, index) {
+  const data = Buffer.from(await file.arrayBuffer());
+  let type = null;
+  try {
+    const meta = await sharp(data, { limitInputPixels: 100_000_000 }).metadata();
+    type = meta.format === 'heif' ? (meta.compression === 'av1' ? 'image/avif' : null) : DOCUMENT_IMAGE_TYPES[meta.format];
+  } catch {
+    // Not an image sharp can read.
+  }
+  if (!type) throw new webhooks.FormError(['files', index], 'Must be a PNG, JPEG, GIF, WebP or AVIF image.', 'FILE_TYPE_INVALID');
+  return { field, file: new File([data], file.name, { type }) };
+}
+
+router.post('/channels/:channelId/documents/attachments', auth, limit('document-upload', 5, 10000), webhooks.parseBody, inDocChannel, route(async (req, res) => {
+  requirePermission(req.access.permissions, PERMISSIONS.CREATE_DOCUMENTS);
+  const { body, files } = await webhooks.readBody(req);
+  if (!files.length) throw new webhooks.FormError(['files'], 'At least one file is required.', 'BASE_TYPE_REQUIRED');
+  const images = [];
+  for (const [index, file] of files.entries()) images.push(await documentImage(file, index));
+  res.status(201).json(await webhooks.storeFiles(images, body.attachments));
+}));
 
 // Every document, newest first, each without its content (`content_start`: its first 1000
 // characters).
