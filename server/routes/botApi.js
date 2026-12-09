@@ -26,7 +26,7 @@ const botDms = require('../botDms');
 const levels = require('../guildLevels');
 const soundboard = require('../soundboard');
 const taskActions = require('./guildTasks');
-const { boardTasks, getTask } = require('../guildTasks');
+const { boardTasks, boardLabels, getLabel, getTask } = require('../guildTasks');
 
 // The bot API: Discord's REST API (https://discord.com/developers/docs/reference), for bots made
 // in the developer portal (bots.js, docs/bots.md), at /api/v10 (and /api/v9), so Discord's
@@ -1781,6 +1781,7 @@ function taskBody(body) {
     description: body.description,
     dueDate: body.due_date,
     assigneeIds: Array.isArray(body.assignee_ids) ? body.assignee_ids.map(bodyId) : body.assignee_ids,
+    labelIds: Array.isArray(body.label_ids) ? body.label_ids.map(bodyId) : body.label_ids,
     completed: body.completed,
     parentId: bodyId(body.parent_id),
   };
@@ -1795,14 +1796,15 @@ router.get('/channels/:channelId/tasks/:taskId', auth, inBoard, inTask, route(as
   res.json(taskOf(req, req.task));
 }));
 
-// { title, description?, due_date?, assignee_ids?, parent_id? }: last among its parent's subtasks.
+// { title, description?, due_date?, assignee_ids?, label_ids?, parent_id? }: last among its
+// parent's subtasks.
 router.post('/channels/:channelId/tasks', auth, limit('task-create', 5, 5000), inBoard, route(async (req, res) => {
   const body = taskBody(req.body);
   delete body.completed;
   res.status(201).json(taskOf(req, await taskActions.createTask(req.access, req.bot.id, body)));
 }));
 
-// Any of { title, description, due_date, assignee_ids, completed }.
+// Any of { title, description, due_date, assignee_ids, label_ids, completed }.
 router.patch('/channels/:channelId/tasks/:taskId', auth, limit('task-update', 10, 5000), inBoard, inTask, route(async (req, res) => {
   const body = taskBody(req.body);
   delete body.parentId; // moved with /position
@@ -1821,6 +1823,37 @@ router.put('/channels/:channelId/tasks/:taskId/position', auth, limit('task-move
 // With its subtasks and their comments.
 router.delete('/channels/:channelId/tasks/:taskId', auth, limit('task-delete', 5, 5000), inBoard, inTask, route(async (req, res) => {
   await taskActions.deleteTask(req.access, req.task);
+  res.status(204).end();
+}));
+
+// The board's labels, by name.
+router.get('/channels/:channelId/task-labels', auth, inBoard, route(async (req, res) => {
+  res.json((await boardLabels(req.access.channel.id)).map((label) => D.taskLabelObject(label, req.access.channel.guild_id)));
+}));
+
+// { name, color? } (an RGB integer; left out, a colour the board doesn't use yet).
+router.post('/channels/:channelId/task-labels', auth, limit('task-label', 5, 5000), inBoard, route(async (req, res) => {
+  const label = await taskActions.createLabel(req.access, req.bot.id, { name: req.body?.name, color: req.body?.color });
+  res.status(201).json(D.taskLabelObject(label, req.access.channel.guild_id));
+}));
+
+// req.label: :labelId on req.access's board.
+async function inTaskLabel(req, res, next) {
+  const label = await getLabel(D.ourId(req.params.labelId));
+  if (!label || label.channel_id !== req.access.channel.id) return fail(res, 404, 10000, 'Unknown Label');
+  req.label = label;
+  next();
+}
+
+// Any of { name, color }.
+router.patch('/channels/:channelId/task-labels/:labelId', auth, limit('task-label', 5, 5000), inBoard, inTaskLabel, route(async (req, res) => {
+  const label = await taskActions.updateLabel(req.access, req.label, { name: req.body?.name, color: req.body?.color });
+  res.json(D.taskLabelObject(label, req.access.channel.guild_id));
+}));
+
+// Takes it off every task too.
+router.delete('/channels/:channelId/task-labels/:labelId', auth, limit('task-label', 5, 5000), inBoard, inTaskLabel, route(async (req, res) => {
+  await taskActions.deleteLabel(req.access, req.label);
   res.status(204).end();
 }));
 

@@ -2,19 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onConnectionState, onGuildEvent, setActiveChat } from '../utils/ws-client';
 import {
   createTask,
+  createTaskLabel,
   deleteTask,
+  deleteTaskLabel,
+  fetchTaskLabels,
   fetchTasks,
   moveTask,
   updateTask,
+  updateTaskLabel,
 } from '../services/guildService';
 import { applyPlacements, moveLocally, subtreeIds } from '../utils/taskTree';
+import { sortLabels } from '../utils/taskLabels';
 
-// One list channel's tasks (flat, as the server sends them; utils/taskTree builds the tree),
-// kept current by the websocket (guild_task_* events) and loaded again after a reconnect.
+// One list channel's tasks (flat, as the server sends them; utils/taskTree builds the tree) and
+// labels (by name), kept current by the websocket (guild_task_* events) and loaded again after
+// a reconnect.
 // Moving and completing show at once and are undone if the server refuses. Like a text
 // channel, the board counts as the chat you're looking at (no assignment pushes meanwhile).
 export function useTaskBoard({ channelId }) {
   const [tasks, setTasks] = useState([]);
+  const [labels, setLabels] = useState([]);
   const [loadedChannelId, setLoadedChannelId] = useState(null);
   const [error, setError] = useState(null);
   const tasksRef = useRef(tasks);
@@ -25,10 +32,11 @@ export function useTaskBoard({ channelId }) {
   const load = useCallback(() => {
     if (!channelId) return Promise.resolve();
     const id = channelId;
-    return fetchTasks(id)
-      .then((list) => {
+    return Promise.all([fetchTasks(id), fetchTaskLabels(id)])
+      .then(([list, labelList]) => {
         if (String(id) !== String(currentChannel.current)) return;
         setTasks(list);
+        setLabels(sortLabels(labelList));
         setLoadedChannelId(String(id));
         setError(null);
       })
@@ -40,6 +48,7 @@ export function useTaskBoard({ channelId }) {
   useEffect(() => {
     currentChannel.current = channelId;
     setTasks([]);
+    setLabels([]);
     setLoadedChannelId(null);
     setError(null);
     load();
@@ -79,6 +88,12 @@ export function useTaskBoard({ channelId }) {
         case 'guild_tasks_move':
           setTasks((list) => applyPlacements(list, event.tasks));
           break;
+        case 'guild_task_label_upsert':
+          upsertLabel(event.label);
+          break;
+        case 'guild_task_label_delete':
+          dropLabel(event.labelId);
+          break;
         case 'guild_task_comment_new':
         case 'guild_task_comment_delete': {
           const change = event.type === 'guild_task_comment_new' ? 1 : -1;
@@ -89,6 +104,13 @@ export function useTaskBoard({ channelId }) {
       }
     });
   }, [channelId]);
+
+  const upsertLabel = (label) => setLabels((list) => sortLabels([...list.filter((l) => l.id !== label.id), label]));
+  // A deleted label is off every task too (the server sends no task updates for that).
+  const dropLabel = (labelId) => {
+    setLabels((list) => list.filter((l) => l.id !== labelId));
+    setTasks((list) => list.map((t) => (t.label_ids?.includes(labelId) ? { ...t, label_ids: t.label_ids.filter((id) => id !== labelId) } : t)));
+  };
 
   const upsert = (task) => setTasks((list) => (list.some((t) => t.id === task.id)
     ? list.map((t) => (t.id === task.id ? task : t))
@@ -102,11 +124,14 @@ export function useTaskBoard({ channelId }) {
 
   const editTask = useCallback(async (taskId, changes) => {
     const before = tasksRef.current.find((t) => t.id === taskId);
-    // Completing shows straight away.
+    // Completing and labelling show straight away.
     if (before && changes.completed !== undefined) {
       setTasks((list) => list.map((t) => (t.id === taskId
         ? { ...t, completed_at: changes.completed ? (t.completed_at ?? Math.floor(Date.now() / 1000)) : null }
         : t)));
+    }
+    if (before && changes.labelIds !== undefined) {
+      setTasks((list) => list.map((t) => (t.id === taskId ? { ...t, label_ids: changes.labelIds } : t)));
     }
     try {
       const task = await updateTask(taskId, changes);
@@ -136,8 +161,29 @@ export function useTaskBoard({ channelId }) {
     setTasks((list) => list.filter((t) => !gone.has(t.id)));
   }, []);
 
+  const addLabel = useCallback(async (fields) => {
+    const label = await createTaskLabel(channelId, fields);
+    upsertLabel(label);
+    return label;
+  }, [channelId]);
+
+  const editLabel = useCallback(async (labelId, changes) => {
+    const label = await updateTaskLabel(labelId, changes);
+    upsertLabel(label);
+    return label;
+  }, []);
+
+  const removeLabel = useCallback(async (labelId) => {
+    await deleteTaskLabel(labelId);
+    dropLabel(labelId);
+  }, []);
+
   return {
     tasks,
+    labels,
+    addLabel,
+    editLabel,
+    removeLabel,
     loaded: loadedChannelId === String(channelId),
     error,
     reload: load,

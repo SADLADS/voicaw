@@ -392,6 +392,15 @@ class Session {
         this.dispatch(event.type === 'guild_task_comment_new' ? 'TASK_COMMENT_CREATE' : 'TASK_COMMENT_UPDATE', D.taskCommentObject(comment, guildId, author));
         return;
       }
+      case 'guild_task_label_upsert':
+        if (this.wants(INTENTS.GUILDS)) this.dispatch(event.created ? 'TASK_LABEL_CREATE' : 'TASK_LABEL_UPDATE', D.taskLabelObject(event.label, guildId));
+        return;
+      // Also off every task that had it (no TASK_UPDATE for those).
+      case 'guild_task_label_delete':
+        if (this.wants(INTENTS.GUILDS)) {
+          this.dispatch('TASK_LABEL_DELETE', { id: String(event.labelId), channel_id: String(event.channelId), guild_id: g });
+        }
+        return;
       case 'guild_task_comment_delete':
         if (this.wants(INTENTS.GUILDS)) {
           this.dispatch('TASK_COMMENT_DELETE', {

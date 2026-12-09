@@ -41,6 +41,15 @@ describe('taskTree', () => {
     expect(mine.map((r) => [r.node.id, r.dimmed])).toEqual([[1, true], [3, false]]);
   });
 
+  it('filters by label (any of those picked), with the other filter', () => {
+    const tasks = sample().map((task) => ({ ...task, label_ids: task.id === 4 ? [9] : task.id === 5 ? [8, 9] : [] }));
+    const tree = buildTree(tasks);
+    const nine = visibleRows(tree, { labelIds: new Set([9]) });
+    expect(nine.map((r) => [r.node.id, r.dimmed])).toEqual([[1, true], [2, true], [4, false], [5, false]]);
+    expect(visibleRows(tree, { labelIds: new Set([8]) }).map((r) => r.node.id)).toEqual([5]);
+    expect(visibleRows(tree, { labelIds: new Set() }).length).toBe(visibleRows(tree).length);
+  });
+
   it('counts subtasks done at every level', () => {
     expect(progressOf(buildTree(sample()).byId.get(1))).toEqual({ done: 1, total: 3 });
   });

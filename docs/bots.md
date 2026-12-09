@@ -337,8 +337,8 @@ the REST routes themselves.
   make them; messages, typing and threads answer 50024 there too.
 - **Objects** (snake_case, ids as strings): a task is `{ id, channel_id, guild_id, parent_id,
   position, title, description, due_date ('YYYY-MM-DD' or null), completed, completed_at,
-  completed_by, creator_id, created_at, updated_at, assignee_ids, comment_count }`
-  (`D.taskObject`); a comment `{ id, task_id, channel_id, guild_id, author (user object, null
+  completed_by, creator_id, created_at, updated_at, assignee_ids, label_ids, comment_count }`
+  (`D.taskObject`); a label `{ id, channel_id, guild_id, name, color }` (`D.taskLabelObject`); a comment `{ id, task_id, channel_id, guild_id, author (user object, null
   for a deleted account), content, timestamp, edited_timestamp }` (`D.taskCommentObject`).
 - **REST** (all under `/channels/:channel_id/tasks`, 404 10003 for a board it can't see, 50024
   for a channel that isn't a list, 404 10000 "Unknown Task"/"Unknown Comment" for one not on
@@ -349,14 +349,19 @@ the REST routes themselves.
   comments), `PUT /:task_id/position { parent_id, before_id }` (null: top level / last; answers
   the siblings' `{ id, parent_id, position }`), `GET/POST /:task_id/comments` (oldest first;
   `{ content }`), `PATCH/DELETE /:task_id/comments/:comment_id` (its own; DELETE also others' with
-  Manage Messages; 204). Buckets: create 5 and delete 5 per 5 s, update and move 10 per 5 s,
-  comments 5 per 5 s.
+  Manage Messages; 204). `POST` and `PATCH` also take `label_ids` (the whole list, up to 10, all
+  from that board). Labels (2026-12-09) are under `/channels/:channel_id/task-labels`: `GET`
+  (by name), `POST { name, color? }` (201; a free swatch when no colour), `PATCH /:label_id {
+  name?, color? }`, `DELETE /:label_id` (204, off every task); 404 10000 "Unknown Label", Edit
+  Tasks for all but `GET`. Buckets: create 5 and delete 5 per 5 s, update and move 10 per 5 s,
+  comments 5 per 5 s, labels 5 per 5 s.
 - **Gateway** (Guilds intent; from the app's `guild_task_*` events, which go to whoever can see
   the board): `TASK_CREATE` and `TASK_UPDATE` (the task; `guild_task_upsert` carries `created`
   for this), `TASK_POSITIONS_UPDATE { guild_id, channel_id, tasks: [{ id, parent_id, position }] }`,
   `TASK_DELETE { guild_id, channel_id, ids }` (the task and its subtasks),
   `TASK_COMMENT_CREATE`/`_UPDATE` (the comment), `TASK_COMMENT_DELETE { id, task_id, channel_id,
-  guild_id }`. Being assigned shows in `TASK_UPDATE`'s `assignee_ids` (`guild_task_assigned`
+  guild_id }`, `TASK_LABEL_CREATE`/`_UPDATE` (the label), `TASK_LABEL_DELETE { id, channel_id,
+  guild_id }` (tasks that had it don't get a `TASK_UPDATE`: drop the id yourself). Being assigned shows in `TASK_UPDATE`'s `assignee_ids` (`guild_task_assigned`
   isn't sent on).
 - **Commands**: a channel option or channel select offers list channels only when its
   `channel_types` names 1000 (`interactions.js` `addChannel`, the client's

@@ -7,7 +7,8 @@ import {
 import '../../assets/css/tasks.css';
 import Avatar from '../Avatar';
 import TaskDetail from './TaskDetail';
-import { DueChip, TaskCheck } from './TaskBits';
+import TaskLabelFilter from './TaskLabelFilter';
+import { DueChip, TaskCheck, TaskLabels } from './TaskBits';
 import { useTaskBoard } from '../../hooks/useTaskBoard';
 import { usePointerDrag } from '../../hooks/usePointerDrag';
 import { PERMISSIONS, has } from '../../utils/permissions';
@@ -17,9 +18,13 @@ import { t } from '../../i18n';
 import {
   MAX_DEPTH, MAX_TITLE, buildTree, depthOf, dropPlacement, progressOf, visibleRows,
 } from '../../utils/taskTree';
+import { labelsOf } from '../../utils/taskLabels';
 
 const FILTERS = [['all', 'guilds.tasks.filter.all'], ['open', 'guilds.tasks.filter.open'], ['mine', 'guilds.tasks.filter.mine']];
 const MAX_AVATARS = 3;
+// Label chips on a row before "+N": beside the title on a computer, on a second line on a phone.
+const MAX_ROW_LABELS = 3;
+const MAX_ROW_LABELS_MOBILE = 2;
 
 function loadCollapsed(channelId) {
   try {
@@ -30,7 +35,8 @@ function loadCollapsed(channelId) {
 }
 
 // A list channel's page (Guilded's lists): its tasks as a tree with checkboxes, assignees, due
-// dates and subtask progress; a filter (all, open, assigned to me); adding tasks and subtasks;
+// dates, labels and subtask progress; filters (all, open, assigned to me; by label); adding
+// tasks and subtasks;
 // dragging tasks to reorder them or to put them under another (onto the middle of a row); and
 // a task's details beside the board (on a phone, over it), opened by clicking it or by a link
 // with ?task=<id>. What you can do follows the channel's permissions: Edit Tasks for changing
@@ -38,7 +44,7 @@ function loadCollapsed(channelId) {
 export default function ListChannelView({ guild, channel, user, people, reactionNames, mentionRoles, nameColors, isMobile }) {
   useProfiles();
   const board = useTaskBoard({ channelId: channel.id });
-  const { tasks, loaded, addTask, editTask, placeTask } = board;
+  const { tasks, labels, loaded, addTask, editTask, placeTask } = board;
   const permissions = channel.my_permissions ?? 0;
   const canEdit = has(permissions, PERMISSIONS.EDIT_TASKS);
   const canComment = has(permissions, PERMISSIONS.SEND_MESSAGES);
@@ -47,6 +53,11 @@ export default function ListChannelView({ guild, channel, user, people, reaction
   const [filter, setFilter] = useState('all');
   const [collapsed, setCollapsed] = useState(() => loadCollapsed(channel.id));
   useEffect(() => setCollapsed(loadCollapsed(channel.id)), [channel.id]);
+  // Labels picked in the toolbar's filter (ids); a deleted one stops counting.
+  const [labelFilter, setLabelFilter] = useState(() => new Set());
+  useEffect(() => setLabelFilter(new Set()), [channel.id]);
+  const labelsById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
+  const activeLabelFilter = useMemo(() => new Set([...labelFilter].filter((id) => labelsById.has(id))), [labelFilter, labelsById]);
   const [error, setError] = useState(null);
   const [newTitle, setNewTitle] = useState('');
   // The task a subtask is being added under (an input row below it), or null.
@@ -66,8 +77,8 @@ export default function ListChannelView({ guild, channel, user, people, reaction
 
   const tree = useMemo(() => buildTree(tasks), [tasks]);
   const rows = useMemo(
-    () => visibleRows(tree, { collapsed, filter, userId: user.id }),
-    [tree, collapsed, filter, user.id]
+    () => visibleRows(tree, { collapsed, filter, userId: user.id, labelIds: activeLabelFilter }),
+    [tree, collapsed, filter, user.id, activeLabelFilter]
   );
   const doneCount = tasks.filter((task) => task.completed_at).length;
   // Names from the profile store, else the member list's.
@@ -211,6 +222,7 @@ export default function ListChannelView({ guild, channel, user, people, reaction
 
   function renderRow({ node, depth, hasChildren, expanded, dimmed }) {
     const progress = progressOf(node);
+    const rowLabels = labelsOf(node, labelsById);
     const isDropTarget = drop?.targetId === node.id;
     const classes = [
       'task-row',
@@ -262,7 +274,10 @@ export default function ListChannelView({ guild, channel, user, people, reaction
               </button>
             ) : <span className="task-caret-space" />}
             <TaskCheck task={node} disabled={!canEdit} onToggle={() => toggleDone(node)} />
-            <span className="task-title">{node.title}</span>
+            <span className="task-title-group">
+              <span className="task-title">{node.title}</span>
+              {!isMobile && <TaskLabels labels={rowLabels} max={MAX_ROW_LABELS} />}
+            </span>
             <span className="task-meta">
               {progress.total > 0 && (
                 <span className={`task-progress${progress.done === progress.total ? ' complete' : ''}`} title={t('guilds.tasks.subtasksDone')}>
@@ -274,7 +289,7 @@ export default function ListChannelView({ guild, channel, user, people, reaction
                   <Icon icon={faMessage} /> {node.comment_count}
                 </span>
               )}
-              <DueChip task={node} />
+              {!isMobile && <DueChip task={node} />}
               {renderAssignees(node)}
             </span>
             {canEdit && depthOf(tree.byId, node.id) < MAX_DEPTH && (
@@ -291,6 +306,12 @@ export default function ListChannelView({ guild, channel, user, people, reaction
               >
                 <Icon icon={faPlus} />
               </button>
+            )}
+            {isMobile && (rowLabels.length > 0 || node.due_date) && (
+              <span className="task-row-sub">
+                <TaskLabels labels={rowLabels} max={MAX_ROW_LABELS_MOBILE} />
+                <DueChip task={node} />
+              </span>
             )}
           </div>
         </li>
@@ -322,7 +343,8 @@ export default function ListChannelView({ guild, channel, user, people, reaction
 
   const emptyText = !tasks.length
     ? (canEdit ? t('guilds.tasks.empty.canAdd') : t('guilds.tasks.empty.none'))
-    : filter === 'mine' ? t('guilds.tasks.empty.mine') : t('guilds.tasks.empty.allDone');
+    : activeLabelFilter.size ? t('guilds.tasks.empty.labels')
+      : filter === 'mine' ? t('guilds.tasks.empty.mine') : t('guilds.tasks.empty.allDone');
 
   return (
     <div className={`task-board-page${selected ? ' detail-open' : ''}`}>
@@ -342,6 +364,7 @@ export default function ListChannelView({ guild, channel, user, people, reaction
               </button>
             ))}
           </div>
+          {labels.length > 0 && <TaskLabelFilter labels={labels} selected={activeLabelFilter} onChange={setLabelFilter} />}
           {tasks.length > 0 && <span className="task-summary">{t('guilds.tasks.summary', { done: doneCount, total: tasks.length })}</span>}
         </div>
         {canEdit && (

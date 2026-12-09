@@ -78,6 +78,13 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   making, changing and deleting list channels stays in the app. Task events come with the Guilds
   intent; slash-command options and channel selects offer list channels only when their
   `channel_types` names 1000, so existing bots never get a type they don't know.
+- **Task labels** (built 2026-12-09, see Labels under List channels in `docs/guilds.md`): asked
+  for as "custom categories" (a name and colour, one or more per task, shown inline on desktop),
+  mocked up first. The user chose the name "Labels", labels per board (not per guild), Edit
+  Tasks to create, edit, delete and apply them (no new permission), and on a phone option B:
+  chips on a second line with the due date (the others were a dot of colour per label, or
+  nothing on the board); and both extras: a label filter in the board's toolbar and labels in
+  the bot API and gateway.
 - **Login with Voicaw** (built 2026-10-06, see `docs/bots.md`): Discord's OAuth2 code grant for
   applications' websites (first for slotto, a Discord games site being moved over), so sites
   only change URLs. Only `identify` (id, username, display name, picture); tokens and secrets

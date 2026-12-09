@@ -151,7 +151,8 @@
         "canAdd": "タスクはまだありません。上から最初のタスクを追加しましょう。",
         "none": "タスクはまだありません。",
         "mine": "あなたが担当する未完了のタスクはありません。",
-        "allDone": "ここのタスクはすべて完了しています。"
+        "allDone": "ここのタスクはすべて完了しています。",
+        "labels": "これらのラベルが付いたタスクはありません。"
       },
       "boardLabel": "{{name}} のタスク",
       "summary": "{{total}} 件中 {{done}} 件完了",
@@ -215,6 +216,35 @@
         "addedBy": "{{date}} に {{name}} さんが追加",
         "deleteWithSubtasks_other": "「{{title}}」と {{count}} 件のサブタスク、すべてのコメントを削除しますか？",
         "deleteMessage": "「{{title}}」とそのコメントを削除しますか？"
+      },
+      "labels": {
+        "title": "ラベル",
+        "add": "追加",
+        "remove": "{{name}} を外す",
+        "more": "+{{count}}",
+        "alsoLabelled": "その他のラベル: {{names}}",
+        "filter": "ラベル",
+        "filterOn": "ラベル:",
+        "clearFilter": "すべてのタスクを表示",
+        "pickerTitle": "ラベル",
+        "search": "ラベルを検索または作成",
+        "noneFound": "その名前のラベルはありません。",
+        "empty": "ラベルはまだありません。名前を入力して作成できます。",
+        "create": "作成",
+        "edit": "{{name}} を編集",
+        "editTitle": "ラベルを編集",
+        "name": "名前",
+        "colour": "色",
+        "customColour": "任意の色",
+        "preview": "プレビュー",
+        "usage_other": "{{count}} 件のタスクで使用中",
+        "nameTaken": "このリストには同じ名前のラベルがすでにあります。",
+        "deleteTitle": "ラベルを削除",
+        "deleteUsed_other": "「{{name}}」を削除し、{{count}} 件のタスクから外しますか?",
+        "deleteUnused": "「{{name}}」を削除しますか?",
+        "boardFull_other": "1 つのリストのラベルは最大 {{count}} 個です。",
+        "taskFull_other": "1 つのタスクのラベルは最大 {{count}} 個です。",
+        "addLabels": "ラベルを追加"
       }
     },
     "threads": {

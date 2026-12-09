@@ -153,6 +153,31 @@ describe('list channels in the bot API', () => {
   });
 });
 
+describe('task labels in the bot API', () => {
+  it('makes, lists, changes and deletes labels, and applies them to tasks', async () => {
+    const { owner, board, bot } = await setUp();
+    const made = await discord.post(bot, `/channels/${board.id}/task-labels`, { name: 'Bug', color: 0xe74c3c });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ channel_id: String(board.id), name: 'Bug', color: 0xe74c3c });
+    const auto = (await discord.post(bot, `/channels/${board.id}/task-labels`, { name: 'Docs' })).body;
+    expect(auto.color).toBe(0x1abc9c);
+    expect((await discord.post(bot, `/channels/${board.id}/task-labels`, { name: 'bug' })).status).toBe(400);
+    expect((await discord.get(bot, `/channels/${board.id}/task-labels`)).body.map((l) => l.name)).toEqual(['Bug', 'Docs']);
+    expect((await api.get(owner, `/channels/${board.id}/task-labels`)).body.map((l) => l.name)).toEqual(['Bug', 'Docs']);
+
+    const task = (await discord.post(bot, `/channels/${board.id}/tasks`, { title: 'Crash', label_ids: [made.body.id] })).body;
+    expect(task.label_ids).toEqual([made.body.id]);
+    expect((await discord.patch(bot, `/channels/${board.id}/tasks/${task.id}`, { label_ids: [made.body.id, auto.id] })).body.label_ids.sort())
+      .toEqual([made.body.id, auto.id].sort());
+    expect((await discord.patch(bot, `/channels/${board.id}/tasks/${task.id}`, { label_ids: ['nope'] })).status).toBe(400);
+
+    expect((await discord.patch(bot, `/channels/${board.id}/task-labels/${made.body.id}`, { name: 'Bugs' })).body.name).toBe('Bugs');
+    expect((await discord.delete(bot, `/channels/${board.id}/task-labels/${made.body.id}`)).status).toBe(204);
+    expect((await discord.get(bot, `/channels/${board.id}/tasks/${task.id}`)).body.label_ids).toEqual([auto.id]);
+    expect((await discord.patch(bot, `/channels/${board.id}/task-labels/${made.body.id}`, { name: 'x' })).status).toBe(404);
+  });
+});
+
 // ---- The gateway ----
 
 const server = http.createServer(app);
@@ -213,6 +238,12 @@ describe('list channels on the gateway', () => {
     expect((await gw.next(dispatch('TASK_COMMENT_DELETE'))).d).toEqual({
       id: String(comment.id), task_id: String(task.id), channel_id: String(board.id), guild_id: String(guild.id),
     });
+    const label = (await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'Bug' })).body;
+    expect((await gw.next(dispatch('TASK_LABEL_CREATE'))).d).toMatchObject({ id: String(label.id), name: 'Bug', guild_id: String(guild.id) });
+    await api.patch(owner, `/task-labels/${label.id}`, { color: 0x123456 });
+    expect((await gw.next(dispatch('TASK_LABEL_UPDATE'))).d).toMatchObject({ id: String(label.id), color: 0x123456 });
+    await request(app).delete(`/api/task-labels/${label.id}`).set(authed(owner));
+    expect((await gw.next(dispatch('TASK_LABEL_DELETE'))).d).toEqual({ id: String(label.id), channel_id: String(board.id), guild_id: String(guild.id) });
     await request(app).delete(`/api/tasks/${task.id}`).set(authed(owner));
     expect((await gw.next(dispatch('TASK_DELETE'))).d).toEqual({ guild_id: String(guild.id), channel_id: String(board.id), ids: [String(task.id)] });
     gw.ws.close(1000);

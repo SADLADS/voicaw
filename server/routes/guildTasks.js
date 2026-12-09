@@ -14,7 +14,13 @@ const {
   MAX_ASSIGNEES,
   MAX_TASKS_PER_BOARD,
   MAX_DEPTH,
+  MAX_LABEL_NAME,
+  MAX_LABELS_PER_BOARD,
+  MAX_LABELS_PER_TASK,
+  LABEL_COLORS,
   boardTasks,
+  boardLabels,
+  getLabel,
   getTask,
   subtreeIds,
   depthOf,
@@ -23,10 +29,11 @@ const {
   notifyAssigned,
 } = require('../guildTasks');
 
-// List channels: tasks and their comments. A task has no permissions of its own: its board's
-// (the channel's) decide. View Channel sees the board (without it, 404), Edit Tasks adds,
-// edits, assigns, completes, moves and deletes tasks, Send Messages comments, and Manage
-// Messages deletes other people's comments. Events go to whoever can see the board.
+// List channels: tasks, their comments and the board's labels. A task has no permissions of its
+// own: its board's (the channel's) decide. View Channel sees the board (without it, 404), Edit
+// Tasks adds, edits, assigns, labels, completes, moves and deletes tasks and makes, changes and
+// deletes labels, Send Messages comments, and Manage Messages deletes other people's comments.
+// Events go to whoever can see the board.
 const router = express.Router();
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -96,6 +103,26 @@ async function cleanAssignees(ids, channel) {
   return unique.every((id) => viewers.has(id)) ? unique : false;
 }
 
+// The label ids as a list of distinct labels on the board (channel id); false if invalid.
+async function cleanLabelIds(ids, channelId) {
+  if (ids === undefined) return undefined;
+  if (!Array.isArray(ids) || ids.some((id) => !Number.isInteger(id))) return false;
+  const unique = [...new Set(ids)];
+  if (unique.length > MAX_LABELS_PER_TASK) return false;
+  if (!unique.length) return unique;
+  const found = await db.all(
+    `SELECT id FROM guild_task_labels WHERE channel_id = ? AND id IN (${unique.map(() => '?').join(',')})`,
+    [channelId, ...unique]
+  );
+  return found.length === unique.length ? unique : false;
+}
+
+// Sets the task's labels to `labelIds`. Inside a transaction.
+async function setLabels(taskId, labelIds) {
+  await db.run('DELETE FROM guild_task_label_links WHERE task_id = ?', [taskId]);
+  for (const id of labelIds) await db.run('INSERT INTO guild_task_label_links (task_id, label_id) VALUES (?, ?)', [taskId, id]);
+}
+
 // Sets the task's assignees to `userIds`; resolves to those newly added.
 async function setAssignees(taskId, userIds, actorId) {
   const current = (await db.all('SELECT user_id FROM guild_task_assignees WHERE task_id = ?', [taskId])).map((r) => r.user_id);
@@ -146,8 +173,9 @@ const requireEditTasks = (access) => {
   if (!has(access.permissions, PERMISSIONS.EDIT_TASKS)) throw new ActionError(403, "You don't have permission to do that");
 };
 const assigneesError = () => new ActionError(400, `Assignees must be up to ${MAX_ASSIGNEES} people who can see this list`);
+const labelsError = () => new ActionError(400, `A task has up to ${MAX_LABELS_PER_TASK} of this list's labels`);
 
-// { title, description?, dueDate?, assigneeIds?, parentId? }: at the end of its parent's
+// { title, description?, dueDate?, assigneeIds?, labelIds?, parentId? }: at the end of its parent's
 // subtasks (or of the board). Resolves to the new task.
 async function createTask(access, actorId, body = {}) {
   requireEditTasks(access);
@@ -160,6 +188,8 @@ async function createTask(access, actorId, body = {}) {
   if (dueDate === false) throw new ActionError(400, 'Invalid due date');
   const assignees = await cleanAssignees(body.assigneeIds ?? [], channel);
   if (assignees === false) throw assigneesError();
+  const labelIds = await cleanLabelIds(body.labelIds ?? [], channel.id);
+  if (labelIds === false) throw labelsError();
   const parentId = body.parentId ?? null;
   if (!(await checkParent(parentId, channel.id))) throw new ActionError(400, 'Invalid parent task');
   if (await depthOf(parentId) + 1 > MAX_DEPTH) throw new ActionError(400, `Tasks nest at most ${MAX_DEPTH} levels deep`);
@@ -178,6 +208,7 @@ async function createTask(access, actorId, body = {}) {
       [channel.id, parentId, max == null ? 0 : max + 1, title, description ?? null, dueDate ?? null, actorId, at, at]
     );
     const added = await setAssignees(lastID, assignees, actorId);
+    await setLabels(lastID, labelIds);
     return { id: lastID, added };
   });
   if (!result) throw new ActionError(400, `A list holds at most ${MAX_TASKS_PER_BOARD} tasks`);
@@ -189,7 +220,7 @@ async function createTask(access, actorId, body = {}) {
   return task;
 }
 
-// Any of { title, description, dueDate, assigneeIds, completed }. Resolves to the task.
+// Any of { title, description, dueDate, assigneeIds, labelIds, completed }. Resolves to the task.
 async function updateTask(access, task, actorId, body = {}) {
   requireEditTasks(access);
   const { channel } = access;
@@ -223,11 +254,14 @@ async function updateTask(access, task, actorId, body = {}) {
   }
   const assignees = await cleanAssignees(body.assigneeIds, channel);
   if (assignees === false) throw assigneesError();
+  const labelIds = await cleanLabelIds(body.labelIds, channel.id);
+  if (labelIds === false) throw labelsError();
 
   const added = await db.transaction(async () => {
-    if (updates.length) {
-      await db.run(`UPDATE guild_tasks SET ${updates.join(', ')}, updated_at = ? WHERE id = ?`, [...params, now(), task.id]);
+    if (updates.length || labelIds) {
+      await db.run(`UPDATE guild_tasks SET ${[...updates, 'updated_at = ?'].join(', ')} WHERE id = ?`, [...params, now(), task.id]);
     }
+    if (labelIds) await setLabels(task.id, labelIds);
     return assignees ? setAssignees(task.id, assignees, actorId) : [];
   });
 
@@ -332,6 +366,87 @@ async function deleteComment(access, comment, actorId) {
   }));
 }
 
+// ---- Labels ----
+
+// 1–MAX_LABEL_NAME characters, spaces collapsed; null if invalid.
+function cleanLabelName(name) {
+  if (typeof name !== 'string') return null;
+  const trimmed = name.replace(/\s+/g, ' ').trim();
+  return trimmed && [...trimmed].length <= MAX_LABEL_NAME ? trimmed : null;
+}
+
+const validColor = (color) => Number.isInteger(color) && color >= 0 && color <= 0xffffff;
+const labelNameError = () => new ActionError(400, `Label names are 1–${MAX_LABEL_NAME} characters`);
+const sameName = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+
+// { name, color? } (an RGB integer; left out, the first swatch the board doesn't use yet).
+// Resolves to the new label.
+async function createLabel(access, actorId, body = {}) {
+  requireEditTasks(access);
+  const { channel } = access;
+  const name = cleanLabelName(body.name);
+  if (!name) throw labelNameError();
+  if (body.color != null && !validColor(body.color)) throw new ActionError(400, 'Invalid colour');
+  const result = await db.transaction(async () => {
+    const labels = await boardLabels(channel.id);
+    if (labels.length >= MAX_LABELS_PER_BOARD) return { error: `A list has at most ${MAX_LABELS_PER_BOARD} labels` };
+    if (labels.some((l) => sameName(l.name, name))) return { error: 'This list already has a label with that name' };
+    const used = new Set(labels.map((l) => l.color));
+    const color = body.color ?? LABEL_COLORS.find((c) => !used.has(c)) ?? LABEL_COLORS[labels.length % LABEL_COLORS.length];
+    const { lastID } = await db.run(
+      'INSERT INTO guild_task_labels (channel_id, name, color, created_by, created_at) VALUES (?, ?, ?, ?, ?)',
+      [channel.id, name, color, actorId, now()]
+    );
+    return { id: lastID };
+  });
+  if (result.error) throw new ActionError(400, result.error);
+  const label = await getLabel(result.id);
+  await sendToChannel(channel, event(access, 'guild_task_label_upsert', { label, created: true }));
+  return label;
+}
+
+// Any of { name, color }. Resolves to the label.
+async function updateLabel(access, label, body = {}) {
+  requireEditTasks(access);
+  const updates = [];
+  const params = [];
+  const name = body.name === undefined ? undefined : cleanLabelName(body.name);
+  if (name !== undefined) {
+    if (!name) throw labelNameError();
+    updates.push('name = ?');
+    params.push(name);
+  }
+  if (body.color !== undefined) {
+    if (!validColor(body.color)) throw new ActionError(400, 'Invalid colour');
+    updates.push('color = ?');
+    params.push(body.color);
+  }
+  if (updates.length) {
+    const clash = await db.transaction(async () => {
+      if (name) {
+        const others = (await boardLabels(label.channel_id)).filter((l) => l.id !== label.id);
+        if (others.some((l) => sameName(l.name, name))) return true;
+      }
+      await db.run(`UPDATE guild_task_labels SET ${updates.join(', ')} WHERE id = ?`, [...params, label.id]);
+      return false;
+    });
+    if (clash) throw new ActionError(400, 'This list already has a label with that name');
+  }
+  const updated = await getLabel(label.id);
+  await sendToChannel(access.channel, event(access, 'guild_task_label_upsert', { label: updated }));
+  return updated;
+}
+
+// Takes it off every task too (which get no guild_task_upsert: clients drop the id themselves).
+async function deleteLabel(access, label) {
+  requireEditTasks(access);
+  await db.transaction(async () => {
+    await db.run('DELETE FROM guild_task_label_links WHERE label_id = ?', [label.id]);
+    await db.run('DELETE FROM guild_task_labels WHERE id = ?', [label.id]);
+  });
+  await sendToChannel(access.channel, event(access, 'guild_task_label_delete', { labelId: label.id }));
+}
+
 // ---- Tasks ----
 
 router.get('/channels/:channelId/tasks', authenticateJWT, requireBoard, async (req, res) => {
@@ -352,6 +467,35 @@ router.put('/tasks/:taskId/move', authenticateJWT, requireTask, withActionErrors
 
 router.delete('/tasks/:taskId', authenticateJWT, requireTask, withActionErrors(async (req, res) => {
   res.json({ ids: await deleteTask(req.access, req.task) });
+}));
+
+// ---- Label routes ----
+
+router.get('/channels/:channelId/task-labels', authenticateJWT, requireBoard, async (req, res) => {
+  res.json(await boardLabels(req.access.channel.id));
+});
+
+router.post('/channels/:channelId/task-labels', authenticateJWT, limit('tasks'), requireBoard, withActionErrors(async (req, res) => {
+  res.status(201).json(await createLabel(req.access, req.user.id, req.body ?? {}));
+}));
+
+// req.label and req.access for the label in the URL.
+async function requireLabel(req, res, next) {
+  const label = await getLabel(Number(req.params.labelId));
+  const access = label && await boardAccess(label.channel_id, req.user.id);
+  if (!access) return notFound(res, 'Label');
+  req.label = label;
+  req.access = access;
+  next();
+}
+
+router.patch('/task-labels/:labelId', authenticateJWT, limit('tasks'), requireLabel, withActionErrors(async (req, res) => {
+  res.json(await updateLabel(req.access, req.label, req.body ?? {}));
+}));
+
+router.delete('/task-labels/:labelId', authenticateJWT, requireLabel, withActionErrors(async (req, res) => {
+  await deleteLabel(req.access, req.label);
+  res.json({ success: true });
 }));
 
 // ---- Comments ----
@@ -394,3 +538,6 @@ module.exports.taskComments = taskComments;
 module.exports.addComment = addComment;
 module.exports.editComment = editComment;
 module.exports.deleteComment = deleteComment;
+module.exports.createLabel = createLabel;
+module.exports.updateLabel = updateLabel;
+module.exports.deleteLabel = deleteLabel;

@@ -30,8 +30,8 @@ async function waitForTree(page, expected) {
 // Drags a task's row (by title) onto another's, at `where` of its height (0.5: the middle,
 // making it a subtask; 0.1: just above).
 async function drag(page, title, ontoTitle, where) {
-  const from = await page.locator(`[data-task-row]:has(> .task-row-main > .task-title:text-is("${title}"))`).boundingBox();
-  const to = await page.locator(`[data-task-row]:has(> .task-row-main > .task-title:text-is("${ontoTitle}"))`).boundingBox();
+  const from = await page.locator(`[data-task-row]:has(> .task-row-main .task-title:text-is("${title}"))`).boundingBox();
+  const to = await page.locator(`[data-task-row]:has(> .task-row-main .task-title:text-is("${ontoTitle}"))`).boundingBox();
   await page.mouse.move(from.x + 200, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 200, from.y + from.height / 2 + 10, { steps: 3 });

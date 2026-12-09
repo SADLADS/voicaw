@@ -24,6 +24,10 @@ vi.mock('../../services/guildService', () => ({
   addTaskComment: vi.fn(),
   editTaskComment: vi.fn(),
   deleteTaskComment: vi.fn(),
+  fetchTaskLabels: vi.fn(async () => []),
+  createTaskLabel: vi.fn(),
+  updateTaskLabel: vi.fn(),
+  deleteTaskLabel: vi.fn(),
 }));
 
 // The markdown renderer needs the emoji index; plain text is enough here.
@@ -37,6 +41,7 @@ import { PERMISSIONS } from '../../utils/permissions';
 import { setActiveChat } from '../../utils/ws-client';
 import {
   fetchTasks, createTask, updateTask, fetchTaskComments, addTaskComment,
+  fetchTaskLabels, createTaskLabel, updateTaskLabel, deleteTaskLabel,
 } from '../../services/guildService';
 
 const me = { id: 1, username: 'me' };
@@ -48,8 +53,15 @@ const people = [{ id: 1, username: 'me' }, { id: 2, username: 'alice' }];
 const task = (id, fields = {}) => ({
   id, channel_id: 30, parent_id: null, position: id, title: `Task ${id}`, description: null, due_date: null,
   completed_at: null, completed_by: null, created_by: 1, created_at: 1000, updated_at: 1000,
-  assignees: [], comment_count: 0, ...fields,
+  assignees: [], label_ids: [], comment_count: 0, ...fields,
 });
+
+const LABELS = [
+  { id: 101, channel_id: 30, name: 'Bug', color: 0xe74c3c },
+  { id: 102, channel_id: 30, name: 'Design', color: 0x9b59b6 },
+  { id: 103, channel_id: 30, name: 'Feature', color: 0x3498db },
+  { id: 104, channel_id: 30, name: 'Backend', color: 0x1abc9c },
+];
 
 let location;
 function Where() {
@@ -57,7 +69,7 @@ function Where() {
   return null;
 }
 
-function renderBoard({ channel = board(), url = '/guild/5/30' } = {}) {
+function renderBoard({ channel = board(), url = '/guild/5/30', isMobile = false } = {}) {
   return render(
     <ConfigContext.Provider value={{ s3Endpoint: '' }}>
       <MemoryRouter initialEntries={[url]}>
@@ -66,7 +78,7 @@ function renderBoard({ channel = board(), url = '/guild/5/30' } = {}) {
             path="/guild/:guildId/:channelId"
             element={(
               <>
-                <ListChannelView guild={guild} channel={channel} user={me} people={people} reactionNames={{}} mentionRoles={{}} nameColors={{}} isMobile={false} />
+                <ListChannelView guild={guild} channel={channel} user={me} people={people} reactionNames={{}} mentionRoles={{}} nameColors={{}} isMobile={isMobile} />
                 <Where />
               </>
             )}
@@ -81,6 +93,7 @@ const emit = (event) => act(() => guildListeners.list.forEach((cb) => cb({ guild
 
 beforeEach(() => {
   vi.clearAllMocks();
+  fetchTaskLabels.mockResolvedValue([]);
   guildListeners.list = [];
   localStorage.clear();
 });
@@ -195,5 +208,123 @@ describe('ListChannelView', () => {
     await within(panel).findByLabelText('Unassign alice');
     fireEvent.click(within(panel).getByRole('button', { name: 'Assign me' }));
     await waitFor(() => expect(updateTask).toHaveBeenLastCalledWith(1, { assigneeIds: [2, 1] }));
+  });
+
+  describe('labels', () => {
+    it('shows up to three beside the title, by name, then +N', async () => {
+      fetchTaskLabels.mockResolvedValue(LABELS);
+      fetchTasks.mockResolvedValue([task(1, { label_ids: [103, 101, 102, 104] }), task(2, { label_ids: [101] })]);
+      const { container } = renderBoard();
+      await screen.findByText('Task 1');
+      const [first, second] = container.querySelectorAll('.task-row');
+      expect([...first.querySelectorAll('.task-title-group .task-label')].map((el) => el.textContent)).toEqual(['Backend', 'Bug', 'Design']);
+      expect(first.querySelector('.task-label-more').textContent).toContain('+1');
+      expect(first.querySelector('.task-label-more').textContent).toContain('Also labelled Feature');
+      expect(second.querySelector('.task-label').style.getPropertyValue('--task-label')).toBe('#e74c3c');
+    });
+
+    it('go on a second line on a phone, with the due date', async () => {
+      fetchTaskLabels.mockResolvedValue(LABELS);
+      fetchTasks.mockResolvedValue([task(1, { label_ids: [101, 102, 103], due_date: '2030-01-01' }), task(2)]);
+      const { container } = renderBoard({ isMobile: true });
+      await screen.findByText('Task 1');
+      const [first, second] = container.querySelectorAll('.task-row');
+      const sub = first.querySelector('.task-row-sub');
+      expect([...sub.querySelectorAll('.task-label')].map((el) => el.textContent)).toEqual(['Bug', 'Design']);
+      expect(sub.querySelector('.task-due')).toBeTruthy();
+      expect(first.querySelector('.task-title-group .task-label')).toBeNull();
+      expect(second.querySelector('.task-row-sub')).toBeNull();
+    });
+
+    it('filter the board, keeping a match\'s parent', async () => {
+      fetchTaskLabels.mockResolvedValue(LABELS);
+      fetchTasks.mockResolvedValue([
+        task(1), task(2, { parent_id: 1, title: 'Child bug', label_ids: [101] }), task(3, { title: 'Design work', label_ids: [102] }),
+      ]);
+      renderBoard();
+      await screen.findByText('Task 1');
+      fireEvent.click(screen.getByRole('button', { name: /^Labels/ }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Bug' }));
+      expect(screen.queryByText('Design work')).toBeNull();
+      expect(screen.getByText('Child bug')).toBeTruthy();
+      expect(screen.getByText('Task 1').closest('.task-row').className).toContain('dimmed');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Design' }));
+      expect(screen.getByText('Design work')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+      expect(screen.getByText('Task 1').closest('.task-row').className).not.toContain('dimmed');
+    });
+
+    it('are picked, created, renamed and deleted from a task\'s details', async () => {
+      fetchTaskLabels.mockResolvedValue(LABELS.slice(0, 2));
+      fetchTasks.mockResolvedValue([task(1, { label_ids: [101] })]);
+      updateTask.mockImplementation(async (id, changes) => task(1, { label_ids: changes.labelIds }));
+      createTaskLabel.mockImplementation(async (channelId, { name }) => ({ id: 105, channel_id: 30, name, color: 0x1abc9c }));
+      updateTaskLabel.mockImplementation(async (id, changes) => ({ ...LABELS[1], ...changes }));
+      deleteTaskLabel.mockResolvedValue();
+      renderBoard({ url: '/guild/5/30?task=1' });
+      const panel = await screen.findByRole('complementary', { name: 'Task: Task 1' });
+      expect(within(panel).getByText('Bug', { selector: '.task-label-name' })).toBeTruthy();
+
+      fireEvent.click(within(panel).getByRole('button', { name: 'Add labels' }));
+      const picker = within(panel).getByRole('dialog', { name: 'Labels' });
+      fireEvent.click(within(picker).getByRole('checkbox', { name: 'Design' }));
+      expect(updateTask).toHaveBeenCalledWith(1, { labelIds: [101, 102] });
+
+      // A new name offers to create it, with the next unused colour; Enter does it.
+      const search = within(picker).getByLabelText('Find or create a label');
+      fireEvent.change(search, { target: { value: 'Research' } });
+      expect(within(picker).getByRole('button', { name: /Create/ })).toBeTruthy();
+      fireEvent.keyDown(search, { key: 'Enter' });
+      await waitFor(() => expect(createTaskLabel).toHaveBeenCalledWith(30, { name: 'Research' }));
+      await waitFor(() => expect(updateTask).toHaveBeenLastCalledWith(1, { labelIds: [101, 102, 105] }));
+      // An existing name (any case) isn't offered again.
+      fireEvent.change(search, { target: { value: 'bug' } });
+      expect(within(picker).queryByRole('button', { name: /Create/ })).toBeNull();
+
+      // Editing a label: its name and colour, for every task.
+      fireEvent.change(search, { target: { value: '' } });
+      fireEvent.click(within(picker).getByRole('button', { name: 'Edit Design' }));
+      expect(within(picker).getByText('On 1 task')).toBeTruthy();
+      fireEvent.change(within(picker).getByLabelText('Name'), { target: { value: 'Bug' } });
+      expect(within(picker).getByText('This list already has a label with that name.')).toBeTruthy();
+      fireEvent.change(within(picker).getByLabelText('Name'), { target: { value: 'UX' } });
+      fireEvent.click(within(picker).getByRole('radio', { name: '#3498db' }));
+      fireEvent.click(within(picker).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateTaskLabel).toHaveBeenCalledWith(102, { name: 'UX', color: 0x3498db }));
+      await waitFor(() => expect(panel.querySelector('.task-label-field-row').textContent).toContain('UX'));
+
+      // Deleting one asks first, then takes it off the task.
+      fireEvent.click(within(picker).getByRole('button', { name: 'Edit UX' }));
+      fireEvent.click(within(picker).getByRole('button', { name: 'Delete' }));
+      const confirm = await screen.findByRole('dialog', { name: 'Delete label' });
+      expect(within(confirm).getByText('Delete "UX" and take it off 1 task?')).toBeTruthy();
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(deleteTaskLabel).toHaveBeenCalledWith(102));
+      await waitFor(() => expect(panel.querySelector('.task-label-field-row').textContent).not.toContain('UX'));
+      expect(within(picker).queryByRole('checkbox', { name: 'UX' })).toBeNull();
+    });
+
+    it('follow live changes, and a deleted label leaves every task', async () => {
+      fetchTaskLabels.mockResolvedValue(LABELS.slice(0, 1));
+      fetchTasks.mockResolvedValue([task(1, { label_ids: [101] })]);
+      const { container } = renderBoard();
+      await screen.findByText('Task 1');
+      emit({ type: 'guild_task_label_upsert', label: { ...LABELS[0], name: 'Defect' } });
+      expect(container.querySelector('.task-label').textContent).toBe('Defect');
+      emit({ type: 'guild_task_label_delete', labelId: 101 });
+      expect(container.querySelector('.task-label')).toBeNull();
+      // With no labels left, the filter goes too.
+      expect(screen.queryByRole('button', { name: /^Labels/ })).toBeNull();
+    });
+
+    it('can\'t be changed without Edit Tasks', async () => {
+      fetchTaskLabels.mockResolvedValue(LABELS);
+      fetchTasks.mockResolvedValue([task(1, { label_ids: [101] })]);
+      renderBoard({ channel: board(PERMISSIONS.VIEW_CHANNEL), url: '/guild/5/30?task=1' });
+      const panel = await screen.findByRole('complementary', { name: 'Task: Task 1' });
+      expect(within(panel).getByText('Bug', { selector: '.task-label-name' })).toBeTruthy();
+      expect(within(panel).queryByRole('button', { name: 'Add labels' })).toBeNull();
+      expect(within(panel).queryByLabelText('Remove Bug')).toBeNull();
+    });
   });
 });
