@@ -236,6 +236,8 @@ async function addRole(ctx, value) {
 }
 
 // A channel the person can see (a text or voice channel, thread or category), of an allowed type.
+// List channels (ours only) only when `channelTypes` names them, so bots that don't know the type
+// never get one (the client offers them the same way: commandOptions.js channelTypeAllowed).
 async function addChannel(ctx, value, channelTypes) {
   let object;
   let permissions = 0;
@@ -250,7 +252,8 @@ async function addChannel(ctx, value, channelTypes) {
     object = D.channelObject({ ...row, nsfw: access.channel.nsfw });
     permissions = access.permissions;
   }
-  if (Array.isArray(channelTypes) && channelTypes.length && !channelTypes.includes(object.type)) return false;
+  const types = Array.isArray(channelTypes) && channelTypes.length ? channelTypes : null;
+  if (types ? !types.includes(object.type) : object.type === D.CHANNEL_TYPES.list) return false;
   ctx.resolved.channels ??= {};
   ctx.resolved.channels[object.id] = {
     id: object.id, name: object.name, type: object.type, permissions: D.toDiscordPermissions(permissions),

@@ -25,6 +25,8 @@ const oauth = require('../oauth');
 const botDms = require('../botDms');
 const levels = require('../guildLevels');
 const soundboard = require('../soundboard');
+const taskActions = require('./guildTasks');
+const { boardTasks, getTask } = require('../guildTasks');
 
 // The bot API: Discord's REST API (https://discord.com/developers/docs/reference), for bots made
 // in the developer portal (bots.js, docs/bots.md), at /api/v10 (and /api/v9), so Discord's
@@ -35,7 +37,8 @@ const soundboard = require('../soundboard');
 // Bots are in guilds, and in DMs with people (botDms.js: not end-to-end encrypted, unlike
 // people's DMs, which bots never see). Commands and interactions
 // (buttons, selects, forms) are here too (commands.js, interactions.js). Not here (yet):
-// webhooks by bot token, nicknames, timeouts, stickers, guild creation.
+// webhooks by bot token, nicknames, timeouts, stickers, guild creation. List channels' tasks are
+// ours only (Discord has nothing like them), near the end.
 const router = express.Router();
 const fail = webhooks.fail;
 
@@ -171,8 +174,8 @@ async function inGuild(req, res, next) {
   next();
 }
 
-// req.access ({ channel, member, permissions }) for :channelId, a text or voice channel or a
-// thread the bot can see; or req.category for a category id.
+// req.access ({ channel, member, permissions }) for :channelId, a text, voice or list channel or
+// a thread the bot can see; or req.category for a category id.
 async function inChannel(req, res, next) {
   // A DM channel (botDms.js) only has the routes that take inDm, below.
   if (botDms.isDmChannelId(req.params.channelId)) return fail(res, 400, 50003, 'Cannot execute action on a DM channel');
@@ -194,10 +197,11 @@ async function inChannel(req, res, next) {
   next();
 }
 
-// As inChannel: text channels, threads and voice channels (their chats) all have messages.
+// As inChannel: text channels, threads and voice channels (their chats) all have messages; list
+// channels don't.
 async function inTextChannel(req, res, next) {
   await inChannel(req, res, () => {
-    if (!req.access) return fail(res, 400, 50024, 'Cannot execute action on this channel type');
+    if (!req.access || req.access.channel.type === 'list') return fail(res, 400, 50024, 'Cannot execute action on this channel type');
     next();
   });
 }
@@ -654,7 +658,7 @@ async function guildChannels(guildId, botId) {
   const layout = await getGuildLayout(guildId, botId);
   const overrides = await getOverrides({ guildId });
   const everyone = await everyoneRoleId(guildId);
-  const rows = await db.all("SELECT * FROM guild_channels WHERE guild_id = ? AND type IN ('text', 'voice')", [guildId]);
+  const rows = await db.all("SELECT * FROM guild_channels WHERE guild_id = ? AND type IN ('text', 'voice', 'list')", [guildId]);
   const visible = new Set(layout.channels.map((c) => c.id));
   const channels = [];
   for (const row of rows) {
@@ -1115,6 +1119,12 @@ router.get('/channels/:channelId', auth, inChannel, route(async (req, res) => {
   res.json(await channelOf(req.access.channel));
 }));
 
+// List channels are made, changed and deleted in the app only (decided 2026-12-09): bots work
+// with their tasks.
+function refuseList(req) {
+  if (req.access?.channel.type === 'list') throw new ActionError(400, "List channels can't be changed through the bot API", 50024);
+}
+
 // A category as Discord's channel object, with its overwrites (categoryOverrides.js).
 async function categoryOf(category) {
   return D.categoryObject(category, category.guild_id, {
@@ -1128,6 +1138,7 @@ async function categoryOf(category) {
 // synced channel takes the new category's), and voice channels' `bitrate`, `user_limit`, `rtc_region`.
 router.patch('/channels/:channelId', auth, limit('channel-update', 5, 10000), inChannel, route(async (req, res) => {
   if (req.category) throw new ActionError(400, "Categories can't be changed through the bot API yet", 50024);
+  refuseList(req);
   const { channel, permissions, member } = req.access;
   const body = req.body ?? {};
   if (channel.type === 'thread') {
@@ -1154,6 +1165,7 @@ router.patch('/channels/:channelId', auth, limit('channel-update', 5, 10000), in
 
 router.delete('/channels/:channelId', auth, limit('channel-delete', 5, 10000), inChannel, route(async (req, res) => {
   if (req.category) throw new ActionError(400, "Categories can't be deleted through the bot API yet", 50024);
+  refuseList(req);
   const { channel, permissions, member } = req.access;
   const object = await channelOf(channel);
   if (channel.type === 'thread') {
@@ -1186,6 +1198,7 @@ router.put('/channels/:channelId/permissions/:overwriteId', auth, limit('overwri
     return res.status(204).end();
   }
   if (req.access.channel.type === 'thread') throw new ActionError(400, 'Cannot execute action on this channel type', 50024);
+  refuseList(req);
   await setOverwrite(req, req.access.channel.id, req.params.overwriteId, req.body ?? {});
   res.status(204).end();
 }));
@@ -1201,6 +1214,7 @@ router.delete('/channels/:channelId/permissions/:overwriteId', auth, limit('over
     return res.status(204).end();
   }
   if (req.access.channel.type === 'thread') throw new ActionError(400, 'Cannot execute action on this channel type', 50024);
+  refuseList(req);
   const { channel } = req.access;
   const guildId = channel.guild_id;
   const roleId = await D.roleIdFromDiscord(guildId, req.params.overwriteId);
@@ -1717,6 +1731,122 @@ router.patch('/guilds/:guildId/levels/members/:userId', auth, limit('levels-memb
     xp: body.xp, level: body.level, addXp: body.add_xp, addLevels: body.add_levels,
   });
   res.json(memberLevelObject(guildId, entry, await levels.getSettings(guildId)));
+}));
+
+// ---- List channels' tasks (Voicaw's own) ----
+// A list channel (type VOICAW_LIST) holds a tree of tasks with comments (docs/guilds.md, List
+// channels). The same actions and rules as the app's (routes/guildTasks.js): View Channel sees
+// the board, Edit Tasks changes tasks, Send Messages comments, Manage Messages deletes others'
+// comments.
+
+// req.access for :channelId, a list channel the bot can see.
+async function inBoard(req, res, next) {
+  await inChannel(req, res, () => {
+    if (req.access?.channel.type !== 'list') return fail(res, 400, 50024, 'Cannot execute action on this channel type');
+    next();
+  });
+}
+
+// req.task: :taskId on req.access's board.
+async function inTask(req, res, next) {
+  const task = await getTask(D.ourId(req.params.taskId));
+  if (!task || task.channel_id !== req.access.channel.id) return fail(res, 404, 10000, 'Unknown Task');
+  req.task = task;
+  next();
+}
+
+// req.comment: :commentId on req.task.
+async function inTaskComment(req, res, next) {
+  const comment = await taskActions.getComment(D.ourId(req.params.commentId));
+  if (!comment || comment.task_id !== req.task.id) return fail(res, 404, 10000, 'Unknown Comment');
+  req.comment = comment;
+  next();
+}
+
+const taskOf = (req, task) => D.taskObject(task, req.access.channel.guild_id);
+
+async function commentOf(req, comment) {
+  return D.taskCommentObject(comment, req.access.channel.guild_id, comment.sender_id != null ? await userRow(comment.sender_id) : null);
+}
+
+// A snowflake from a body as our id: undefined and null stay; anything else not an id becomes
+// NaN, which the actions refuse.
+const bodyId = (value) => (value == null ? value : D.ourId(value) ?? Number.NaN);
+
+// The bot API's task body (snake_case, string ids) as the actions take it.
+function taskBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
+  return {
+    title: body.title,
+    description: body.description,
+    dueDate: body.due_date,
+    assigneeIds: Array.isArray(body.assignee_ids) ? body.assignee_ids.map(bodyId) : body.assignee_ids,
+    completed: body.completed,
+    parentId: bodyId(body.parent_id),
+  };
+}
+
+// Every task on the board, siblings in order (parent_id and position make the tree).
+router.get('/channels/:channelId/tasks', auth, inBoard, route(async (req, res) => {
+  res.json((await boardTasks(req.access.channel.id)).map((task) => taskOf(req, task)));
+}));
+
+router.get('/channels/:channelId/tasks/:taskId', auth, inBoard, inTask, route(async (req, res) => {
+  res.json(taskOf(req, req.task));
+}));
+
+// { title, description?, due_date?, assignee_ids?, parent_id? }: last among its parent's subtasks.
+router.post('/channels/:channelId/tasks', auth, limit('task-create', 5, 5000), inBoard, route(async (req, res) => {
+  const body = taskBody(req.body);
+  delete body.completed;
+  res.status(201).json(taskOf(req, await taskActions.createTask(req.access, req.bot.id, body)));
+}));
+
+// Any of { title, description, due_date, assignee_ids, completed }.
+router.patch('/channels/:channelId/tasks/:taskId', auth, limit('task-update', 10, 5000), inBoard, inTask, route(async (req, res) => {
+  const body = taskBody(req.body);
+  delete body.parentId; // moved with /position
+  res.json(taskOf(req, await taskActions.updateTask(req.access, req.task, req.bot.id, body)));
+}));
+
+// { parent_id, before_id }: under `parent_id` (null: the top level), just before its subtask
+// `before_id` (null: last). Answers the siblings' new { id, parent_id, position }.
+router.put('/channels/:channelId/tasks/:taskId/position', auth, limit('task-move', 10, 5000), inBoard, inTask, route(async (req, res) => {
+  const placed = await taskActions.moveTask(req.access, req.task, {
+    parentId: bodyId(req.body?.parent_id), beforeId: bodyId(req.body?.before_id),
+  });
+  res.json(placed.map(D.taskPositionObject));
+}));
+
+// With its subtasks and their comments.
+router.delete('/channels/:channelId/tasks/:taskId', auth, limit('task-delete', 5, 5000), inBoard, inTask, route(async (req, res) => {
+  await taskActions.deleteTask(req.access, req.task);
+  res.status(204).end();
+}));
+
+// Oldest first.
+router.get('/channels/:channelId/tasks/:taskId/comments', auth, inBoard, inTask, route(async (req, res) => {
+  const rows = await taskActions.taskComments(req.task.id);
+  const objects = [];
+  for (const row of rows) objects.push(await commentOf(req, row));
+  res.json(objects);
+}));
+
+router.post('/channels/:channelId/tasks/:taskId/comments', auth, limit('task-comment', 5, 5000), inBoard, inTask, route(async (req, res) => {
+  const comment = await taskActions.addComment(req.access, req.task, req.bot.id, req.body?.content);
+  res.status(201).json(await commentOf(req, comment));
+}));
+
+// Its own only.
+router.patch('/channels/:channelId/tasks/:taskId/comments/:commentId', auth, limit('task-comment', 5, 5000), inBoard, inTask, inTaskComment, route(async (req, res) => {
+  const comment = await taskActions.editComment(req.access, req.comment, req.bot.id, req.body?.content);
+  res.json(await commentOf(req, comment));
+}));
+
+// Its own, or anyone's with Manage Messages.
+router.delete('/channels/:channelId/tasks/:taskId/comments/:commentId', auth, limit('task-comment', 5, 5000), inBoard, inTask, inTaskComment, route(async (req, res) => {
+  await taskActions.deleteComment(req.access, req.comment, req.bot.id);
+  res.status(204).end();
 }));
 
 // ---- Discord's CDN ----

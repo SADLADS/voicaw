@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { channelTypeAllowed } from './commandOptions';
 
 // Bots' message components and interaction replies, drawn by MessageComponents (see
 // server/components.js and server/interactions.js, docs/bots.md).
@@ -49,11 +50,9 @@ export function selectChoices(component, { names = {}, roles = {}, channels = []
   if (component.type === COMPONENT.USER_SELECT) return users;
   if (component.type === COMPONENT.ROLE_SELECT) return roleList;
   if (component.type === COMPONENT.MENTIONABLE_SELECT) return [...users, ...roleList];
-  // Channel selects: Discord's channel types 0 (text), 2 (voice), 11 (thread).
-  const wanted = component.channel_types?.length ? component.channel_types : null;
-  const typeOf = (c) => (c.type === 'voice' ? 2 : c.type === 'thread' ? 11 : 0);
+  // Channel selects: text, voice and threads, or as `channel_types` says (list channels only then).
   return channels
-    .filter((c) => ['text', 'voice', 'thread'].includes(c.type ?? 'text') && (!wanted || wanted.includes(typeOf(c))))
+    .filter((c) => channelTypeAllowed(c.type, component.channel_types))
     .map((c) => ({ value: String(c.id), label: c.name, kind: 'channel', channelType: c.type }));
 }
 

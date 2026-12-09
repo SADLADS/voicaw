@@ -91,8 +91,8 @@ Unknown paths get Discord's 404.
   its @everyone, so no other role of a guild can have its id), and categories, a table of their
   own, are `CATEGORY_ID_BASE` (2^40) + their id so they can't clash with channels. Our ids aren't
   snowflakes: "created at" worked out from one is meaningless.
-- **Channels**: text (0), voice (2), category (4) and threads (11). List and document channels
-  aren't in the bot API (no Discord type fits). A category has its real `permission_overwrites`
+- **Channels**: text (0), voice (2), category (4), threads (11) and list channels (1000, ours
+  only; see List channels' tasks). Document channels aren't in the bot API (no Discord type fits). A category has its real `permission_overwrites`
   (Category permissions in `docs/guilds.md`), and `PUT`/`DELETE /channels/:category/permissions/:id`
   change them, the same change going to its synced channels, as in Discord. `PATCH` on a
   channel takes `lock_permissions` with or without `parent_id`: true makes its overwrites the
@@ -316,6 +316,54 @@ the app) under the bot API, snake_case like the rest; Discord has nothing like t
   announce level-ups or give roles. discord.js and discord.py ignore events they don't know
   (read it from the raw packet: `client.on('raw')`, `on_socket_raw_receive`).
 - Bots never earn XP themselves (they can be given some).
+
+## List channels' tasks (Voicaw's own)
+
+List channels (see List channels in `docs/guilds.md`) under the bot API, built 2026-12-09.
+Discord has nothing like them, so they're a channel type of ours, **1000** (`CHANNEL_TYPES.list`
+in `discord.js`), in `GET /guilds/:id/channels`, `GET /channels/:id`, `GUILD_CREATE` and
+`CHANNEL_CREATE/UPDATE/DELETE` like other channels (just the shared fields: name, position,
+overwrites, parent, nsfw). discord.js and discord.py skip channel types they don't know (a
+debug log line), so bots that don't care see nothing new; others read the raw payloads or call
+the REST routes themselves.
+- **Rules are the app's**: the routes call `routes/guildTasks.js`'s actions (`createTask`,
+  `updateTask`, `moveTask`, `deleteTask`, `addComment`, `editComment`, `deleteComment`, throwing
+  `ActionError`), so View Channel sees the board, Edit Tasks (bit 56, `VOICAW_EDIT_TASKS`; on for
+  @everyone by default, so bots have it too unless the board denies it) changes tasks, Send
+  Messages comments and Manage Messages deletes others' comments. Assignees must be able to see
+  the board; a bot can be assigned tasks (no push: it has no devices) and earns no XP for
+  completing one. **Channels only in the app** (decided 2026-12-09): `PATCH`/`DELETE` on a list
+  channel and its permission overwrites answer 50024, and `POST /guilds/:id/channels` doesn't
+  make them; messages, typing and threads answer 50024 there too.
+- **Objects** (snake_case, ids as strings): a task is `{ id, channel_id, guild_id, parent_id,
+  position, title, description, due_date ('YYYY-MM-DD' or null), completed, completed_at,
+  completed_by, creator_id, created_at, updated_at, assignee_ids, comment_count }`
+  (`D.taskObject`); a comment `{ id, task_id, channel_id, guild_id, author (user object, null
+  for a deleted account), content, timestamp, edited_timestamp }` (`D.taskCommentObject`).
+- **REST** (all under `/channels/:channel_id/tasks`, 404 10003 for a board it can't see, 50024
+  for a channel that isn't a list, 404 10000 "Unknown Task"/"Unknown Comment" for one not on
+  that board): `GET` (every task, siblings in order: `parent_id` and `position` make the tree),
+  `POST { title, description?, due_date?, assignee_ids?, parent_id? }` (201, last among its
+  parent's subtasks), `GET/PATCH/DELETE /:task_id` (PATCH any of `title`, `description`,
+  `due_date`, `assignee_ids` (the whole list), `completed`; DELETE 204, with its subtasks and their
+  comments), `PUT /:task_id/position { parent_id, before_id }` (null: top level / last; answers
+  the siblings' `{ id, parent_id, position }`), `GET/POST /:task_id/comments` (oldest first;
+  `{ content }`), `PATCH/DELETE /:task_id/comments/:comment_id` (its own; DELETE also others' with
+  Manage Messages; 204). Buckets: create 5 and delete 5 per 5 s, update and move 10 per 5 s,
+  comments 5 per 5 s.
+- **Gateway** (Guilds intent; from the app's `guild_task_*` events, which go to whoever can see
+  the board): `TASK_CREATE` and `TASK_UPDATE` (the task; `guild_task_upsert` carries `created`
+  for this), `TASK_POSITIONS_UPDATE { guild_id, channel_id, tasks: [{ id, parent_id, position }] }`,
+  `TASK_DELETE { guild_id, channel_id, ids }` (the task and its subtasks),
+  `TASK_COMMENT_CREATE`/`_UPDATE` (the comment), `TASK_COMMENT_DELETE { id, task_id, channel_id,
+  guild_id }`. Being assigned shows in `TASK_UPDATE`'s `assignee_ids` (`guild_task_assigned`
+  isn't sent on).
+- **Commands**: a channel option or channel select offers list channels only when its
+  `channel_types` names 1000 (`interactions.js` `addChannel`, the client's
+  `commandOptions.js` `channelTypeAllowed`), so a bot that never asked can't be handed one; the
+  resolved channel has type 1000.
+- **Not done yet**: making, changing or deleting list channels through the API (left to the app
+  on purpose, for now); document channels.
 
 ## Login with Voicaw (`server/oauth.js`)
 

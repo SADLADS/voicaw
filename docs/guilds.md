@@ -487,6 +487,9 @@ up to 2000 tasks.
   on a phone; opened by `?task=<id>`, so links and notifications open it): completion, title,
   assignees (picker of the board's viewers, "Assign me"), due date, description, subtasks,
   comments. `TaskBits.jsx` has the checkbox and due chip; styles are `assets/css/tasks.css`.
+- **Bots** (2026-12-09) read and change tasks and comments through the bot API and get their
+  events on the gateway, by the same rules (the routes' actions are shared; see List channels'
+  tasks in `docs/bots.md`). They can't make, change or delete list channels.
 - **Not done yet:** a list of everything assigned to you across boards (and unread/assigned
   badges in the channel list), notifications for comments, due-date reminders, recurring
   tasks, moving a task to another board, keyboard reordering, and tasks in guild search.

@@ -43,13 +43,42 @@
         <tr><td><code>2</code></td><td>Voice channel: its text chat takes messages as a text channel does (no threads), and bots join it with LiveKit (see Voice)</td></tr>
         <tr><td><code>4</code></td><td>Category</td></tr>
         <tr><td><code>11</code></td><td>Thread (all of Voicaw's threads are public)</td></tr>
+        <tr><td><code>1000</code></td><td>List channel: Voicaw's own, a board of tasks with no messages (see <a href="#tasks">Tasks</a>)</td></tr>
       </table></div>
       <p>
-        Voicaw's list channels (tasks) and document channels aren't in the bot API: bots don't see
-        them. Channel names are lower case without spaces, as on Discord. Categories carry no
+        Voicaw's document channels aren't in the bot API: bots don't see them. List channels have
+        type <code>1000</code>, which Discord doesn't have: discord.js and discord.py skip channels
+        of types they don't know, so they aren't in your library's channel cache. Read them from the
+        raw payloads, or call the <a href="/developers/docs/rest/#tasks">task endpoints</a> yourself. Channel names are lower case without spaces, as on Discord. Categories carry no
         permission overwrites. Threads follow their channel's permissions: they have no overwrites
         of their own. Slow mode doesn't exist (<code>rate_limit_per_user</code> is 0).
       </p>
+
+      <h2 id="tasks">Tasks</h2>
+      <p>
+        A list channel holds a tree of tasks: each task has a <code>parent_id</code> (null at the top
+        level, up to 5 levels deep) and a <code>position</code> among its siblings (0 first). A
+        list holds up to 2000 tasks. These objects are Voicaw's own.
+      </p>
+      <div class="table"><table>
+        <tr><th>Task field</th><th>What</th></tr>
+        <tr><td><code>id</code>, <code>channel_id</code>, <code>guild_id</code></td><td>IDs, as strings</td></tr>
+        <tr><td><code>parent_id</code>, <code>position</code></td><td>Where it is in the tree</td></tr>
+        <tr><td><code>title</code></td><td>1–200 characters</td></tr>
+        <tr><td><code>description</code></td><td>Up to 4000 characters of markdown, as messages are written, or null</td></tr>
+        <tr><td><code>due_date</code></td><td>A day, <code>"YYYY-MM-DD"</code> (no time or time zone), or null</td></tr>
+        <tr><td><code>completed</code>, <code>completed_at</code>, <code>completed_by</code></td><td>Whether it's done, when (ISO 8601) and by whom; completing it again keeps the first</td></tr>
+        <tr><td><code>creator_id</code>, <code>created_at</code>, <code>updated_at</code></td><td>Who made it and when, and its last change</td></tr>
+        <tr><td><code>assignee_ids</code></td><td>Up to 10 user IDs, in the order they were assigned; each must be able to see the list</td></tr>
+        <tr><td><code>comment_count</code></td><td>How many comments it has</td></tr>
+      </table></div>
+      <div class="table"><table>
+        <tr><th>Comment field</th><th>What</th></tr>
+        <tr><td><code>id</code>, <code>task_id</code>, <code>channel_id</code>, <code>guild_id</code></td><td>IDs, as strings</td></tr>
+        <tr><td><code>author</code></td><td>A user object, or null for a deleted account</td></tr>
+        <tr><td><code>content</code></td><td>1–2000 characters</td></tr>
+        <tr><td><code>timestamp</code>, <code>edited_timestamp</code></td><td>ISO 8601; <code>edited_timestamp</code> null until edited</td></tr>
+      </table></div>
 
       <h2 id="members">Members and roles</h2>
       <p>

@@ -369,6 +369,36 @@ class Session {
           });
         }
         return;
+      // Voicaw's own: list channels' tasks (routes/guildTasks.js), with the Guilds intent. Being
+      // assigned (guild_task_assigned) shows in TASK_UPDATE's assignee_ids.
+      case 'guild_task_upsert':
+        if (this.wants(INTENTS.GUILDS)) this.dispatch(event.created ? 'TASK_CREATE' : 'TASK_UPDATE', D.taskObject(event.task, guildId));
+        return;
+      case 'guild_tasks_move':
+        if (this.wants(INTENTS.GUILDS)) {
+          this.dispatch('TASK_POSITIONS_UPDATE', { guild_id: g, channel_id: String(event.channelId), tasks: event.tasks.map(D.taskPositionObject) });
+        }
+        return;
+      case 'guild_task_delete':
+        if (this.wants(INTENTS.GUILDS)) {
+          this.dispatch('TASK_DELETE', { guild_id: g, channel_id: String(event.channelId), ids: event.ids.map(String) });
+        }
+        return;
+      case 'guild_task_comment_new':
+      case 'guild_task_comment_edit': {
+        if (!this.wants(INTENTS.GUILDS)) return;
+        const { comment } = event;
+        const author = comment.sender_id != null ? await db.get(`SELECT ${D.USER_COLUMNS} FROM users u WHERE u.id = ?`, [comment.sender_id]) : null;
+        this.dispatch(event.type === 'guild_task_comment_new' ? 'TASK_COMMENT_CREATE' : 'TASK_COMMENT_UPDATE', D.taskCommentObject(comment, guildId, author));
+        return;
+      }
+      case 'guild_task_comment_delete':
+        if (this.wants(INTENTS.GUILDS)) {
+          this.dispatch('TASK_COMMENT_DELETE', {
+            id: String(event.commentId), task_id: String(event.taskId), channel_id: String(event.channelId), guild_id: g,
+          });
+        }
+        return;
       default:
         // Everything else (DMs never reach a bot; reading state, mutes...) has no Discord event.
     }

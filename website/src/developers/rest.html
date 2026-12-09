@@ -56,10 +56,10 @@
       <h2 id="channels">Channels</h2>
       <div class="table"><table class="endpoints">
         <tr><th>Endpoint</th><th>Needs</th><th>Notes</th></tr>
-        <tr><td><span class="method get">GET</span> <code>/channels/{channel}</code></td><td>View Channel</td><td>Text and voice channels, threads and categories.</td></tr>
-        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}</code></td><td>Manage Channels</td><td><code>name</code>, <code>topic</code>, <code>nsfw</code>, <code>parent_id</code> (a category, or null), <code>permission_overwrites</code>. A thread: <code>name</code> and <code>archived</code> (see <a href="#threads">Threads</a>). Categories can't be changed.</td></tr>
-        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}</code></td><td>Manage Channels (Manage Messages for a thread)</td><td>Gives back the channel. Categories can't be deleted.</td></tr>
-        <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/permissions/{overwrite}</code></td><td>Manage Roles</td><td><code>type</code> 0 (role) or 1 (member), <code>allow</code>, <code>deny</code>. Only permissions the bot has in the channel, only for roles below its own; bits that can't be set per channel are dropped. Not on threads (they follow their channel).</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}</code></td><td>View Channel</td><td>Text, voice and list channels, threads and categories.</td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}</code></td><td>Manage Channels</td><td><code>name</code>, <code>topic</code>, <code>nsfw</code>, <code>parent_id</code> (a category, or null), <code>permission_overwrites</code>. A thread: <code>name</code> and <code>archived</code> (see <a href="#threads">Threads</a>). Categories and list channels can't be changed.</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}</code></td><td>Manage Channels (Manage Messages for a thread)</td><td>Gives back the channel. Categories and list channels can't be deleted.</td></tr>
+        <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/permissions/{overwrite}</code></td><td>Manage Roles</td><td><code>type</code> 0 (role) or 1 (member), <code>allow</code>, <code>deny</code>. Only permissions the bot has in the channel, only for roles below its own; bits that can't be set per channel are dropped. Not on threads (they follow their channel) or list channels.</td></tr>
         <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/permissions/{overwrite}</code></td><td>Manage Roles</td><td></td></tr>
         <tr><td><span class="method get">GET</span> <code>/guilds/{guild}/channels</code></td><td></td><td>The channels the bot can see, and their categories.</td></tr>
         <tr><td><span class="method post">POST</span> <code>/guilds/{guild}/channels</code></td><td>Manage Channels</td><td><code>type</code> 0 (text) or 2 (voice), <code>name</code> (lower-cased, spaces become dashes), <code>topic</code>, <code>nsfw</code>, <code>parent_id</code>, <code>permission_overwrites</code>. Categories can't be made.</td></tr>
@@ -81,6 +81,42 @@
         also delete it. Anyone who can post in it can unarchive it, and posting does. A thread
         nobody writes in for a week archives itself.
       </p>
+
+      <h2 id="tasks">Tasks</h2>
+      <p>
+        Voicaw's own: the tasks in list channels (type <code>1000</code>; see
+        <a href="/developers/docs/objects/#tasks">Tasks</a> for the objects). Everything here is under
+        <code>/channels/{channel}/tasks</code>, where <code>{channel}</code> is a list channel: any
+        other channel answers <code>50024</code>, and a task or comment from another list
+        <code>10000</code> (Unknown Task, Unknown Comment). Bots can't make, change or delete list channels
+        themselves, and list channels have no messages.
+      </p>
+      <div class="table"><table class="endpoints">
+        <tr><th>Endpoint</th><th>Needs</th><th>Notes</th></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/tasks</code></td><td>View Channel</td><td>Every task in the list, siblings in order. Build the tree from <code>parent_id</code> and <code>position</code>.</td></tr>
+        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/tasks</code></td><td>Edit Tasks</td><td><code>title</code>, and optionally <code>description</code>, <code>due_date</code>, <code>assignee_ids</code>, <code>parent_id</code>. Goes last among its parent's subtasks. <code>201</code> with the task.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/tasks/{task}</code></td><td>View Channel</td><td></td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/tasks/{task}</code></td><td>Edit Tasks</td><td>Any of <code>title</code>, <code>description</code>, <code>due_date</code> (null clears them), <code>assignee_ids</code> (the whole list) and <code>completed</code>. People newly assigned get a notification.</td></tr>
+        <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/tasks/{task}/position</code></td><td>Edit Tasks</td><td><code>parent_id</code> (null: the top level) and <code>before_id</code> (the sibling it goes before; null: last). Not into its own subtasks or deeper than 5 levels. Gives back the siblings' new <code>{ id, parent_id, position }</code>.</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/tasks/{task}</code></td><td>Edit Tasks</td><td>With its subtasks and their comments. <code>204</code>.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/tasks/{task}/comments</code></td><td>View Channel</td><td>Oldest first.</td></tr>
+        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/tasks/{task}/comments</code></td><td>Send Messages</td><td><code>content</code>. Up to 500 comments per task. <code>201</code> with the comment.</td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/tasks/{task}/comments/{comment}</code></td><td>Its own</td><td><code>content</code>.</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/tasks/{task}/comments/{comment}</code></td><td>Its own, or Manage Messages</td><td><code>204</code>.</td></tr>
+      </table></div>
+      <p>
+        Edit Tasks is bit <code>1 &lt;&lt; 56</code> (see <a href="/developers/docs/permissions/">Permissions</a>).
+        Everyone has it by default, so a bot usually does too, unless the list's permissions
+        take it away. Changes come over the gateway with the Guilds intent (see
+        <a href="/developers/docs/gateway/#tasks">Gateway</a>).
+      </p>
+      <pre><code># discord.py: complete a task (the bot's HTTP client, as any raw request)
+from discord.http import Route
+await bot.http.request(Route('PATCH', '/channels/{channel_id}/tasks/{task_id}', channel_id=list_id, task_id=task_id),
+                       json={'completed': True})
+
+// discord.js
+await client.rest.patch(`/channels/${listId}/tasks/${taskId}`, { body: { completed: true } });</code></pre>
 
       <h2 id="guilds">Guilds</h2>
       <div class="table"><table class="endpoints">

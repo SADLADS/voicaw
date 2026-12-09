@@ -72,6 +72,12 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   hearing is its own permission, Listen (people have it through @everyone, which never gives it
   to a bot; LiveKit enforces it), and listening bots show an ear. A Discord-compatible voice
   bridge was deferred (big: voice websocket, UDP, re-encoding, maybe Discord's DAVE).
+  List channels (2026-12-09, see List channels' tasks in `docs/bots.md`): the user chose to show
+  them to bots as a channel type of our own (`1000`, which Discord's libraries skip) rather than
+  hiding them and making bots know the ids, and to let bots work with tasks and comments only:
+  making, changing and deleting list channels stays in the app. Task events come with the Guilds
+  intent; slash-command options and channel selects offer list channels only when their
+  `channel_types` names 1000, so existing bots never get a type they don't know.
 - **Login with Voicaw** (built 2026-10-06, see `docs/bots.md`): Discord's OAuth2 code grant for
   applications' websites (first for slotto, a Discord games site being moved over), so sites
   only change URLs. Only `identify` (id, username, display name, picture); tokens and secrets

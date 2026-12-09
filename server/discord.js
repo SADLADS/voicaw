@@ -14,12 +14,14 @@ const { parseForward } = require('./forwards');
 // - Permissions are Discord's bits (decimal strings). Ours each have one; Discord's that we
 //   don't have are implied by the nearest of ours (Read Message History by View Channel, Embed
 //   Links and Attach Files by Send Messages...). Edit Tasks and Create Documents are ours only.
-// - Channels: text (0), voice (2, with its chat's messages, as Discord's), category (4) and
-//   threads (11). List and document channels aren't in the bot API.
+// - Channels: text (0), voice (2, with its chat's messages, as Discord's), category (4),
+//   threads (11) and list channels (VOICAW_LIST, ours only: Discord's libraries skip types they
+//   don't know). Document channels aren't in the bot API.
 
 const CATEGORY_ID_BASE = 2 ** 40;
 
-const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, thread: 11 };
+// Ours only (list channels' tasks: taskObject) from 1000, well clear of Discord's.
+const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, thread: 11, list: 1000 };
 const isBotChannel = (channel) => channel && Object.hasOwn(CHANNEL_TYPES, channel.type) && channel.type !== 'category';
 
 // Ours -> Discord's bit numbers: the first is the one it stands for, the rest are implied.
@@ -283,6 +285,7 @@ function channelObject(channel, { everyoneRoleId, overrides = [], lastMessageId 
     parent_id: categoryId(channel.category_id),
     nsfw: Boolean(channel.nsfw),
   };
+  if (channel.type === 'list') return shared;
   if (channel.type === 'voice') {
     // rtc_region: the voice region's id as a string (voiceRegions.js), null for Automatic.
     return { ...shared, bitrate: channel.bitrate ?? 64000, user_limit: channel.user_limit ?? 0,
@@ -303,6 +306,47 @@ function categoryObject(category, guildId, { everyoneRoleId, overrides = [] } = 
     parent_id: null,
     nsfw: false,
     flags: 0,
+  };
+}
+
+// A list channel's task (guildTasks.js's row with `assignees` and `comment_count`). Ours only:
+// Discord has nothing like it. `due_date` is a day ('YYYY-MM-DD'), the rest Discord's style.
+function taskObject(task, guildId) {
+  return {
+    id: id(task.id),
+    channel_id: id(task.channel_id),
+    guild_id: id(guildId),
+    parent_id: id(task.parent_id),
+    position: task.position,
+    title: task.title,
+    description: task.description ?? null,
+    due_date: task.due_date ?? null,
+    completed: task.completed_at != null,
+    completed_at: iso(task.completed_at),
+    completed_by: id(task.completed_by),
+    creator_id: id(task.created_by),
+    created_at: iso(task.created_at),
+    updated_at: iso(task.updated_at),
+    assignee_ids: (task.assignees ?? []).map((userId) => String(userId)),
+    comment_count: task.comment_count ?? 0,
+  };
+}
+
+// Where a task now is, after a move: { id, parent_id, position }.
+const taskPositionObject = (placed) => ({ id: id(placed.id), parent_id: id(placed.parent_id), position: placed.position });
+
+// A task's comment (routes/guildTasks.js's row); `author` a users row (USER_COLUMNS), or null
+// for a deleted account.
+function taskCommentObject(comment, guildId, author) {
+  return {
+    id: id(comment.id),
+    task_id: id(comment.task_id),
+    channel_id: id(comment.channel_id),
+    guild_id: id(guildId),
+    author: author ? userObject(author) : null,
+    content: comment.content,
+    timestamp: iso(comment.timestamp),
+    edited_timestamp: iso(comment.edited_at),
   };
 }
 
@@ -658,6 +702,9 @@ module.exports = {
   soundObject,
   overwriteObject,
   channelObject,
+  taskObject,
+  taskCommentObject,
+  taskPositionObject,
   categoryObject,
   guildObject,
   reactionEmoji,
