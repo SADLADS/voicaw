@@ -974,7 +974,9 @@ CREATE TABLE IF NOT EXISTS guild_audit_log (
 sqlite.exec('CREATE INDEX IF NOT EXISTS guild_audit_log_guild ON guild_audit_log (guild_id, id)');
 
 // LIST CHANNELS (routes/guildTasks.js, guildTasks.js): a board's tasks, in a tree (`parent_id`
-// null: top level; `position` orders siblings), who each is assigned to, and comments on each.
+// null: top level; `position` orders siblings), who each is assigned to, comments on each, and
+// the board's labels (name unique per board, colour as an RGB integer like roles') with which
+// tasks have them.
 // `due_date` is a day ('YYYY-MM-DD', no time zone); `completed_at` unix s or null.
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS guild_tasks (
@@ -1010,6 +1012,21 @@ CREATE TABLE IF NOT EXISTS guild_task_comments (
   edited_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS guild_task_comments_task ON guild_task_comments (task_id, id);
+CREATE TABLE IF NOT EXISTS guild_task_labels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  color INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS guild_task_labels_name ON guild_task_labels (channel_id, name COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS guild_task_label_links (
+  task_id INTEGER NOT NULL,
+  label_id INTEGER NOT NULL,
+  PRIMARY KEY (task_id, label_id)
+);
+CREATE INDEX IF NOT EXISTS guild_task_label_links_label ON guild_task_label_links (label_id);
 `);
 
 // DOCUMENT CHANNELS (routes/guildDocuments.js, guildDocuments.js): each document's title,

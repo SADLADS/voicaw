@@ -470,6 +470,25 @@ up to 2000 tasks.
   (with its subtasks and their comments), `GET/POST /tasks/:id/comments`, `PATCH/DELETE
   /task-comments/:id`. Assignees must be able to see the board. Deleting the channel (or guild)
   deletes its tasks; leaving a guild unassigns you from its tasks. Not in the audit log.
+- **Labels** (2026-12-09): each board has its own labels (up to 50: a name of 1–30 characters,
+  unique on the board whatever its case, and a colour, an RGB number like a role's), and a task
+  carries up to 10. Edit Tasks creates, renames, recolours, deletes and applies them; deleting
+  one takes it off every task. A new label without a colour gets the first of the colour picker's
+  swatches the board doesn't use yet (`LABEL_COLORS`, the client's `COLOR_SWATCHES`, a test
+  checks they match). Tables `guild_task_labels` (unique `(channel_id, name COLLATE NOCASE)`) and
+  `guild_task_label_links`; tasks come with `label_ids`. Routes `GET/POST
+  /channels/:id/task-labels`, `PATCH/DELETE /task-labels/:id`, and `labelIds` (the whole list)
+  on `POST /channels/:id/tasks` and `PATCH /tasks/:id`; events `guild_task_label_upsert {
+  label, created }` and `guild_task_label_delete { labelId }` (clients take the id off their
+  tasks themselves). Deleting the channel deletes its labels. Client: rows show up to three
+  labels beside the title, sorted by name, then "+N" (the title shortens first; screen readers
+  hear the rest); on a phone up to two go on a second line with the due date. The task details'
+  Labels row opens `TaskLabelPicker.jsx` (search, tick to apply, type a new name and Enter to
+  create it, the pencil edits name and colour with a preview and how many tasks use it, delete
+  asks first); `TaskLabelFilter.jsx` in the toolbar shows only tasks with any of the ticked labels
+  (with the other filter; parents of matches dimmed), forgotten when the channel changes. Chips
+  are `.task-label` with `--task-label` set to the colour: a tint of it behind text mixed with
+  `--vc-fg`, so they read in light and dark themes. Helpers in `utils/taskLabels.js`.
 - **Assignment notification:** whoever is newly assigned (never the person assigning) gets
   `guild_task_assigned` and a push (`type: 'task'`, "X assigned you a task (#board, Guild)", the
   task's title, url `/guild/<g>/<c>?task=<id>`, tag `task-<id>`; the desktop app shows it too),
@@ -485,7 +504,7 @@ up to 2000 tasks.
   30% puts it before or after, onto the middle makes it a subtask (last); below an open task
   with subtasks means its first subtask. `guild/TaskDetail.jsx` (beside the board; full screen
   on a phone; opened by `?task=<id>`, so links and notifications open it): completion, title,
-  assignees (picker of the board's viewers, "Assign me"), due date, description, subtasks,
+  assignees (picker of the board's viewers, "Assign me"), labels, due date, description, subtasks,
   comments. `TaskBits.jsx` has the checkbox and due chip; styles are `assets/css/tasks.css`.
 - **Bots** (2026-12-09) read and change tasks and comments through the bot API and get their
   events on the gateway, by the same rules (the routes' actions are shared; see List channels'

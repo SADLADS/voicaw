@@ -430,12 +430,12 @@ export async function fetchTasks(channelId) {
   return (await api.get(`/channels/${channelId}/tasks`)).data;
 }
 
-// { title, description?, dueDate?, assigneeIds?, parentId? }
+// { title, description?, dueDate?, assigneeIds?, labelIds?, parentId? }
 export async function createTask(channelId, task) {
   return (await api.post(`/channels/${channelId}/tasks`, task)).data;
 }
 
-// Any of { title, description, dueDate, assigneeIds, completed }.
+// Any of { title, description, dueDate, assigneeIds, labelIds, completed }.
 export async function updateTask(taskId, changes) {
   return (await api.patch(`/tasks/${taskId}`, changes)).data;
 }
@@ -446,6 +446,24 @@ export async function moveTask(taskId, { parentId, beforeId }) {
 
 export async function deleteTask(taskId) {
   return (await api.delete(`/tasks/${taskId}`)).data;
+}
+
+export async function fetchTaskLabels(channelId) {
+  return (await api.get(`/channels/${channelId}/task-labels`)).data;
+}
+
+// { name, color? } (an RGB integer; left out, the server picks one the list doesn't use).
+export async function createTaskLabel(channelId, label) {
+  return (await api.post(`/channels/${channelId}/task-labels`, label)).data;
+}
+
+// Any of { name, color }.
+export async function updateTaskLabel(labelId, changes) {
+  return (await api.patch(`/task-labels/${labelId}`, changes)).data;
+}
+
+export async function deleteTaskLabel(labelId) {
+  await api.delete(`/task-labels/${labelId}`);
 }
 
 export async function fetchTaskComments(taskId) {

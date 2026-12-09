@@ -72,7 +72,14 @@
         <tr><td><code>completed</code>, <code>completed_at</code>, <code>completed_by</code></td><td>Whether it's done, when (ISO 8601) and by whom; completing it again keeps the first</td></tr>
         <tr><td><code>creator_id</code>, <code>created_at</code>, <code>updated_at</code></td><td>Who made it and when, and its last change</td></tr>
         <tr><td><code>assignee_ids</code></td><td>Up to 10 user IDs, in the order they were assigned; each must be able to see the list</td></tr>
+        <tr><td><code>label_ids</code></td><td>Up to 10 IDs of the list's labels</td></tr>
         <tr><td><code>comment_count</code></td><td>How many comments it has</td></tr>
+      </table></div>
+      <div class="table"><table>
+        <tr><th>Label field</th><th>What</th></tr>
+        <tr><td><code>id</code>, <code>channel_id</code>, <code>guild_id</code></td><td>IDs, as strings; each list has its own labels, up to 50</td></tr>
+        <tr><td><code>name</code></td><td>1–30 characters, unique in the list whatever the case</td></tr>
+        <tr><td><code>color</code></td><td>An RGB integer, as role colours are</td></tr>
       </table></div>
       <div class="table"><table>
         <tr><th>Comment field</th><th>What</th></tr>

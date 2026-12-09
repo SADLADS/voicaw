@@ -101,6 +101,8 @@
         <tr><td><code>TASK_DELETE</code></td><td><code>{ guild_id, channel_id, ids }</code>: the task and its subtasks</td></tr>
         <tr><td><code>TASK_COMMENT_CREATE</code>, <code>TASK_COMMENT_UPDATE</code></td><td>The comment</td></tr>
         <tr><td><code>TASK_COMMENT_DELETE</code></td><td><code>{ id, task_id, channel_id, guild_id }</code></td></tr>
+        <tr><td><code>TASK_LABEL_CREATE</code>, <code>TASK_LABEL_UPDATE</code></td><td>The label</td></tr>
+        <tr><td><code>TASK_LABEL_DELETE</code></td><td><code>{ id, channel_id, guild_id }</code>: tasks that had it get no <code>TASK_UPDATE</code>, so take the ID off them yourself</td></tr>
       </table></div>
 
       <h2 id="documents">Document events</h2>

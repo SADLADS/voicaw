@@ -94,15 +94,19 @@
       <div class="table"><table class="endpoints">
         <tr><th>Endpoint</th><th>Needs</th><th>Notes</th></tr>
         <tr><td><span class="method get">GET</span> <code>/channels/{channel}/tasks</code></td><td>View Channel</td><td>Every task in the list, siblings in order. Build the tree from <code>parent_id</code> and <code>position</code>.</td></tr>
-        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/tasks</code></td><td>Edit Tasks</td><td><code>title</code>, and optionally <code>description</code>, <code>due_date</code>, <code>assignee_ids</code>, <code>parent_id</code>. Goes last among its parent's subtasks. <code>201</code> with the task.</td></tr>
+        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/tasks</code></td><td>Edit Tasks</td><td><code>title</code>, and optionally <code>description</code>, <code>due_date</code>, <code>assignee_ids</code>, <code>label_ids</code>, <code>parent_id</code>. Goes last among its parent's subtasks. <code>201</code> with the task.</td></tr>
         <tr><td><span class="method get">GET</span> <code>/channels/{channel}/tasks/{task}</code></td><td>View Channel</td><td></td></tr>
-        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/tasks/{task}</code></td><td>Edit Tasks</td><td>Any of <code>title</code>, <code>description</code>, <code>due_date</code> (null clears them), <code>assignee_ids</code> (the whole list) and <code>completed</code>. People newly assigned get a notification.</td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/tasks/{task}</code></td><td>Edit Tasks</td><td>Any of <code>title</code>, <code>description</code>, <code>due_date</code> (null clears them), <code>assignee_ids</code> and <code>label_ids</code> (each the whole list) and <code>completed</code>. People newly assigned get a notification.</td></tr>
         <tr><td><span class="method put">PUT</span> <code>/channels/{channel}/tasks/{task}/position</code></td><td>Edit Tasks</td><td><code>parent_id</code> (null: the top level) and <code>before_id</code> (the sibling it goes before; null: last). Not into its own subtasks or deeper than 5 levels. Gives back the siblings' new <code>{ id, parent_id, position }</code>.</td></tr>
         <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/tasks/{task}</code></td><td>Edit Tasks</td><td>With its subtasks and their comments. <code>204</code>.</td></tr>
         <tr><td><span class="method get">GET</span> <code>/channels/{channel}/tasks/{task}/comments</code></td><td>View Channel</td><td>Oldest first.</td></tr>
         <tr><td><span class="method post">POST</span> <code>/channels/{channel}/tasks/{task}/comments</code></td><td>Send Messages</td><td><code>content</code>. Up to 500 comments per task. <code>201</code> with the comment.</td></tr>
         <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/tasks/{task}/comments/{comment}</code></td><td>Its own</td><td><code>content</code>.</td></tr>
         <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/tasks/{task}/comments/{comment}</code></td><td>Its own, or Manage Messages</td><td><code>204</code>.</td></tr>
+        <tr><td><span class="method get">GET</span> <code>/channels/{channel}/task-labels</code></td><td>View Channel</td><td>The list's labels, by name.</td></tr>
+        <tr><td><span class="method post">POST</span> <code>/channels/{channel}/task-labels</code></td><td>Edit Tasks</td><td><code>name</code>, and optionally <code>color</code> (without one, a colour the list doesn't use yet). <code>201</code> with the label.</td></tr>
+        <tr><td><span class="method patch">PATCH</span> <code>/channels/{channel}/task-labels/{label}</code></td><td>Edit Tasks</td><td>Any of <code>name</code> and <code>color</code>. An unknown label answers <code>10000</code> (Unknown Label).</td></tr>
+        <tr><td><span class="method delete">DELETE</span> <code>/channels/{channel}/task-labels/{label}</code></td><td>Edit Tasks</td><td>Also takes it off every task. <code>204</code>.</td></tr>
       </table></div>
       <p>
         Edit Tasks is bit <code>1 &lt;&lt; 56</code> (see <a href="/developers/docs/permissions/">Permissions</a>).

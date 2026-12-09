@@ -331,9 +331,15 @@ function taskObject(task, guildId) {
     created_at: iso(task.created_at),
     updated_at: iso(task.updated_at),
     assignee_ids: (task.assignees ?? []).map((userId) => String(userId)),
+    label_ids: (task.label_ids ?? []).map((labelId) => String(labelId)),
     comment_count: task.comment_count ?? 0,
   };
 }
+
+// A list channel's label (guildTasks.js's row): `color` an RGB integer, as roles' are.
+const taskLabelObject = (label, guildId) => ({
+  id: id(label.id), channel_id: id(label.channel_id), guild_id: id(guildId), name: label.name, color: label.color,
+});
 
 // Where a task now is, after a move: { id, parent_id, position }.
 const taskPositionObject = (placed) => ({ id: id(placed.id), parent_id: id(placed.parent_id), position: placed.position });
@@ -736,6 +742,7 @@ module.exports = {
   taskObject,
   taskCommentObject,
   taskPositionObject,
+  taskLabelObject,
   documentObject,
   categoryObject,
   guildObject,
