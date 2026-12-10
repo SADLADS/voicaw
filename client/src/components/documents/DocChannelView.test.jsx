@@ -61,7 +61,7 @@ import emojiData from '@emoji-mart/data/sets/15/twitter.json';
 import { buildEmojiIndex } from '../../emoji/emojiIndex';
 import { EmojiContext } from '../../emoji/emojiContext';
 import { frequentReactionIds, resetEmojiUsage } from '../../emoji/emojiUsage';
-import { ConfigContext, InteractionContext, LayoutContext } from '../../contexts';
+import { ConfigContext, ImageViewerContext, InteractionContext, LayoutContext } from '../../contexts';
 import {
   addDocumentReaction,
   createDocument,
@@ -105,6 +105,8 @@ function Where() {
   return <div data-testid="where">{pathname}{search}</div>;
 }
 
+const openImage = vi.fn();
+
 function renderView(path, { permissions = ALL } = {}) {
   const guild = guildWith(permissions);
   const guildList = { mutes: {}, isMuted: () => false, applyMute: vi.fn(), layouts: { 5: guild }, loadGuild: vi.fn(async () => guild), refreshUnread: vi.fn() };
@@ -113,11 +115,13 @@ function renderView(path, { permissions = ALL } = {}) {
       <ConfigContext.Provider value={{ s3Endpoint: '', maxPlaintextLength: 5000 }}>
         <InteractionContext.Provider value={{ isMobile: false }}>
           <LayoutContext.Provider value={{ guildList }}>
-            <MemoryRouter initialEntries={[path]}>
-              <Routes>
-                <Route path="/guild/:guildId/:channelId?" element={<><GuildView user={me} /><Where /></>} />
-              </Routes>
-            </MemoryRouter>
+            <ImageViewerContext.Provider value={{ openImage }}>
+              <MemoryRouter initialEntries={[path]}>
+                <Routes>
+                  <Route path="/guild/:guildId/:channelId?" element={<><GuildView user={me} /><Where /></>} />
+                </Routes>
+              </MemoryRouter>
+            </ImageViewerContext.Provider>
           </LayoutContext.Provider>
         </InteractionContext.Provider>
       </ConfigContext.Provider>
@@ -209,6 +213,22 @@ describe('document channels', () => {
 
     emit({ type: 'guild_document_delete', guildId: 5, channelId: 20, documentId: 2, replyIds: [70] });
     expect(screen.getByText(/This document was deleted/)).toBeTruthy();
+  });
+
+  it('opens a document\'s cover in the image viewer, but a feed card\'s opens the document', async () => {
+    const cover = 'https://pictures.test/cover.png';
+    fetchDocuments.mockResolvedValue([card(2, 'Second', { cover })]);
+    fetchDocument.mockResolvedValue(full(card(2, 'Second', { cover })));
+    renderView('/guild/5/20');
+    const open = await screen.findByRole('button', { name: 'Open Second' });
+    expect(screen.queryByRole('button', { name: 'Cover image' })).toBeNull();
+    fireEvent.click(open);
+
+    const image = await screen.findByRole('button', { name: 'Cover image' });
+    fireEvent.click(image);
+    expect(openImage).toHaveBeenCalledWith({ images: [expect.objectContaining({ src: cover, name: 'Cover image' })], index: 0 });
+    fireEvent.keyDown(image, { key: 'Enter' });
+    expect(openImage).toHaveBeenCalledTimes(2);
   });
 
   it('writes a new document and opens it', async () => {

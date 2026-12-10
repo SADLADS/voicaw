@@ -161,6 +161,17 @@
   display: block;
 }
 
+.document-cover img.viewable,
+.document-body .attachment-media.viewable {
+  cursor: zoom-in;
+}
+
+/* Inside the picture: the banner cuts off anything outside it. */
+.document-cover img.viewable:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
 .document-card-cover {
   height: 140px;
 }

@@ -278,7 +278,8 @@ tab (`utils/saveFile.js`). It steps through the other images in the same message
 ← → keys, swiping an unzoomed image, a thumbnail strip): each image registers itself on its
 element (`utils/imageGallery.js` `galleryItemRef`, including ones still decrypting), and
 `MessageList` marks the message content `data-image-gallery`; opening collects them in reading
-order. Pictures attached to a message still being written open in it too: clicking (tapping)
+order. A document's page is one gallery too, its cover first (`DocumentCover` `viewable`; a cover
+on a feed card opens the document). Pictures attached to a message still being written open in it too: clicking (tapping)
 a thumbnail in the composer's tray (`AttachmentTray`) shows the local copy, stepping through
 the tray's other pictures. Its keys are caught at the window's capture phase, so Escape doesn't
 also cancel a reply. Opening it pushes a history entry (keeping the router's state), so the

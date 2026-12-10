@@ -312,7 +312,7 @@ export const DocumentMarkdown = memo(function DocumentMarkdown({ text, user, s3E
     [reactionNames, mentionRoles, user.id, myRoleIds]
   );
   return (
-    <div className="document-body dm-message-content" data-image-gallery="">
+    <div className="document-body dm-message-content">
       <MentionContext.Provider value={mentions}>
         <ReactMarkdown remarkPlugins={documentRemarkPlugins} rehypePlugins={rehypePlugins} urlTransform={defaultUrlTransform} components={markdownComponents}>
           {text}

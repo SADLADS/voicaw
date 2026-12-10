@@ -236,8 +236,8 @@ function DocumentPage({ guild, channel, user, documentId, editing, setEditing, o
 
   const page = (
     <div className="document-scroll">
-      <article className="document-page-inner">
-        <DocumentCover cover={document.cover} className="document-page-cover" />
+      <article className="document-page-inner" data-image-gallery="">
+        <DocumentCover cover={document.cover} className="document-page-cover" viewable />
         <h1 className="document-title">{document.title}</h1>
         <Byline document={document} nameColors={nameColors} />
         <DocumentMarkdown

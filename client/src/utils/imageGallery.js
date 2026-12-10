@@ -6,7 +6,8 @@ import { placeOf } from './imageLink';
 
 // Which images the viewer can step through: the ones in the same message. Each viewable image
 // (or its loading placeholder) registers its details on its element with `galleryItemRef`;
-// the message's content element is marked `data-image-gallery`. Opening one collects every
+// the message's content element (or a document's page, cover included) is marked
+// `data-image-gallery`. Opening one collects every
 // registered element inside that, in document (reading) order.
 //
 // An item is { src, name, size, width, height, meta }: `meta` (parseAttachmentUrl) means `src`

@@ -151,6 +151,10 @@ try {
     return li && getComputedStyle(li).listStyleType;
   }));
   if (JSON.stringify(markers) !== '["disc","decimal","none"]') throw new Error(`editor list markers ${JSON.stringify(markers)}`);
+  await a.setInputFiles('input[aria-label="Image file"]', { name: 'desk.png', mimeType: 'image/png', buffer: gradientPng(300, 200) });
+  await imageShown(a, '.doc-editor-text img.doc-editor-image');
+  await move(a, 'End');
+  await a.keyboard.press('Enter');
   await a.click('button[aria-label="Insert table"]');
   await a.keyboard.type('Who');
   await a.keyboard.press('Tab');
@@ -179,6 +183,29 @@ try {
   await imageShown(a, '.document-page-cover img');
   await shot(a, 'document');
   console.log('published; renders heading, bold, checklist, table, cover');
+
+  // Its cover opens in the image viewer, whole, with the picture in the text after it; from the
+  // keyboard too.
+  await imageShown(a, '.document-page-inner .document-body .attachment-media');
+  await a.click('.document-page-cover img');
+  await imageShown(a, '.image-viewer-image');
+  const viewed = await a.evaluate(() => {
+    const img = document.querySelector('.image-viewer-image');
+    return { size: `${img.naturalWidth}x${img.naturalHeight}`, name: document.querySelector('.image-viewer-name').textContent, pictures: document.querySelectorAll('.image-viewer-thumbnail').length };
+  });
+  if (JSON.stringify(viewed) !== '{"size":"900x300","name":"Cover image","pictures":2}') throw new Error(`viewer shows ${JSON.stringify(viewed)}`);
+  await shot(a, 'cover-viewer');
+  await a.keyboard.press('ArrowRight');
+  await a.waitForFunction(() => document.querySelector('.image-viewer-image')?.naturalWidth === 300);
+  await a.keyboard.press('Escape');
+  await a.waitForSelector('.image-viewer', { state: 'detached' });
+  await a.focus('.document-page-cover img');
+  await a.keyboard.press('Enter');
+  await a.waitForSelector('.image-viewer');
+  await a.keyboard.press('Escape');
+  await a.waitForSelector('.image-viewer', { state: 'detached' });
+  await shot(a, 'cover-focused');
+  console.log('cover opens in the image viewer, with the text\'s picture');
 
   // Bob's feed shows it live.
   await b.waitForSelector('.document-card-title:has-text("Welcome to the team")');
@@ -259,6 +286,12 @@ try {
   await imageShown(p, '.document-page-cover img');
   await noOverflow(p, 'phone document');
   await shot(p, 'phone-document');
+  // A tap opens the cover; Back closes it.
+  await p.tap('.document-page-cover img');
+  await imageShown(p, '.image-viewer-image');
+  await p.goBack();
+  await p.waitForSelector('.image-viewer', { state: 'detached' });
+  await p.waitForSelector('.document-page h1.document-title');
   await p.click('.document-tabs button:has-text("Replies")');
   await p.waitForSelector('.document-replies .dm-message-content:has-text("Thanks, very useful!")');
   await noOverflow(p, 'phone replies');
