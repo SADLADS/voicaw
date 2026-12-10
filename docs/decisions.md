@@ -506,6 +506,16 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   they choose. React toggles (as the hover menu's quick reactions do). A double tap on touch
   screens does the same; with it set, double-clicking a message's text no longer selects a word
   (code blocks and links keep theirs).
+- **Music on iPhones** (2026-12-10, see iPhones and iPads under Sounds in `docs/client.md`): a
+  friend of the user's music stopped as soon as the Home Screen app opened (iOS 27.2.1, not in
+  voice). The likely cause, from WebKit's source: our sounds' audio context was left running and
+  iOS restarts it on coming back to the app. It's now suspended when idle and not started by a
+  tap; the cost is that message dings come from the notification only. Not checked on a real
+  iPhone yet. A second friend couldn't reproduce it (iOS version unknown). Separate, and not fixed:
+  other apps' music and videos stop while in voice on an iPhone. Safari's microphone capture
+  doesn't mix with other apps (WebKit's `AudioSessionIOS.mm` never asks iOS to), and a web page
+  can't change that; a native iOS app could. Not used: `navigator.audioSession.type = 'ambient'` (WebKit's source suggests it
+  wouldn't help on iOS 27, and it would make videos follow the silent switch).
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

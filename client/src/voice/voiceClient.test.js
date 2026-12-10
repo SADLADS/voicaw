@@ -201,7 +201,7 @@ vi.mock('../services/voiceService', () => ({
   saveWatching: vi.fn(async () => {}),
   leaveVoiceChannel: vi.fn(async () => {}),
 }));
-vi.mock('../sounds/sounds', () => ({ playSound: vi.fn() }));
+vi.mock('../sounds/sounds', () => ({ playSound: vi.fn(), prepareSounds: vi.fn() }));
 // The server's guild events (onGuildEvent), sent by the tests.
 const guildEvents = vi.hoisted(() => ({ listeners: [] }));
 vi.mock('../utils/ws-client', () => ({ onGuildEvent: (cb) => guildEvents.listeners.push(cb) }));

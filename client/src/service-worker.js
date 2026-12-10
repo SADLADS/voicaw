@@ -145,16 +145,15 @@ self.addEventListener('push', (event) => {
 
 // Asks each open page whether it plays the Message sound (sounds.js handlesMessageSound). A
 // page that doesn't answer in time (frozen, or an older version) counts as no, unless it's
-// focused: a page in front has always played it.
+// focused: a page in front plays it, except on iPhones, where it answers no.
 const SOUND_ANSWER_MS = 500;
 
 async function aPagePlaysMessageSound() {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  if (windows.some((client) => client.focused)) return true;
   const answers = windows.map((client) => new Promise((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = (event) => resolve(event.data === true);
-    setTimeout(() => resolve(false), SOUND_ANSWER_MS);
+    setTimeout(() => resolve(client.focused), SOUND_ANSWER_MS);
     client.postMessage({ action: 'handles-message-sound' }, [channel.port2]);
   }));
   return (await Promise.all(answers)).some(Boolean);

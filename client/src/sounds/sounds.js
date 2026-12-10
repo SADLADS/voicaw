@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { SOUNDS } from './soundList';
 import { isDesktopApp } from '../utils/desktop';
 import { isAndroidApp } from '../utils/android';
-import { isMobileDevice } from '../utils/presence';
+import { isIOSDevice, isMobileDevice } from '../utils/presence';
 import { onAudioSettingsChange, outputSinkId } from '../voice/audioSettings';
 
 // The app's sound effects (soundList.js has them all): played with one shared Web Audio
@@ -62,6 +62,38 @@ export const isSoundOn = (name) => prefs.volume > 0 && !prefs.off.includes(name)
 
 let context = null;
 
+// iPhones and iPads: a running audio context can stop other apps' music (a friend of the user's
+// did whenever Voicaw was opened, iOS 27), and iOS starts one again by itself each time the app
+// comes back to the front, unless the page suspended it. So there the context only runs while
+// something plays (and is suspended KEEP_AWAKE_S after, or as soon as the app is hidden), and
+// isn't started by just any tap: only by a sound played, or voice joined, right after one.
+const sparing = isIOSDevice();
+const KEEP_AWAKE_S = 5; // longer than any tone, and than the gap between rings
+let started = false; // iOS lets it run without a tap from then on
+let sleepAt = 0;
+let sleepTimer = null;
+
+function sleep() {
+  clearTimeout(sleepTimer);
+  sleepAt = 0;
+  context?.suspend().catch(() => {});
+}
+
+function wake(seconds) {
+  // Asked every time: `state` still says 'running' just after a suspend, and Safari has an
+  // 'interrupted' of its own.
+  context.resume().then(() => { started = true; }).catch(() => {});
+  sleepAt = Math.max(sleepAt, Date.now() + seconds * 1000);
+  clearTimeout(sleepTimer);
+  sleepTimer = setTimeout(sleep, sleepAt - Date.now());
+}
+
+if (sparing && typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') sleep();
+  });
+}
+
 // Plays through the speakers chosen in Settings → Voice & video, where the browser can.
 function applySink(ctx) {
   ctx?.setSinkId?.(outputSinkId()).catch?.(() => {});
@@ -71,13 +103,18 @@ onAudioSettingsChange((next, previous) => {
   if (context && next.outputDeviceId !== previous.outputDeviceId) applySink(context);
 });
 
-function audioContext() {
+// The context, running (or about to), or null when it can't be. `seconds`: how long what's
+// about to play needs it, at least.
+function audioContext(seconds = KEEP_AWAKE_S) {
   if (typeof AudioContext === 'undefined') return null;
+  // Without a tap it wouldn't start, and everything played meanwhile would sound at once later.
+  if (sparing && !started && navigator.userActivation?.isActive === false) return null;
   if (!context) {
     context = new AudioContext();
     if (outputSinkId()) applySink(context);
   }
-  if (context.state === 'suspended') context.resume().catch(() => {});
+  if (sparing) wake(seconds);
+  else if (context.state === 'suspended') context.resume().catch(() => {});
   return context;
 }
 
@@ -85,8 +122,9 @@ function audioContext() {
 // suspended), so a sound that comes later (a message, a ring) can play. Not in the desktop app,
 // which needs neither (Electron plays sound without one): there the context is made by the first
 // sound, since making one starts Chromium's audio service (~24 MB, kept until the app quits,
-// even once the context is closed; Memory and start-up in docs/desktop-and-site.md).
-if (typeof window !== 'undefined' && !isDesktopApp()) {
+// even once the context is closed; Memory and start-up in docs/desktop-and-site.md). Not on
+// iPhones either (`sparing`, above).
+if (typeof window !== 'undefined' && !isDesktopApp() && !sparing) {
   const unlock = () => {
     const ctx = audioContext();
     if (!ctx || ctx.state === 'running') {
@@ -94,6 +132,17 @@ if (typeof window !== 'undefined' && !isDesktopApp()) {
     }
   };
   for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, unlock, true);
+}
+
+// Called while joining voice, from the click: on iPhones it's what lets the sounds that come
+// later without one (people joining, the soundboard) play.
+export function prepareSounds() {
+  if (!sparing) return;
+  try {
+    audioContext();
+  } catch (err) {
+    console.warn('Could not start the sounds', err);
+  }
 }
 
 const buffers = new Map(); // file → Promise<AudioBuffer | null>
@@ -156,6 +205,7 @@ async function playInto(ctx, out, sound) {
   if (sound.file) {
     const buffer = await loadFile(ctx, sound.file);
     if (buffer) {
+      if (sparing) audioContext(buffer.duration + 1);
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       if (sound.fileVolume != null) {
@@ -230,6 +280,7 @@ export async function playClip(url, { volume = 1, maxSeconds = Infinity } = {}) 
     if (!ctx) return null;
     const buffer = await loadClip(ctx, url);
     if (!buffer) return null;
+    if (sparing) audioContext(Math.min(buffer.duration, maxSeconds) + 1);
     const gain = ctx.createGain();
     gain.gain.value = volume;
     gain.connect(ctx.destination);
@@ -259,12 +310,17 @@ export function startLoop(name) {
   const sound = SOUNDS[name];
   if (!sound || !isSoundOn(name)) return;
   try {
-    const ctx = audioContext();
-    if (!ctx) return;
-    const out = output(ctx);
-    const play = () => playInto(ctx, out, sound).catch(() => {});
+    const ringing = { out: null, timer: null };
+    // Asks for the context each time: on iPhones it may only be able to start by a later ring.
+    const play = () => {
+      const ctx = audioContext();
+      if (!ctx) return;
+      ringing.out ??= output(ctx);
+      playInto(ctx, ringing.out, sound).catch(() => {});
+    };
     play();
-    loop = { out, timer: setInterval(play, sound.every ?? 3000) };
+    ringing.timer = setInterval(play, sound.every ?? 3000);
+    loop = ringing;
   } catch (err) {
     console.warn('Could not play a sound', err);
   }
@@ -274,7 +330,7 @@ export function stopLoop() {
   if (!loop) return;
   clearInterval(loop.timer);
   // Cuts off anything still sounding.
-  loop.out.disconnect();
+  loop.out?.disconnect();
   loop = null;
 }
 
@@ -284,11 +340,13 @@ export function stopLoop() {
 // are often silent anyway), once its audio has started (a click since it loaded; until then
 // the system notification makes the sound). On a phone, and in the Android app, the page only
 // dings while it's in front: otherwise the phone's notification makes the sound. The desktop
-// app always dings: its notifications are silent.
+// app always dings: its notifications are silent. On iPhones the page never dings, which could
+// stop someone's music (`sparing`): the notification makes the sound in front too, unless
+// Message is turned off in Settings → Sounds.
 export function handlesMessageSound() {
   if (typeof document === 'undefined') return false;
   if (isDesktopApp()) return true;
-  if (document.visibilityState === 'visible' && document.hasFocus()) return true;
+  if (document.visibilityState === 'visible' && document.hasFocus()) return !sparing || !isSoundOn('message');
   if (isMobileDevice() || isAndroidApp()) return false;
   return context?.state === 'running';
 }

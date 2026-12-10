@@ -953,6 +953,15 @@ repeats (a burst of messages dings once).
   a page dings, so it doesn't sound twice. Until a page has had a click (or with no page open),
   the system notification makes the sound. Turning Message off in Settings → Sounds therefore
   also quiets message notifications while the app is open on a computer.
+- **iPhones and iPads** (2026-12-10, `sparing` in `sounds.js`): a running `AudioContext` can stop
+  other apps' music there, and iOS restarts one whenever the app comes back to the front unless
+  the page itself suspended it. So the context runs only while a sound plays (suspended 5 s after
+  the last, and at once when the app is hidden), and isn't started by the first tap but by a
+  sound that follows one, or by joining voice (`prepareSounds`, from `voiceClient`'s `connect`).
+  The page never dings for a message: the notification makes that sound in front too (none
+  with notifications off), unless Message is off in Settings → Sounds. An incoming call rings
+  in the page only once its audio has started or the screen was just tapped; its notification
+  sounds either way.
 - **Not done yet** (Discord has them; the features don't exist yet): stream started/ended and viewer join/leave, activities, stage, user moved.
 
 ## Admin settings

@@ -15,7 +15,7 @@ import { gameCaptureFailureKey, scaledEncodings, startGameFrames, targetHeight }
 import { getStreamViewQuality, onStreamViewQualityChange } from './streamViewSettings';
 import { createSpeakingMeters, whoIsSpeaking } from './speaking';
 import { onPushToTalkChange, pushToTalkStage, startPushToTalkKeys } from './pushToTalk';
-import { playSound } from '../sounds/sounds';
+import { playSound, prepareSounds } from '../sounds/sounds';
 import { isMobileDevice } from '../utils/presence';
 import { isAndroidApp } from '../utils/android';
 import {
@@ -845,6 +845,7 @@ async function e2eeOptions(key) {
 // attempt, which reports a failure (`{ error }`) instead of showing it; true once connected.
 async function connect(target, getToken, e2eeKey, { rejoining = false, unencrypted = null } = {}) {
   if (!rejoining) {
+    prepareSounds();
     cancelRejoin();
     cameraWanted = false;
     cameraFacing = null;
@@ -1235,6 +1236,7 @@ export function setSelfDeaf(selfDeaf) {
 
 // After the browser refused to play sound without a click: call from one.
 export function resumeAudio() {
+  prepareSounds();
   room?.startAudio().then(() => {
     meterContext?.resume().catch(() => {});
     applyVolumes();

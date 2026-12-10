@@ -27,7 +27,20 @@ class FakeAudioContext {
 
 let sounds;
 let soundList;
+// Each test loads its own copy of the module: the listeners of the ones before are taken off.
+let listening;
+const stopListening = () => {
+  for (const [target, args] of listening.splice(0)) target.removeEventListener(...args);
+};
 beforeEach(async () => {
+  listening = [];
+  for (const target of [window, document]) {
+    const add = target.addEventListener;
+    vi.spyOn(target, 'addEventListener').mockImplementation((...args) => {
+      listening.push([target, args]);
+      return add.apply(target, args);
+    });
+  }
   made = [];
   localStorage.clear();
   vi.stubGlobal('AudioContext', FakeAudioContext);
@@ -36,6 +49,8 @@ beforeEach(async () => {
   sounds = await import('./sounds');
 });
 afterEach(() => {
+  stopListening();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -192,6 +207,81 @@ describe('sounds', () => {
     } finally {
       delete navigator.userAgentData;
     }
+  });
+
+  describe('on an iPhone', () => {
+    let contexts;
+    let activation;
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      stopListening(); // the copy loaded above isn't an iPhone's
+      contexts = [];
+      activation = { isActive: false };
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', maxTouchPoints: 5, userActivation: activation });
+      vi.stubGlobal('AudioContext', class extends FakeAudioContext {
+        constructor() {
+          super();
+          this.state = 'suspended';
+          contexts.push(this);
+        }
+        async resume() { this.state = 'running'; }
+        async suspend() { this.state = 'suspended'; }
+      });
+      vi.resetModules();
+      sounds = await import('./sounds');
+    });
+    const tap = () => {
+      activation.isActive = true;
+      window.dispatchEvent(new Event('pointerdown'));
+    };
+
+    it('starts no audio for a tap, only for a sound, and lets it go afterwards', async () => {
+      tap();
+      expect(contexts).toEqual([]);
+      sounds.playSound('mute');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(contexts[0].state).toBe('running');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(contexts[0].state).toBe('suspended');
+      // Later sounds don't need a tap.
+      activation.isActive = false;
+      sounds.playSound('userJoin');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(contexts).toHaveLength(1);
+      expect(contexts[0].state).toBe('running');
+    });
+
+    it('lets the audio go as soon as the app is hidden', async () => {
+      tap();
+      sounds.prepareSounds();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(contexts[0].state).toBe('running');
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility.mockRestore();
+      expect(contexts[0].state).toBe('suspended');
+    });
+
+    it('skips sounds before a tap; a ring starts sounding once there is one', async () => {
+      sounds.playSound('userJoin');
+      sounds.startLoop('incomingRing');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(made).toEqual([]);
+      tap();
+      await vi.advanceTimersByTimeAsync(soundList.SOUNDS.incomingRing.every);
+      expect(oscillators()).toHaveLength(soundList.SOUNDS.incomingRing.tone.notes.length);
+      sounds.stopLoop();
+    });
+
+    it('leaves the Message sound to the notification, unless it is turned off', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      tap();
+      expect(sounds.handlesMessageSound()).toBe(false);
+      sounds.playMessageSound();
+      expect(contexts).toEqual([]);
+      sounds.setSoundEnabled('message', false);
+      expect(sounds.handlesMessageSound()).toBe(true);
+    });
   });
 
   it('dings once for several tabs', async () => {

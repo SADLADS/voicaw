@@ -336,6 +336,7 @@ one user at a time).
 - Message pushes (`dm`, `group`, `guild`) also send `message_sound` to every socket of the user
   (see Sounds). Before showing one, the service worker asks the open pages
   (`handles-message-sound`, answered within 500 ms) whether one plays the Message sound itself;
-  if so (or a window of the app is focused) the notification is `silent`.
+  if so (or a focused window of the app doesn't answer) the notification is `silent`. On iPhones
+  the page answers no even in front, so the notification sounds (iPhones and iPads under Sounds).
 - The PWA manifest is `public/manifest.json` only (VitePWA `manifest: false`). The dev server also
   serves the real service worker (`devOptions`), so push works under `npm run dev`.
