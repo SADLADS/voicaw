@@ -3,6 +3,8 @@
 // (in DMs and groups they're encrypted): there it enforces the end (`d` seconds after the
 // message's timestamp, or `x`, when its author ended it) and keeps edits from reopening one.
 const POLL_PREFIX = 'poll:v1:';
+// A poll with hidden results (`h: true`): who voted for what is kept from everyone until it
+// closes (votesWithheld); until then apps get only their own votes and how many people voted.
 // A "poll ended" row's `system` (see pollTimers.js).
 const POLL_END = 'poll_end';
 const POLL_VOTE = /^poll:[a-z0-9]{8}$/;
@@ -20,7 +22,7 @@ const END_CLOCK_SLACK = 300;
 
 const positiveInt = (n, max = Infinity) => (Number.isInteger(n) && n > 0 && n <= max ? n : null);
 
-// { question, multi, open, round, duration, endedAt, options: [{ id, text }] } for a poll
+// { question, multi, open, round, hidden, duration, endedAt, options: [{ id, text }] } for a poll
 // message's content, else null.
 function parsePoll(content) {
   if (typeof content !== 'string' || !content.startsWith(POLL_PREFIX)) return null;
@@ -33,6 +35,7 @@ function parsePoll(content) {
       multi: data.multi === true,
       open,
       round: open ? data.r : null,
+      hidden: data.h === true,
       duration: positiveInt(data.d, MAX_DURATION),
       endedAt: positiveInt(data.x),
       options: data.o
@@ -117,11 +120,46 @@ function pollEndsAt(poll, sentAt) {
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-// Whether a message (content + timestamp) is a poll that has closed.
+// Whether a message (content + timestamp) is a poll that has closed. One its author ended is at
+// once, though `x` is their clock's time and may be a little ahead of ours.
 function isClosedPoll(message) {
   const poll = parsePoll(message.content);
+  if (poll?.endedAt) return true;
   const endsAt = poll && pollEndsAt(poll, message.timestamp);
   return endsAt != null && nowSeconds() >= endsAt;
+}
+
+// Whether a guild message (content + timestamp) is a poll whose votes are still hidden.
+function votesWithheld(message) {
+  return Boolean(parsePoll(message.content)?.hidden) && !isClosedPoll(message);
+}
+
+const isVote = (emoji) => typeof emoji === 'string' && POLL_VOTE.test(emoji);
+
+// How many people voted, from a poll's reactions ([{ user_id, emoji }]).
+const countVoters = (reactions) => new Set(reactions.filter((r) => isVote(r.emoji)).map((r) => r.user_id)).size;
+
+// What `viewerId` (null: nobody in particular, so also what bots get) is given of guild
+// `message`'s `reactions`: all of them, but only their own votes while a poll hides them, and
+// then `hidden_voters`, how many people voted (null once the votes are there; not on others).
+function visibleReactions(message, reactions, viewerId = null) {
+  if (!parsePoll(message.content)?.hidden) return { reactions };
+  if (!votesWithheld(message)) return { reactions, hidden_voters: null };
+  return {
+    reactions: reactions.filter((r) => !isVote(r.emoji) || (viewerId != null && r.user_id === viewerId)),
+    hidden_voters: countVoters(reactions),
+  };
+}
+
+// Whether an edit of a poll from content `before` to `after` drops every vote and added answer:
+// a new question does, and where results are hidden so does changing or removing any answer
+// (dropping only that answer's votes would show how many it had).
+function editDropsVotes(before, after) {
+  const old = parsePoll(before);
+  const next = parsePoll(after);
+  if (!old || !next) return false;
+  if (old.question !== next.question) return true;
+  return old.hidden && old.options.some((o) => !next.options.some((n) => n.id === o.id && n.text === o.text));
 }
 
 // Why editing the poll `message` to `content` isn't allowed, or null if it is: a closed poll
@@ -136,6 +174,8 @@ function pollEditError(message, content) {
   if (after.multi !== before.multi || after.open !== before.open || after.duration !== before.duration) {
     return "A poll's kind and duration can't be changed";
   }
+  // (An app from before hidden results leaves `h` out when ending one, which is fine: it's over.)
+  if (after.hidden !== before.hidden && !(before.hidden && after.endedAt)) return "Whether a poll's results are hidden can't be changed";
   if (before.endedAt && after.endedAt !== before.endedAt) return "A poll's end can't be changed";
   if (!before.endedAt && after.endedAt && Math.abs(after.endedAt - nowSeconds()) > END_CLOCK_SLACK) {
     return 'A poll can only be ended now';
@@ -165,5 +205,5 @@ function pollReactionsFor(message, byMessage) {
 
 module.exports = {
   POLL_END, reactionIdsFor, pollReactionsFor, POLL_VOTE, parsePoll, pollEndsAt, isClosedPoll, pollEditError, pollPreview,
-  ANSWER_PREFIX, isPollReaction, parseAnswer, addedAnswers, answerError,
+  votesWithheld, visibleReactions, countVoters, editDropsVotes, isVote, ANSWER_PREFIX, isPollReaction, parseAnswer, addedAnswers, answerError,
 };

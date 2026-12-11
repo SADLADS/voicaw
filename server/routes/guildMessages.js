@@ -10,6 +10,7 @@ const threads = require('../threads');
 const { setPinned, announcePin } = require('../pins');
 const {
   POLL_VOTE, parsePoll, isClosedPoll, pollEditError, reactionIdsFor, pollReactionsFor, isPollReaction, parseAnswer, addedAnswers, answerError,
+  votesWithheld, visibleReactions, countVoters, editDropsVotes, isVote,
 } = require('../polls');
 const { removeLinkedRows } = require('../pollTimers');
 const { releaseUploads } = require('../uploads');
@@ -72,8 +73,10 @@ const MESSAGE_SELECT = `
 
 // Adds `reactions` ([{ id, user_id, emoji, timestamp }], oldest first) to each message, and
 // makes `mention_roles` (the roles it pinged), `embeds` and `attachments` arrays. A message a
-// thread started from gets `thread` (threads.js; null otherwise).
-async function withReactions(messages) {
+// thread started from gets `thread` (threads.js; null otherwise). A running poll with hidden
+// results gets only `viewerId`'s own votes and `hidden_voters` (polls.js visibleReactions), so
+// pass it whenever the messages go to one person; without it, nobody's votes are there.
+async function withReactions(messages, viewerId = null) {
   if (messages.length === 0) return messages;
   const ids = reactionIdsFor(messages);
   const threadsByMessage = await threads.threadsByStarter(messages.map((m) => m.id));
@@ -92,7 +95,7 @@ async function withReactions(messages) {
     attachments: parseJsonList(m.attachments),
     components: parseJsonList(m.components),
     interaction: parseJsonObject(m.interaction),
-    reactions: byMessage.get(m.id),
+    ...visibleReactions(m, byMessage.get(m.id), viewerId),
     thread: threadsByMessage.get(m.id) ?? null,
     ...pollReactionsFor(m, byMessage),
   })));
@@ -264,7 +267,7 @@ router.get('/channels/:channelId/messages', authenticateJWT, requireChatChannel,
   } else {
     rows = (await page('', [], NEWEST_FIRST, limit)).reverse();
   }
-  res.json(await withReactions(rows));
+  res.json(await withReactions(rows, req.user.id));
 });
 
 // In a document channel, `documentId` says which document it replies to. In a thread (where
@@ -356,9 +359,10 @@ router.put('/guild-messages/:messageId', authenticateJWT, requireMessage, async 
   const pollError = pollEditError(req.message, content);
   if (pollError) return res.status(403).json({ error: pollError });
   // A poll's new question drops every vote and added answer (the client gives every answer a
-  // new id too, so in encrypted chats they stop counting).
-  const pollBefore = parsePoll(req.message.content);
-  const dropped = pollBefore && pollBefore.question !== parsePoll(content)?.question
+  // new id too, so in encrypted chats they stop counting); any changed answer does if its
+  // results are hidden.
+  const withheld = votesWithheld(req.message);
+  const dropped = editDropsVotes(req.message.content, content)
     ? await db.all(
       "SELECT id, message_id, user_id, emoji FROM guild_reactions WHERE message_id = ? AND substr(emoji, 1, 5) = 'poll:'",
       [req.message.id]
@@ -371,7 +375,8 @@ router.put('/guild-messages/:messageId', authenticateJWT, requireMessage, async 
     await db.indexGuildMessage(req.message.id);
     for (const r of dropped) await db.run('DELETE FROM guild_reactions WHERE id = ?', [r.id]);
   });
-  for (const r of dropped) await announceRemoved(r, req.channel);
+  for (const r of dropped) await announceRemoved(r, req.channel, withheld);
+  if (withheld && dropped.length) await announceVoters(req.message.id, req.channel);
   releaseUploads();
   const saved = await db.get('SELECT mention_everyone, mention_roles FROM guild_messages WHERE id = ?', [req.message.id]);
   await sendToChannel(req.channel, {
@@ -479,7 +484,7 @@ router.get('/channels/:channelId/pins', authenticateJWT, requireTextChannel, asy
     `${MESSAGE_SELECT} WHERE m.channel_id = ? AND m.pinned_at IS NOT NULL ORDER BY m.pinned_at DESC, m.id DESC`,
     [req.channel.id]
   );
-  res.json(await withReactions(rows));
+  res.json(await withReactions(rows, req.user.id));
 });
 
 // Pins or unpins `message` for `actorId` (with `permissions` in `channel`). Only in text
@@ -559,7 +564,14 @@ async function addReaction(message, channel, userId, permissions, emoji) {
     'SELECT id, message_id, user_id, emoji, timestamp FROM guild_reactions WHERE id = ?',
     [lastID]
   );
-  await sendToChannel(channel, { type: 'guild_reaction_add', guildId, channelId, reaction });
+  const added = { type: 'guild_reaction_add', guildId, channelId, reaction };
+  if (isVote(emoji) && votesWithheld(message)) {
+    // Hidden results: only the voter's own apps get the vote, the rest how many voted.
+    sendToUserSockets(userId, added);
+    await announceVoters(message.id, channel);
+  } else {
+    await sendToChannel(channel, added);
+  }
   if (!forPoll) {
     await levels.awardReaction(guildId, message, userId);
     notifyGuildReaction(message, channel, reaction);
@@ -571,6 +583,16 @@ router.post('/guild-messages/:messageId/reactions', authenticateJWT, limit('reac
   res.status(201).json(await addReaction(req.message, req.channel, req.user.id, req.permissions, req.body?.emoji));
 }));
 
+// A message's reactions as you may see them: { reactions, hidden_voters? } (polls.js
+// visibleReactions). Apps fetch them when a poll that hid its votes closes.
+router.get('/guild-messages/:messageId/reactions', authenticateJWT, requireMessage, async (req, res) => {
+  const rows = await db.all(
+    'SELECT id, user_id, emoji, timestamp FROM guild_reactions WHERE message_id = ? ORDER BY id',
+    [req.message.id]
+  );
+  res.json(visibleReactions(req.message, rows, req.user.id));
+});
+
 // The poll `messageId`'s added answers, as reactions ([{ id, user_id, emoji, timestamp }]).
 function pollAnswerRows(messageId) {
   return db.all(
@@ -579,9 +601,18 @@ function pollAnswerRows(messageId) {
   );
 }
 
-// Tells `channel` the reaction `reaction` ({ id, message_id, user_id, emoji }) is gone.
-function announceRemoved(reaction, channel) {
-  return sendToChannel(channel, {
+// Tells `channel` how many people have voted in poll `messageId`, whose votes are hidden.
+async function announceVoters(messageId, channel) {
+  const rows = await db.all('SELECT user_id, emoji FROM guild_reactions WHERE message_id = ?', [messageId]);
+  await sendToChannel(channel, {
+    type: 'guild_poll_voters', guildId: channel.guild_id, channelId: channel.id, messageId, hidden_voters: countVoters(rows),
+  });
+}
+
+// Tells `channel` the reaction `reaction` ({ id, message_id, user_id, emoji }) is gone. A vote
+// in a poll that hides them (`withheld`) is known only to its voter's own apps, so only they're told.
+async function announceRemoved(reaction, channel, withheld = false) {
+  const event = {
     type: 'guild_reaction_remove',
     guildId: channel.guild_id,
     channelId: channel.id,
@@ -589,24 +620,35 @@ function announceRemoved(reaction, channel) {
     reactionId: reaction.id,
     userId: reaction.user_id,
     emoji: reaction.emoji,
-  });
+  };
+  if (withheld && isVote(reaction.emoji)) sendToUserSockets(reaction.user_id, event);
+  else await sendToChannel(channel, event);
 }
+
+const VOTED_ERROR = 'Someone else has voted for this answer';
+const VOTED_HIDDEN_ERROR = "Answers can't be removed once someone else has voted";
 
 // Removes reaction `reaction` ({ id, message_id, user_id, emoji, content, timestamp }) from
 // `channel`. A closed poll's votes and answers are final, and an added answer goes only while
-// nobody else has voted for it. Whose it is is up to the caller.
+// nobody else has voted for it (with hidden results, voted at all: saying no only for an answer
+// with votes would give them away). Whose it is is up to the caller.
 async function removeReaction(reaction, channel) {
   if (isPollReaction(reaction.emoji) && isClosedPoll(reaction)) throw new ActionError(403, 'This poll has closed');
+  const withheld = votesWithheld(reaction);
   const answer = parseAnswer(reaction.emoji);
-  if (answer) {
+  if (answer && withheld) {
+    const votes = await db.all('SELECT user_id, emoji FROM guild_reactions WHERE message_id = ? AND user_id != ?', [reaction.message_id, reaction.user_id]);
+    if (countVoters(votes) > 0) throw new ActionError(403, VOTED_HIDDEN_ERROR);
+  } else if (answer) {
     const others = await db.get(
       'SELECT 1 FROM guild_reactions WHERE message_id = ? AND emoji = ? AND user_id != ?',
       [reaction.message_id, `poll:${answer.id}`, reaction.user_id]
     );
-    if (others) throw new ActionError(403, 'Someone else has voted for this answer');
+    if (others) throw new ActionError(403, VOTED_ERROR);
   }
   await db.run('DELETE FROM guild_reactions WHERE id = ?', [reaction.id]);
-  await announceRemoved(reaction, channel);
+  await announceRemoved(reaction, channel, withheld);
+  if (withheld && isVote(reaction.emoji)) await announceVoters(reaction.message_id, channel);
 }
 
 // Only your own reactions can be removed.
@@ -626,7 +668,8 @@ router.delete('/guild-reactions/:reactionId', authenticateJWT, withActionErrors(
 
 // Removes an answer someone added to an open poll, with its votes: its creator, the poll's
 // author, or anyone with Manage Messages (not an answer the author added), while nobody but
-// its creator and whoever removes it has voted for it. -> { removed: [reaction id] }
+// its creator and whoever removes it has voted for it (with hidden results: nobody but
+// whoever removes it has voted at all). -> { removed: [reaction id] }
 router.delete('/guild-messages/:messageId/poll-answers/:answerId', authenticateJWT, requireMessage, withActionErrors(async (req, res) => {
   const { message } = req;
   const poll = parsePoll(message.content);
@@ -643,14 +686,19 @@ router.delete('/guild-messages/:messageId/poll-answers/:answerId', authenticateJ
     (has(req.permissions, PERMISSIONS.MANAGE_MESSAGES) && answer.userId !== message.sender_id);
   if (!allowed) return res.status(403).json({ error: "You can't remove this answer" });
   const votes = reactions.filter((r) => r.emoji === `poll:${answer.id}`);
+  const withheld = votesWithheld(message);
+  if (withheld && reactions.some((r) => isVote(r.emoji) && r.user_id !== me)) {
+    return res.status(403).json({ error: VOTED_HIDDEN_ERROR });
+  }
   if (votes.some((r) => r.user_id !== answer.userId && r.user_id !== me)) {
-    return res.status(403).json({ error: 'Someone else has voted for this answer' });
+    return res.status(403).json({ error: VOTED_ERROR });
   }
   const removed = [...reactions.filter((r) => answer.reactionIds.includes(r.id)), ...votes];
   await db.transaction(async () => {
     for (const r of removed) await db.run('DELETE FROM guild_reactions WHERE id = ?', [r.id]);
   });
-  for (const r of removed) await announceRemoved(r, req.channel);
+  for (const r of removed) await announceRemoved(r, req.channel, withheld);
+  if (withheld && votes.length) await announceVoters(message.id, req.channel);
   res.json({ removed: removed.map((r) => r.id) });
 }));
 

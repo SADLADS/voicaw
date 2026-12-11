@@ -20,10 +20,12 @@ vi.mock('../services/guildService', () => ({
   fetchChannelPins: vi.fn(async () => []),
   setChannelMessagePinned: vi.fn(),
 }));
+vi.mock('../services/pollService', () => ({ fetchGuildPollReactions: vi.fn() }));
 
 import { useChannel } from './useChannel';
 import { requestDismiss } from '../utils/botComponents';
 import { markChannelRead } from '../services/guildService';
+import { fetchGuildPollReactions } from '../services/pollService';
 
 const EPHEMERAL = 2 ** 52 + 1;
 
@@ -83,5 +85,19 @@ describe('useChannel and bots', () => {
     const components = [{ type: 1, components: [{ type: 2, style: 3, label: 'Done', custom_id: 'x', disabled: true }] }];
     act(() => emit({ type: 'guild_message_edit', guildId: 1, channelId: 5, messageId: 2, content: 'updated', components }));
     expect(result.current.messages[1]).toMatchObject({ plaintext: 'updated', components });
+  });
+});
+
+describe('useChannel and polls with hidden results', () => {
+  it('follows how many voted, and gets the votes once the server lets them go', async () => {
+    const { result } = await load();
+    act(() => emit({ type: 'guild_poll_voters', guildId: 1, channelId: 5, messageId: 1, hidden_voters: 3 }));
+    expect(result.current.messages[0].hidden_voters).toBe(3);
+    const votes = [{ id: 9, user_id: 2, emoji: 'poll:aaaa1111', timestamp: 110 }];
+    fetchGuildPollReactions.mockResolvedValueOnce({ reactions: [], hidden_voters: 3 });
+    await act(async () => expect(await result.current.revealPoll(1)).toBe(false));
+    fetchGuildPollReactions.mockResolvedValueOnce({ reactions: votes, hidden_voters: null });
+    await act(async () => expect(await result.current.revealPoll(1)).toBe(true));
+    expect(result.current.messages[0]).toMatchObject({ reactions: votes, hidden_voters: null });
   });
 });

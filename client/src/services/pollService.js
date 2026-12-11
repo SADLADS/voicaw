@@ -15,6 +15,13 @@ export async function endPollOnServer(kind, messageId) {
   return res.data;
 }
 
+// The reactions of the poll `messageId` in a guild channel as the server shows them to you:
+// { reactions, hidden_voters } (null once it no longer holds votes back, see server polls.js).
+export async function fetchGuildPollReactions(messageId) {
+  const res = await api.get(`/guild-messages/${messageId}/reactions`);
+  return res.data;
+}
+
 // Removes an answer someone added to the open poll `messageId` in a guild channel, with its
 // votes (server guildMessages.js; its creator, the poll's author or a moderator). Resolves to
 // the ids of the reactions it deleted.

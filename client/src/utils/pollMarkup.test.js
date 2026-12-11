@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   pollResult, pollEndFits, pollEndRowPoll, endPoll, pollEnded, pollEndsAt, timeLeft, editedPoll, parsePoll, planVotes, myVotes, pollMarkup, tallyVotes, voteKey,
-  answerKey, answerProblem, canRemoveAnswer, parseAnswer, pollWithAnswers, removalKey, MAX_POLL_OPTIONS, MAX_OPTION_LENGTH,
+  answerKey, answerProblem, canRemoveAnswer, editResetsVotes, parseAnswer, pollWithAnswers, removalKey, MAX_POLL_OPTIONS, MAX_OPTION_LENGTH,
 } from './pollMarkup';
 import { REACTION_PLAINTEXT_BYTES } from '../services/encryptionService';
 import { summarizeAttachments } from './attachmentMarkup';
@@ -12,6 +12,7 @@ const poll = (multi = false) => ({
   multi,
   open: false,
   round: null,
+  hidden: false,
   duration: 3600,
   endedAt: null,
   options: [{ id: 'aaaa1111', text: 'Pizza', emoji: '🍕' }, { id: 'bbbb2222', text: 'Soup', emoji: null }],
@@ -253,5 +254,36 @@ describe('open polls', () => {
     expect(remove.map((r) => r.id)).toEqual([1]);
     // A poll that isn't open loses its votes on a new question too.
     expect(editedPoll(poll(), { question: 'Dinner?', options: poll().options }).options[0].id).not.toBe('aaaa1111');
+  });
+});
+
+describe('hidden results', () => {
+  const hidden = { ...poll(), hidden: true };
+  const [pizza, soup] = hidden.options;
+
+  it('round-trips, through an early end too', () => {
+    expect(parsePoll(pollMarkup(hidden))).toEqual(hidden);
+    expect(parsePoll(pollMarkup(endPoll(hidden, 5)))).toMatchObject({ hidden: true, endedAt: 5 });
+    expect(pollMarkup(poll())).not.toContain('"h"');
+  });
+
+  it('starts again when an answer changes or goes, but not when one is added or they move', () => {
+    const edit = (options) => ({ question: hidden.question, options });
+    expect(editResetsVotes(hidden, edit([soup, pizza, { id: null, text: 'Curry' }]))).toBe(false);
+    expect(editResetsVotes(hidden, edit([pizza]))).toBe(true);
+    expect(editResetsVotes(hidden, edit([pizza, { ...soup, text: 'Stew' }]))).toBe(true);
+    expect(editResetsVotes(poll(), edit([pizza]))).toBe(false); // not hidden: only its votes go
+    const open = { ...hidden, open: true, round: 'round111' };
+    const next = editedPoll(open, edit([pizza, { ...soup, text: 'Stew' }]));
+    expect(next.hidden).toBe(true);
+    expect(next.round).not.toBe('round111');
+    expect(next.options[0].id).not.toBe('aaaa1111');
+  });
+
+  it("lets an added answer go only while nobody else has voted, so refusing doesn't say for what", () => {
+    const option = { id: 'cccc3333', addedBy: 2 };
+    const ask = (othersVoted) => canRemoveAnswer(option, { userId: 2, authorId: 1, voters: {}, hidden: true, othersVoted });
+    expect(ask(false)).toBe(true);
+    expect(ask(true)).toBe(false);
   });
 });

@@ -516,6 +516,12 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   doesn't mix with other apps (WebKit's `AudioSessionIOS.mm` never asks iOS to), and a web page
   can't change that; a native iOS app could. Not used: `navigator.audioSession.type = 'ambient'` (WebKit's source suggests it
   wouldn't help on iOS 27, and it would make videos follow the silent switch).
+- **Hidden results in polls** (built 2026-12-11, see Hidden results under Polls in
+  `docs/messages.md`): the user asked for votes to be hidden until a poll closes. They chose the
+  plain name "Hidden results" (over Sealed poll, Blind poll and Secret ballot), showing only how
+  many people have voted meanwhile (no names, and the author sees no more than anyone), and the
+  server holding the votes back in guilds (bots included) rather than the app just not showing
+  them. In DMs and groups only the app can. Who voted for what shows once it closes, as in any poll.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

@@ -12,6 +12,7 @@ import {
   setChannelMessageEmbedsSuppressed,
   fetchMessageEditHistory,
 } from '../services/guildService';
+import { fetchGuildPollReactions } from '../services/pollService';
 import { useCatchUp } from './useCatchUp';
 import { mergeNewestPage } from '../utils/catchUp';
 import { comparePosition, highestId } from '../utils/messageOrder';
@@ -70,6 +71,14 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
 
   const setMessageReactions = (messageId, update) => {
     updateMessage(messageId, (m) => ({ reactions: update(m.reactions ?? []) }));
+  };
+
+  // A poll that hid its votes has closed: gets them. Resolves to whether they're here (not yet
+  // if the server's clock says it's still running).
+  const revealPoll = async (messageId) => {
+    const { reactions, hidden_voters: hiddenVoters = null } = await fetchGuildPollReactions(messageId);
+    updateMessage(messageId, () => ({ reactions, hidden_voters: hiddenVoters }));
+    return hiddenVoters == null;
   };
 
   const applyPin = ({ messageId, pinned_at: pinnedAt, pinned_by: pinnedBy }) => {
@@ -389,6 +398,10 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
           );
           break;
         }
+        // Someone voted, or took it back, in a poll that hides its votes: only how many have.
+        case 'guild_poll_voters':
+          if (event.channelId === id) updateMessage(event.messageId, () => ({ hidden_voters: event.hidden_voters }));
+          break;
         case 'guild_message_pin':
           if (event.channelId === id) applyPin(event);
           break;
@@ -434,6 +447,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
     editMessage,
     deleteMessage,
     setMessageReactions,
+    revealPoll,
     pinsVersion,
     loadPins,
     setPinned,

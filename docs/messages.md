@@ -356,8 +356,8 @@ lines for a long one, Enter posts and pasted line breaks become spaces; each wit
 dialog; Escape there closes only the picker, since `EmojiPicker` marks it handled and `Modal`
 skips handled Escapes; Tab goes question → answers → Add another answer, skipping the emoji
 and remove buttons), a duration (1h, 4h, 8h, 24h (default), 3d, 1w, 2w), "Allow multiple
-answers" and "Open poll" (see Open polls below); none of those three can be changed after
-posting. A poll is sent as its own message (replying if a reply is set, like a GIF).
+answers", "Open poll" (see Open polls below) and "Hidden results" (see Hidden results below);
+none of those four can be changed after posting. A poll is sent as its own message (replying if a reply is set, like a GIF).
 - **Format** (`utils/pollMarkup.js`): the message text is `poll:v1:` + JSON `{ q, multi, d, x?,
   o: [{ id, t, e? }] }` (`e`: the answer's emoji, drawn like a reaction's, `ReactionEmoji`; ids:
   8 random `[a-z0-9]`; `d`: seconds it runs; `x`: unix s its author ended it), so in encrypted
@@ -416,6 +416,24 @@ posting. A poll is sent as its own message (replying if a reply is set, like a G
   open polls shows an open poll as an ordinary one and hides the added answers (they start
   with `poll:`), but voting there would delete your own added answers (and the author's
   removals, bringing those answers back).
+- **Hidden results** ("Hidden results" in the dialog, `h: true` in the JSON): until the poll
+  closes nobody, its author included, sees more than how many people have voted ("5 people have
+  voted"), not who or for what; there's no Show results, and once you've voted the answers show
+  with yours marked (Remove vote to change it). At the close everything shows as in any poll.
+  **In guilds the server holds the votes back** (`server/polls.js` `visibleReactions`): messages
+  carry only the reader's own votes and `hidden_voters` (how many people voted; null once
+  closed), so anything sending guild messages to one person passes their id to `withReactions`
+  (without it, as for bots, no votes at all). Voting sends the vote to the voter's own apps and
+  `guild_poll_voters { messageId, hidden_voters }` to the rest. When it closes, `Poll.jsx` fetches
+  the votes (`GET /guild-messages/:id/reactions`, `onReveal`, again until the server agrees it's
+  over), saying "Getting the results…" meanwhile. **In DMs and groups only the apps hide them**
+  (the server can't tell a vote from an emoji, and every member's app gets the votes): someone
+  with a modified app could look, and an app from before this shows the results as usual. Two
+  things would give votes away through the number, so they work differently here: changing or
+  removing any answer drops every vote (and added answers, a new round; `editResetsVotes`,
+  `editDropsVotes` on the server), not only that answer's; and an added answer can be removed
+  only while nobody else has voted at all, not just for it. An app from before this can still end
+  its author's poll (its edit leaves `h` out; the server allows that only with `x`).
 - **Closing** (`pollEndsAt`): `d` seconds after the message's timestamp (the server's, so the
   author's clock doesn't matter), or earlier at `x`: the author's End poll (in the footer, asks
   first) is an edit stamping `x` (so the message shows "edited"). The footer says the time left

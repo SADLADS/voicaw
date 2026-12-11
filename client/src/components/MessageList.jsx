@@ -358,7 +358,7 @@ export function MessageContent({ msg, user, s3Endpoint, reactionNames, mentionRo
   return (
     <div className={`dm-message-content${isEmojiOnly(msg.plaintext, emojiIndex) ? ' emoji-only' : ''}`} data-image-gallery="">
       {poll
-        ? <Poll poll={poll} reactions={msg.reactions} userId={user.id} authorId={msg.sender_id} names={reactionNames} sentAt={msg.timestamp} />
+        ? <Poll poll={poll} reactions={msg.reactions} userId={user.id} authorId={msg.sender_id} names={reactionNames} sentAt={msg.timestamp} hiddenVoters={msg.hidden_voters} />
         : forward
           ? <ForwardedMessage forward={forward} rehypePlugins={rehypePlugins} mentions={mentions} />
           : !gifOnly && <MessageMarkdown {...markdownProps(msg)} rehypePlugins={rehypePlugins} mentions={mentions} />}
@@ -439,6 +439,7 @@ const MessageRow = memo(function MessageRow({
   onAddPollAnswer,
   onRemovePollAnswer,
   onEndPoll,
+  onRevealPoll,
   onJumpToMessage,
   reactionNames,
   onOpenActions,
@@ -776,6 +777,8 @@ const MessageRow = memo(function MessageRow({
               onAddAnswer={canReact && canReply && onAddPollAnswer ? (text) => onAddPollAnswer(msg, text) : undefined}
               onRemoveAnswer={canReact && onRemovePollAnswer ? (option) => onRemovePollAnswer(msg, option) : undefined}
               onEnd={sent && msg.sender_id === user.id && onEndPoll ? () => onEndPoll(msg) : undefined}
+              hiddenVoters={msg.hidden_voters}
+              onReveal={onRevealPoll ? () => onRevealPoll(msg.id) : undefined}
             />
           ) : thinking ? (
             <ThinkingLine botName={senderName} />
@@ -989,6 +992,7 @@ export default function MessageList({
   onAddPollAnswer,
   onRemovePollAnswer,
   onEndPoll,
+  onRevealPoll,
   onJumpToMessage,
   onShowPins,
   reactionNames,
@@ -1112,7 +1116,7 @@ export default function MessageList({
   const handlers = {
     setHoveredMsgId, handleEdit, handleDelete, handleReply, setEditingMessageContent, setEditingMessageId,
     handleSaveEdit, onToggleReaction, onOpenReactionPicker, onVote, onAddPollAnswer, onRemovePollAnswer,
-    onEndPoll, onJumpToMessage, onOpenActions, onOpenMenu, onTogglePin, onShowEdits, canRemovePreviews,
+    onEndPoll, onRevealPoll, onJumpToMessage, onOpenActions, onOpenMenu, onTogglePin, onShowEdits, canRemovePreviews,
     onRemovePreviews, onRetrySend, onForward,
   };
   const latestHandlers = useRef(handlers);

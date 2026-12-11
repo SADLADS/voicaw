@@ -214,6 +214,110 @@ describe('guild open polls', () => {
   });
 });
 
+describe('guild polls with hidden results', () => {
+  const o = [{ id: 'aaaa1111', t: 'Now' }, { id: 'bbbb2222', t: 'Later' }];
+  const hidden = (extra = {}) => `poll:v1:${JSON.stringify({ q: 'When?', multi: false, h: true, d: 3600, o, ...extra })}`;
+  const answer = (id, t) => `poll:+${JSON.stringify({ i: id, r: 'round111', t })}`;
+
+  async function hiddenSetUp(extra) {
+    const s = await setUp();
+    const poll = (await api.post(s.owner, `/channels/${s.general.id}/messages`, { content: hidden(extra) })).body;
+    const vote = (user, emoji) => api.post(user, `/guild-messages/${poll.id}/reactions`, { emoji });
+    const seenBy = async (user) => (await api.get(user, `/channels/${s.general.id}/messages`)).body.find((m) => m.id === poll.id);
+    const edit = (content) => api.put(s.owner, `/guild-messages/${poll.id}`, { content });
+    return { ...s, poll, vote, seenBy, edit };
+  }
+
+  it('gives everyone only their own vote and the number of voters until it closes', async () => {
+    const { owner, bob, poll, vote, seenBy, edit } = await hiddenSetUp();
+    expect(poll.hidden_voters).toBe(0);
+    const ownerEvents = listen(owner);
+    const bobEvents = listen(bob);
+    const saved = (await vote(bob, 'poll:aaaa1111')).body;
+    await vote(bob, '👍');
+
+    // The author learns that someone voted, nothing else; Bob's own apps get his vote.
+    expect(ownerEvents.filter((e) => e.type === 'guild_reaction_add').map((e) => e.reaction.emoji)).toEqual(['👍']);
+    expect(ownerEvents.filter((e) => e.type === 'guild_poll_voters')).toMatchObject([{ messageId: poll.id, hidden_voters: 1 }]);
+    expect(JSON.stringify(ownerEvents)).not.toContain('poll:aaaa1111');
+    expect(bobEvents.filter((e) => e.type === 'guild_reaction_add').map((e) => e.reaction.emoji)).toEqual(['poll:aaaa1111', '👍']);
+    const emoji = (m) => m.reactions.map((r) => r.emoji);
+    expect(emoji(await seenBy(owner))).toEqual(['👍']);
+    expect((await seenBy(owner)).hidden_voters).toBe(1);
+    expect(emoji(await seenBy(bob))).toEqual(['poll:aaaa1111', '👍']);
+    const reactions = () => api.get(owner, `/guild-messages/${poll.id}/reactions`);
+    expect((await reactions()).body).toMatchObject({ hidden_voters: 1, reactions: [{ emoji: '👍' }] });
+
+    // Nor in the pinned list or a thread's first message.
+    await api.put(owner, `/guild-messages/${poll.id}/pin`);
+    const pins = await api.get(owner, `/channels/${poll.channel_id}/pins`);
+    expect(pins.body[0].hidden_voters).toBe(1);
+    expect(JSON.stringify(pins.body)).not.toContain('poll:aaaa1111');
+    const thread = (await api.post(owner, `/channels/${poll.channel_id}/threads`, { name: 'About it', messageId: poll.id })).body;
+    expect(emoji((await api.get(owner, `/threads/${thread.id}`)).body.starter)).toEqual(['👍']);
+    expect(emoji((await api.get(bob, `/threads/${thread.id}`)).body.starter)).toContain('poll:aaaa1111');
+
+    // Taking a vote back says as little.
+    await api.delete(bob, `/guild-reactions/${saved.id}`);
+    expect(ownerEvents.filter((e) => e.type === 'guild_reaction_remove')).toEqual([]);
+    expect(ownerEvents.filter((e) => e.type === 'guild_poll_voters').at(-1).hidden_voters).toBe(0);
+    expect(bobEvents.filter((e) => e.type === 'guild_reaction_remove')).toHaveLength(1);
+    await vote(bob, 'poll:bbbb2222');
+
+    // Ended, even by a clock a little ahead of the server's: everyone gets every vote.
+    expect((await edit(hidden({ x: now() + 120 }))).status).toBe(200);
+    expect((await reactions()).body).toMatchObject({ hidden_voters: null });
+    expect(emoji((await reactions()).body)).toEqual(['👍', 'poll:bbbb2222']);
+    expect(emoji(await seenBy(owner))).toEqual(['👍', 'poll:bbbb2222']);
+    expect((await vote(owner, 'poll:aaaa1111')).status).toBe(403);
+    await api.post(owner, `/polls/guild/${poll.id}/end`);
+    const row = ownerEvents.filter((e) => e.type === 'guild_message_new').at(-1).message;
+    expect(row).toMatchObject({ system: 'poll_end' });
+    expect(row.poll_reactions.map((r) => r.emoji)).toContain('poll:bbbb2222');
+  });
+
+  it('shows the votes once its time is up', async () => {
+    const { owner, bob, poll, vote, seenBy } = await hiddenSetUp();
+    await vote(bob, 'poll:aaaa1111');
+    await db.run('UPDATE guild_messages SET timestamp = timestamp - 4000 WHERE id = ?', [poll.id]);
+    expect(await seenBy(owner)).toMatchObject({ hidden_voters: null, reactions: [{ emoji: 'poll:aaaa1111', user_id: bob.id }] });
+  });
+
+  it("can't be unhidden while it runs, but an older app (without `h`) can end it", async () => {
+    const { edit } = await hiddenSetUp();
+    expect((await edit(hidden({ h: undefined }))).status).toBe(403);
+    expect((await edit(hidden({ h: undefined, x: now() }))).status).toBe(200);
+  });
+
+  it("drops every vote when any answer changes or goes, so the count can't give one's votes away", async () => {
+    const { owner, bob, vote, seenBy, edit } = await hiddenSetUp();
+    const events = listen(owner);
+    await vote(owner, 'poll:bbbb2222');
+    await vote(bob, 'poll:aaaa1111');
+    // Only adding an answer keeps them.
+    expect((await edit(hidden({ o: [...o, { id: 'cccc3333', t: 'Never' }] }))).status).toBe(200);
+    expect((await seenBy(owner)).hidden_voters).toBe(2);
+    expect((await edit(hidden({ o: [o[0]] }))).status).toBe(200);
+    expect(await seenBy(owner)).toMatchObject({ hidden_voters: 0, reactions: [] });
+    expect(events.filter((e) => e.type === 'guild_reaction_remove').map((e) => e.userId)).toEqual([owner.id]);
+    expect(events.filter((e) => e.type === 'guild_poll_voters').at(-1).hidden_voters).toBe(0);
+  });
+
+  it("removes no added answer once anyone else has voted, whatever they voted for", async () => {
+    const { owner, bob, poll, vote } = await hiddenSetUp({ open: true, r: 'round111' });
+    const remove = (user, id) => api.delete(user, `/guild-messages/${poll.id}/poll-answers/${id}`);
+    const added = (await vote(bob, answer('cccc3333', 'Soon'))).body;
+    await vote(bob, answer('dddd4444', 'Never'));
+    expect((await remove(owner, 'dddd4444')).status).toBe(200); // nobody has voted yet
+    await vote(owner, 'poll:aaaa1111'); // for another answer
+    const refused = await remove(bob, 'cccc3333');
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toMatch(/once someone else has voted/);
+    expect((await api.delete(bob, `/guild-reactions/${added.id}`)).status).toBe(403);
+    expect((await remove(owner, 'cccc3333')).status).toBe(200); // only they have voted
+  });
+});
+
 // In a DM the server only sees ciphertext; it doesn't need anything else.
 describe('DM polls', () => {
   const REACTION = 'v1.' + 'A'.repeat(123) + '=';

@@ -128,5 +128,5 @@
         <li>Webhook messages have <code>webhook_id</code> and the webhook as a bot author.</li>
         <li>In gateway events, messages also have <code>guild_id</code> and the author's <code>member</code>.</li>
         <li>A reply to a document (in a document channel) has <code>document_id</code>, Voicaw's own.</li>
-        <li>Polls in Voicaw are written in the message text: there's no <code>poll</code> object.</li>
+        <li>Polls in Voicaw are written in the message text: there's no <code>poll</code> object. Votes are reactions; a poll with hidden results gives bots none until it closes.</li>
       </ul>

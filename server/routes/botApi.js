@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db');
+const { isVote, votesWithheld } = require('../polls');
 const config = require('../config');
 const { PERMISSIONS, CHANNEL_PERMISSIONS, has, channelPermissions } = require('../permissions');
 const categoryPerms = require('../categoryOverrides');
@@ -1463,6 +1464,8 @@ router.delete('/channels/:channelId/messages/:messageId/reactions', auth, limit(
 // Who reacted with `emoji`: `limit` (1–100, default 25) users `after` a user id.
 router.get('/channels/:channelId/messages/:messageId/reactions/:emoji', auth, inTextChannel, inMessage, route(async (req, res) => {
   const emoji = await emojiFromUrl(req);
+  // A running poll's hidden votes are hidden from bots too (polls.js).
+  if (isVote(emoji) && votesWithheld(req.message)) return res.json([]);
   const max = Math.min(Math.max(Number(req.query.limit) || 25, 1), 100);
   const rows = await db.all(
     `SELECT ${D.USER_COLUMNS} FROM guild_reactions r JOIN users u ON u.id = r.user_id

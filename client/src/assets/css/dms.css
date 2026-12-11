@@ -4605,7 +4605,12 @@ body.mobile-mode .dm-user-list-container .dm-user {
   cursor: pointer;
 }
 
-.poll-option:hover:not(:disabled) {
+/* An answer that isn't a button: a poll's whose results are hidden. */
+.poll-option.static {
+  cursor: default;
+}
+
+.poll-option:hover:not(:disabled, .static) {
   border-color: var(--vc-border-light);
 }
 

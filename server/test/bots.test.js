@@ -213,6 +213,19 @@ describe('the bot API', () => {
     });
   });
 
+  it("doesn't give bots the votes of a running poll with hidden results", async () => {
+    const { owner, bot, general } = await setUp();
+    const content = `poll:v1:${JSON.stringify({ q: 'Q', multi: false, h: true, d: 3600, o: [{ id: 'aaaa1111', t: 'A' }] })}`;
+    const poll = (await api.post(owner, `/channels/${general.id}/messages`, { content })).body;
+    await api.post(owner, `/guild-messages/${poll.id}/reactions`, { emoji: 'poll:aaaa1111' });
+    const url = `/channels/${general.id}/messages/${poll.id}`;
+    expect((await discord.get(bot, url)).body.reactions).toBeUndefined();
+    const voters = async () => (await discord.get(bot, `${url}/reactions/${encodeURIComponent('poll:aaaa1111')}`)).body;
+    expect(JSON.stringify(await voters())).not.toContain(owner.username);
+    await api.put(owner, `/guild-messages/${poll.id}`, { content: content.replace('"o":', `"x":${Math.floor(Date.now() / 1000)},"o":`) });
+    expect((await discord.get(bot, url)).body.reactions).toHaveLength(1);
+  });
+
   it('sends, reads, edits and deletes messages, with embeds, replies and reactions', async () => {
     const { owner, guild, general, bot } = await setUp(toDiscordPermissions(P.VIEW_CHANNEL | P.SEND_MESSAGES | P.ADD_REACTIONS));
     await api.post(owner, `/channels/${general.id}/messages`, { content: `hi <@${bot.id}>` });
