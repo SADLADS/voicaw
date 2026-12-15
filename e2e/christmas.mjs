@@ -124,6 +124,7 @@ try {
           garland: bg(document.querySelector('.new-divider-line')),
           tag: bg(document.querySelector('.new-divider-pill'), '::before'),
           day: bg(document.querySelector('.day-divider'), '::before'),
+          dayMirrored: (() => { const d = document.querySelector('.day-divider'); return d ? getComputedStyle(d, '::before').transform : ''; })(),
           icons: [...document.querySelectorAll('.guild-channel .guild-channel-icon')].map((i) => getComputedStyle(i).color),
         };
       });
@@ -132,7 +133,7 @@ try {
       check(looks.bauble.includes('radial-gradient') && looks.railBauble.includes('radial-gradient'), 'mention counts are baubles');
       check(looks.garland.includes('svg'), 'the New line is a garland');
       check(looks.tag.includes('linear-gradient'), 'the NEW pill is a gift tag');
-      check(looks.day.includes('svg'), 'the day separator is the same garland');
+      check(looks.day.includes('svg') && looks.dayMirrored.startsWith('matrix(-1'), 'the day separator is the same garland, its left half mirrored');
       check(new Set(looks.icons).size >= 4, `channel icons in the lights' colours (${new Set(looks.icons).size} colours)`);
       if (dir) await p.screenshot({ path: `${dir}/christmas-desktop-guild.png` });
       if (dir) await p.locator('.new-divider').screenshot({ path: `${dir}/christmas-new-line.png` });

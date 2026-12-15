@@ -156,6 +156,13 @@
   line-height: 20px;
 }
 
+/* Either side of a date the left garland is the right one mirrored, so the wire meets the date at
+   the same angle on both sides and the two halves frame it. */
+:root[data-theme="christmas"] .day-divider::before,
+:root[data-theme="christmas"] .new-divider-line:has(+ .new-divider-date) {
+  transform: scaleX(-1);
+}
+
 /* The tag: its shape (a point on the left, a hole punched through for the wire) is ::before,
    behind the text; the wire's end and the hole's gold ring are ::after. */
 :root[data-theme="christmas"] .new-divider-pill {
