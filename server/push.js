@@ -179,19 +179,17 @@ async function sendToAndroidApps(userId, payload, options = { TTL: 60 }) {
 }
 
 // Notifications each user may still have up, so a clear is only sent when there's something
-// to take down (a busy guild channel being read would otherwise send one per message). In
-// memory: after a restart, notifications from before stay up.
+// to take down (a busy guild channel being read would otherwise send one per message). In the
+// database (`push_shown_tags`), so a restart doesn't leave earlier notifications up for good.
 // Messages' tags, one per chat (`dm-5`, `group-3`, `channel-12`, `bot-dm-7`), and friend
 // requests' (`friend-5`, friendPushes.js), by user.
-const shownTags = new Map();
 // Reactions' tags, one per message (`reaction-dm-40`...), by user, then by the chat they're in
 // as presence names it (`5` for a DM with user 5, `group-3`, `channel-12`).
 const reactionTags = new Map();
 
 function noteShown(userId, tag) {
-  const key = String(userId);
-  if (!shownTags.has(key)) shownTags.set(key, new Set());
-  shownTags.get(key).add(tag);
+  db.run('INSERT OR IGNORE INTO push_shown_tags (user_id, tag) VALUES (?, ?)', [userId, tag])
+    .catch((err) => console.error('Could not note a notification:', err.message));
 }
 
 // A reaction notification tagged `tag` went to `userId` about a message in `chatId`.
@@ -215,11 +213,13 @@ function sendClear(userId, tags) {
 
 // `userId` has read everything in the chat whose notifications are tagged `tag`: its
 // notification goes from their devices.
-function clearNotifications(userId, tag) {
-  const tags = shownTags.get(String(userId));
-  if (!tags?.delete(tag)) return;
-  if (!tags.size) shownTags.delete(String(userId));
-  sendClear(userId, [tag]);
+async function clearNotifications(userId, tag) {
+  try {
+    const { changes } = await db.run('DELETE FROM push_shown_tags WHERE user_id = ? AND tag = ?', [userId, tag]);
+    if (changes) sendClear(userId, [tag]);
+  } catch (err) {
+    console.error('Could not clear a notification:', err.message);
+  }
 }
 
 // One of `userId`'s devices shows chat `chatId` (its presence, sockets.js): the reaction

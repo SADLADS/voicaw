@@ -522,6 +522,16 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   many people have voted meanwhile (no names, and the author sees no more than anyone), and the
   server holding the votes back in guilds (bots included) rather than the app just not showing
   them. In DMs and groups only the app can. Who voted for what shows once it closes, as in any poll.
+- **Deleted videos and ghost notifications** (2026-12-16, see Videos in the corner in
+  `docs/uploads.md` and Clearing read chats in `docs/realtime.md`): the user reported that a
+  playing video kept playing after its message was deleted (it went to the corner like a video
+  you left), and that notifications read on one device stayed up on others ("reading it in one
+  place should dismiss it everywhere"). A deleted message's video now stops, in its message, the
+  corner or its window. For notifications, what the server had sent is now kept in the database
+  (it was lost on every restart, leaving notifications up for good), and a page that opens or
+  comes to the front closes its browser's notifications for chats read elsewhere. A browser with
+  no page open still can't be reached until it next opens one (web push must show something for
+  every push).
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

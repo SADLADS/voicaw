@@ -522,3 +522,4 @@ router.post('/group-dms/:groupId/read', member, async (req, res) => {
 
 module.exports = router;
 module.exports.messageFor = messageFor;
+module.exports.firstUnread = firstUnread;

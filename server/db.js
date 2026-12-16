@@ -1726,6 +1726,17 @@ CREATE INDEX IF NOT EXISTS activity_sessions_user ON activity_sessions (user_id,
 CREATE INDEX IF NOT EXISTS activity_sessions_age ON activity_sessions (ended_at);
 `);
 
+// NOTIFICATIONS SHOWN (push.js noteShown / clearNotifications): a message or friend request
+// notification (`dm-5`, `group-3`, `channel-12`, `bot-dm-7`, `friend-5`) went to the user's
+// devices since they last read that chat, so reading it sends a clear.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS push_shown_tags (
+  user_id INTEGER NOT NULL,
+  tag TEXT NOT NULL,
+  PRIMARY KEY (user_id, tag)
+) WITHOUT ROWID;
+`);
+
 // ---- Queries ----
 // get / all / run return promises (callers await them) though the driver is synchronous, and
 // wait while another request's transaction is open (see transaction).

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { videoMessageDeleted } from '../services/floatingVideo';
 import { onGuildEvent, setActiveChat, setSideChat } from '../utils/ws-client';
 import { isEphemeral, onDismissRequest } from '../utils/botComponents';
 import {
@@ -245,6 +246,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
 
   async function deleteMessage(messageId) {
     await deleteChannelMessage(messageId);
+    videoMessageDeleted('guild', messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 

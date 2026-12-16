@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { videoMessageDeleted } from '../services/floatingVideo';
 import { onGroupEvent, setActiveChat } from '../utils/ws-client';
 import {
   addGroupReaction,
@@ -453,6 +454,7 @@ export function useGroupConversation({ groupId, user, onRead }) {
 
   async function deleteMessage(messageId) {
     await deleteGroupMessage(messageId);
+    videoMessageDeleted('group', messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 

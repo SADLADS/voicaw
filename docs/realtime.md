@@ -267,14 +267,20 @@ one user at a time).
   `/group-dms/:id/read`, `/channels/:id/read`, `/bot-dms/:id/read`) call it once nothing is left
   unread there (reading up to an older message leaves a newer one's notification up). It only
   sends when a message push with that tag (`dm-<sender>`, `group-<id>`, `channel-<id>`,
-  `bot-dm-<id>`) went out since the last clear, remembered in memory (`shownTags`; after a
-  restart, earlier notifications stay up), so reading a busy channel doesn't send one per
-  message. It sends `notification_clear { tags }` to the user's sockets (`ws-client` →
+  `bot-dm-<id>`) went out since the last clear, remembered in the database (`push_shown_tags`,
+  since 2026-12-16; it was in memory, so a restart left earlier notifications up for good), so
+  reading a busy channel doesn't send one per message. It sends `notification_clear { tags }` to the user's sockets (`ws-client` →
   `pushService.closeNotifications`: the service worker's notifications with that tag and the
   desktop app's) and to Android apps (`sendToAndroidApps`, normal FCM priority so a dozing
   phone isn't woken, kept for a day), which cancel it even while closed. A browser that isn't
   open can't be reached (web push must show something for every push), so a page also closes
-  its own notifications for whichever chat it puts on screen (`setActiveChat` / `setSideChat`).
+  its own notifications for whichever chat it puts on screen (`setActiveChat` / `setSideChat`),
+  and, when it connects and each time it comes to the front, the ones for chats read elsewhere
+  meanwhile (`pushService.closeReadNotifications`, 2026-12-16): it lists its browser's chat
+  notifications and asks `POST /notifications/read { tags }` (at most 50), which answers the
+  ones with nothing unread (a channel they can't see counts as read) and sends a clear for any
+  still noted as shown, so the user's apps drop them too. Calls, reactions and friend requests
+  have their own clearing and are never in the answer.
   Reaction notifications (tagged per message) go when their chat is on one of the user's
   screens instead, since a reaction doesn't make a chat unread: `reactionPushes.js` notes each
   one that reached a device under its chat as presence names it (`noteReactionShown`: the

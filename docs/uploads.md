@@ -227,7 +227,13 @@ its chat going out of sight while still on it (a phone's chat pane slid away to 
 chat closed); with Settings → Appearance → Picture in picture's second box, also the player
 alone scrolled under half in view (`utils/pipPrefs.js`, per device: "Keep videos playing in a
 corner when I leave the chat" on, "Also when I scroll a playing video out of view" off by
-default). A paused video just stops, as before.
+default). A paused video just stops, as before. **A deleted message's video stops**
+(2026-12-16): its player goes from the page like one you left, so `floatingVideo.js` hears of
+deletions first (`noteDeletionEvent`, from `ws-client` before the chats do: `delete_dm`,
+`group_dm_message_delete`, `guild_message_delete`, `bot_dm_message_delete`, and a whole thread
+or bot conversation going; and `videoMessageDeleted` from the chats' own Delete) and refuses
+the corner to that message's video (matched by the player's chat kind and message id), or
+closes the corner or window already playing it.
 - **The same element, never a copy** (`services/floatingVideo.js`). `VideoPlayer` makes its
   `<video>` in code (in `.video-slot`) instead of rendering it, and when it goes, hands it over in
   a layout-effect cleanup: React runs that in the same task as removing it, and a media element

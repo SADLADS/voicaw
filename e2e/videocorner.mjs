@@ -225,6 +225,38 @@ try {
   check(!(await bob.page.$('.floating-video.corner')), 'scrolled back: in its message again');
   await stillPlaying(bob.page, 'still playing');
 
+  // Its message deleted while it plays: it stops, never going to the corner; and one already in
+  // the corner (Bob on another chat) closes.
+  {
+    const msgId = (text) => bob.page.evaluate((t) => {
+      const r = [...document.querySelectorAll('.each-dm-message-wrapper')].find((each) => each.textContent.includes(t));
+      return (r.closest('[data-msg-id]') ?? r.querySelector('[data-msg-id]')).dataset.msgId;
+    }, text);
+    const remove = (id) => alice.page.evaluate(async (messageId) => {
+      const { sid } = JSON.parse(localStorage.getItem('login'));
+      const res = await fetch(`/api/messages/${messageId}`, { method: 'DELETE', credentials: 'include', headers: { 'X-Voicaw-Session': sid } });
+      if (!res.ok) throw new Error(`delete failed: ${res.status}`);
+    }, id);
+
+    await remove(await msgId('watch this'));
+    await bob.page.waitForFunction(() => !document.querySelector(`.each-dm-message-wrapper video`) || !window.__v?.isConnected, null, { timeout: 5000 });
+    await bob.page.waitForTimeout(800);
+    at = await where(bob.page);
+    check(!at.corner && at.paused && !at.connected, 'deleted while watched: it stops, no corner');
+
+    await attach(alice.page, 'clip.mp4');
+    await send(alice.page, 'gone soon');
+    await play(bob.page, 'gone soon');
+    const id = await msgId('gone soon');
+    await go(bob.page, `/dm/${carol.id}`);
+    await bob.page.waitForSelector('.floating-video.corner', { timeout: 5000 });
+    await remove(id);
+    await bob.page.waitForSelector('.floating-video.corner', { state: 'detached', timeout: 5000 });
+    at = await where(bob.page);
+    check(at.paused && !at.connected, 'deleted while in the corner: the corner closes and it stops');
+    await openChat(bob.page, alice.id);
+  }
+
   // Phone: top right, narrower, no Pop out.
   const phone = await signUp(browser, 'dave', { ...devices['Pixel 7'] });
   await phone.page.reload();

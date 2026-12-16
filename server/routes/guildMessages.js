@@ -807,6 +807,7 @@ module.exports.parseJsonList = parseJsonList;
 module.exports.logMessageDelete = logMessageDelete;
 module.exports.messageTarget = messageTarget;
 module.exports.markRead = markRead;
+module.exports.firstUnread = firstUnread;
 module.exports.createMessage = createMessage;
 module.exports.deleteMessage = deleteMessage;
 module.exports.setMessagePinned = setMessagePinned;

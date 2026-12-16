@@ -5,7 +5,8 @@ import { mergeProfiles } from './profiles';
 import { applyTyping, resetTyping } from './typing';
 import { announceLoginReplaced, loginRejected, loginReplaced, onLoginReplaced as listenLoginReplaced, sameLogin, sameSaved, savedLogin } from './loginToken';
 import api from './api';
-import { closeNotifications, desktopNotificationsOn } from '../services/pushService';
+import { closeNotifications, closeReadNotifications, desktopNotificationsOn } from '../services/pushService';
+import { noteDeletionEvent } from '../services/floatingVideo';
 import { playMessageSound } from '../sounds/sounds';
 import { catchUp } from './catchUp';
 import { websocketUrl } from './server';
@@ -189,6 +190,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (document.visibilityState === 'visible') {
       lastActivity = Date.now();
       checkConnection();
+      // Chats read on another device meanwhile: their notifications go from this browser.
+      if (identified) closeReadNotifications();
     }
     sendPresence();
   });
@@ -263,6 +266,9 @@ export function connectWebSocket() {
         clearTimeout(pongTimeout);
         pongTimeout = null;
       }
+      // A deleted message's video stops, before its chat takes the message off the page (which
+      // would otherwise hand a playing video to the corner).
+      noteDeletionEvent(data);
       if (data.type === 'pong') {
         socket.answersPings = true;
         return;
@@ -361,6 +367,7 @@ export function connectWebSocket() {
         applyActivitiesSnapshot(data.activities);
         identified = true;
         if (ownActivities.length) sendActivities();
+        closeReadNotifications();
         // Identified: from now on chats' events come this way. Nothing sent before did, so
         // open chats fetch what they missed (utils/catchUp.js).
         catchUp();

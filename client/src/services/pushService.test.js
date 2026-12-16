@@ -11,6 +11,7 @@ import {
   enableNotifications,
   disableNotificationsOnThisDevice,
   closeNotifications,
+  closeReadNotifications,
 } from './pushService';
 
 // A VAPID public key (base64url) and its bytes.
@@ -221,5 +222,34 @@ describe('closeNotifications', () => {
 
   it('does nothing without a service worker', async () => {
     await expect(closeNotifications('dm-5')).resolves.toBeUndefined();
+  });
+});
+
+describe('closeReadNotifications', () => {
+  it('asks which shown chats were read elsewhere and closes those', async () => {
+    installPushSupport({ permission: 'granted' });
+    const shown = [
+      { tag: 'dm-5', close: vi.fn() }, { tag: 'channel-9', close: vi.fn() },
+      { tag: 'call-3', close: vi.fn() }, { tag: 'dm-5', close: vi.fn() },
+    ];
+    registration.getNotifications = vi.fn(async () => shown);
+    api.post.mockResolvedValueOnce({ data: { read: ['dm-5'] } });
+
+    await closeReadNotifications();
+
+    expect(api.post).toHaveBeenCalledWith('/notifications/read', { tags: ['dm-5', 'channel-9'] });
+    expect(shown.map((n) => n.close.mock.calls.length)).toEqual([1, 0, 0, 1]);
+  });
+
+  it('asks nothing when no chat notification is up, and fails quietly', async () => {
+    installPushSupport({ permission: 'granted' });
+    registration.getNotifications = vi.fn(async () => [{ tag: 'call-3', close: vi.fn() }]);
+    api.post.mockClear();
+    await closeReadNotifications();
+    expect(api.post).not.toHaveBeenCalled();
+
+    registration.getNotifications = vi.fn(async () => [{ tag: 'dm-5', close: vi.fn() }]);
+    api.post.mockRejectedValueOnce(new Error('offline'));
+    await expect(closeReadNotifications()).resolves.toBeUndefined();
   });
 });

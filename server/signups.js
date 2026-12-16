@@ -191,6 +191,7 @@ async function removePending(userId, adminId = null) {
     for (const sql of [
       'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM push_subscriptions WHERE user_id = ?',
+      'DELETE FROM push_shown_tags WHERE user_id = ?',
     ]) {
       await db.run(sql, [userId]);
     }

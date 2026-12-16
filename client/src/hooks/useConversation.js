@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { videoMessageDeleted } from '../services/floatingVideo';
 import { onNewDm, onDeleteDm, onEditDm, onReactionAdd, onReactionRemove, onDmPin, onDmLinkPreviews, setActiveChat } from '../utils/ws-client';
 import { uploadNamesIn } from '../utils/attachmentMarkup';
 import {
@@ -383,6 +384,7 @@ export function useConversation({ id, user, chatUser, onRead, notes = false }) {
 
   async function deleteMessage(messageId) {
     await deleteMessageOnServer(messageId);
+    videoMessageDeleted('dm', messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 
