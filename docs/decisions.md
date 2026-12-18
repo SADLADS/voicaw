@@ -323,6 +323,15 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   PipeWire: a virtual microphone with every other program's playback linked into it
   (`pw-cli`/`pw-dump`/`pw-link`, no native module), recorded by the page as the share's sound.
   No PipeWire, no "Share sound".
+- **Screen share sound on Windows** (built 2026-12-16, see Screen sharing in
+  `docs/desktop-and-site.md`): the user heard their own voice in a friend's stream (both on
+  Windows 11, the desktop app, Electron 44.9.3, which already asks Chromium for system sound
+  without Chrome's), so the app records the sound itself with Windows' per-process loopback
+  through game capture's helper, as Discord does. Sharing a window shares only that program's
+  sound (Discord's behaviour; not asked of the user: to go back to "everything but Voicaw" for
+  windows too, `screenShare.js` `choose()` would always pick `{ kind: 'screen' }`); a whole
+  screen shares everything but Voicaw. Chromium's loopback stays only for Windows before
+  build 19041.
 - **Game capture** (built 2026-11-10, see Game capture in `docs/desktop-and-site.md`): after a
   friend's Dota 2 stream froze in exclusive full screen (Windows' capture never sees such a game,
   and no Chromium switch changes the capturer), the Windows desktop app captures games from

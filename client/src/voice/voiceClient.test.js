@@ -111,6 +111,9 @@ const lk = vi.hoisted(() => {
       await this.mic?.mute();
       return this.getTrackPublication('microphone');
     }
+    async publishTrack(track, options) {
+      state.published = [...(state.published ?? []), { track, options }];
+    }
     async unpublishTrack(track) {
       if (track === this.mic) this.mic = null;
       if (track === this.camera) this.camera = null;
@@ -236,6 +239,9 @@ vi.mock('./gameCapture', async (importOriginal) => ({
   ...(await importOriginal()),
   startGameFrames: (...args) => gameFrames.start(...args),
 }));
+// The desktop app's own recording of a share's sound on Windows (processStreamSound.js).
+const processSound = vi.hoisted(() => ({ capture: null }));
+vi.mock('./processStreamSound', () => ({ captureProcessSound: (...args) => processSound.capture(...args) }));
 vi.mock('./speaking', () => ({
   createSpeakingMeters: () => ({ add() {}, remove() {}, destroy() {} }),
   whoIsSpeaking: () => [],
@@ -556,6 +562,39 @@ describe('voiceClient screen share quality', () => {
     } finally {
       lk.state.permissions = undefined;
       setStreamSettings({ resolution: '1080', frameRate: 15 });
+    }
+  });
+
+  it('on Windows, shares the sound the app records itself, never getDisplayMedia\'s', async () => {
+    lk.state.permissions = { canPublish: true, canPublishSources: [2, 3] };
+    lk.state.capture = lk.deferred();
+    lk.state.capture.resolve();
+    lk.state.published = [];
+    const sound = { track: { kind: 'audio' }, stop: vi.fn() };
+    processSound.capture = vi.fn(async () => sound);
+    try {
+      await voice.joinVoice(1, 2);
+      await flush();
+      await voice.startScreenShare({ audio: true, soundFrom: 'process' });
+      expect(lk.state.screenShares.at(-1).capture.audio).toBe(false);
+      expect(lk.state.published).toEqual([{ track: sound.track, options: expect.objectContaining({ source: 'screen_share_audio' }) }]);
+      // Leaving ends the recording.
+      await voice.leaveVoice();
+      expect(sound.stop).toHaveBeenCalled();
+
+      // It failing leaves the screen shared, silent, and says so.
+      processSound.capture = vi.fn(async () => { throw Object.assign(new Error('no'), { code: 'unsupported' }); });
+      lk.state.published = [];
+      await voice.joinVoice(1, 2);
+      await flush();
+      await voice.startScreenShare({ audio: true, soundFrom: 'process' });
+      expect(lk.state.published).toEqual([]);
+      expect(voice.getVoiceSnapshot().streamError).toBeTruthy();
+      expect(lk.state.screenShares.at(-1).enabled).toBe(true);
+    } finally {
+      lk.state.permissions = undefined;
+      lk.state.published = undefined;
+      await voice.leaveVoice();
     }
   });
 

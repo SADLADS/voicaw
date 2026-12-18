@@ -158,12 +158,17 @@ LiveKit carries the audio.
   in), so it's what LiveKit really carries. Client: `startScreenShare` (from a click; the
   browser asks what to share and whether with its sound; at the chosen quality, see Stream quality)
   shows your own stream at once. **A shared screen's sound never carries Voicaw's own** (the
-  call's voices, our sounds; like Discord): the sound is asked for with `restrictOwnAudio`
-  (Chromium 140+ and the desktop app, Windows and macOS; others ignore it). Chrome does it by
+  call's voices, our sounds; like Discord): a browser asks for the sound with `restrictOwnAudio`
+  (Chromium 140+, Windows and macOS; others ignore it). The desktop app records it itself
+  (`startScreenShare({ soundFrom })`): on Windows (`'process'`, 2026-12-16) with Windows'
+  per-process loopback, a shared window's program only or a screen without Voicaw
+  (`processStreamSound.js`: the app's PCM into a `MediaStreamTrackGenerator`, published as
+  `screen_share_audio`), since Electron's `restrictOwnAudio` loopback still carried the call's
+  voices on Windows 11; on Linux (`'device'`) as below. Chrome does it by
   leaving all of Chrome out of the system sound, so a whole-screen share also loses other
   tabs' sound (sharing that tab still carries it; Linux browsers have no system sound to
   share). The desktop app on Linux makes the sound itself (PipeWire; Screen sharing in
-  `desktop-and-site.md`): `startScreenShare({ deviceSound })` shares the screen without sound,
+  `desktop-and-site.md`): `startScreenShare({ soundFrom: 'device' })` shares the screen without sound,
   then records the app's virtual microphone (`deviceStreamSound.js`) and publishes it as
   `screen_share_audio` beside it, so viewers get it like any stream's sound (volume, deafen, the
   call's encryption); it ends with the share (LiveKit unpublishes both) or leaving, and if it

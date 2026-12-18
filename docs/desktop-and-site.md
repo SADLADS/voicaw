@@ -123,9 +123,24 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   with that source, once, within a minute, only for a source just listed and only for the
   app's own page; anything else is refused (the page gets an AbortError, shown as nothing).
   **Sound** ("Share sound", on by default) on Windows and on Linux with PipeWire (not macOS).
-  Windows: Electron's only option is the whole system's sound (`loopback`); the page asks with
-  `restrictOwnAudio` (see Screen sharing in `voice-and-calls.md`) and Electron (44+) then
-  captures it without the app's own sound, so viewers don't hear themselves, like Discord.
+  **Windows** (`processSound.js`, built 2026-12-16): Electron's `loopback` asked with
+  `restrictOwnAudio` (Electron 44 turns that into Chromium's "loopback without Chrome") still
+  carried the call's voices to viewers on Windows 11, so the app records the sound itself, as
+  Discord and OBS do, with Windows' per-process loopback (WASAPI `PROCESS_LOOPBACK`, Windows 10
+  2004 / build 19041 and later): game capture's helper, `voicaw-capture.exe --sound`
+  (`game-capture/helper/stream-sound.cpp`), records **a window's program only** (the
+  window's process and the ones it started; `--sound window --hwnd`) or, for **a whole screen,
+  everything but the app** (`--sound screen --pid`, excluding the main process's tree, which
+  holds the audio service playing all our sound). It writes 48 kHz stereo 16-bit PCM on stdout
+  (silence when nothing plays for 60 ms, so the sound keeps time) and says `started` / `error`
+  on stderr; main sends the PCM to the page (`desktop:process-sound` events, whole frames),
+  which feeds it to a `MediaStreamTrackGenerator` (client `voice/processStreamSound.js`) and
+  publishes it as the share's sound; getDisplayMedia then gets no sound. `screenShare.js`'s
+  `choose()` keeps what was picked (`soundTarget()`); the recording stops with the share, a
+  reload or quitting. Before build 19041, or a development run without the helper
+  (`soundFrom: 'system'`), Chromium's loopback is still used. A window whose sound comes from
+  another process (a UWP app's frame host, a program playing through a separate audio
+  server) shares no sound. Not yet run on Windows by us: checked by unit tests and a MinGW build.
   **Linux** (`streamSound.js`, built 2026-11-02; the user chose the whole system's sound minus
   Voicaw's, as on Windows, over picking one program): Electron's `loopback` is Windows only, so
   while a share with sound is on, the app makes a virtual microphone, "Voicaw stream sound"
