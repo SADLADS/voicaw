@@ -49,7 +49,7 @@ import { keepScreenOn } from '../utils/keepScreenOn';
 // Others' voices play through Web Audio (LiveKit's webAudioMix, in our own AudioContext,
 // `playback`), each through its own gain, so one person can be turned up past 100%. Not where
 // the browser can choose the speakers for a media element but not for an AudioContext
-// (Firefox): there they play from the <audio> elements, up to 100%.
+// (Firefox, Safari on a Mac): there they play from the <audio> elements, up to 100%.
 //
 // Who's talking (`speaking`, the green rings) is measured on this device from the voices
 // themselves (speaking.js): ours as sent, everyone else's as received, so the ring keeps up
@@ -215,6 +215,15 @@ function newPlaybackContext() {
   } catch {
     return null;
   }
+}
+
+// iOS interrupts the context (a phone call, Siri, another app) and may leave it stopped: started
+// again when the page is back, or every voice would stay silent.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !playback) return;
+    if (playback.state !== 'running' && playback.state !== 'closed') playback.resume().catch(() => {});
+  });
 }
 
 // Remote audio plays through <audio> elements kept here, out of sight.
@@ -668,9 +677,10 @@ function applyTrackVolume(track, identity, source) {
     return;
   }
   track.setVolume(volume);
-  // Media elements only (Web Audio keeps them muted itself).
+  // Media elements only (Web Audio keeps them muted itself). Muted at 0 as well, for browsers
+  // that ignore an element's volume (iOS, should it have no AudioContext).
   if (!playback) {
-    for (const element of track.attachedElements) element.muted = snapshot.selfDeaf;
+    for (const element of track.attachedElements) element.muted = volume === 0;
   }
 }
 

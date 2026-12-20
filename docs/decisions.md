@@ -541,6 +541,11 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   comes to the front closes its browser's notifications for chats read elsewhere. A browser with
   no page open still can't be reached until it next opens one (web push must show something for
   every push).
+- **Muting streams on iPhones** (2026-12-20, see Playback in `docs/voice-and-calls.md`): a friend
+  of the user couldn't mute a stream on iOS. Voices and streams there play through Web Audio
+  again, as iOS ignores media elements' volume; the cost is that Settings no longer offers a
+  choice of speakers on iPhones and iPads (Web Audio can't follow it there). Not checked on a
+  real iPhone yet.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

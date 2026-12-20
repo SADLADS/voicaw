@@ -4,10 +4,14 @@
 // volume in its bar; how loud it really plays is measured from his Web Audio graph (as in
 // uservolume.mjs): 100%, 50%, 200%, muted (0), unmuted (back to 200%), deafened (silent,
 // controls greyed), and Alice's own User Volume not touching it. Kept after a reload, and in the
-// popped-out window too. Alice's own stream has no volume. Carol, on a phone, sees the slider.
+// popped-out window too. Alice's own stream has no volume. Carol, on an iPhone
+// (made up: Chrome with its user agent, and speakers to choose only for media elements, as Safari
+// 18.4 on), sees the slider, and muting works there too, through Web Audio: iOS ignores an
+// element's volume.
 //   node e2e/serve.mjs &   then   node e2e/streamvolume.mjs [screenshot dir]
 import { launchChrome, signUp, devices, fakeMicArgs, BASE } from './helpers.mjs';
 
+const { defaultBrowserType: _ignored, ...iphone } = devices['iPhone 14'];
 const shots = process.argv[2];
 const shot = async (page, name) => {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png` });
@@ -105,7 +109,7 @@ const browser = await launchChrome({ args: [...fakeMicArgs(), '--auto-select-des
 try {
   const alice = await signUp(browser, 'alice');
   const bob = await signUp(browser, 'bob');
-  const carol = await signUp(browser, 'carol', { ...devices['Pixel 7'] });
+  const carol = await signUp(browser, 'carol', iphone);
   const a = alice.page;
   const b = bob.page;
   const c = carol.page;
@@ -116,6 +120,7 @@ try {
     });
     await page.context().addInitScript(tapOutput);
   }
+  await c.context().addInitScript(() => { delete AudioContext.prototype.setSinkId; });
 
   await a.click('button[aria-label="Add a guild"]');
   await a.fill('#new-guild-name', 'Stream Volume');
@@ -262,6 +267,20 @@ try {
   console.log('phone:', JSON.stringify(phone));
   check(phone.width > 60 && phone.inside && !phone.overflow, 'on a phone the slider shows and fits');
   await shot(c, '06-carol-phone');
+  // Bob's microphone off, so the stream is all Carol hears.
+  await b.click('.user-panel button[aria-label="Mute"]');
+  await b.waitForSelector('.user-panel button[aria-label="Unmute"]');
+  await c.waitForTimeout(500);
+  check(near((await settledLevel(c, 1)).ratio, 1), 'an iPhone plays the stream through Web Audio');
+  await c.tap(muteButton);
+  await c.waitForSelector(unmuteButton);
+  await c.waitForTimeout(500);
+  const iphoneMuted = await level(c);
+  console.log('iPhone, muted:', JSON.stringify(iphoneMuted));
+  check(iphoneMuted.ratio < 0.02, 'muted on an iPhone is silent');
+  await shot(c, '07-carol-iphone-muted');
+  await c.tap(unmuteButton);
+  check(near((await settledLevel(c, 1)).ratio, 1), 'and unmuting brings it back');
   console.log('OK');
 } finally {
   await browser.close();
