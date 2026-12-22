@@ -262,6 +262,13 @@ one user at a time).
   call's push replaces it. What a web page can't do (2026-12-04): choose a notification's
   sound (the browser's own plays, once), ring on repeat or full screen; on an iPhone (Home
   Screen app) not even buttons or vibration. Ringing like a phone call needs the Android app.
+- **Read on another device** (2026-12-16): the read routes also tell all the reader's sockets,
+  so the unread dots, counts, mention badges, the desktop app's badge and the favicon dot go on
+  their other devices without a reload: `dm_read { userId }` (`/dm-mark-read`, Layout drops that
+  DM from `unreadDms`), `group_dm_read { groupId, allRead }` (useGroupList) and
+  `guild_channel_read { guildId, channelId, allRead }` (useGuildList drops the channel's unread
+  row, mentions included); bot DMs already had `bot_dm_read`. Read only up to an older message
+  (`allRead: false`), the device fetches its counts again instead. `e2e/readsync.mjs` checks it.
 - **Clearing read chats** (`clearNotifications` in `push.js`): reading a chat anywhere takes its
   notification down on the reader's other devices. The four read routes (`/dm-mark-read`,
   `/group-dms/:id/read`, `/channels/:id/read`, `/bot-dms/:id/read`) call it once nothing is left

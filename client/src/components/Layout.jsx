@@ -20,7 +20,7 @@ import BotModal from './BotModal';
 import { initCalls } from '../voice/callClient';
 import { resumeVoiceAfterReload } from '../voice/voiceClient';
 import { initSoundboard } from '../voice/soundboard';
-import { connectWebSocket, onNewDm } from '../utils/ws-client';
+import { connectWebSocket, onDmRead, onNewDm } from '../utils/ws-client';
 import { isOfflineMode } from '../utils/offlineMode';
 import api from '../utils/api';
 import { fetchUsersList } from '../services/dmService';
@@ -315,7 +315,16 @@ export default function Layout({ user, onLogout }) {
         }
       });
 
-      return () => unsubscribe();
+      // Read on one of your devices: no longer unread here either.
+      const unsubscribeRead = onDmRead(({ userId }) => {
+        setUnreadDms((list) => {
+          const left = list.filter((u) => u.from_user_id !== userId);
+          setHasUnreadDms(left.length > 0);
+          return left.length === list.length ? list : left;
+        });
+      });
+
+      return () => { unsubscribe(); unsubscribeRead(); };
     }
   }, [user?.id]);
 

@@ -214,6 +214,8 @@ router.post('/dm-mark-read/:fromUserId', authenticateJWT, async (req, res) => {
     return row?.first_unread_id ?? null;
   });
   clearNotifications(req.user.id, `dm-${fromUserId}`);
+  // Their other devices drop it from their unread too.
+  sendToUserSockets(req.user.id, { type: 'dm_read', userId: fromUserId });
   res.json({ success: true, first_unread_id: firstUnreadId });
 });
 

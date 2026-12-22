@@ -531,7 +531,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   (it was lost on every restart, leaving notifications up for good), and a page that opens or
   comes to the front closes its browser's notifications for chats read elsewhere. A browser with
   no page open still can't be reached until it next opens one (web push must show something for
-  every push).
+  every push). The user then said (2026-12-22) they meant the in-app ones too: the unread dots,
+  counts and mention badges on their other devices stayed until a reload, since only bot DMs
+  said they'd been read. Reading a DM, group or guild channel now tells all their devices.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

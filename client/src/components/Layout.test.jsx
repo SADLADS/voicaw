@@ -6,12 +6,17 @@ import { act } from 'react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 const newDmListeners = vi.hoisted(() => ({ list: [] }));
+const dmReadListeners = vi.hoisted(() => ({ list: [] }));
 
 vi.mock('../utils/ws-client', () => ({
   connectWebSocket: vi.fn(),
   onNewDm: (cb) => {
     newDmListeners.list.push(cb);
     return () => { newDmListeners.list = newDmListeners.list.filter((x) => x !== cb); };
+  },
+  onDmRead: (cb) => {
+    dmReadListeners.list.push(cb);
+    return () => { dmReadListeners.list = dmReadListeners.list.filter((x) => x !== cb); };
   },
   onGuildEvent: () => () => {},
   onGroupEvent: () => () => {},
@@ -125,6 +130,7 @@ function renderLayout({ path, user = { id: 1, username: 'me' }, isMobile = false
 beforeEach(() => {
   vi.clearAllMocks();
   newDmListeners.list = [];
+  dmReadListeners.list = [];
   api.get.mockResolvedValue({ data: [] });
   fetchUsersList.mockResolvedValue([]);
 });
@@ -214,6 +220,22 @@ describe('Layout', () => {
 
     act(() => newDmListeners.list.forEach((cb) => cb({ sender_id: 7, recipient_id: 1, timestamp: 100 })));
     expect(document.querySelector('#dm-sidebar a[href="/dm/7"]')).not.toBeNull();
+  });
+
+  it('drops a DM from the unread ones when it was read on another device', async () => {
+    api.get.mockImplementation(async (url) => ({
+      data: url === '/dm-get-unread'
+        ? [{ user_id: 1, from_user_id: 7, count: 2 }, { user_id: 1, from_user_id: 8, count: 1 }]
+        : [],
+    }));
+    renderLayout({ path: '/settings' });
+    await waitFor(() => expect(screen.getByTestId('unreadCount')).toHaveTextContent('2'));
+
+    act(() => dmReadListeners.list.forEach((cb) => cb({ type: 'dm_read', userId: 7 })));
+    expect(screen.getByTestId('unreadCount')).toHaveTextContent('1');
+    act(() => dmReadListeners.list.forEach((cb) => cb({ type: 'dm_read', userId: 8 })));
+    expect(screen.getByTestId('unreadCount')).toHaveTextContent('0');
+    expect(screen.getByTestId('hasUnreadDms')).toHaveTextContent('false');
   });
 
   it('moves a conversation to the top of the DM list when you send a message in it', async () => {

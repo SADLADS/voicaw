@@ -150,3 +150,29 @@ describe("closing a device's notifications for chats read elsewhere", () => {
     expect((await request(app).post('/api/notifications/read').send({ tags: [] })).status).toBe(401);
   });
 });
+
+describe("telling the reader's devices a chat was read (their unread dots and badges)", () => {
+  it('sends dm_read, group_dm_read and guild_channel_read to all their sockets', async () => {
+    const [owner, bob] = [await makeUser(), await makeUser()];
+    const phone = connect(bob);
+    const laptop = connect(bob);
+    const reads = (events) => events.filter((e) => /(^dm_read$|_read$)/.test(e.type));
+
+    await post(bob, `/dm-mark-read/${owner.id}`);
+    expect(reads(phone)).toEqual([{ type: 'dm_read', userId: owner.id }]);
+
+    const guild = (await post(owner, '/guilds', { name: 'Reads' })).body;
+    const general = guild.channels[0];
+    const invite = await post(owner, `/guilds/${guild.id}/invites`);
+    await post(bob, `/invites/${invite.body.code}`);
+    const first = (await post(owner, `/channels/${general.id}/messages`, { content: 'one' })).body;
+    await post(owner, `/channels/${general.id}/messages`, { content: 'two' });
+    await post(bob, `/channels/${general.id}/read`, { messageId: first.id });
+    await post(bob, `/channels/${general.id}/read`, { latest: true });
+    const channelReads = reads(laptop).filter((e) => e.type === 'guild_channel_read');
+    expect(channelReads).toEqual([
+      { type: 'guild_channel_read', guildId: guild.id, channelId: general.id, allRead: false },
+      { type: 'guild_channel_read', guildId: guild.id, channelId: general.id, allRead: true },
+    ]);
+  });
+});

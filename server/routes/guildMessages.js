@@ -727,6 +727,8 @@ router.post('/channels/:channelId/read', authenticateJWT, requireReadableChannel
     return { firstUnreadId: first, allRead: await firstUnread(req.user.id, req.channel.id) == null };
   });
   if (allRead) clearNotifications(req.user.id, `channel-${req.channel.id}`);
+  // Their other devices: unread (and its mentions) no more, or counted again.
+  sendToUserSockets(req.user.id, { type: 'guild_channel_read', guildId: req.channel.guild_id, channelId: req.channel.id, allRead });
   res.json({ success: true, first_unread_id: firstUnreadId });
 });
 
