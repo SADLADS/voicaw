@@ -13,6 +13,7 @@ const db = require('./db');
 const { sendToUserSockets } = require('./sockets');
 const { POLL_END, parsePoll } = require('./polls');
 const { PIN_ROW } = require('./pins');
+const { unreadDeleted } = require('./dmUnread');
 
 const KINDS = {
   dm: { table: 'direct_messages', reactions: 'dm_reactions' },
@@ -201,10 +202,11 @@ function startPollTimers() {
 async function removeLinkedRows(kind, messageId) {
   const { table, reactions } = KINDS[kind];
   await db.run('DELETE FROM poll_timers WHERE kind = ? AND message_id = ?', [kind, messageId]);
-  const rows = await db.all(`SELECT id FROM ${table} WHERE system IN (?, ?) AND parent_message_id = ?`, [POLL_END, PIN_ROW, messageId]);
-  for (const { id } of rows) {
-    await db.run(`DELETE FROM ${reactions} WHERE message_id = ?`, [id]);
-    await db.run(`DELETE FROM ${table} WHERE id = ?`, [id]);
+  const rows = await db.all(`SELECT * FROM ${table} WHERE system IN (?, ?) AND parent_message_id = ?`, [POLL_END, PIN_ROW, messageId]);
+  for (const row of rows) {
+    await db.run(`DELETE FROM ${reactions} WHERE message_id = ?`, [row.id]);
+    await db.run(`DELETE FROM ${table} WHERE id = ?`, [row.id]);
+    if (kind === 'dm') await unreadDeleted(row);
   }
   return rows.map((r) => r.id);
 }

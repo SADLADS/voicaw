@@ -20,14 +20,13 @@ see `docs/desktop-and-site.md`.
 Each feature is worked on in its own chat, on its own branch, in its own worktree. The rules:
 
 - **`master` is the deploy branch, deployed by hand** (it replaced `dev` on 2026-10-19; `dev`
-  is no longer used). **Since 2026-11-16 everything live runs on a DigitalOcean Droplet**
-  (`ssh voicaw-do`, 167.99.202.4, Debian 13, user `otto`; planned as a stay of about a month): the
-  API, LiveKit, Garage (the object store, README 4b), nginx and the static sites, with the same
-  paths as below. The old host's `voicaw-api`, `voicaw-livekit` and MinIO are stopped or idle
-  there; don't start them (their database is out of date). The live API (pm2 `voicaw-api`, :3002, with
+  is no longer used). **Everything live runs on `polaris`, the host these chats run on**:
+  the API, LiveKit, Garage (the object store, README 4b; pm2 `voicaw-garage`), nginx and the
+  static sites. (It was on a DigitalOcean Droplet, `ssh voicaw-do`, from 2026-11-16 to
+  2026-12-08; what's left there is stopped and its database out of date: don't start it.) The live API (pm2 `voicaw-api`, :3002, with
   the real database) runs from `/home/otto/git/voicaw`, checked out on `master`. Nothing deploys a
   push any more: the GitHub webhook and the test.voicaw.com dev server (pm2 `voicaw-test`) were
-  removed on 2026-10-02. After a merge, the API is updated with `git pull` there (`npm install`
+  removed on 2026-10-02. After a merge, the API is updated with `git pull` in that checkout (`npm install`
   if the lockfile changed) and `pm2 restart voicaw-api`, only when the user asks. The web app at
   app.voicaw.com is a static build in `/opt/voicaw-client`, only updated by running `npm run
   build` by hand; voicaw.com is the info and download site (`website/`, `/opt/voicaw-site`, see

@@ -13,6 +13,7 @@ const { setPinned, announcePin } = require('../pins');
 const { reactionIdsFor, pollReactionsFor } = require('../polls');
 const { removeLinkedRows } = require('../pollTimers');
 const { CALL_LOG } = require('../callLog');
+const { unreadDeleted, hasUnread } = require('../dmUnread');
 const { listedKeys, linkListed, releaseUploads } = require('../uploads');
 const { parseRanges, countRanges } = require('../messageRanges');
 const { deduplicated } = require('../sendNonces');
@@ -95,13 +96,16 @@ router.get('/dm-messages/:otherUserId', authenticateJWT, async (req, res) => {
   const limit = Number.isNaN(requestedLimit) ? 10 : Math.min(Math.max(requestedLimit, 1), 100);
   const before = parseInt(req.query.before, 10);
 
-  const params = [me, other, other, me];
-  let where = IN_CONVERSATION;
-  if (!Number.isNaN(before)) {
-    where += ' AND dm.id < ?';
-    params.push(before);
-  }
-  const rows = await db.all(`${DM_SELECT} WHERE ${where} ORDER BY dm.id DESC LIMIT ?`, [...params, limit]);
+  // The newest of each direction, each straight from the index, then the newest of those:
+  // IN_CONVERSATION's OR would read and sort the whole conversation for every page. (UNION, not
+  // UNION ALL: in your notes both directions are the same.)
+  const newest = `SELECT id FROM (SELECT id FROM direct_messages WHERE sender_id = ? AND recipient_id = ?
+    ${Number.isNaN(before) ? '' : 'AND id < ?'} ORDER BY id DESC LIMIT ?)`;
+  const until = Number.isNaN(before) ? [] : [before];
+  const rows = await db.all(
+    `${DM_SELECT} WHERE dm.id IN (${newest} UNION ${newest}) ORDER BY dm.id DESC LIMIT ?`,
+    [me, other, ...until, limit, other, me, ...until, limit, limit]
+  );
   res.json(await withReactions(rows.reverse()));
 });
 
@@ -230,7 +234,7 @@ router.get('/dm-get-unread', authenticateJWT, async (req, res) => {
   ));
 });
 
-// Only the sender can delete a message; its reactions go with it.
+// Only the sender can delete a message; its reactions go with it, and it's no longer unread.
 router.delete('/messages/:id', authenticateJWT, async (req, res) => {
   const messageId = parseInt(req.params.id, 10);
   if (!messageId) return res.status(400).json({ error: 'Invalid message ID' });
@@ -241,12 +245,17 @@ router.delete('/messages/:id', authenticateJWT, async (req, res) => {
   if (row.system === CALL_LOG) return res.status(403).json({ error: "A call in the chat can't be changed" });
 
   // A poll takes its "poll ended" row with it, a pinned message its "pinned" rows.
-  const removed = await db.transaction(async () => {
+  const { removed, allRead } = await db.transaction(async () => {
+    const wasUnread = await hasUnread(row.recipient_id, row.sender_id);
     await db.run('DELETE FROM dm_reactions WHERE message_id = ?', [messageId]);
     await db.run('DELETE FROM direct_messages WHERE id = ?', [messageId]);
-    return removeLinkedRows('dm', messageId);
+    await unreadDeleted(row);
+    const linked = await removeLinkedRows('dm', messageId);
+    return { removed: linked, allRead: wasUnread && !(await hasUnread(row.recipient_id, row.sender_id)) };
   });
   releaseUploads();
+  // It was all they had unread here: its notification goes too.
+  if (allRead) clearNotifications(row.recipient_id, `dm-${row.sender_id}`);
 
   for (const id of [messageId, ...removed]) sendToConversation(row, { type: 'delete_dm', messageId: id, sender_id: row.sender_id });
   res.json({ success: true, deletedId: messageId });

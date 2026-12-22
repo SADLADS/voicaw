@@ -24,7 +24,7 @@ vi.mock('../services/pollService', () => ({ fetchGuildPollReactions: vi.fn() }))
 
 import { useChannel } from './useChannel';
 import { requestDismiss } from '../utils/botComponents';
-import { markChannelRead } from '../services/guildService';
+import { fetchChannelMessages, markChannelRead } from '../services/guildService';
 import { fetchGuildPollReactions } from '../services/pollService';
 
 const EPHEMERAL = 2 ** 52 + 1;
@@ -99,5 +99,27 @@ describe('useChannel and polls with hidden results', () => {
     fetchGuildPollReactions.mockResolvedValueOnce({ reactions: votes, hidden_voters: null });
     await act(async () => expect(await result.current.revealPoll(1)).toBe(true));
     expect(result.current.messages[0]).toMatchObject({ reactions: votes, hidden_voters: null });
+  });
+});
+
+describe('useChannel while loading', () => {
+  it('shows a message that came before the first page did', async () => {
+    const page = [{ id: 1, channel_id: 5, sender_id: 2, content: 'first', timestamp: 100 }];
+    const late = { id: 2, channel_id: 5, sender_id: 2, content: 'meanwhile', timestamp: 200 };
+    let answer;
+    fetchChannelMessages.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    fetchChannelMessages.mockResolvedValueOnce([...page, late]);
+    const { result } = renderHook(() => useChannel({ channelId: 5, user: { id: 1 } }));
+    act(() => emit({ type: 'guild_message_new', guildId: 1, message: late }));
+    await act(async () => answer(page));
+    await waitFor(() => expect(result.current.messages.map((m) => m.id)).toEqual([1, 2]));
+  });
+
+  it("doesn't fetch twice when nothing came, or only in another channel", async () => {
+    const { result } = renderHook(() => useChannel({ channelId: 5, user: { id: 1 } }));
+    act(() => emit({ type: 'guild_message_new', guildId: 1, message: { id: 9, channel_id: 6, sender_id: 2, content: 'x', timestamp: 1 } }));
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    await act(async () => {});
+    expect(fetchChannelMessages).toHaveBeenCalledTimes(1);
   });
 });

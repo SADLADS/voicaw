@@ -1009,6 +1009,8 @@ someone else that was unread until then (null if none; read and marked in one tr
 it doesn't depend on the unread lists having loaded, e.g. when the app starts in a chat). DMs
 only kept a count, so `dm_unread` has `first_unread_id`, set when the row is made (messages,
 call logs, poll ends) and kept as it counts up; rows from before it have none (no divider).
+A DM deleted before it was read comes off the count (`server/dmUnread.js`; the badge, and the
+notification if it was the only one, go).
 The chat hooks keep the opening read's answer as `firstUnread` ({ id }); `useNewDivider`
 (ChatPane) turns it into `MessageList`'s `newFrom`. It stays where it is while the chat is open
 (live messages you see don't move it), goes when you send a message, and moves to the first
@@ -1032,7 +1034,8 @@ notification opened the chat without the message it was for (until you left and 
 So the open chat fetches its newest page again (`hooks/useCatchUp.js`) whenever
 `utils/catchUp.js` says so: on every socket identify (the `presence_snapshot`; also closes the
 gap between a chat's first fetch and the socket opening) and when the app becomes visible after
-at least 5 s hidden. `mergeNewestPage` lays the page over what's shown: new rows added (and
+at least 5 s hidden, and once the history has loaded if anything happened in the chat while it
+was loading (`noteEvent`: the page, asked for before, would replace it). `mergeNewestPage` lays the page over what's shown: new rows added (and
 marked read), edited ones replaced, deleted ones within the page dropped, unchanged ones kept as
 the same objects (no redraw); messages being sent and ephemeral replies stay at the end. A full
 page that doesn't reach anything shown replaces the list (`hasMore` again). Not while showing

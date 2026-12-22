@@ -141,7 +141,7 @@ export function useBotDm({ dmId, user, onRead }) {
   }
 
   // Whatever the websocket missed (the phone asleep, a reconnect): the newest page again.
-  useCatchUp(async () => {
+  const noteEvent = useCatchUp(async () => {
     const requestedFor = dmId;
     const page = await fetchBotDmMessages(requestedFor, { limit: BOT_DM_PAGE_SIZE });
     if (activeDm.current !== requestedFor) return;
@@ -162,6 +162,7 @@ export function useBotDm({ dmId, user, onRead }) {
     if (!dmId || !user?.id) return undefined;
     return onBotDmEvent((event) => {
       if (event.dmId !== dmId) return;
+      noteEvent();
       switch (event.type) {
         case 'bot_dm_message_new': {
           const { message } = event;

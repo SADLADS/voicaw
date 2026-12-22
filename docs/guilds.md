@@ -569,7 +569,9 @@ take a 1 MB JSON body, `server/index.js`), a channel holds 1000.
   the title, cover and Others can edit (`collab/details`, last change wins), and sends the save
   to the channel as before (`guild_document_update`, `guild_document_upsert`; `updated_by` is the
   last to change it), so the feed and readers follow along; the editors get
-  `guild_document_saved` (the bar's "All changes saved"). There's no Save: Done closes the
+  `guild_document_saved` (the bar's "All changes saved"). A save that fails is tried again 2 s
+  later; if it was the last one, as everyone left, the session is kept, with nobody in it, and
+  the 15 s sweep tries until it's saved. There's no Save: Done closes the
   editor (after its last steps are confirmed), and an existing document's editor has no Cancel.
   Selections (`collab/presence`, at the server's version, mapped through the steps on each
   side) double as a 20 s heartbeat: an editor silent for 45 s is dropped, and the session ends

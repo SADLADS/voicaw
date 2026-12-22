@@ -7,6 +7,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 const newDmListeners = vi.hoisted(() => ({ list: [] }));
 const dmReadListeners = vi.hoisted(() => ({ list: [] }));
+const deleteDmListeners = vi.hoisted(() => new Set());
 
 vi.mock('../utils/ws-client', () => ({
   connectWebSocket: vi.fn(),
@@ -17,6 +18,10 @@ vi.mock('../utils/ws-client', () => ({
   onDmRead: (cb) => {
     dmReadListeners.list.push(cb);
     return () => { dmReadListeners.list = dmReadListeners.list.filter((x) => x !== cb); };
+  },
+  onDeleteDm: (cb) => {
+    deleteDmListeners.add(cb);
+    return () => deleteDmListeners.delete(cb);
   },
   onGuildEvent: () => () => {},
   onGroupEvent: () => () => {},
@@ -266,6 +271,15 @@ describe('Layout', () => {
 
     expect(await screen.findByTestId('hasUnreadDms')).toHaveTextContent('true');
     expect(screen.getByTestId('unreadCount')).toHaveTextContent('2');
+  });
+
+  it('drops the unread badge when the unread DM is deleted', async () => {
+    api.get.mockResolvedValue({ data: [{ id: 1 }] });
+    renderLayout({ path: '/settings' });
+    await waitFor(() => expect(screen.getByTestId('hasUnreadDms')).toHaveTextContent('true'));
+    api.get.mockResolvedValue({ data: [] });
+    act(() => deleteDmListeners.forEach((cb) => cb({ messageId: 5 })));
+    await waitFor(() => expect(screen.getByTestId('hasUnreadDms')).toHaveTextContent('false'));
   });
 
   it('connects the websocket for the logged-in user', () => {

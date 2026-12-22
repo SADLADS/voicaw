@@ -1,5 +1,5 @@
 import './helpers/mockS3.js';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { registerUser, loginUser } from './helpers/authFlow.js';
 
@@ -380,3 +380,71 @@ describe('DM ranges', () => {
   });
 });
 
+describe('deleting unread direct messages', () => {
+  const send = (from, to, content = 'ct') => request(app).post('/api/dm-send').set(authed(from.token)).send({ recipient_id: to.id, content }).then((r) => r.body.id);
+  const remove = (user, id) => request(app).delete(`/api/messages/${id}`).set(authed(user.token));
+  const unread = async (user) => (await request(app).get('/api/dm-get-unread').set(authed(user.token))).body
+    .map(({ from_user_id: from, count, first_unread_id: first }) => ({ from, count, first }));
+
+  it('takes them off the count, and the badge goes with the last', async () => {
+    const alice = await makeAuthedUser('dm-unread-alice', 'pw-alice-123');
+    const bob = await makeAuthedUser('dm-unread-bob', 'pw-bob-123');
+    const old = await send(alice, bob);
+    await request(app).post(`/api/dm-mark-read/${alice.id}`).set(authed(bob.token));
+    const [one, two, three] = [await send(alice, bob), await send(alice, bob), await send(alice, bob)];
+    // One already read, and one of bob's own, change nothing.
+    await remove(alice, old);
+    await remove(bob, await send(bob, alice));
+    expect(await unread(bob)).toEqual([{ from: alice.id, count: 3, first: one }]);
+    expect(await unread(alice)).toEqual([]);
+
+    await remove(alice, one);
+    expect(await unread(bob)).toEqual([{ from: alice.id, count: 2, first: two }]);
+    await remove(alice, three);
+    expect(await unread(bob)).toEqual([{ from: alice.id, count: 1, first: two }]);
+    const events = [];
+    app.locals.clients.set(String(bob.id), [{ readyState: 1, send: (m) => events.push(JSON.parse(m)) }]);
+    await require('../db.js').run('INSERT OR IGNORE INTO push_shown_tags (user_id, tag) VALUES (?, ?)', [bob.id, `dm-${alice.id}`]);
+    await remove(alice, two);
+    expect(await unread(bob)).toEqual([]);
+    await vi.waitFor(() => expect(events).toContainEqual({ type: 'notification_clear', tags: [`dm-${alice.id}`] }));
+    app.locals.clients.delete(String(bob.id));
+  });
+
+  it("takes a pinned message's row off too", async () => {
+    const alice = await makeAuthedUser('dm-unread-pin-alice', 'pw-alice-123');
+    const bob = await makeAuthedUser('dm-unread-pin-bob', 'pw-bob-123');
+    const id = await send(alice, bob);
+    await request(app).put(`/api/dm-messages/${id}/pin`).set(authed(alice.token));
+    expect((await unread(bob))[0].count).toBe(2);
+    await remove(alice, id);
+    expect(await unread(bob)).toEqual([]);
+  });
+});
+
+describe('paging direct messages', () => {
+  it('gives both directions in order, page by page, and notes once each', async () => {
+    const alice = await makeAuthedUser('dm-page-alice', 'pw-alice-123');
+    const bob = await makeAuthedUser('dm-page-bob', 'pw-bob-123');
+    const send = (from, to) => request(app).post('/api/dm-send').set(authed(from.token)).send({ recipient_id: to.id, content: 'ct' }).then((r) => r.body.id);
+    const page = async (user, other, query) => (await request(app).get(`/api/dm-messages/${other.id}?${query}`).set(authed(user.token))).body.map((m) => m.id);
+    const ids = [];
+    for (const [from, to] of [[alice, bob], [alice, bob], [bob, alice], [alice, bob], [bob, alice]]) ids.push(await send(from, to));
+    const notes = [await send(alice, alice), await send(alice, alice), await send(alice, alice)];
+    expect(await page(alice, bob, 'limit=3')).toEqual(ids.slice(2));
+    expect(await page(bob, alice, `limit=3&before=${ids[2]}`)).toEqual(ids.slice(0, 2));
+    expect(await page(alice, alice, 'limit=2')).toEqual(notes.slice(1));
+    expect(await page(alice, alice, `limit=5&before=${notes[2]}`)).toEqual(notes.slice(0, 2));
+  });
+});
+
+describe('request bodies that can\'t be read', () => {
+  it('are the request\'s fault (400, 413), and a page may read the answer', async () => {
+    const origin = require('../config.js').allowedOrigins[0];
+    const post = (body) => request(app).post('/api/dm-send').set('Origin', origin).set('Content-Type', 'application/json').send(body);
+    const malformed = await post('{bad');
+    expect(malformed.status).toBe(400);
+    expect(malformed.headers['access-control-allow-origin']).toBe(origin);
+    expect((await post(JSON.stringify({ content: 'x'.repeat(200000) }))).status).toBe(413);
+  });
+});

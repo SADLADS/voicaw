@@ -274,7 +274,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
 
   // Whatever the websocket missed (the phone asleep, a reconnect): the newest page again.
   // Not while looking at older history (jumpTo): the newest page isn't on screen then.
-  useCatchUp(async () => {
+  const noteEvent = useCatchUp(async () => {
     const requestedFor = chatKey;
     if (hasNewerRef.current) return;
     const page = (await fetchChannelMessages(channelId, pageParams({ limit: CHANNEL_PAGE_SIZE }))).map(toChatMessage);
@@ -344,6 +344,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
     if (!channelId || !user?.id) return undefined;
     const id = Number(channelId);
     return onGuildEvent((event) => {
+      if ((event.channelId ?? event.message?.channel_id) === id) noteEvent();
       switch (event.type) {
         case 'guild_message_new':
           // Only this chat's: in a document channel, this document's replies.

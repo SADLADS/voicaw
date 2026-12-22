@@ -11,6 +11,17 @@ const app = express();
 // nginx (on this machine) proxies every request, so the client's address is the last one it
 // adds to X-Forwarded-For; req.ip then is the visitor, not 127.0.0.1 (rate limits use it).
 app.set('trust proxy', 'loopback');
+// Before the bodies are read, so that a page can read the answer when one is refused.
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || config.allowedOrigins.includes(origin)) callback(null, true);
+    else callback(new Error(`Origin ${origin} Not allowed by CORS`));
+  },
+  credentials: true,
+  // A renewed login token (auth.js), which the page must be able to read.
+  exposedHeaders: [RENEWED_TOKEN_HEADER],
+}));
+
 // Webhook routes and the bot API (/api/v<n>/) parse their own bodies (bigger JSON for pictures,
 // forms, files; Discord's errors); see routes/webhooks.js and routes/botApi.js. Saving a
 // document (routes/guildDocuments.js, up to 100,000 characters) takes more than express's
@@ -23,16 +34,6 @@ app.use((req, res, next) => {
   if (/\/webhooks(\/|$)/.test(req.path) || /^\/api\/v\d+\//.test(req.path)) return next();
   return (DOCUMENT_PATH.test(req.path) ? documentJson : json)(req, res, next);
 });
-
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || config.allowedOrigins.includes(origin)) callback(null, true);
-    else callback(new Error(`Origin ${origin} Not allowed by CORS`));
-  },
-  credentials: true,
-  // A renewed login token (auth.js), which the page must be able to read.
-  exposedHeaders: [RENEWED_TOKEN_HEADER],
-}));
 
 app.get('/api/config', async (req, res) => {
   res.json({
@@ -117,6 +118,11 @@ app.use(['/api/v10', '/api/v9'], botApi.notFound);
 // Must be registered after all routes: Express only routes errors to error-handling
 // middleware added later in the stack. (Express 5 also sends rejected async handlers here.)
 app.use((err, req, res, next) => {
+  // A body express couldn't take (body-parser's errors, which carry a `type`): the request's
+  // fault, not ours, so it isn't logged as an error.
+  if (err.type && err.status >= 400 && err.status < 500 && !res.headersSent) {
+    return res.status(err.status).json({ error: err.status === 413 ? 'That request is too big' : 'Invalid request body' });
+  }
   console.error('--- Unhandled Error ---');
   console.error(`Route: ${req.method} ${req.originalUrl}`);
   console.error(err.stack);

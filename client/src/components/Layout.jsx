@@ -20,7 +20,7 @@ import BotModal from './BotModal';
 import { initCalls } from '../voice/callClient';
 import { resumeVoiceAfterReload } from '../voice/voiceClient';
 import { initSoundboard } from '../voice/soundboard';
-import { connectWebSocket, onDmRead, onNewDm } from '../utils/ws-client';
+import { connectWebSocket, onDeleteDm, onDmRead, onNewDm } from '../utils/ws-client';
 import { isOfflineMode } from '../utils/offlineMode';
 import api from '../utils/api';
 import { fetchUsersList } from '../services/dmService';
@@ -324,7 +324,14 @@ export default function Layout({ user, onLogout }) {
         });
       });
 
-      return () => { unsubscribe(); unsubscribeRead(); };
+      // One deleted before it was read is no longer unread.
+      const unsubscribeDelete = onDeleteDm(() => fetchUnreadMessages());
+
+      return () => {
+        unsubscribe();
+        unsubscribeRead();
+        unsubscribeDelete();
+      };
     }
   }, [user?.id]);
 
