@@ -1,11 +1,12 @@
 import './helpers/mockS3.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import { registerUser, loginUser } from './helpers/authFlow.js';
 import { signedUploads, objects, putMockObject } from './helpers/mockS3.js';
 import sharp from 'sharp';
 
 const app = require('../index.js');
+const db = require('../db.js');
 const clients = app.locals.clients;
 
 let userCount = 0;
@@ -106,6 +107,20 @@ describe('guilds', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: 'guild_update', guild: { id: guild.id, name: 'Renamed' } });
     expect(events[0].guild.my_permissions).not.toBe(res.body.my_permissions);
+  });
+
+  it('works out the new layout only for members who are connected', async () => {
+    const { owner, member, guild } = await guildWithMember();
+    const all = vi.spyOn(db, 'all');
+    const layouts = () => all.mock.calls.filter(([sql]) => /FROM guild_categories WHERE guild_id = \? ORDER BY position, id/.test(sql)).length;
+    await api.patch(owner, `/guilds/${guild.id}`, { name: 'Nobody here' });
+    const offline = layouts();
+    const events = listen(member);
+    await api.patch(owner, `/guilds/${guild.id}`, { name: 'One here' });
+    events.stop();
+    expect(events).toHaveLength(1);
+    expect(layouts() - offline).toBe(offline + 1);
+    all.mockRestore();
   });
 
   it('bumps the icon version after an upload, and removes it', async () => {

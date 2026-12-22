@@ -447,4 +447,15 @@ describe('request bodies that can\'t be read', () => {
     expect(malformed.headers['access-control-allow-origin']).toBe(origin);
     expect((await post(JSON.stringify({ content: 'x'.repeat(200000) }))).status).toBe(413);
   });
+
+  it('a missing body is refused like missing fields, and another site gets a 403', async () => {
+    const alice = await makeAuthedUser('no-body-alice', 'pw-alice-123');
+    const none = await request(app).post('/api/dm-send').set(authed(alice.token));
+    expect(none.status).toBe(400);
+    expect((await request(app).put('/api/messages/1').set(authed(alice.token))).status).toBeLessThan(500);
+    expect((await request(app).post('/api/login/start')).status).toBeLessThan(500);
+    const elsewhere = await request(app).get('/api/config').set('Origin', 'https://elsewhere.example');
+    expect(elsewhere.status).toBe(403);
+    expect(elsewhere.headers['access-control-allow-origin']).toBeUndefined();
+  });
 });

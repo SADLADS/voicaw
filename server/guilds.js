@@ -1,5 +1,5 @@
 const db = require('./db');
-const { sendToUserSockets } = require('./sockets');
+const { clients, sendToUserSockets } = require('./sockets');
 const { guildCategoryOverrides, isSynced } = require('./categoryOverrides');
 const {
   PERMISSIONS,
@@ -246,12 +246,13 @@ async function sendToChannel(channel, payload) {
 }
 
 // Every member gets the guild's new layout as they see it (channels may have appeared or
-// disappeared for them).
+// disappeared for them). Only those connected: the others load it when they next open the app.
 async function announceGuildUpdate(guildId) {
   const members = await getAllMembers(guildId);
   const overrides = await getOverrides({ guildId });
   const categoryOverrides = await guildCategoryOverrides(guildId);
   for (const member of members.values()) {
+    if (!clients.get(String(member.userId))?.length) continue;
     sendToUserSockets(member.userId, { type: 'guild_update', guild: await layoutFor(member, overrides, categoryOverrides) });
   }
   // Anyone who may no longer be in their voice channel leaves it.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import data from '@emoji-mart/data/sets/15/twitter.json';
 import { buildEmojiIndex } from '../emoji/emojiIndex';
 import { EmojiContext } from '../emoji/emojiContext';
@@ -32,11 +32,24 @@ function renderPicker(props = {}) {
   return { ...utils, onSelect, onClose };
 }
 
+// Waits for an emoji button or a section's heading to be drawn: [elements]. Not findByRole, which
+// works out the role and name of up to 1,900 buttons after every frame: over 10 s on a busy host.
+const drawnEmoji = (name) => waitFor(() => {
+  const found = document.querySelectorAll(`button[aria-label="${name}"]`);
+  expect(found.length).toBeGreaterThan(0);
+  return [...found];
+}, { timeout: 9000 });
+const drawnHeading = (name) => waitFor(() => {
+  const found = [...document.querySelectorAll('h6')].find((h) => h.textContent === name);
+  expect(found).toBeTruthy();
+  return found;
+}, { timeout: 9000 });
+
 describe('EmojiPicker', () => {
   it('shows emoji by category from the Twemoji sprite sheets', async () => {
     renderPicker();
     expect(screen.getByRole('heading', { name: 'Smileys & People' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Flags' }, { timeout: 10000 })).toBeInTheDocument();
+    expect(await drawnHeading('Flags')).toBeInTheDocument();
     const grinning = within(screen.getByRole('button', { name: 'Grinning Face' })).getByRole('img', { name: '😀' });
     expect(grinning).toHaveClass('emoji-sheet-people');
     expect(document.querySelector('.emoji-picker style').textContent).toMatch(/\.emoji-sheet-people\{background-image:url\("\/emoji\/sheets\/[^/]+\/people\.webp"\)/);
@@ -53,7 +66,7 @@ describe('EmojiPicker', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Skin tone' })).not.toBeInTheDocument();
     // Not only countries.
-    expect(await screen.findByRole('button', { name: 'Pirate Flag' }, { timeout: 10000 })).toBeInTheDocument();
+    expect((await drawnEmoji('Pirate Flag'))[0]).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chequered Flag' })).toBeInTheDocument();
     const search = screen.getByRole('searchbox', { name: 'Search emoji' });
     fireEvent.change(search, { target: { value: 'rainbow' } });
@@ -70,17 +83,17 @@ describe('EmojiPicker', () => {
     renderPicker();
     expect(screen.getByRole('button', { name: 'Grinning Face' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Flags' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Flags' }, { timeout: 10000 })).toBeInTheDocument();
+    expect(await drawnHeading('Flags')).toBeInTheDocument();
 
     renderPicker();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Food & Drink' }).at(-1));
-    expect(screen.getAllByRole('button', { name: 'Pizza' })).toHaveLength(2);
+    fireEvent.click([...document.querySelectorAll('button[aria-label="Food & Drink"]')].at(-1));
+    expect(document.querySelectorAll('button[aria-label="Pizza"]')).toHaveLength(2);
   });
 
   it('uses the skin tone sheet for the chosen tone', async () => {
     setSkinTone(3);
     renderPicker();
-    const thumbs = within(await screen.findByRole('button', { name: 'Thumbs Up' }, { timeout: 10000 })).getByRole('img');
+    const thumbs = within((await drawnEmoji('Thumbs Up'))[0]).getByRole('img');
     expect(thumbs).toHaveClass('emoji-sheet-tone3');
   });
 
@@ -108,19 +121,19 @@ describe('EmojiPicker', () => {
     const { onSelect, unmount } = renderPicker();
     fireEvent.click(screen.getByRole('button', { name: 'Skin tone' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Skin tone 3' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Thumbs Up' }, { timeout: 10000 }));
+    fireEvent.click((await drawnEmoji('Thumbs Up'))[0]);
     expect(onSelect).toHaveBeenLastCalledWith('👍🏽');
     unmount();
 
     // (Now also under Frequently Used.)
     const second = renderPicker();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Thumbs Up' }, { timeout: 10000 }))[0]);
+    fireEvent.click((await drawnEmoji('Thumbs Up'))[0]);
     expect(second.onSelect).toHaveBeenLastCalledWith('👍🏽');
   });
 
   it('shows frequently used emoji first', async () => {
     const first = renderPicker();
-    fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }, { timeout: 10000 }));
+    fireEvent.click((await drawnEmoji('Pizza'))[0]);
     first.unmount();
 
     renderPicker();
@@ -130,7 +143,7 @@ describe('EmojiPicker', () => {
 
   it("shows the hovered emoji's :shortcode: (not its full name)", async () => {
     const { container } = renderPicker();
-    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'Thumbs Up' }, { timeout: 10000 }));
+    fireEvent.mouseEnter((await drawnEmoji('Thumbs Up'))[0]);
     const preview = container.querySelector('.emoji-picker-preview');
     expect(preview).toHaveTextContent(':+1:');
     expect(preview).not.toHaveTextContent('Thumbs Up');

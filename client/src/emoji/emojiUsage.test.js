@@ -16,7 +16,31 @@ const USER = 7;
 let server; // what the server holds: { emojiUsage, version }
 let key;
 
-const settle = () => new Promise((resolve) => { setTimeout(resolve, 30); });
+// Encryption running or finished, counted, so settle() can wait for it: how long it takes
+// depends on how busy the host is.
+let running = 0;
+let calls = 0;
+for (const name of ['encrypt', 'decrypt', 'deriveBits', 'deriveKey', 'importKey']) {
+  const original = crypto.subtle[name];
+  crypto.subtle[name] = async function counted(...args) {
+    running += 1;
+    calls += 1;
+    try {
+      return await original.apply(this, args);
+    } finally {
+      running -= 1;
+      calls += 1;
+    }
+  };
+}
+// Until nothing has happened for 30 ms (saves start 5 ms after a change).
+const settle = async () => {
+  let seen;
+  do {
+    seen = calls;
+    await new Promise((resolve) => { setTimeout(resolve, 30); });
+  } while (running || calls !== seen);
+};
 const serverUsage = () => decryptEmojiUsage(server.emojiUsage, key, USER);
 const start = () => startEmojiUsageSync(USER, { saveDelay: 5 });
 
@@ -62,7 +86,9 @@ describe('emoji usage', () => {
     await settle();
     expect(api.put).toHaveBeenCalledTimes(1);
     expect(api.put).toHaveBeenCalledWith('/emoji-usage', expect.objectContaining({ version: 3 }));
-    expect(server.emojiUsage).not.toContain('joy');
+    // Not readable: checked with its quotes, as plain "joy" turns up in random base64 now and then.
+    expect(server.emojiUsage).toMatch(/^v1\.[A-Za-z0-9+/=]+$/);
+    expect(atob(server.emojiUsage.slice(3))).not.toContain('"joy"');
     expect(await serverUsage()).toEqual({ counts: { joy: 3, tada: 2, 'custom:10': 1 }, reactions: {}, tone: 4 });
 
     setSkinTone(1);

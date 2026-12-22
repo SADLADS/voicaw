@@ -81,7 +81,7 @@ group DMs. Anyone can create a guild; its creator is the owner (`guilds.owner`).
   { beforeId }`. They only move the one item, so channels the mover can't see keep their places.
   `PUT /guilds/:id/layout` sets the whole order at once (every category id, every channel
   `{id, categoryId}`), so it only works for someone who sees every channel.
-- `GET /guilds/:id` (and the `guild_update` event, sent to every member on any change) is the
+- `GET /guilds/:id` (and the `guild_update` event, sent to every connected member on any change) is the
   layout as that member sees it: guild, `my_permissions`, `my_role_ids`, every role (highest
   first), and the `categories` and `channels` they can see, in order, each channel with its
   `my_permissions` and `private`.

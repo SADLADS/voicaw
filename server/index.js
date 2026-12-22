@@ -15,7 +15,7 @@ app.set('trust proxy', 'loopback');
 app.use(cors({
   origin(origin, callback) {
     if (!origin || config.allowedOrigins.includes(origin)) callback(null, true);
-    else callback(new Error(`Origin ${origin} Not allowed by CORS`));
+    else callback(Object.assign(new Error(`Origin ${origin} Not allowed by CORS`), { type: 'origin.refused', status: 403 }));
   },
   credentials: true,
   // A renewed login token (auth.js), which the page must be able to read.
@@ -33,6 +33,12 @@ const DOCUMENT_PATH = /^\/api\/(guilds\/\d+\/imports(\/\d+\/(messages|mapping|kn
 app.use((req, res, next) => {
   if (/\/webhooks(\/|$)/.test(req.path) || /^\/api\/v\d+\//.test(req.path)) return next();
   return (DOCUMENT_PATH.test(req.path) ? documentJson : json)(req, res, next);
+});
+// A request without a JSON body has an empty one, so routes can read its fields (and refuse
+// what's missing) instead of failing on `undefined`.
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
 });
 
 app.get('/api/config', async (req, res) => {
@@ -118,10 +124,11 @@ app.use(['/api/v10', '/api/v9'], botApi.notFound);
 // Must be registered after all routes: Express only routes errors to error-handling
 // middleware added later in the stack. (Express 5 also sends rejected async handlers here.)
 app.use((err, req, res, next) => {
-  // A body express couldn't take (body-parser's errors, which carry a `type`): the request's
-  // fault, not ours, so it isn't logged as an error.
+  // A body express couldn't take (body-parser's errors, which carry a `type`), or a site that
+  // isn't allowed (cors, above): the request's fault, not ours, so it isn't logged as an error.
   if (err.type && err.status >= 400 && err.status < 500 && !res.headersSent) {
-    return res.status(err.status).json({ error: err.status === 413 ? 'That request is too big' : 'Invalid request body' });
+    const reasons = { 403: 'This site may not use the API', 413: 'That request is too big' };
+    return res.status(err.status).json({ error: reasons[err.status] ?? 'Invalid request body' });
   }
   console.error('--- Unhandled Error ---');
   console.error(`Route: ${req.method} ${req.originalUrl}`);

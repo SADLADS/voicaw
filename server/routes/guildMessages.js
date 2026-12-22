@@ -218,10 +218,12 @@ async function firstUnread(userId, channelId) {
 
 // A channel's history is in time order: by (timestamp, id). Live messages' ids and times grow
 // together; imported ones (guildImports.js) have old times and new ids, so ids alone don't say
-// what came first. `position(id)` is a message's place, for cursors; BEFORE/AFTER compare
-// to one.
-const BEFORE = '(m.timestamp < ? OR (m.timestamp = ? AND m.id < ?))';
-const AFTER = '(m.timestamp > ? OR (m.timestamp = ? AND m.id > ?))';
+// what came first. `position(id)` is a message's place, for cursors; BEFORE/AFTER/UP_TO compare
+// to one. (Each starts with a plain bound on the time, which the index can seek to: an OR alone
+// read every newer message first.)
+const BEFORE = '(m.timestamp <= ? AND (m.timestamp < ? OR m.id < ?))';
+const AFTER = '(m.timestamp >= ? AND (m.timestamp > ? OR m.id > ?))';
+const UP_TO = '(m.timestamp <= ? AND (m.timestamp < ? OR m.id <= ?))';
 const NEWEST_FIRST = 'ORDER BY m.timestamp DESC, m.id DESC';
 const OLDEST_FIRST = 'ORDER BY m.timestamp ASC, m.id ASC';
 async function position(channelId, id) {
@@ -253,7 +255,7 @@ router.get('/channels/:channelId/messages', authenticateJWT, requireChatChannel,
   if (around != null) {
     const at = await position(req.channel.id, around);
     if (!at) return res.status(404).json({ error: 'Message not found' });
-    const older = await page(`(${BEFORE} OR m.id = ?)`, [...at, around], NEWEST_FIRST, Math.ceil(limit / 2));
+    const older = await page(UP_TO, at, NEWEST_FIRST, Math.ceil(limit / 2));
     const newer = await page(AFTER, at, OLDEST_FIRST, Math.floor(limit / 2));
     rows = [...older.reverse(), ...newer];
   } else if (after != null) {
