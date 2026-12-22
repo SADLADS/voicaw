@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { videoMessageDeleted } from '../services/floatingVideo';
 import { onNewDm, onDeleteDm, onEditDm, onReactionAdd, onReactionRemove, onDmPin, onDmLinkPreviews, setActiveChat } from '../utils/ws-client';
 import { uploadNamesIn } from '../utils/attachmentMarkup';
@@ -408,7 +408,7 @@ export function useConversation({ id, user, chatUser, onRead, notes = false }) {
   }
 
   // Whatever the websocket missed (the phone asleep, a reconnect): the newest page again.
-  useCatchUp(async () => {
+  const noteEvent = useCatchUp(async () => {
     const chatId = id;
     const key = sharedKey;
     const rows = await decryptRows(await fetchMessagesForUser(chatId, { limit: PAGE_SIZE }), key);
@@ -448,8 +448,22 @@ export function useConversation({ id, user, chatUser, onRead, notes = false }) {
     }, params, fromCopy ? { ...options, sync: false } : options);
   }
 
-  // Live changes from the websocket.
+  // Changes while the chat is still loading, before the listeners below can decrypt them
+  // (useCatchUp). Only a new message says whose chat it's in.
   useEffect(() => {
+    if (!id) return undefined;
+    const stops = [
+      onNewDm((message) => {
+        if ([message.sender_id, message.recipient_id].map(String).includes(String(id))) noteEvent();
+      }),
+      ...[onDeleteDm, onEditDm, onReactionAdd, onReactionRemove, onDmPin, onDmLinkPreviews].map((listen) => listen(noteEvent)),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [id, noteEvent]);
+
+  // Live changes from the websocket. (A layout effect, as useCatchUp's: nothing falls between
+  // the two.)
+  useLayoutEffect(() => {
     if (!user?.id || !chatUser?.id || !sharedKey) return undefined;
 
     const unsubscribeNew = onNewDm(async (message) => {

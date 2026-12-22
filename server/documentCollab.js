@@ -114,6 +114,8 @@ function sweep() {
     for (const [clientID, editor] of session.editors) {
       if (now - editor.at > EDITOR_TIMEOUT_MS) removeEditor(session, clientID);
     }
+    // One kept because its last save failed (endSession): tried again.
+    if (!session.editors.size) endSession(session).catch((err) => console.error('Failed to end a document session', err));
   }
   if (!sessions.size) {
     clearInterval(sweepTimer);
@@ -141,20 +143,20 @@ function scheduleSave(session) {
 }
 
 // Writes the session's document, title, cover and open editing to the database (one at a time:
-// a save asked for while one runs follows it), and tells the channel.
+// a save asked for while one runs follows it, whether or not that one worked), and tells the
+// channel.
 function save(session) {
   clearTimeout(session.saveTimer);
-  session.saving = (session.saving ?? Promise.resolve()).then(() => writeSession(session));
+  session.saving = (session.saving ?? Promise.resolve()).catch(() => {}).then(() => writeSession(session));
   return session.saving;
 }
 
-async function writeSession(session) {
-  if (!session.dirty) return;
-  session.dirty = false;
-  session.dirtySince = null;
+// The session's document, title, cover and open editing, in the database. Resolves to whether
+// the document is still there.
+async function writeDocument(session) {
   const { docToMarkdown } = await loadProseMirror();
   const content = docToMarkdown(session.doc);
-  const written = await db.transaction(async () => {
+  return db.transaction(async () => {
     const { changes } = await db.run(
       `UPDATE guild_documents SET content = ?, title = ?, cover = ?, open_editing = ?, updated_by = ?, updated_at = ?,
        version = version + 1 WHERE id = ?`,
@@ -163,6 +165,21 @@ async function writeSession(session) {
     if (changes) await linkDocumentUploads(session.documentId);
     return changes > 0;
   });
+}
+
+async function writeSession(session) {
+  if (!session.dirty) return;
+  session.dirty = false;
+  session.dirtySince = null;
+  let written;
+  try {
+    written = await writeDocument(session);
+  } catch (err) {
+    // Still unsaved: tried again shortly, while the session lasts.
+    session.dirty = true;
+    if (sessions.get(session.documentId) === session) scheduleSave(session);
+    throw err;
+  }
   // Deleted meanwhile (the document or its channel).
   if (!written) return;
   releaseUploads();
@@ -183,7 +200,18 @@ async function endSession(session, { notify = false, saveFirst = true } = {}) {
   sessions.delete(session.documentId);
   clearTimeout(session.saveTimer);
   if (notify) toEditors(session, { type: 'guild_document_collab_end' });
-  if (saveFirst) await save(session);
+  if (!saveFirst) return;
+  try {
+    await save(session);
+  } catch (err) {
+    // Not saved: kept, with nobody in it, rather than losing what was typed. The sweep tries
+    // again, and anyone who opens the document meanwhile joins it.
+    if (session.dirty && !sessions.has(session.documentId)) {
+      sessions.set(session.documentId, session);
+      ensureSweep();
+    }
+    throw err;
+  }
 }
 
 // ---- What the routes call ----
@@ -382,7 +410,8 @@ async function closeSession(documentId) {
 
 // Every session's unsaved changes, written (tests; and before the process exits).
 async function saveAll() {
-  await Promise.all([...sessions.values()].map((s) => save(s)));
+  // One failing doesn't stop the others.
+  await Promise.all([...sessions.values()].map((s) => save(s).catch((err) => console.error('Failed to save a live document', err))));
 }
 
 module.exports = {
