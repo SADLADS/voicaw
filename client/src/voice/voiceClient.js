@@ -26,6 +26,7 @@ import { t } from '../i18n';
 import { errorText } from '../utils/errors';
 import { desktop } from '../utils/desktop';
 import { captureStreamSound } from './deviceStreamSound';
+import { captureProcessSound } from './processStreamSound';
 import { keepScreenOn } from '../utils/keepScreenOn';
 
 // This device's voice connection (one at a time, like Discord): a voice channel or a DM
@@ -48,7 +49,7 @@ import { keepScreenOn } from '../utils/keepScreenOn';
 // Others' voices play through Web Audio (LiveKit's webAudioMix, in our own AudioContext,
 // `playback`), each through its own gain, so one person can be turned up past 100%. Not where
 // the browser can choose the speakers for a media element but not for an AudioContext
-// (Firefox): there they play from the <audio> elements, up to 100%.
+// (Firefox, Safari on a Mac): there they play from the <audio> elements, up to 100%.
 //
 // Who's talking (`speaking`, the green rings) is measured on this device from the voices
 // themselves (speaking.js): ours as sent, everyone else's as received, so the ring keeps up
@@ -214,6 +215,15 @@ function newPlaybackContext() {
   } catch {
     return null;
   }
+}
+
+// iOS interrupts the context (a phone call, Siri, another app) and may leave it stopped: started
+// again when the page is back, or every voice would stay silent.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !playback) return;
+    if (playback.state !== 'running' && playback.state !== 'closed') playback.resume().catch(() => {});
+  });
 }
 
 // Remote audio plays through <audio> elements kept here, out of sight.
@@ -667,9 +677,10 @@ function applyTrackVolume(track, identity, source) {
     return;
   }
   track.setVolume(volume);
-  // Media elements only (Web Audio keeps them muted itself).
+  // Media elements only (Web Audio keeps them muted itself). Muted at 0 as well, for browsers
+  // that ignore an element's volume (iOS, should it have no AudioContext).
   if (!playback) {
-    for (const element of track.attachedElements) element.muted = snapshot.selfDeaf;
+    for (const element of track.attachedElements) element.muted = volume === 0;
   }
 }
 
@@ -1249,27 +1260,30 @@ export function clearVoiceError() {
 }
 
 // A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord:
-// restrictOwnAudio (Chromium 140+, Windows and macOS; the desktop app too) leaves it out of
-// system sound. Chrome does that by leaving out all of Chrome, so other tabs' sound goes too
-// (sharing that tab still carries its sound). Browsers without it ignore it.
+// restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. Chrome does
+// that by leaving out all of Chrome, so other tabs' sound goes too (sharing that tab still
+// carries its sound). Browsers without it ignore it. The desktop app records the sound itself
+// instead (soundFrom 'process' on Windows, 'device' on Linux; see startScreenShare).
 const SCREEN_AUDIO = { restrictOwnAudio: true };
 
 // Shares your screen (a voice channel, with Video). Must be called from a click: the browser
 // asks which screen, window or tab, and whether to share its sound (in the desktop app, our
-// picker has asked already: `audio` is its answer, `deviceSound` that it comes from the app's
-// microphone, on Linux). Your own stream is shown at once, like Discord's preview. At this
+// picker has asked already: `audio` is its answer, `soundFrom` where the sound comes from:
+// 'device', the app's microphone on Linux, or 'process', the app's own recording on Windows;
+// anything else, getDisplayMedia's). Your own stream is shown at once, like Discord's preview. At this
 // device's quality (streamSettings.js), within the server's cap. `game` (the desktop app on
 // Windows, a game picked in the Games tab: { hwnd }, its window having been chosen already):
 // the window's capture goes out first, then the game's own frames take its place (shareGame).
-export async function startScreenShare({ audio = true, deviceSound = false, game = null } = {}) {
+export async function startScreenShare({ audio = true, soundFrom = null, game = null } = {}) {
   const current = room;
   if (!current || snapshot.status !== 'connected' || !snapshot.canStream) return;
   update({ streamError: null });
   const quality = screenShareOptions(getStreamSettings(), snapshot.streamLimit);
+  const ownSound = audio && (soundFrom === 'device' || soundFrom === 'process');
   try {
     await current.localParticipant.setScreenShareEnabled(true, {
       ...quality.capture,
-      audio: audio && !deviceSound && SCREEN_AUDIO,
+      audio: audio && !ownSound && SCREEN_AUDIO,
       systemAudio: 'include',
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
@@ -1278,7 +1292,7 @@ export async function startScreenShare({ audio = true, deviceSound = false, game
     update({ watching: current.localParticipant.identity });
     updateStreams();
     if (game?.hwnd) shareGame(current, game.hwnd);
-    if (audio && deviceSound) await shareDeviceSound(current, quality.publish);
+    if (ownSound) await shareOwnSound(current, quality.publish, soundFrom);
   } catch (err) {
     if (room !== current) return;
     // Cancelling the browser's picker is a NotAllowedError too: nothing to say then.
@@ -1289,25 +1303,42 @@ export async function startScreenShare({ audio = true, deviceSound = false, game
   }
 }
 
-// The share's sound on Linux (deviceStreamSound.js): the app's microphone of every other
-// program's sound, published beside the screen as its sound. Ends with the share (LiveKit
-// unpublishes both), when you leave, or if it fails (the screen stays shared, silent).
+// The share's sound recorded by the desktop app, published beside the screen as its sound:
+// on Linux ('device', deviceStreamSound.js) the app's microphone of every other program's
+// sound, on Windows ('process', processStreamSound.js) the app's own recording of the shared
+// program, or of everything but Voicaw. Ends with the share (LiveKit unpublishes both), when
+// you leave, or if it fails (the screen stays shared, silent).
 let deviceSoundTrack = null; // the MediaStreamTrack while shared
+let deviceSoundStop = null; // ends it (the recording too)
 
-async function shareDeviceSound(current, publish) {
-  let track = null;
+async function captureOwnSound(soundFrom) {
+  if (soundFrom === 'process') return captureProcessSound({ bridge: desktop?.processSound });
+  const found = await desktop?.startStreamSound?.();
+  if (!found) throw new Error('No stream sound on this system');
   try {
-    const found = await desktop?.startStreamSound?.();
-    if (!found) throw new Error('No stream sound on this system');
-    track = await captureStreamSound({ label: found.label });
+    const track = await captureStreamSound({ label: found.label });
+    return { track, stop: () => { track.stop(); desktop?.stopStreamSound?.(); } };
+  } catch (err) {
+    desktop?.stopStreamSound?.();
+    throw err;
+  }
+}
+
+async function shareOwnSound(current, publish, soundFrom) {
+  let captured = null;
+  try {
+    captured = await captureOwnSound(soundFrom);
     if (room !== current || !current.localParticipant.isScreenShareEnabled) throw new Error('The share ended');
-    deviceSoundTrack = track;
-    await current.localParticipant.publishTrack(track, { ...publish, source: livekit.Track.Source.ScreenShareAudio });
+    deviceSoundTrack = captured.track;
+    deviceSoundStop = captured.stop;
+    await current.localParticipant.publishTrack(captured.track, { ...publish, source: livekit.Track.Source.ScreenShareAudio });
   } catch (err) {
     const ended = room !== current || !current.localParticipant.isScreenShareEnabled;
-    if (deviceSoundTrack === track) deviceSoundTrack = null;
-    track?.stop();
-    desktop?.stopStreamSound?.();
+    if (captured && deviceSoundTrack === captured.track) {
+      deviceSoundTrack = null;
+      deviceSoundStop = null;
+    }
+    captured?.stop();
     if (ended) return;
     console.warn('Could not share the sound', err);
     update({ streamError: t('voice.errors.streamSoundFailed') });
@@ -1318,9 +1349,10 @@ async function shareDeviceSound(current, publish) {
 function endDeviceSound(unpublished) {
   if (!deviceSoundTrack) return;
   if (unpublished && unpublished.kind === 'audio' && unpublished.mediaStreamTrack !== deviceSoundTrack) return;
-  deviceSoundTrack.stop();
+  const stop = deviceSoundStop;
   deviceSoundTrack = null;
-  desktop?.stopStreamSound?.();
+  deviceSoundStop = null;
+  stop?.();
 }
 
 // Game capture (voice/gameCapture.js; Game capture in docs/desktop-and-site.md): a game in

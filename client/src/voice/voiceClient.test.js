@@ -111,6 +111,9 @@ const lk = vi.hoisted(() => {
       await this.mic?.mute();
       return this.getTrackPublication('microphone');
     }
+    async publishTrack(track, options) {
+      state.published = [...(state.published ?? []), { track, options }];
+    }
     async unpublishTrack(track) {
       if (track === this.mic) this.mic = null;
       if (track === this.camera) this.camera = null;
@@ -236,6 +239,9 @@ vi.mock('./gameCapture', async (importOriginal) => ({
   ...(await importOriginal()),
   startGameFrames: (...args) => gameFrames.start(...args),
 }));
+// The desktop app's own recording of a share's sound on Windows (processStreamSound.js).
+const processSound = vi.hoisted(() => ({ capture: null }));
+vi.mock('./processStreamSound', () => ({ captureProcessSound: (...args) => processSound.capture(...args) }));
 vi.mock('./speaking', () => ({
   createSpeakingMeters: () => ({ add() {}, remove() {}, destroy() {} }),
   whoIsSpeaking: () => [],
@@ -426,6 +432,48 @@ describe('voiceClient mute and deafen', () => {
     setStreamVolume('8', 1);
     setUserVolume('8', 1);
   });
+
+  it('without Web Audio, a stream at 0 has its element muted', async () => {
+    vi.stubGlobal('AudioContext', undefined);
+    try {
+      lk.state.capture = lk.deferred();
+      lk.state.capture.resolve();
+      voice.setSelfDeaf(false);
+      await voice.joinVoice(1, 2);
+      const room = lk.state.room;
+      const track = new lk.RemoteAudioTrack();
+      const publication = { source: 'screen_share_audio', track, setSubscribed() {} };
+      const participant = {
+        identity: '8',
+        trackPublications: new Map([['b', publication]]),
+        audioTrackPublications: new Map([['b', publication]]),
+        getTrackPublication: () => undefined,
+      };
+      room.remoteParticipants.set('8', participant);
+      room.emit('TrackSubscribed', track, publication, participant);
+      const [element] = track.attachedElements;
+      expect(element.muted).toBe(false);
+      setStreamVolume('8', 0);
+      expect(element.muted).toBe(true);
+      setStreamVolume('8', 1);
+      expect(element.muted).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts an interrupted audio context again when the page is back', async () => {
+    lk.state.capture = lk.deferred();
+    lk.state.capture.resolve();
+    await voice.joinVoice(1, 2);
+    const context = lk.state.contexts.at(-1);
+    context.state = 'interrupted';
+    const resume = vi.spyOn(context, 'resume');
+    await setHidden(true);
+    expect(resume).not.toHaveBeenCalled();
+    await setHidden(false);
+    expect(resume).toHaveBeenCalled();
+  });
 });
 
 describe('voiceClient channel settings', () => {
@@ -556,6 +604,39 @@ describe('voiceClient screen share quality', () => {
     } finally {
       lk.state.permissions = undefined;
       setStreamSettings({ resolution: '1080', frameRate: 15 });
+    }
+  });
+
+  it('on Windows, shares the sound the app records itself, never getDisplayMedia\'s', async () => {
+    lk.state.permissions = { canPublish: true, canPublishSources: [2, 3] };
+    lk.state.capture = lk.deferred();
+    lk.state.capture.resolve();
+    lk.state.published = [];
+    const sound = { track: { kind: 'audio' }, stop: vi.fn() };
+    processSound.capture = vi.fn(async () => sound);
+    try {
+      await voice.joinVoice(1, 2);
+      await flush();
+      await voice.startScreenShare({ audio: true, soundFrom: 'process' });
+      expect(lk.state.screenShares.at(-1).capture.audio).toBe(false);
+      expect(lk.state.published).toEqual([{ track: sound.track, options: expect.objectContaining({ source: 'screen_share_audio' }) }]);
+      // Leaving ends the recording.
+      await voice.leaveVoice();
+      expect(sound.stop).toHaveBeenCalled();
+
+      // It failing leaves the screen shared, silent, and says so.
+      processSound.capture = vi.fn(async () => { throw Object.assign(new Error('no'), { code: 'unsupported' }); });
+      lk.state.published = [];
+      await voice.joinVoice(1, 2);
+      await flush();
+      await voice.startScreenShare({ audio: true, soundFrom: 'process' });
+      expect(lk.state.published).toEqual([]);
+      expect(voice.getVoiceSnapshot().streamError).toBeTruthy();
+      expect(lk.state.screenShares.at(-1).enabled).toBe(true);
+    } finally {
+      lk.state.permissions = undefined;
+      lk.state.published = undefined;
+      await voice.leaveVoice();
     }
   });
 

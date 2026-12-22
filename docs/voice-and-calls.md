@@ -76,7 +76,7 @@ LiveKit carries the audio.
   chosen one again in case it came back. Each remote track gets
   its own GainNode (`track.setVolume`), so volumes can go past 100%. Its `<audio>` element
   stays attached but muted (Chrome only feeds a remote stream to Web Audio while it plays). Where
-  the browser can pick speakers for elements but not for an AudioContext (Firefox) it plays
+  the browser can pick speakers for elements but not for an AudioContext (Firefox, Safari on a Mac) it plays
   from the elements instead, capped at 100% (`userVolumes.js` `canBoostVolume`; there the
   per-user and stream volume sliders stop at 100%, `maxUserVolume`). `applyVolumes` sets every track to
   `playbackVolume` (`userVolumes.js`: 0 deafened, else output volume × the person's volume, or
@@ -84,8 +84,12 @@ LiveKit carries the audio.
   GainNode of ours that LiveKit puts before its own (`setWebAudioPlugins`), not LiveKit's
   `setVolume`: LiveKit rebuilds a track's graph now and then and only re-applies a volume that
   isn't 0 (and fades towards 0 without reaching it), so a deafened listener heard people
-  again. Through elements it's `setVolume` and `muted`, again after LiveKit restarts the audio
-  (which unmutes elements).
+  again. Through elements it's `setVolume` and `muted` (at 0), again after LiveKit restarts the audio
+  (which unmutes elements). **iPhones and iPads** always use Web Audio: iOS ignores an element's
+  `volume`, and Safari 18.4's `setSinkId` (elements only) had sent them down Firefox's path, where
+  muting a stream and the volume sliders did nothing (fixed 2026-12-20). So they have no choice of
+  speakers in Settings (`canChooseOutput`); iOS's own controls do that. An AudioContext iOS
+  interrupted is resumed when the page is back.
 - **Per-user volume** (like Discord's User Volume; `voice/userVolumes.js`, per device,
   `localStorage userVolumes`, by user id, 0–200%, the same for channels and calls): click (or
   right-click, long press, Enter) someone else in a voice channel's list in the sidebar, their tile, or the
@@ -158,12 +162,17 @@ LiveKit carries the audio.
   in), so it's what LiveKit really carries. Client: `startScreenShare` (from a click; the
   browser asks what to share and whether with its sound; at the chosen quality, see Stream quality)
   shows your own stream at once. **A shared screen's sound never carries Voicaw's own** (the
-  call's voices, our sounds; like Discord): the sound is asked for with `restrictOwnAudio`
-  (Chromium 140+ and the desktop app, Windows and macOS; others ignore it). Chrome does it by
+  call's voices, our sounds; like Discord): a browser asks for the sound with `restrictOwnAudio`
+  (Chromium 140+, Windows and macOS; others ignore it). The desktop app records it itself
+  (`startScreenShare({ soundFrom })`): on Windows (`'process'`, 2026-12-16) with Windows'
+  per-process loopback, a shared window's program only or a screen without Voicaw
+  (`processStreamSound.js`: the app's PCM into a `MediaStreamTrackGenerator`, published as
+  `screen_share_audio`), since Electron's `restrictOwnAudio` loopback still carried the call's
+  voices on Windows 11; on Linux (`'device'`) as below. Chrome does it by
   leaving all of Chrome out of the system sound, so a whole-screen share also loses other
   tabs' sound (sharing that tab still carries it; Linux browsers have no system sound to
   share). The desktop app on Linux makes the sound itself (PipeWire; Screen sharing in
-  `desktop-and-site.md`): `startScreenShare({ deviceSound })` shares the screen without sound,
+  `desktop-and-site.md`): `startScreenShare({ soundFrom: 'device' })` shares the screen without sound,
   then records the app's virtual microphone (`deviceStreamSound.js`) and publishes it as
   `screen_share_audio` beside it, so viewers get it like any stream's sound (volume, deafen, the
   call's encryption); it ends with the share (LiveKit unpublishes both) or leaving, and if it
@@ -387,7 +396,7 @@ LiveKit carries the audio.
   per device, `localStorage audioSettings`; the camera is `videoSettings`, see Cameras):
   input device (not on phones and tablets, `canChooseInput`: they always use the default, the
   system moving it to a headset, and one saved before is ignored there) and output device
-  (only where the browser has `setSinkId`). Browsers hide device names until the page may use
+  (only where the browser has `setSinkId`, and not on iPhones, see Playback). Browsers hide device names until the page may use
   the microphone, listing one placeholder per kind with no id instead: those are left out, so
   the lists show only Default and "Allow it" (a brief capture) fetches the names. The desktop
   app allows the microphone, so it has them from the start (its permission check compares the

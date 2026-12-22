@@ -323,6 +323,15 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   PipeWire: a virtual microphone with every other program's playback linked into it
   (`pw-cli`/`pw-dump`/`pw-link`, no native module), recorded by the page as the share's sound.
   No PipeWire, no "Share sound".
+- **Screen share sound on Windows** (built 2026-12-16, see Screen sharing in
+  `docs/desktop-and-site.md`): the user heard their own voice in a friend's stream (both on
+  Windows 11, the desktop app, Electron 44.9.3, which already asks Chromium for system sound
+  without Chrome's), so the app records the sound itself with Windows' per-process loopback
+  through game capture's helper, as Discord does. Sharing a window shares only that program's
+  sound (Discord's behaviour; not asked of the user: to go back to "everything but Voicaw" for
+  windows too, `screenShare.js` `choose()` would always pick `{ kind: 'screen' }`); a whole
+  screen shares everything but Voicaw. Chromium's loopback stays only for Windows before
+  build 19041.
 - **Game capture** (built 2026-11-10, see Game capture in `docs/desktop-and-site.md`): after a
   friend's Dota 2 stream froze in exclusive full screen (Windows' capture never sees such a game,
   and no Chromium switch changes the capturer), the Windows desktop app captures games from
@@ -534,6 +543,11 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   every push). The user then said (2026-12-22) they meant the in-app ones too: the unread dots,
   counts and mention badges on their other devices stayed until a reload, since only bot DMs
   said they'd been read. Reading a DM, group or guild channel now tells all their devices.
+- **Muting streams on iPhones** (2026-12-20, see Playback in `docs/voice-and-calls.md`): a friend
+  of the user couldn't mute a stream on iOS. Voices and streams there play through Web Audio
+  again, as iOS ignores media elements' volume; the cost is that Settings no longer offers a
+  choice of speakers on iPhones and iPads (Web Audio can't follow it there). Not checked on a
+  real iPhone yet.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

@@ -25,6 +25,7 @@ const { createSplash } = require('./splash');
 const { setStartAtLogin, startedHidden } = require('./autoStart');
 const { createScreenShare } = require('./screenShare');
 const { createStreamSound } = require('./streamSound');
+const { createProcessSound } = require('./processSound');
 const { windowOpenAction, popoutNavigationAllowed, streamWindowPermission } = require('./windowOpen');
 const { EMBED_URLS, withYouTubeReferer } = require('./youtube');
 const { createApiLogin, apiFromConfig } = require('./apiLogin');
@@ -75,6 +76,7 @@ let notifier;
 let updater;
 let screenShare;
 let streamSound;
+let processSound;
 let fileSaver;
 let downloads;
 let richPresence;
@@ -193,11 +195,13 @@ function createWindow(hidden, onShown = () => {}) {
         if (details.isMainFrame && !details.isSameDocument) {
             pushToTalk.set(null);
             streamSound.stop();
+            processSound.stop();
         }
     });
     win.webContents.on('render-process-gone', () => {
         pushToTalk.set(null);
         streamSound.stop();
+        processSound.stop();
     });
     // An update that finished downloading before the page was there to hear it (or before a reload).
     win.webContents.on('did-finish-load', () => {
@@ -536,6 +540,18 @@ function setUpIpc() {
     // A screen share's sound on Linux (streamSound.js): { label } of the microphone to record, or null.
     ipcMain.handle('desktop:stream-sound-start', (event) => (fromApp(event) ? streamSound.start() : null));
     ipcMain.handle('desktop:stream-sound-stop', (event) => (fromApp(event) ? streamSound.stop() : null));
+    // A screen share's sound on Windows (processSound.js), for the source just picked: resolves to
+    // { id, sampleRate, channels } or { error: { code, message } }; then 'desktop:process-sound'
+    // events { id, data } (data: PCM, or null once it ended by itself).
+    ipcMain.handle('desktop:process-sound-start', async (event) => {
+        if (!fromApp(event)) return { error: { code: 'not_allowed', message: '' } };
+        try {
+            return await processSound.start(screenShare.soundTarget());
+        } catch (err) {
+            return { error: { code: String(err?.code ?? 'failed'), message: String(err?.message ?? '') } };
+        }
+    });
+    ipcMain.handle('desktop:process-sound-stop', (event) => { if (fromApp(event)) processSound.stop(); });
     // The page's own right-click menu (client PageMenus): a real paste, and its dictionary.
     ipcMain.on('desktop:paste', (event) => { if (fromApp(event)) event.sender.paste(); });
     ipcMain.on('desktop:spelling-words', (event, words) => {
@@ -585,6 +601,16 @@ function start() {
         // Every process of the app (the audio service plays our sound), so none of it is shared.
         ownPids: () => [process.pid, ...app.getAppMetrics().map((metric) => metric.pid)],
     });
+    processSound = createProcessSound({
+        platform: process.platform,
+        release: os.release(),
+        dir: GAME_CAPTURE_DIR,
+        fs,
+        spawn,
+        appPid: process.pid,
+        send: (id, data) => { if (win && !win.isDestroyed()) win.webContents.send('desktop:process-sound', { id, data }); },
+        log: (message) => console.log('Stream sound:', message),
+    });
     setUpGameCapture();
     screenShare = createScreenShare({
         desktopCapturer,
@@ -592,6 +618,7 @@ function start() {
         origin: ORIGIN,
         ownSourceId: () => (win && !win.isDestroyed() ? win.getMediaSourceId() : null),
         deviceSound: () => streamSound.available(),
+        processSound: () => processSound.available(),
         listGames: () => gameCapture.listGames(),
     });
     setUpPermissions();
@@ -645,6 +672,7 @@ function start() {
         globalShortcut.unregisterAll();
         pushToTalk.stop();
         streamSound.stopNow();
+        processSound.stop();
     });
 }
 

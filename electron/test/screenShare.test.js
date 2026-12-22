@@ -16,7 +16,7 @@ const SOURCES = [
     { id: 'window:12:0', name: 'Notes', thumbnail: image('w12'), appIcon: image('n') },
 ];
 
-function setUp({ platform = 'win32', clock = { t: 1000 }, deviceSound } = {}) {
+function setUp({ platform = 'win32', clock = { t: 1000 }, deviceSound, processSound } = {}) {
     const asked = [];
     const desktopCapturer = {
         getSources: async (options) => {
@@ -25,7 +25,7 @@ function setUp({ platform = 'win32', clock = { t: 1000 }, deviceSound } = {}) {
         },
     };
     const share = createScreenShare({
-        desktopCapturer, platform, origin: ORIGIN, ownSourceId: () => 'window:11:0', now: () => clock.t, deviceSound,
+        desktopCapturer, platform, origin: ORIGIN, ownSourceId: () => 'window:11:0', now: () => clock.t, deviceSound, processSound,
     });
     return { share, asked, clock };
 }
@@ -105,6 +105,21 @@ describe('screen sharing (screenShare.js)', () => {
         const plainPulse = setUp({ platform: 'linux', deviceSound: async () => false });
         expect(await plainPulse.share.listSources()).toMatchObject({ canShareSound: false, soundFrom: null });
         expect(await setUp().share.listSources()).toMatchObject({ soundFrom: 'system' });
+    });
+
+    it('on Windows with our helper, records the sound itself: a window\'s program, or a screen without the app', async () => {
+        const { share } = setUp({ processSound: () => true });
+        expect(await share.listSources()).toMatchObject({ canShareSound: true, soundFrom: 'process' });
+        share.choose('window:12:0', true);
+        expect(share.soundTarget()).toEqual({ kind: 'window', hwnd: '12' });
+        // getDisplayMedia gets no sound: Chromium's loopback carried the call's voices.
+        expect(answer(share, request())).toEqual({ video: { id: 'window:12:0', name: 'Notes' } });
+        share.choose('screen:0:0', true);
+        expect(share.soundTarget()).toEqual({ kind: 'screen' });
+        share.choose('screen:0:0', false);
+        expect(share.soundTarget()).toBeNull();
+        share.choose('window:99:0', true);
+        expect(share.soundTarget()).toBeNull();
     });
 
     it('refuses without a pick, a pick it never listed, our own window, or a stale pick', async () => {

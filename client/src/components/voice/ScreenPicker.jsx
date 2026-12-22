@@ -73,7 +73,7 @@ export default function ScreenPicker({ onClose }) {
       return;
     }
     onClose();
-    startScreenShare({ audio: audio && canShareSound, deviceSound: soundFrom === 'device', game });
+    startScreenShare({ audio: audio && canShareSound, soundFrom, game });
   };
 
   const tabs = [

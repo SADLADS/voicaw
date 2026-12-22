@@ -3,7 +3,7 @@ import { ALWAYS_OPEN_DB } from './noise/gate';
 import { isPushToTalkKey } from './pushToTalkKeys';
 import { isStreamSoundDevice } from './deviceStreamSound';
 import { t } from '../i18n';
-import { isMobileDevice } from '../utils/presence';
+import { isIOSDevice, isMobileDevice } from '../utils/presence';
 
 // Voice settings on this device (Settings → Voice & video, localStorage `audioSettings`):
 // which microphone and speakers, their volumes, what's done to the microphone (echo
@@ -144,16 +144,19 @@ export const gateOptions = (s = settings) => (s.inputMode === 'pushToTalk'
   ? { auto: false, thresholdDb: ALWAYS_OPEN_DB }
   : { auto: s.autoSensitivity, thresholdDb: s.sensitivity });
 
-// The speakers, for setSinkId ('' is the default).
-export const outputSinkId = (s = settings) => s.outputDeviceId || '';
+// The speakers, for setSinkId ('' is the default; always on iPhones, see canChooseOutput).
+export const outputSinkId = (s = settings) => (isIOSDevice() ? '' : s.outputDeviceId || '');
 
 // Phones and tablets always use their default microphone (the system switches it to a
 // headset by itself), so there's nothing to choose, and one chosen before is ignored.
 export const canChooseInput = () => !isMobileDevice();
 
-// Can this browser choose where sound plays? (Not Safari, nor Firefox before 116.)
-export const canChooseOutput = () =>
-  typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+// Can this browser choose where sound plays? (Not Safari before 18.4, nor Firefox before 116.)
+// Not on iPhones and iPads: Safari can there since 18.4, but only for media elements, and
+// voices have to play through Web Audio (userVolumes.js canBoostVolume). iOS's own controls
+// choose the speaker or headset.
+export const canChooseOutput = () => !isIOSDevice()
+  && typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
 
 // A voice chain stage (voiceChain.js) at the input volume, kept current as it changes.
 const inputGains = new Set();
