@@ -17,6 +17,7 @@ js-sys = "0.3"
 url = "2"
 
 [profile.release]
-opt-level = "s"
+# (Smaller than "s" here as well as faster: npm run bench:search.)
+opt-level = 2
 lto = true
 codegen-units = 1

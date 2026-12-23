@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
-import { HAS, indexedWords, messageMatcher, searchHas, searchText, searchWords } from './messageSearch';
+import { HAS, indexedWords, indexMessage, messageMatcher, searchHas, searchText, searchWords } from './messageSearch';
 
 const require = createRequire(import.meta.url);
 const server = require('../../../server/searchText.js');
@@ -24,6 +24,7 @@ describe('messageSearch', () => {
     for (const content of SAMPLES) {
       expect(searchText(content)).toBe(server.searchText({ content }));
       expect(searchHas(content)).toBe(server.searchHas({ content }));
+      expect(indexMessage(content)).toEqual({ n: indexedWords(content), h: searchHas(content) });
     }
     expect(HAS).toEqual(server.HAS);
   });
@@ -57,6 +58,11 @@ describe('messageSearch', () => {
     expect(m({ mentions: [12] }, SAMPLES[1])).toBe(true);
     expect(m({ has: ['video'] }, SAMPLES[3])).toBe(true);
     expect(m({ has: ['video', 'link'] }, SAMPLES[3])).toBe(false);
+    // A stored segment, scanned as bytes, gives the same entries.
+    const entries = [entry('plain é \ud83c'), entry('"plain"\n', 2), entry('other')];
+    const found = messageMatcher({ content: 'plain' }).scan(new TextEncoder().encode(JSON.stringify(entries)));
+    expect([found.length, found.entry(0), found.entry(1)]).toEqual([2, entries[0], entries[1]]);
+    expect(() => messageMatcher({}).scan(new TextEncoder().encode('[{'))).toThrow();
     const at = (t) => ({ ...entry('hi'), t });
     expect(messageMatcher({ before_time: 2000 })(at(1999))).toBe(true);
     expect(messageMatcher({ before_time: 2000 })(at(2000))).toBe(false);

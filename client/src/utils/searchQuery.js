@@ -5,8 +5,10 @@
 // parseSearch turns it into the server's parameters (routes/guildSearch.js; the device's own
 // search of encrypted chats takes the same, services/searchIndex.js), with people and
 // channels as ids; searchSuggestions says what to offer while typing. `keys` (the filters
-// there are; DMs have no `in:`) and `hasValues` default to a guild's.
+// there are; DMs have no `in:`) and `hasValues` default to a guild's. Reading what's typed is
+// done by the Rust core (client/core/src/search.rs); finding people, channels and dates here.
 
+import core from '../core';
 import { t } from '../i18n';
 import { formatDate, parseDate } from './dateFormat';
 
@@ -14,14 +16,8 @@ export const SEARCH_KEYS = ['from', 'mentions', 'in', 'has', 'before', 'after'];
 
 export const HAS_VALUES = ['link', 'embed', 'file', 'image', 'video', 'sound', 'poll', 'forward'];
 
-const filterRe = (keys) => new RegExp(`(^|\\s)(${keys.join('|')}):("[^"]*"?|\\S*)`, 'gi');
-
-const unquote = (value) => value.replace(/^"/, '').replace(/"$/, '');
-
 // How a value is written in the box (quoted if it has spaces or quotes).
-export function quoteValue(value) {
-  return /[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value;
-}
+export const quoteValue = (value) => core.quoteValue(value);
 
 const lower = (s) => String(s ?? '').toLocaleLowerCase();
 
@@ -53,10 +49,10 @@ export function dateInsert(key, day) {
 export function parseSearch(query, { members = [], channels = [], keys = SEARCH_KEYS, hasValues = HAS_VALUES } = {}) {
   const params = { content: '', author_id: [], mentions: [], channel_id: [], has: [] };
   const problems = [];
-  const content = String(query ?? '').replace(filterRe(keys), (all, space, rawKey, rawValue) => {
-    const key = rawKey.toLowerCase();
-    const value = unquote(rawValue).trim();
-    if (!value) return space;
+  const [content, ...filters] = core.splitQuery(String(query ?? ''), keys);
+  params.content = content;
+  for (let i = 0; i < filters.length; i += 2) {
+    const [key, value] = [filters[i], filters[i + 1]];
     if (key === 'from' || key === 'mentions') {
       const member = findMember(value.replace(/^@/, ''), members);
       if (member) params[key === 'from' ? 'author_id' : 'mentions'].push(member.id);
@@ -81,9 +77,7 @@ export function parseSearch(query, { members = [], channels = [], keys = SEARCH_
     } else {
       problems.push(t('guilds.search.hasValues', { values: hasValues.join(', ') }));
     }
-    return space;
-  });
-  params.content = content.replace(/\s+/g, ' ').trim();
+  }
   for (const key of Object.keys(params)) {
     if (Array.isArray(params[key])) params[key] = [...new Set(params[key])];
   }
@@ -96,14 +90,10 @@ export function parseSearch(query, { members = [], channels = [], keys = SEARCH_
 // filters, for an empty box or a word that starts one), { kind: 'from' | 'mentions' | 'in' |
 // 'has' | 'before' | 'after', value } (values for that filter), or null. `start` is where that word begins.
 export function searchContext(text, caret = text.length, keys = SEARCH_KEYS) {
-  const before = text.slice(0, caret);
-  const start = before.search(/\S*$/);
-  const word = before.slice(start);
-  const filter = word.match(new RegExp(`^(${keys.join('|')}):(.*)$`, 'i'));
-  if (filter) return { kind: filter[1].toLowerCase(), value: unquote(filter[2]), start };
-  if (!word.trim()) return before.trim() ? null : { kind: 'keys', prefix: '', start };
-  const prefix = word.toLowerCase();
-  return keys.some((k) => k.startsWith(prefix)) ? { kind: 'keys', prefix, start } : null;
+  const context = core.searchContext(text.slice(0, caret), keys);
+  if (!context) return null;
+  const [kind, value, start] = context;
+  return kind === 'keys' ? { kind, prefix: value, start } : { kind, value, start };
 }
 
 const MAX_SUGGESTIONS = 8;

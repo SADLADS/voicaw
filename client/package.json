@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "pretest": "npm run build:core",
     "test": "vitest run",
+    "bench:search": "npm run build:core && node bench/search.mjs",
     "prebuild:android": "npm run build:core",
     "build:android": "cross-env ANDROID=true vite build --mode android"
   },

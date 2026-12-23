@@ -1,4 +1,4 @@
-import { indexedWords, messageMatcher, searchHas } from '../utils/messageSearch';
+import { indexMessage, messageMatcher } from '../utils/messageSearch';
 import { getPrivacyPrefs } from '../utils/privacy';
 
 // Searching DMs, group DMs and notes, which only the device can read (Search in encrypted
@@ -83,7 +83,6 @@ function indexKey() {
 }
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 // Binds a segment to its place, so one can't be passed off as another.
 const segmentData = (conv, from) => encoder.encode(`voicaw/search-segment/v${VERSION}\n${conv}\n${from}`);
 
@@ -95,11 +94,12 @@ async function sealSegment(conv, from, entries) {
   return { v: VERSION, iv, data };
 }
 
+// -> the segment's JSON, as bytes (messageMatcher's `scan` reads them).
 async function openSegment(conv, from, sealed) {
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: sealed.iv, additionalData: segmentData(conv, from) }, await indexKey(), sealed.data
   );
-  return JSON.parse(decoder.decode(plain));
+  return new Uint8Array(plain);
 }
 
 const loadMeta = async (conv) => (await withStores([META], 'readonly', (s) => s[META].get(conv))) ?? { segs: [] };
@@ -122,7 +122,7 @@ function checkAborted(signal) {
   if (signal?.aborted) throw new DOMException('Search cancelled', 'AbortError');
 }
 
-const toEntry = (e) => ({ ...e, n: indexedWords(e.p), h: searchHas(e.p) });
+const toEntry = (e) => ({ ...e, ...indexMessage(e.p) });
 
 // Reads the conversation's messages with ids in (low, high) (high: Infinity for the newest),
 // newest first, a page at a time, calling `onChunk({ from, to, rows, edited, entries })` for each
@@ -221,7 +221,7 @@ async function sync(source, { signal, onProgress }) {
 }
 
 // Reads the segments of `conv` in order (newest first if `desc`), a few at a time, calling
-// `visit(entries)` for each (entries newest first if `desc`).
+// `visit(bytes)` for each (openSegment).
 async function scanStored(conv, segs, desc, visit, signal) {
   const ordered = desc ? [...segs].reverse() : segs;
   for (let i = 0; i < ordered.length; i += READ_BATCH) {
@@ -238,8 +238,7 @@ async function scanStored(conv, segs, desc, visit, signal) {
     });
     for (const [j, seg] of batch.entries()) {
       if (!sealed[j]) continue;
-      const entries = await openSegment(conv, seg.f, sealed[j]);
-      visit(desc ? entries.reverse() : entries);
+      visit(await openSegment(conv, seg.f, sealed[j]));
     }
   }
 }
@@ -261,6 +260,13 @@ function collector(match, limit, keepLast = false) {
           found.push(entry);
         }
       }
+    },
+    // A stored segment (entries oldest first), newest first if `desc`: only what's kept is parsed.
+    visitStored(bytes, desc) {
+      const matches = match.scan(bytes);
+      const wanted = Math.min(matches.length, limit - found.length);
+      for (let i = 0; i < wanted; i += 1) found.push(matches.entry(desc ? matches.length - 1 - i : i));
+      total += matches.length;
     },
     result: () => ({ total, messages: keepLast ? found.reverse() : found }),
   };
@@ -292,7 +298,7 @@ export async function searchConversation(source, params, { sort = 'desc', limit 
   if (doSync) await sync(source, { signal, onProgress });
   const { segs } = await loadMeta(source.key);
   const found = collector(match, limit);
-  await scanStored(source.key, segs, desc, found.visit, signal);
+  await scanStored(source.key, segs, desc, (bytes) => found.visitStored(bytes, desc), signal);
   const { total, messages } = found.result();
   return { total, messages: messages.map(toMessage) };
 }
