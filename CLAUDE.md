@@ -162,7 +162,7 @@ elsewhere ("see Guilds", "see Polls"...) are headings in these files.
   voicaw.com.
 - `docs/decisions.md`: why things are the way they are, one dated entry per feature (what the
   user chose and what was dropped), and the known issues. Read the entries for your area first.
-- `docs/post-quantum.md`: the plan for post-quantum encryption (not built yet), and how existing
+- `docs/post-quantum.md`: post-quantum encryption: the plan, which steps are built, and how existing
   accounts and devices move over.
 - `docs/bots.md`: bots: applications and bot users, the developer portal, adding bots to guilds,
   Discord's REST API (`/api/v10`) and gateway (`/api/gateway`), ids and permission bits,

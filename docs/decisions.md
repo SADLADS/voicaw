@@ -548,7 +548,7 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   again, as iOS ignores media elements' volume; the cost is that Settings no longer offers a
   choice of speakers on iPhones and iPads (Web Audio can't follow it there). Not checked on a
   real iPhone yet.
-- **Post-quantum encryption** (planned 2026-12-23, not built; see `docs/post-quantum.md`): a hybrid of
+- **Post-quantum encryption** (planned 2026-12-23, being built in steps; see `docs/post-quantum.md`): a hybrid of
   P-256 and ML-KEM-768 for DMs, groups and calls. The user chose: a new recovery code for
   everyone who upgrades, a banner that can be dismissed and comes back weekly, an account
   switching only once all its devices from the last 30 days are ready, and `@noble/post-quantum`

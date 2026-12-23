@@ -1,7 +1,7 @@
-# Post-quantum encryption (plan, not built yet)
+# Post-quantum encryption (plan, being built)
 
-Status: plan, 2026-12-23. Nothing here is implemented. It replaces the design of 2026-12-03
-(branch `post-quantum-design`), keeping most of it; What changed says what and why. The user's
+Status, 2026-12-23: step 1 (the crypto module) is built and nothing uses it yet; the rest is a
+plan. It replaces the design of 2026-12-03 (branch `post-quantum-design`), keeping most of it; What changed says what and why. The user's
 decisions (2026-12-23) are at the end and in `docs/decisions.md`.
 
 ## Summary
@@ -66,7 +66,7 @@ Three random secrets per account, made on the device:
 - `selfSecret` (32 bytes): notes, dictionary, emoji usage.
 - `sigSeed` (32 bytes): an ML-DSA-65 key pair, for later.
 
-They go inside `private` in both backups, still `{v:1}`. Today's apps re-encrypt `private` whole
+They go inside `private` in both backups (as `private.pq`), still `{v:1}`. Today's apps re-encrypt `private` whole
 when a password changes, so an old app doesn't drop them. Only seeds are stored (public keys are
 recomputed), which keeps a backup well under the server's 4096-character limit.
 
@@ -89,7 +89,8 @@ and no sign of it found for Safari.
 - **Speed is no issue:** 0.3 ms per operation on polaris. A phone will be slower, but it's once per
   key, not per message.
 - **Not independently audited**, and it doesn't claim constant-time. The hybrid is the safety net:
-  if it fails, chats are as safe as today. Pin the exact version.
+  if it fails, chats are as safe as today. The exact version is pinned (0.7.1, from August 2026;
+  0.8's core was rewritten for speed in December). Read the changes before moving it.
 - **The seed is readable by page scripts**, unlike today's non-extractable keys. On its own it
   opens nothing, since the P-256 half stays non-extractable. Move to WebCrypto when it's there.
 
@@ -208,8 +209,12 @@ P-256 itself stays, as the other half of the hybrid, and for identity keys. That
 
 Each step is its own branch and release, and the app is fully usable between them.
 
-1. **Preparation.** The crypto module (keys, combiner, wraps) with fixed and NIST test vectors.
-   No visible change. Check that the Rust core (`rust-client`) can produce the same bytes.
+1. **Preparation** (built 2026-12-23, `client/src/services/postQuantum.js`): the account's secrets,
+   publishing and checking them, keys from `selfSecret`, and the hybrid wrap DMs and groups will
+   share. The app doesn't import it yet, so nothing changes for anyone. Tested against NIST's
+   vectors (`src/test/nistVectors.json`), a second implementation on Node's own ML-KEM, and a fixed
+   envelope every later version must open (`src/test/hybridWrapVector.json`; Rust's `ml-kem`,
+   `p256` and `hkdf` crates open it too, so the Rust core can take this over).
 2. **Reading.** Web, desktop and Android learn every new format; the server accepts longer wraps
    (200 characters at most now) and gets the tables. Nothing writes them yet. Wait until nearly all
    active sessions are on this version or later.
