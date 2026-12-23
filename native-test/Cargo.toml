@@ -1,0 +1,18 @@
+[package]
+name = "voicaw-native-test"
+version = "0.0.1"
+edition = "2024"
+description = "Throwaway: is a native Voicaw worth building? Measured against the Electron app."
+publish = false
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+gpui-component = "1.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+
+[workspace]
