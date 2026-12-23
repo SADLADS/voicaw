@@ -11,6 +11,7 @@ import { playSoundboardSound, previewSound, useSoundboard, useSoundboards } from
 import { PERMISSIONS, has } from '../../utils/permissions';
 import { placeMenu } from '../../utils/menuPlacement';
 import { errorMessage } from '../../utils/guildDisplay';
+import { useBackClosesWhile } from '../../hooks/useBackCloses';
 import { t } from '../../i18n';
 
 // The soundboard (like Discord's), opened from the voice controls while you're in one of a
@@ -19,7 +20,7 @@ import { t } from '../../i18n';
 // channel (Speak and Use Soundboard, not deafened), the speaker beside each playing it to you
 // alone (your join sound is chosen in your profile). Floating by `anchor` (a rect) on a computer, a
 // sheet from the bottom on a phone (`sheet`). Escape, or a click outside (but on `trigger`, the
-// button that opened it), closes it.
+// button that opened it), closes it; so does Back on a phone.
 export default function SoundboardPanel({ guildId, channelId, anchor, trigger = null, sheet = false, onClose }) {
   const voice = useVoice();
   const board = useSoundboard(guildId);
@@ -33,6 +34,8 @@ export default function SoundboardPanel({ guildId, channelId, anchor, trigger = 
   const [error, setError] = useState(null);
   const rootRef = useRef(null);
   const [position, setPosition] = useState({ left: anchor?.left ?? 0, top: anchor?.top ?? 0, visibility: 'hidden' });
+
+  useBackClosesWhile(sheet, onClose, 'voicawMenu');
 
   useLayoutEffect(() => {
     if (sheet || !anchor) return;

@@ -241,6 +241,54 @@ describe('useSwipePanes', () => {
     expect(window.history.state?.voicawPane).toBeUndefined();
     expect(window.history.state?.testPanel).toBeUndefined();
   });
+
+  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  // A person's menu in a chat: Message goes to another chat, then the menu closes.
+  it("puts a chat opened from a menu in the place of the chat under it", async () => {
+    const pane = start('/dm/1', { phone: true });
+    await act(async () => setPanel(true));
+    await act(async () => { navigate('/dm/2'); showContent(); setPanel(false); });
+    await wait(600);
+    expect(window.location.pathname).toBe('/dm/2');
+    expect(pane()).toBe('content');
+    expect(window.history.state.voicawPane).toBe('pushed');
+
+    await back();
+    expect(pane()).toBe('list');
+    expect(window.location.pathname).toBe('/dm/2');
+  });
+
+  it('does the same from a menu over the list', async () => {
+    const pane = start('/dm/1', { phone: true });
+    await act(async () => { showList(); });
+    await wait(50);
+    expect(pane()).toBe('list');
+    await act(async () => setPanel(true));
+    await act(async () => { navigate('/dm/2'); showContent(); setPanel(false); });
+    await wait(600);
+    expect(pane()).toBe('content');
+    await back();
+    await wait(50);
+    expect(pane()).toBe('list');
+    expect(window.location.pathname).toBe('/dm/2');
+    expect(window.history.state?.voicawOverlays).toBeUndefined();
+  });
+
+  it("goes past a closed menu's entry left under what it opened (a thread)", async () => {
+    const pane = start('/guild/5/6', { phone: true });
+    await act(async () => setPanel(true));
+    await act(async () => { navigate('/guild/5/6?thread=7'); setPanel(false); });
+    await wait(600);
+    expect(window.location.search).toBe('?thread=7');
+    await back();
+    await wait(50);
+    expect(window.location.search).toBe('');
+    expect(window.history.state?.voicawOverlays).toBeUndefined();
+    expect(pane()).toBe('content');
+    await back();
+    expect(pane()).toBe('list');
+  });
 });
 
 describe('useSwipePanes swipe', () => {

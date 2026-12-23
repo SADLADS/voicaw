@@ -238,7 +238,7 @@
   `components/ContextMenu.jsx` draws them (items with icons, hints, ticks, disabled items and
   submenus, and an optional `header` above them;
   floating by the pointer with submenus beside it on a computer, hover/click/arrow keys; a
-  bottom sheet on a phone where a submenu replaces it, with Back). Picking an item closes the
+  bottom sheet on a phone where a submenu replaces it, with Back; the phone's back button closes it). Picking an item closes the
   menu as soon as it's done; Copy … items (text, links, pictures, ids) just close it, with no
   "Copied" message (only a failure shows, in the menu). Channels, categories, the
   channel list's empty space and guild icons have one (see `docs/guilds.md`), and so do
@@ -584,7 +584,14 @@
   themselves in `history.state.voicawOverlays`, and going to the list (a swipe, the arrow) goes
   back past them in one step, closing them. A panel closed some other way takes its entry out
   after 400 ms, so a tap outside the emoji panel (which closes it on mousedown) that lands on +
-  or the arrow still finds history as it was (`e2e/composerback.mjs`). Every chat's header (DM, group DM, bot DM, notes, guild channel) starts with a back arrow
+  or the arrow still finds history as it was (`e2e/composerback.mjs`). The phone's menus do the
+  same (2026-12-23, `e2e/menuback.mjs`): every bottom sheet (a held message's actions,
+  `ContextMenu`'s sheets, a person's volume, the soundboard), a guild's header menu, your own menu
+  and a channel's mute menu; Back in a submenu goes to its menu. A new one calls
+  `useBackClosesWhile`. The entries are kept in `utils/overlayHistory.js`: one left under what a
+  menu's item opened (a thread, Settings) is gone past when Back reaches it, and a menu's item
+  that goes to another chat (a person's Message) replaces the chat under the menu, not just the
+  menu's entry (`settleReplaced`). Every chat's header (DM, group DM, bot DM, notes, guild channel) starts with a back arrow
   on phones (`PaneBackButton`, like Discord's): it shows the chat can be swiped away, and
   pressing it slides to the list the same way (`showList()`); threads and voice channels' chat
   have their own, back to their channel. Open the chat from elsewhere with `showContent()`

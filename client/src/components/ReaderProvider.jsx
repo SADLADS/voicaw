@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { ReaderContext } from '../contexts';
+import { closedOnTop, pushOverlay } from '../utils/overlayHistory';
 
 // The readers and everything they need (a book's parser and DOMPurify; PDF.js) load only when
 // the first book or PDF is opened.
@@ -18,13 +19,13 @@ export default function ReaderProvider({ children }) {
 
   const openReader = useCallback((next) => {
     const opened = Date.now();
-    window.history.pushState({ ...window.history.state, [HISTORY_MARK]: opened }, '');
+    pushOverlay(HISTORY_MARK, opened);
     setOpen({ ...next, opened });
   }, []);
 
   const opened = open?.opened;
   const close = useCallback(() => {
-    if (opened && window.history.state?.[HISTORY_MARK] === opened) window.history.back(); // popstate closes it
+    if (opened && window.history.state?.[HISTORY_MARK] === opened) window.history.go(-1 - closedOnTop()); // popstate closes it
     else setOpen(null);
   }, [opened]);
 

@@ -39,6 +39,7 @@ import LeaderboardDialog from './LeaderboardDialog';
 import { levelsOn } from '../../utils/levels';
 import ChannelMenu from './ChannelMenu';
 import ContextMenu from '../ContextMenu';
+import { useBackClosesWhile } from '../../hooks/useBackCloses';
 import { useLongPress } from '../../hooks/useLongPress';
 import CategoryMenu from './CategoryMenu';
 import CloneChannelDialog from './CloneChannelDialog';
@@ -164,7 +165,8 @@ export default function GuildSidebar({ guild, user }) {
     }, { replace: true });
   }, [hasGuild, eventParam, onParam, setSearchParams]);
 
-  // The menu closes on any click outside it.
+  // The menu closes with Back on a phone, and on any click outside it.
+  useBackClosesWhile(isMobile && menuOpen, () => setMenuOpen(false), 'voicawMenu');
   useEffect(() => {
     if (!menuOpen) return undefined;
     const close = (e) => {

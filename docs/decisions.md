@@ -556,6 +556,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   later by their authors' apps, so the old formats can be removed once everyone on live has
   switched. Dropped: deriving the new keys from the identity key (a quantum computer could derive
   them too).
+- **Back closes menus on phones** (2026-12-23, see the phone panes in `docs/client.md`): the user asked
+  that Back close a held message's menu, and other menus like it, instead of leaving the chat. In a
+  submenu it goes back to the menu first. Dialogs and the full profile are as before.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

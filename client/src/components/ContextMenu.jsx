@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { faCheck, faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { errorMessage } from '../utils/guildDisplay';
 import { placeMenu as place } from '../utils/menuPlacement';
+import { useBackClosesWhile } from '../hooks/useBackCloses';
 import { t } from '../i18n';
 
 const ITEMS = '[role^="menuitem"]:not([disabled])';
@@ -17,13 +18,16 @@ const ITEMS = '[role^="menuitem"]:not([disabled])';
 // menu as soon as it's done, with nothing to say so (a Copy … item just closes it); if it
 // throws, the error shows in the menu instead.
 // `header` (desktop) goes above the items, e.g. a message's quick reactions. Escape, or a
-// click outside, closes it.
+// click outside, closes it; on a phone, Back does (from a submenu, back to the menu).
 // `overViewer`: shown over the full-screen image viewer (which sits above everything else).
 export default function ContextMenu({ title, label, items, header = null, anchor, sheet = false, overViewer = false, onClose }) {
   const rootRef = useRef(null);
   const [submenu, setSubmenu] = useState(null); // { key, anchor (desktop: the item's rect) }
   const [error, setError] = useState(null);
   const open = submenu && items.find((item) => item.key === submenu.key)?.submenu;
+
+  useBackClosesWhile(sheet, onClose, 'voicawMenu');
+  useBackClosesWhile(sheet && Boolean(open), () => setSubmenu(null), 'voicawSubmenu');
 
   // `fromKeyboard`: Enter, Space or → (the submenu then takes the focus).
   async function pick(item, target, fromKeyboard = false, event = undefined) {

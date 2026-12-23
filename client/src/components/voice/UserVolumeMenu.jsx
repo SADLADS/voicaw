@@ -5,12 +5,13 @@ import '../../assets/css/voice.css';
 import { DEFAULT_USER_VOLUME, maxUserVolume, setUserVolume, useUserVolume } from '../../voice/userVolumes';
 import { placeMenu } from '../../utils/menuPlacement';
 import { apiId } from '../../utils/copyId';
+import { useBackClosesWhile } from '../../hooks/useBackCloses';
 import { t } from '../../i18n';
 
 // How loud one person is on this device (Discord's User Volume), 0–200% (100% where voices
 // can't be boosted, userVolumes.js `maxUserVolume`): a slider floating by
 // `anchor` (a rect) on a computer, a sheet from the bottom on a phone (`sheet`). Changes apply
-// at once. Escape, or a click outside, closes it. Copy User ID beside Reset, as right-clicking
+// at once. Escape, or a click outside (Back, on a phone), closes it. Copy User ID beside Reset, as right-clicking
 // someone elsewhere has it.
 export default function UserVolumeMenu({ userId, name, anchor, sheet = false, onClose }) {
   const volume = useUserVolume(userId);
@@ -23,6 +24,8 @@ export default function UserVolumeMenu({ userId, name, anchor, sheet = false, on
   const touchedHere = useRef(false);
   const sliderRef = useRef(null);
   const [position, setPosition] = useState({ left: anchor?.left ?? 0, top: anchor?.bottom ?? 0, visibility: 'hidden' });
+
+  useBackClosesWhile(sheet, onClose, 'voicawMenu');
 
   useLayoutEffect(() => {
     if (sheet || !anchor) return;
