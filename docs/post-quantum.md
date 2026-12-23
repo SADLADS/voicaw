@@ -1,8 +1,8 @@
 # Post-quantum encryption (plan, not built yet)
 
 Status: plan, 2026-12-23. Nothing here is implemented. It replaces the design of 2026-12-03
-(branch `post-quantum-design`), keeping most of it; What changed says what and why. The
-decisions it needs are at the end; once made they go in `docs/decisions.md`.
+(branch `post-quantum-design`), keeping most of it; What changed says what and why. The user's
+decisions (2026-12-23) are at the end and in `docs/decisions.md`.
 
 ## Summary
 
@@ -15,7 +15,8 @@ Yes, it's possible, without new accounts, "key changed" warnings or losing any h
   nothing recorded today is at risk from waiting.
 - **What people notice:** typing their password once on each logged-in device, and saving one new
   recovery code. Until they do, everything works as it does now.
-- **What it can't fix:** messages already sent. Anyone who has already copied them can keep them.
+- **Old messages** move to the new format afterwards, so support for the old one can be removed.
+  That can't protect copies someone has already taken.
 
 ## What's exposed
 
@@ -107,7 +108,7 @@ epoch key, as groups have:
 
 Messages are `v3.<epoch>.<base64>`, with the epoch in the additional data. Reactions, link previews
 and call keys use the epoch of their message or call, and attachments follow from the message.
-Old `v1.` and `v2.` messages are read with the old key for good.
+Old `v1.` and `v2.` messages are read with the old key until they've been moved (Old messages).
 
 A new epoch is made when either person's keys change. This isn't forward secrecy: someone who gets
 your private keys can still read the history, as today.
@@ -123,7 +124,7 @@ protection until they are, and the members panel says so.
 ### Notes, dictionary, emoji usage
 
 Keys come from `selfSecret` with HKDF. The dictionary and emoji usage move at their next save. New
-notes use the new key; a device can re-encrypt the old ones quietly, since nobody else reads them.
+notes use the new key; the old ones move with Old messages.
 
 ### Notifications
 
@@ -166,6 +167,43 @@ devices drop out on their own. An account can also switch at once from Settings 
 server refuses old envelopes for it, and old group wraps while all members are ready. Otherwise an
 out-of-date app or a dishonest server could undo it.
 
+## Old messages
+
+Decided 2026-12-23: old messages stay as they are at first and move later, so that the old formats
+can be dropped once everyone on live has switched. This also takes the old ciphertext out of the
+live database, so a *later* leak doesn't expose it. It does nothing about copies already taken.
+
+**Who converts:** your own app re-encrypts what *you* wrote (messages, reactions, link previews,
+earlier versions in the edit history), slowly, in the background, once the chat has moved. An author can
+already edit their messages, so this gives nobody a new power. Letting either person convert the
+whole chat would be quicker, but then a contact could rewrite your words.
+
+**How:**
+- A route of its own takes a batch of the caller's rows and replaces only old envelopes with new
+  ones, once each, and only if the row hasn't changed since it was read. It isn't an edit: no
+  "edited" mark, notification, unread count or edit-history entry.
+- The device opens the new envelope again and compares it with the original before sending it. It
+  can stop and carry on at any time. A row that won't decrypt is left alone and counted.
+- The message header is marked as converted, with the row's original time. Messages from before headers
+  gain no proof they never had: the mark only says what the author's device was shown.
+- **Groups:** message keys there are random, so each member first replaces their own old key wraps
+  with hybrid ones. Messages in the oldest formats are then converted (and signed) by their authors.
+- Back up the database first. The nightly backup keeps one copy, but the machine's daily, weekly
+  and monthly backups hold the old ciphertext until they expire.
+
+**People who never come back:** for a deleted account, the other person's app converts the messages,
+as they're the only reader left. For an account that's merely away, the old code waits. The admin page
+counts what's left (accounts not upgraded, old rows by kind; numbers only), which is what "everyone
+has switched" is judged by.
+
+**Removing the old code**, once the count is zero or you decide what's left can be given up:
+1. Stop accepting old formats from apps, and require the upgrade at login.
+2. A release later, remove reading `v1.`/`v2.` messages, old group wraps, and the old notes,
+   dictionary and emoji keys, with the converter last. **This can't be undone:** any row still in an old
+   format becomes unreadable, so it needs its own go-ahead with the numbers in front of you.
+
+P-256 itself stays, as the other half of the hybrid, and for identity keys. That isn't leftover support.
+
 ## Steps
 
 Each step is its own branch and release, and the app is fully usable between them.
@@ -182,7 +220,9 @@ Each step is its own branch and release, and the app is fully usable between the
 5. **Groups** write hybrid wraps, behind the same setting.
 6. **Finish.** Settings → Privacy shows whether your account, and each chat, is upgraded. Update the
    privacy policy, the docs and all four languages (each step does its own part too).
-7. **Later: signatures.** ML-DSA-65 beside ECDSA for the membership log, group messages and names
+7. **Old messages.** Convert them once steps 4 and 5 have settled, your own chats first.
+8. **Remove the old formats**, when the counts allow it and you say so.
+9. **Later: signatures.** ML-DSA-65 beside ECDSA for the membership log, group messages and names
    (3309 bytes each instead of 64, so it needs a design of its own), then a new safety number, and
    desktop update signatures.
 
@@ -198,8 +238,7 @@ last release's client against the new server.
 
 ## Not covered
 
-- **Messages already sent.** Re-encrypting them would only help against a *future* leak of the
-  database, and needs the server to accept rewritten history.
+- **Copies already taken** of messages sent before the switch. Converting them can't reach those.
 - **OPAQUE** (login). No post-quantum version is ready: the IETF work (`draft-vos-cfrg-pqpake`) is
   a different protocol and still a draft. The server's operator can already try to guess passwords
   against its own records; a quantum computer could let others who recorded a login do so too. A
@@ -208,17 +247,16 @@ last release's client against the new server.
   depend on it, since their media is encrypted with the call key.
 - **The web app's code**, delivered by the server, stays the gap it was.
 
-## Decisions needed
+## Decisions (the user, 2026-12-23)
 
-1. **Recovery codes:** everyone who upgrades gets a new one. *Recommended: yes*, there's no safe way
-   round it. The old code stops working when the new one is saved.
-2. **The banner:** dismissible, or required after some date? *Recommended: dismissible, coming back
-   weekly.* Chats with people who ignore it stay as they are.
-3. **When an account switches:** once all its devices from the last 30 days are ready, or as soon as
-   the first is? *Recommended: all of them.* Slower, but nobody finds unreadable messages on a phone.
-4. **Library:** `@noble/post-quantum` now, or wait for WebCrypto? *Recommended: now*; every month of
-   waiting is another month of messages that can be harvested.
-5. **Old DMs and group messages:** leave them, or re-encrypt? *Recommended: leave them.*
+1. Everyone who upgrades gets a **new recovery code**; the old one stops working once it's saved.
+2. The banner is **dismissible** and comes back weekly.
+3. An account switches once **all its devices** used in the last 30 days are ready.
+4. **`@noble/post-quantum` now**, not waiting for WebCrypto.
+5. Old messages are **left for now and converted later**, to drop support for the old formats once
+   everyone on live has switched.
+
+Still open, for step 8: what to do about accounts that never come back.
 
 ## Sources
 
