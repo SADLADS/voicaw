@@ -1,11 +1,11 @@
-import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import core from '../core';
 import { fromBase64, toBase64 } from './encryptionService';
 
 // Post-quantum keys and key wrapping (docs/post-quantum.md). Nothing in the app uses this yet.
 //
-// The only file that imports the ML-KEM / ML-DSA library, so it can be swapped for WebCrypto's
-// once browsers have it (the seeds here are the "raw-seed" format WebCrypto imports).
+// ML-KEM and ML-DSA themselves are the Rust core's (client/core/src/post_quantum.rs). This is the
+// only file that uses them, so they can be swapped for WebCrypto's once browsers have it (the
+// seeds here are the "raw-seed" format WebCrypto imports).
 //
 // Everything is hybrid: a wrapped key is only open to someone who breaks both P-256 and
 // ML-KEM-768. For that to hold, the secrets here must be random. Never derive one from a P-256
@@ -104,8 +104,8 @@ export function pqSecretsIn(userKeys) {
 // What's published for them: { kemKey, sigKeyHash } (base64). The ML-DSA key is only published
 // as its hash for now: enough for contacts to remember which one is yours.
 export async function pqPublicKeys(secrets) {
-  const kemKey = ml_kem768.keygen(bytesOf(secrets.kemSeed, KEM_SEED_BYTES, 'ML-KEM seed')).publicKey;
-  const sigKey = ml_dsa65.keygen(bytesOf(secrets.sigSeed, SIG_SEED_BYTES, 'ML-DSA seed')).publicKey;
+  const kemKey = core.kemPublicKey(bytesOf(secrets.kemSeed, KEM_SEED_BYTES, 'ML-KEM seed'));
+  const sigKey = core.dsaPublicKey(bytesOf(secrets.sigSeed, SIG_SEED_BYTES, 'ML-DSA seed'));
   return { kemKey: toBase64(kemKey), sigKeyHash: toBase64(await sha256(sigKey)) };
 }
 
@@ -185,9 +185,10 @@ export async function wrapKeyHybrid(keyBytes, { myEncryptionPrivateKey, myEncryp
   if (!(keyBytes instanceof Uint8Array) || keyBytes.length !== WRAPPED_KEY_BYTES) throw new Error('Invalid key to wrap');
   if (!context) throw new Error('Missing context');
   const kemKey = bytesOf(memberKemKey, KEM_KEY_BYTES, 'ML-KEM key');
-  const { cipherText, sharedSecret } = ml_kem768.encapsulate(kemKey);
+  const made = core.kemEncapsulate(kemKey);
+  const cipherText = made.subarray(0, KEM_CIPHERTEXT_BYTES);
   const key = await hybridWrappingKey({
-    kemSecret: sharedSecret,
+    kemSecret: made.subarray(KEM_CIPHERTEXT_BYTES),
     myEncryptionPrivateKey,
     theirEncryptionKey: memberEncryptionKey,
     creatorEncryptionKey: myEncryptionKey,
@@ -210,15 +211,15 @@ export async function unwrapKeyHybrid(envelope, { myEncryptionPrivateKey, myEncr
   if (!context) throw new Error('Missing context');
   const bytes = bytesOf(envelope.slice(HYBRID_WRAP_PREFIX.length), HYBRID_WRAP_BYTES, 'key envelope');
   const kemCiphertext = bytes.subarray(0, KEM_CIPHERTEXT_BYTES);
-  const { publicKey, secretKey } = ml_kem768.keygen(bytesOf(kemSeed, KEM_SEED_BYTES, 'ML-KEM seed'));
+  const seed = bytesOf(kemSeed, KEM_SEED_BYTES, 'ML-KEM seed');
   // A wrong ciphertext gives a wrong secret rather than an error (FIPS 203); AES-GCM refuses it.
   const key = await hybridWrappingKey({
-    kemSecret: ml_kem768.decapsulate(kemCiphertext, secretKey),
+    kemSecret: core.kemDecapsulate(seed, kemCiphertext),
     myEncryptionPrivateKey,
     theirEncryptionKey: creatorEncryptionKey,
     creatorEncryptionKey,
     memberEncryptionKey: myEncryptionKey,
-    memberKemKey: publicKey,
+    memberKemKey: core.kemPublicKey(seed),
     kemCiphertext,
     context,
   });

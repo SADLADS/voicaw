@@ -1,8 +1,7 @@
 import { Buffer } from 'node:buffer';
 import crypto_ from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import core from '../core';
 import nist from '../test/nistVectors.json';
 import vector from '../test/hybridWrapVector.json';
 import {
@@ -51,35 +50,25 @@ const openAs = (me, from, envelope, context, other = {}) => unwrapKeyHybrid(enve
   ...other,
 });
 
-describe('the library against NIST vectors', () => {
-  it('makes ML-KEM-768 keys', () => {
-    for (const t of nist.kemKeygen) {
-      const seed = new Uint8Array([...fromBase64(t.d), ...fromBase64(t.z)]);
-      expect(toBase64(ml_kem768.keygen(seed).publicKey)).toBe(t.ek);
-    }
+// (Against all of NIST's vectors: `cargo test`, client/core/src/post_quantum.rs.)
+describe("the Rust core's ML-KEM and ML-DSA", () => {
+  it('make the keys NIST has', () => {
+    const [kem] = nist.kemKeygen;
+    expect(toBase64(core.kemPublicKey(new Uint8Array([...fromBase64(kem.d), ...fromBase64(kem.z)])))).toBe(kem.ek);
+    const [dsa] = nist.dsaKeygen;
+    expect(toBase64(core.dsaPublicKey(fromBase64(dsa.seed)))).toBe(dsa.pk);
   });
 
-  it('encapsulates', () => {
-    for (const t of nist.kemEncapsulate) {
-      const { cipherText, sharedSecret } = ml_kem768.encapsulate(fromBase64(t.ek), fromBase64(t.m));
-      expect([toBase64(cipherText), toBase64(sharedSecret)]).toEqual([t.c, t.k]);
-    }
-  });
-
-  it('decapsulates, with the right secret for a changed ciphertext too', () => {
-    expect(new Set(nist.kemDecapsulate.map((t) => t.reason)).size).toBe(2);
-    for (const t of nist.kemDecapsulate) {
-      expect(toBase64(ml_kem768.decapsulate(fromBase64(t.c), fromBase64(t.dk)))).toBe(t.k);
-    }
-  });
-
-  it('refuses malformed public keys', () => {
-    expect(nist.kemBadKeys.length).toBeGreaterThan(0);
-    for (const t of nist.kemBadKeys) expect(() => ml_kem768.encapsulate(fromBase64(t.ek))).toThrow();
-  });
-
-  it('makes ML-DSA-65 keys', () => {
-    for (const t of nist.dsaKeygen) expect(toBase64(ml_dsa65.keygen(fromBase64(t.seed)).publicKey)).toBe(t.pk);
+  it('make a new secret every time, and refuse what is malformed', () => {
+    const seed = random(64);
+    const key = core.kemPublicKey(seed);
+    const [one, two] = [core.kemEncapsulate(key), core.kemEncapsulate(key)];
+    expect(one).not.toEqual(two);
+    expect(core.kemDecapsulate(seed, one.subarray(0, KEM_CIPHERTEXT_BYTES))).toEqual(one.slice(KEM_CIPHERTEXT_BYTES));
+    for (const t of nist.kemBadKeys) expect(() => core.kemEncapsulate(fromBase64(t.ek))).toThrow('Invalid ML-KEM key');
+    expect(() => core.kemPublicKey(random(63))).toThrow();
+    expect(() => core.kemDecapsulate(seed, random(10))).toThrow();
+    expect(() => core.dsaPublicKey(random(31))).toThrow();
   });
 });
 
@@ -218,7 +207,7 @@ describe('hybrid key wrapping', () => {
   });
 });
 
-// The format written out again with Node's own crypto (OpenSSL's ML-KEM, not the library), so a
+// The format written out again with Node's own crypto (OpenSSL's ML-KEM, not the core's), so a
 // mistake shared by wrap and unwrap shows, and a fixed envelope, so the format can't change
 // without a test failing: envelopes made with it will be in the database.
 describe('the format', () => {

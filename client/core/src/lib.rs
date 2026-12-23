@@ -4,11 +4,13 @@
 
 pub mod json;
 pub mod link_cleaner;
+pub mod post_quantum;
 pub mod search;
 
 use js_sys::{Array, Function, Reflect, RegExp};
 use link_cleaner::{Param, ParamSpec, ParsedUrl, Pattern, Rule, Rules};
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
 
 #[wasm_bindgen]
 extern "C" {
@@ -224,4 +226,41 @@ pub fn search_context(before: &str, keys: Vec<String>) -> Option<Array> {
 #[wasm_bindgen(js_name = quoteValue)]
 pub fn quote_value(value: &str) -> String {
     search::quote_value(value).into_owned()
+}
+
+// ---------------------------------------------------------------- post_quantum.rs
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_namespace = crypto, js_name = getRandomValues)]
+    fn fill_random(bytes: &mut [u8]) -> Result<(), JsValue>;
+}
+
+// (Secrets are taken as a Vec, not a slice, to wipe the copy wasm-bindgen made of them.)
+
+#[wasm_bindgen(js_name = kemPublicKey)]
+pub fn kem_public_key(seed: Vec<u8>) -> Result<Vec<u8>, JsError> {
+    post_quantum::kem_public_key(&Zeroizing::new(seed)).ok_or_else(|| JsError::new("Invalid ML-KEM seed"))
+}
+
+/// The ciphertext (1088 bytes), then the secret (32).
+#[wasm_bindgen(js_name = kemEncapsulate)]
+pub fn kem_encapsulate(public_key: &[u8]) -> Result<Vec<u8>, JsValue> {
+    let mut random = Zeroizing::new([0; 32]);
+    fill_random(&mut *random)?;
+    let mut made =
+        post_quantum::kem_encapsulate(public_key, &random).ok_or_else(|| JsError::new("Invalid ML-KEM key"))?;
+    Ok(std::mem::take(&mut *made))
+}
+
+#[wasm_bindgen(js_name = kemDecapsulate)]
+pub fn kem_decapsulate(seed: Vec<u8>, ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+    let mut secret = post_quantum::kem_decapsulate(&Zeroizing::new(seed), ciphertext)
+        .ok_or_else(|| JsError::new("Invalid ML-KEM seed or ciphertext"))?;
+    Ok(std::mem::take(&mut *secret))
+}
+
+#[wasm_bindgen(js_name = dsaPublicKey)]
+pub fn dsa_public_key(seed: Vec<u8>) -> Result<Vec<u8>, JsError> {
+    post_quantum::dsa_public_key(&Zeroizing::new(seed)).ok_or_else(|| JsError::new("Invalid ML-DSA seed"))
 }

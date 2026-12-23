@@ -6,8 +6,10 @@
   the client is moving to Rust a piece at a time. The user chose incremental over a rewrite of
   the UI: logic moves into a Rust crate compiled to WebAssembly and called from the React app,
   each step tested and mergeable while React keeps shipping; when screens move too it will be
-  with Leptos (chosen the same day). Done so far: `utils/linkCleaner.js` (tracking parameters,
-  `core/src/link_cleaner.rs`).
+  with Leptos (chosen the same day). Done so far (`core/src/`):
+    `link_cleaner.rs` (`utils/linkCleaner.js`), `search.rs` with `json.rs` (`utils/messageSearch.js`
+    and the search box's language in `utils/searchQuery.js`) and `post_quantum.rs` (ML-KEM and ML-DSA
+    for `services/postQuantum.js`).
   - Each port keeps its JavaScript module as a thin wrapper with the same exports, so importers
     and their tests don't change. Logic is plain Rust, generic over what the page provides
     (`Pattern`: the page's `RegExp` and `URL`), so `cargo test` checks it natively with
@@ -23,7 +25,12 @@
     too old for current crates); wasm-bindgen's CLI must match `Cargo.lock`. CI installs it
     (`desktop-release.yml`). In `core/`: `cargo test`, `cargo clippy --all-targets -- -D
     warnings`, `cargo fmt`. A single Vitest file run by hand needs `npm run build:core` first.
-  - Objects handed to JavaScript (`LinkRules`) are freed when collected (`--weak-refs`).
+  - Calls into Rust cost more than most small functions (every string is copied), so hand over
+    big pieces of work: search scans a whole stored segment as bytes. Measure before and after
+    (`npm run bench:search`).
+  - The service worker can't use the core (it can't wait for it to load), so what it imports
+    stays JavaScript: `encryptionService.js`, `groupCrypto.js`.
+  - Objects handed to JavaScript (`LinkRules`, `SearchMatcher`) are freed when collected (`--weak-refs`).
 - Icons are Font Awesome's solid set drawn by `components/Icon.jsx` (`<Icon icon={faX} />`, the
   same props and markup as their `FontAwesomeIcon`, checked by `Icon.test.jsx`; their CSS is
   loaded first in `main.jsx`). Their own component built each icon through the library's whole

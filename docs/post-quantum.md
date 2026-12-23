@@ -82,15 +82,19 @@ today's apps ignore extra fields), so a contact who sees the hash but no key is 
 
 ### Library
 
-`@noble/post-quantum`, behind one small module so it can be swapped. WebCrypto's ML-KEM isn't
+RustCrypto's `ml-kem` and `ml-dsa` crates, in the Rust core (`client/core/src/post_quantum.rs`; until
+2026-12-23 it was `@noble/post-quantum`), behind one small module so they can be swapped. WebCrypto's ML-KEM isn't
 usable yet: absent in the Chrome 153 our browser checks use, behind a preference in Firefox 157,
 and no sign of it found for Safari.
 
-- **Speed is no issue:** 0.3 ms per operation on polaris. A phone will be slower, but it's once per
-  key, not per message.
-- **Not independently audited**, and it doesn't claim constant-time. The hybrid is the safety net:
-  if it fails, chats are as safe as today. The exact version is pinned (0.7.1, from August 2026;
-  0.8's core was rewritten for speed in December). Read the changes before moving it.
+- **Speed is no issue:** about 0.1 ms per operation on polaris (0.3 ms with the JavaScript). A phone will
+  be slower, but it's once per key, not per message.
+- **Not independently audited**, as the JavaScript library wasn't. The crates are written to be
+  constant-time, which JavaScript can't be, though a browser's WebAssembly compiler doesn't promise to
+  keep that. The hybrid is the safety net: if it fails, chats are as safe as today. The exact versions
+  are pinned (`Cargo.toml`). Read the changes and RUSTSEC's advisories before moving them.
+- **Only ML-KEM and ML-DSA are in Rust.** The P-256 and AES keys stay WebCrypto's: Rust would need the
+  raw keys, which today no script can read.
 - **The seed is readable by page scripts**, unlike today's non-extractable keys. On its own it
   opens nothing, since the P-256 half stays non-extractable. Move to WebCrypto when it's there.
 
@@ -213,8 +217,8 @@ Each step is its own branch and release, and the app is fully usable between the
    publishing and checking them, keys from `selfSecret`, and the hybrid wrap DMs and groups will
    share. The app doesn't import it yet, so nothing changes for anyone. Tested against NIST's
    vectors (`src/test/nistVectors.json`), a second implementation on Node's own ML-KEM, and a fixed
-   envelope every later version must open (`src/test/hybridWrapVector.json`; Rust's `ml-kem`,
-   `p256` and `hkdf` crates open it too, so the Rust core can take this over).
+   envelope every later version must open (`src/test/hybridWrapVector.json`). ML-KEM and ML-DSA
+   moved to the Rust core the same day, with the same results.
 2. **Reading.** Web, desktop and Android learn every new format; the server accepts longer wraps
    (200 characters at most now) and gets the tables. Nothing writes them yet. Wait until nearly all
    active sessions are on this version or later.
@@ -257,7 +261,7 @@ last release's client against the new server.
 1. Everyone who upgrades gets a **new recovery code**; the old one stops working once it's saved.
 2. The banner is **dismissible** and comes back weekly.
 3. An account switches once **all its devices** used in the last 30 days are ready.
-4. **`@noble/post-quantum` now**, not waiting for WebCrypto.
+4. **A library now**, not waiting for WebCrypto: `@noble/post-quantum`, then the Rust core's crates.
 5. Old messages are **left for now and converted later**, to drop support for the old formats once
    everyone on live has switched.
 
@@ -268,7 +272,8 @@ Still open, for step 8: what to do about accounts that never come back.
 Checked 2026-12-23. Local checks: TLS with `openssl s_client`, WebCrypto in the Playwright Chrome,
 library speed and sizes in Node 24, the PKCS#8 rebuild.
 
-- Library audit status: the README of `@noble/post-quantum` 0.8.1
+- Library audit status: the READMEs of `@noble/post-quantum` 0.8.1 and `ml-kem` 0.3.8, and RUSTSEC
+  (one advisory for `ml-dsa`, fixed before the version used; none for `ml-kem`)
 - [Firefox 157 release notes](https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/157)
 - [Hybrid PQ-PAKE draft](https://datatracker.ietf.org/doc/draft-vos-cfrg-pqpake/)
 - [NIST IR 8547](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf): elliptic curves

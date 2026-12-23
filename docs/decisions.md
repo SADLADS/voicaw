@@ -404,8 +404,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
 - **Rust core** (started 2026-11-23, picked up again 2026-12-23, branch `rust-client`, see Rust
   core in `docs/client.md`): the user asked for the frontend in Rust and chose incremental: logic
   moves module by module into `client/core` (WebAssembly), each JS module left as a wrapper with
-  the same exports; React keeps the UI until screens move, then with Leptos. First port: the link
-  cleaner. It isn't a way to save desktop memory (measured, next entry).
+  the same exports; React keeps the UI until screens move, then with Leptos. Ported: the link cleaner,
+  message search, and ML-KEM and ML-DSA (2026-12-23). The rest of the encryption stays on WebCrypto,
+  whose keys no script can read out. It isn't a way to save desktop memory (measured, next entry).
 - **Desktop memory and start-up** (2026-11-24, see Memory and start-up in
   `docs/desktop-and-site.md`): the user wanted a lighter, faster desktop app. Rewriting the
   frontend in Rust was dropped for now (an empty Electron window is ~267 MB, ~70% of the
@@ -556,8 +557,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
 - **Post-quantum encryption** (planned 2026-12-23, being built in steps; see `docs/post-quantum.md`): a hybrid of
   P-256 and ML-KEM-768 for DMs, groups and calls. The user chose: a new recovery code for
   everyone who upgrades, a banner that can be dismissed and comes back weekly, an account
-  switching only once all its devices from the last 30 days are ready, and `@noble/post-quantum`
-  now rather than waiting for browsers. Old messages stay as they are at first and are converted
+  switching only once all its devices from the last 30 days are ready, and a library
+  (`@noble/post-quantum`, since 2026-12-23 the Rust core's `ml-kem` and `ml-dsa` crates) now rather than
+  waiting for browsers. Old messages stay as they are at first and are converted
   later by their authors' apps, so the old formats can be removed once everyone on live has
   switched. Dropped: deriving the new keys from the identity key (a quantum computer could derive
   them too).
