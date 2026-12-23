@@ -19,18 +19,36 @@
   - `src/core/index.js` loads the WebAssembly with a top-level await (so importers call it
     synchronously); under Node (the client's tests, and the server's that import client code,
     such as `test/linkRules.test.js`) it reads the file from disk instead of fetching it.
-  - `npm run build:core` (`core/build.mjs`: cargo, then wasm-bindgen `--target web --weak-refs`
-    into `core/pkg/`, not in git) runs before `dev`, `test` and every build. The Rust version
-    is pinned in `core/rust-toolchain.toml` (rustup installs it; the host's default, 1.77, was
-    too old for current crates); wasm-bindgen's CLI must match `Cargo.lock`. CI installs it
-    (`desktop-release.yml`). In `core/`: `cargo test`, `cargo clippy --all-targets -- -D
-    warnings`, `cargo fmt`. A single Vitest file run by hand needs `npm run build:core` first.
+  - `npm run build:rust` (`scripts/build-rust.mjs`: cargo, then wasm-bindgen `--target web
+    --weak-refs` into `core/pkg/` and `screens/pkg/`, not in git) runs before `dev`, `test` and
+    every build; the first in a new worktree takes a couple of minutes (Leptos). `client/` is a
+    cargo workspace of both crates, with one `Cargo.lock`. The Rust version is pinned in
+    `rust-toolchain.toml` (rustup installs it; the host's default, 1.77, was too old for current
+    crates); wasm-bindgen's CLI must match `Cargo.lock`. CI installs it (`desktop-release.yml`).
+    In `client/`: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt`. A single
+    Vitest file run by hand needs `npm run build:rust` first.
   - Calls into Rust cost more than most small functions (every string is copied), so hand over
     big pieces of work: search scans a whole stored segment as bytes. Measure before and after
     (`npm run bench:search`).
   - The service worker can't use the core (it can't wait for it to load), so what it imports
     stays JavaScript: `encryptionService.js`, `groupCrypto.js`.
   - Objects handed to JavaScript (`LinkRules`, `SearchMatcher`) are freed when collected (`--weak-refs`).
+- **Rust screens** (`client/screens`, crate `voicaw-screens`, Leptos 0.8; since 2026-12-23): screens
+  drawn by Rust inside the React app. So far one, Settings → Devices (`devices.rs`), chosen as the
+  first for having a list, loading, errors, a dialog and its own browser check.
+  - `components/RustScreen.jsx` gives a screen an element, loads the WebAssembly when the first
+    one is shown (its own file, ~550 KB, ~150 KB compressed, nearly all of it Leptos and so shared by
+    later screens; precached like the rest of the app), and frees it when React takes it away. The
+    component keeps its name (`DeviceSettings.jsx`), so its users don't change.
+  - `src/screens/index.js` lends screens the app's API client, `t`, dates, `errorText` and icons
+    (`screens/src/host.rs`), so none of those exists twice. An icon a screen uses is added to `ICONS`
+    there. React contexts and stores aren't reachable: pass in what a screen needs.
+  - `ui.rs` has the shared pieces (`Icon`, `Modal`, `ConfirmDialog`), with the React ones' markup,
+    so the same CSS and themes fit.
+  - Answers may come after a screen is closed: use `try_set` / `try_run` after an `await`. A panic
+    stops every Rust screen until the page is reloaded (its message is in the console).
+  - Tests: logic with `cargo test`; the screen with Testing Library as before, but it's drawn a
+    moment after a change, so `findBy` rather than `getBy` after a click.
 - Icons are Font Awesome's solid set drawn by `components/Icon.jsx` (`<Icon icon={faX} />`, the
   same props and markup as their `FontAwesomeIcon`, checked by `Icon.test.jsx`; their CSS is
   loaded first in `main.jsx`). Their own component built each icon through the library's whole

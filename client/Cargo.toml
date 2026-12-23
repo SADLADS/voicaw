@@ -1,0 +1,18 @@
+# The client's Rust (see Rust core and Rust screens in docs/client.md), each crate its own
+# WebAssembly file, built by `npm run build:rust` (scripts/build-rust.mjs).
+[workspace]
+members = ["core", "screens"]
+resolver = "2"
+
+[profile.release]
+# (Smaller than "s" for the core as well as faster: npm run bench:search.)
+opt-level = 2
+lto = true
+codegen-units = 1
+
+# Screens are mostly Leptos, and nothing in them is slow: as small as possible.
+[profile.screens]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+strip = "debuginfo"

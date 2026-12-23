@@ -31,3 +31,10 @@ if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
 if (typeof document !== 'undefined' && !document.elementFromPoint) {
   document.elementFromPoint = () => null;
 }
+
+// Rust screens (client/screens) ask `globalThis instanceof Window`, as it is in a browser;
+// Vitest only copies jsdom's window onto Node's own global object.
+if (typeof Window !== 'undefined') {
+  const isWindow = Window[Symbol.hasInstance].bind(Window);
+  Object.defineProperty(Window, Symbol.hasInstance, { value: (it) => it === globalThis || isWindow(it) });
+}

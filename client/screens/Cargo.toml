@@ -1,0 +1,16 @@
+[package]
+name = "voicaw-screens"
+version = "0.1.0"
+edition = "2021"
+description = "The client's screens written in Rust with Leptos (see Rust screens in docs/client.md)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+leptos = { version = "0.8.23", default-features = false, features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Element", "HtmlElement", "KeyboardEvent", "MouseEvent"] }
