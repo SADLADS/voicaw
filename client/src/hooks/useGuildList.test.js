@@ -103,6 +103,22 @@ describe('useGuildList emojis', () => {
 });
 
 describe('useGuildList guild mutes', () => {
+  it('drops a channel read on another device, mentions and all, and recounts a partly read one', async () => {
+    fetchGuildUnread.mockResolvedValueOnce([
+      { channel_id: 50, guild_id: 5, count: 3, mentions: 2 },
+      { channel_id: 60, guild_id: 6, count: 2, mentions: 0 },
+    ]);
+    const { result } = renderHook(() => useGuildList({ userId: 1, activeChannelId: null }));
+    await waitFor(() => expect(result.current.unread).toHaveLength(2));
+
+    act(() => emit({ type: 'guild_channel_read', guildId: 5, channelId: 50, allRead: true }));
+    expect(result.current.unread.map((u) => u.channel_id)).toEqual([60]);
+
+    fetchGuildUnread.mockResolvedValueOnce([{ channel_id: 60, guild_id: 6, count: 1, mentions: 0 }]);
+    act(() => emit({ type: 'guild_channel_read', guildId: 6, channelId: 60, allRead: false }));
+    await waitFor(() => expect(result.current.unread[0].count).toBe(1));
+  });
+
   it("leaves a muted guild's unread messages out, but not its mentions, until unmuted or run out", async () => {
     fetchGuildUnread.mockResolvedValueOnce([
       { channel_id: 50, guild_id: 5, count: 3, mentions: 0 },

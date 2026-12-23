@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import data from '@emoji-mart/data/sets/15/twitter.json';
 import { buildEmojiIndex } from '../emoji/emojiIndex';
 import { EmojiContext } from '../emoji/emojiContext';
@@ -81,6 +81,12 @@ describe('MessageActionSheet', () => {
     renderSheet({ msg: { id: 'temp-1', plaintext: 'hi', status: 'pending' } });
     expect(screen.queryByRole('group', { name: 'React' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.textContent.trim())).toEqual(['Copy text']);
+  });
+
+  it('closes with Back', async () => {
+    const { onClose } = renderSheet();
+    window.history.back();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('closes on the backdrop, not on the sheet', () => {

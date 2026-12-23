@@ -123,9 +123,24 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   with that source, once, within a minute, only for a source just listed and only for the
   app's own page; anything else is refused (the page gets an AbortError, shown as nothing).
   **Sound** ("Share sound", on by default) on Windows and on Linux with PipeWire (not macOS).
-  Windows: Electron's only option is the whole system's sound (`loopback`); the page asks with
-  `restrictOwnAudio` (see Screen sharing in `voice-and-calls.md`) and Electron (44+) then
-  captures it without the app's own sound, so viewers don't hear themselves, like Discord.
+  **Windows** (`processSound.js`, built 2026-12-16): Electron's `loopback` asked with
+  `restrictOwnAudio` (Electron 44 turns that into Chromium's "loopback without Chrome") still
+  carried the call's voices to viewers on Windows 11, so the app records the sound itself, as
+  Discord and OBS do, with Windows' per-process loopback (WASAPI `PROCESS_LOOPBACK`, Windows 10
+  2004 / build 19041 and later): game capture's helper, `voicaw-capture.exe --sound`
+  (`game-capture/helper/stream-sound.cpp`), records **a window's program only** (the
+  window's process and the ones it started; `--sound window --hwnd`) or, for **a whole screen,
+  everything but the app** (`--sound screen --pid`, excluding the main process's tree, which
+  holds the audio service playing all our sound). It writes 48 kHz stereo 16-bit PCM on stdout
+  (silence when nothing plays for 60 ms, so the sound keeps time) and says `started` / `error`
+  on stderr; main sends the PCM to the page (`desktop:process-sound` events, whole frames),
+  which feeds it to a `MediaStreamTrackGenerator` (client `voice/processStreamSound.js`) and
+  publishes it as the share's sound; getDisplayMedia then gets no sound. `screenShare.js`'s
+  `choose()` keeps what was picked (`soundTarget()`); the recording stops with the share, a
+  reload or quitting. Before build 19041, or a development run without the helper
+  (`soundFrom: 'system'`), Chromium's loopback is still used. A window whose sound comes from
+  another process (a UWP app's frame host, a program playing through a separate audio
+  server) shares no sound. Not yet run on Windows by us: checked by unit tests and a MinGW build.
   **Linux** (`streamSound.js`, built 2026-11-02; the user chose the whole system's sound minus
   Voicaw's, as on Windows, over picking one program): Electron's `loopback` is Windows only, so
   while a share with sound is on, the app makes a virtual microphone, "Voicaw stream sound"
@@ -368,7 +383,13 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   day: everyone starts on the latest version, page included). After 10 s of downloading it
   offers "Start anyway" (the download carries on and the page offers it once ready; the main
   window re-announces a ready update when its page loads). Then "Starting" until the main
-  window is on screen. Started at login (`--hidden`), there's no splash: the app opens to the
+  window is on screen. Since 2026-11-24 the main window loads hidden behind the splash while it
+  looks (`main.js` `startWithSplash`), so the app is on screen as soon as the check is done,
+  not a page load later (~300 ms sooner on the dev host); meanwhile asking for the app (the
+  tray, starting it again) brings the splash forward, closing the splash quits, an update just
+  quits the hidden window with the app, and a window last maximised is maximised only when
+  first shown (`maximize()` would show it at once; started at login too). The hidden page is
+  already connected and may notify, as the tray's is. Started at login (`--hidden`), there's no splash: the app opens to the
   tray and updates in the background as below. `e2e/desktopsplash.mjs` draws each state and
   starts the real app under Xvfb.
 - **Steam Deck Gaming Mode** (`gamingMode.js`, `appImageInstall.js`; 2026-10-13): Gaming Mode
@@ -459,6 +480,42 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   replace their build with the published one): `VOICAW_AUTO_UPDATE=off` at build time
   (`builder.config.js` writes `voicawAutoUpdate` into the packaged `package.json`) makes it off
   from the first launch.
+- **Memory and start-up** (2026-11-24, branch `desktop-memory`): the user wanted a lighter,
+  faster desktop app. A Rust frontend was considered and dropped (kept on branch `rust-client`):
+  measured, an empty Electron window is already ~267 MB (PSS: main process ~90, GPU ~77,
+  network ~29, zygotes ~29, renderer ~42), about 70% of the app's idle total, which only leaving
+  Chromium could lower (a second, native client; Tauri's WebKitGTK has no WebRTC on Linux).
+  So the app is slimmed inside Electron, measured with `e2e/desktopmemory.mjs` (the floor, then
+  the app logged out, logged in, a DM open and started logged in, by process type, with when
+  each helper process starts):
+  - OPAQUE runs in a worker per login, sign-up or password check (client
+    `services/opaqueSession.js`): its argon2id grew WebAssembly memory by ~70 MB, which
+    WebAssembly never gives back; ending the worker does (the web app and Android gain too).
+    The stretching parameters can't change: they decide the exportKey that opens key backups.
+  - Listening for `devicechange` started Chromium's audio and video capture services at load
+    (~40 MB, the audio one kept); `voice/voiceClient.js` now listens only while voices play.
+  - The sounds' AudioContext is made by the first sound in the desktop app, not on the first
+    click (`sounds.js`; `autoplayPolicy` set in `main.js`): making one starts the audio service
+    (~24 MB), which stays until the app quits even once the context is closed. Browsers keep
+    the first-click unlock (Safari on iPhones only starts sound inside one).
+  - The main window loads behind the splash during the update check (Splash window above):
+    with the check faked at 300 ms the app was on screen at ~630 ms instead of ~850, at 1 s at
+    ~1260 instead of ~1580 (the page load, ~300 ms here, no longer comes after the check; a
+    check from here takes 0.1–0.3 s, and `electron-updater` itself ~70 ms to load).
+  - Less JavaScript at start (the page's code is held as source text twice, in Blink's memory
+    cache and as V8's script strings, beside its compiled code): only the language in use is
+    loaded (Translations in `docs/client.md`; −760 kB), and Settings, the developer portal,
+    Guild Settings and the events dialogs load when first opened (`React.lazy` in `App.jsx`,
+    `Sidebar.jsx`, `GuildSidebar.jsx`; −220 kB): ~3.4 MB → ~2.4 MB at start.
+  - Measured on the dev host (Xvfb, unpackaged, so no update check): logged in and idle 459 →
+    ~376 MB, started logged in 382 → ~361 MB, against the floor's 267.
+  - What's left, looked at and kept: the renderer's ~75 MB over an empty page (a Chromium
+    memory dump: V8 +28 MB, of which live objects ~17 (the emoji data, needed to draw any
+    chat, ~1–2), malloc +20, the scripts' source +14, DOM +6, tiles +3: spread out, mostly
+    proportional to the code); the main process's ~16 MB (by mapping: +11 anonymous, of which
+    JS ~3; +4 of Electron's own code pages; the tray ~4 and its fonts ~1.5; spellcheck and
+    notifications nothing; `protocol.js` keeps no files). The measuring scripts inject ~1 MB
+    of their own (Playwright's utility script) into the page.
 - **Not done yet:** screen share sound on macOS and
   Linux (Electron's loopback is Windows only), streaming videos (no
   service worker: they download whole on Play; `protocol.js` could serve them instead), code
@@ -639,7 +696,11 @@ native bridge. Check real behaviour on a phone.
   settings): Messages, Mentions, Incoming calls, Missed calls, Ongoing call. One notification per
   conversation (its tag), cancelled by a `notification_clear` push once that chat is read on any
   device (reaction notifications once it's on screen) (see Clearing read chats in `docs/realtime.md`); silent while the app is in front (the
-  page plays its sounds). A token
+  page plays its sounds). The chats' notifications are one group (`Notifications.GROUP`) under a
+  summary of the app's own (`updateSummary`, kept in step whenever one is shown or taken down and
+  when the app comes to the front): tapping the collapsed group opens the newest one's chat.
+  Ungrouped, Android bundled them itself once there were a few, under a summary that opens the
+  launcher intent, so tapping the bundle opened whatever chat was last on screen (2026-12-06). A token
   Firebase drops is forgotten (`UNREGISTERED`); a new token is registered the next time the app
   opens. Every logout (`forgetLogin`) also sets a "logged out" flag in the app's private
   storage (`setAndroidLoggedOut`, `PushService.setLoggedOut`), and PushService drops every push
@@ -665,6 +726,15 @@ native bridge. Check real behaviour on a phone.
   clock may be off), and the ringing screen closes after 45 s even with no push. An Answer button is good for 75 s: Android
   hands the app's starting intent over again if it recreates the app later, which isn't
   someone answering.
+- **Ringtone** (2026-12-04): calls ring with Voicaw's own tone, not the phone's default:
+  `res/raw/ringtone.wav` is the app's Incoming ring (`soundList.js` `incomingRing`) drawn one
+  repeat (3 s) long by `mobile/ringtone.mjs`, louder than in the page, and Android loops it
+  (`FLAG_INSISTENT`). It's the "Incoming calls" channel's sound, and Android never lets an app
+  change a channel's sound once made, so the channel's id became `calls_ringtone` and the old
+  `calls` channel (the default ringtone) is deleted when channels are made: anyone who had
+  changed that channel in Android's settings gets the defaults once. People can still pick
+  another ringtone for the channel there. After changing the Incoming ring, run
+  `node mobile/ringtone.mjs` (`mobile/test/ringtone.test.js` fails until the file matches).
 - **Ongoing call** (`CallService.java`): while in a call or voice channel, a foreground service
   (microphone type, with a wake lock, and a high-performance Wi-Fi lock so Wi-Fi doesn't doze
   and drop the call's connection) keeps the app and its audio running with the screen off

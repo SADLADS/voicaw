@@ -356,8 +356,8 @@ lines for a long one, Enter posts and pasted line breaks become spaces; each wit
 dialog; Escape there closes only the picker, since `EmojiPicker` marks it handled and `Modal`
 skips handled Escapes; Tab goes question → answers → Add another answer, skipping the emoji
 and remove buttons), a duration (1h, 4h, 8h, 24h (default), 3d, 1w, 2w), "Allow multiple
-answers" and "Open poll" (see Open polls below); none of those three can be changed after
-posting. A poll is sent as its own message (replying if a reply is set, like a GIF).
+answers", "Open poll" (see Open polls below) and "Hidden results" (see Hidden results below);
+none of those four can be changed after posting. A poll is sent as its own message (replying if a reply is set, like a GIF).
 - **Format** (`utils/pollMarkup.js`): the message text is `poll:v1:` + JSON `{ q, multi, d, x?,
   o: [{ id, t, e? }] }` (`e`: the answer's emoji, drawn like a reaction's, `ReactionEmoji`; ids:
   8 random `[a-z0-9]`; `d`: seconds it runs; `x`: unix s its author ended it), so in encrypted
@@ -416,6 +416,24 @@ posting. A poll is sent as its own message (replying if a reply is set, like a G
   open polls shows an open poll as an ordinary one and hides the added answers (they start
   with `poll:`), but voting there would delete your own added answers (and the author's
   removals, bringing those answers back).
+- **Hidden results** ("Hidden results" in the dialog, `h: true` in the JSON): until the poll
+  closes nobody, its author included, sees more than how many people have voted ("5 people have
+  voted"), not who or for what; there's no Show results, and once you've voted the answers show
+  with yours marked (Remove vote to change it). At the close everything shows as in any poll.
+  **In guilds the server holds the votes back** (`server/polls.js` `visibleReactions`): messages
+  carry only the reader's own votes and `hidden_voters` (how many people voted; null once
+  closed), so anything sending guild messages to one person passes their id to `withReactions`
+  (without it, as for bots, no votes at all). Voting sends the vote to the voter's own apps and
+  `guild_poll_voters { messageId, hidden_voters }` to the rest. When it closes, `Poll.jsx` fetches
+  the votes (`GET /guild-messages/:id/reactions`, `onReveal`, again until the server agrees it's
+  over), saying "Getting the results…" meanwhile. **In DMs and groups only the apps hide them**
+  (the server can't tell a vote from an emoji, and every member's app gets the votes): someone
+  with a modified app could look, and an app from before this shows the results as usual. Two
+  things would give votes away through the number, so they work differently here: changing or
+  removing any answer drops every vote (and added answers, a new round; `editResetsVotes`,
+  `editDropsVotes` on the server), not only that answer's; and an added answer can be removed
+  only while nobody else has voted at all, not just for it. An app from before this can still end
+  its author's poll (its edit leaves `h` out; the server allows that only with `x`).
 - **Closing** (`pollEndsAt`): `d` seconds after the message's timestamp (the server's, so the
   author's clock doesn't matter), or earlier at `x`: the author's End poll (in the footer, asks
   first) is an edit stamping `x` (so the message shows "edited"). The footer says the time left
@@ -589,6 +607,20 @@ stays text, as do timestamps inside code.
 - **+ menu → Timestamps** (computers; on phones the last button of the + panel's bar):
   `TimestampDialog`, a date and time (the next full hour to start), the seven formats each
   previewed, the code it'll put in; Insert puts it where the cursor is.
+- **"@time"** (Discord's shortcut; `useEditorSuggestions`, `utils/timePhrase.js`, drawn by
+  `MentionSuggestions` with `time`): in the message box and the in-place edit box, anywhere
+  (notes too, where nothing else follows "@"). "@t" to "@tim" add an "@time" row after the
+  people (picking it types "@time "). "@time" alone lists a timestamp for now in each format
+  (`f`, `F`, `R`, `t`, `T`, `d`, `D`; each previewed, `R` counting), then under Members up to 3
+  people whose names start with "time", so someone called that can still be mentioned. "@time
+  words" lists the time the words say (`parseTimePhrase`): English words and numbers ("tomorrow
+  8pm", "in 1h30m", "3 days ago", "friday noon", "next week", "25 dec 9am", "25/12 18:00" in the
+  date order of Settings → Date & time, "2026-12-25"), looking forward like Discord's (a time
+  gone today is tomorrow's, a weekday the next one, a date without a year the next one); a day
+  alone is noon, today/tomorrow keep the current time. Words it can't read show a hint and
+  nothing to pick, so Enter still sends. Picking reads the words again (so "now" is when it's
+  picked) and replaces "@time ..." with a `timestamp` node (`replaceBeforeCaretWithTimestamp`).
+  Escape closes it until the words change. All on the device: nothing is sent anywhere.
 - **Plain-text places** (reply previews, copying, DM push previews): `mentionsToText` writes them
   as they read now. Guild pushes are written by the server, which doesn't know the reader's time
   zone: `R` as it reads at sending, the rest in UTC ("9 October 2026, 17:00 UTC";
@@ -977,6 +1009,8 @@ someone else that was unread until then (null if none; read and marked in one tr
 it doesn't depend on the unread lists having loaded, e.g. when the app starts in a chat). DMs
 only kept a count, so `dm_unread` has `first_unread_id`, set when the row is made (messages,
 call logs, poll ends) and kept as it counts up; rows from before it have none (no divider).
+A DM deleted before it was read comes off the count (`server/dmUnread.js`; the badge, and the
+notification if it was the only one, go).
 The chat hooks keep the opening read's answer as `firstUnread` ({ id }); `useNewDivider`
 (ChatPane) turns it into `MessageList`'s `newFrom`. It stays where it is while the chat is open
 (live messages you see don't move it), goes when you send a message, and moves to the first
@@ -1000,7 +1034,8 @@ notification opened the chat without the message it was for (until you left and 
 So the open chat fetches its newest page again (`hooks/useCatchUp.js`) whenever
 `utils/catchUp.js` says so: on every socket identify (the `presence_snapshot`; also closes the
 gap between a chat's first fetch and the socket opening) and when the app becomes visible after
-at least 5 s hidden. `mergeNewestPage` lays the page over what's shown: new rows added (and
+at least 5 s hidden, and once the history has loaded if anything happened in the chat while it
+was loading (`noteEvent`: the page, asked for before, would replace it). `mergeNewestPage` lays the page over what's shown: new rows added (and
 marked read), edited ones replaced, deleted ones within the page dropped, unchanged ones kept as
 the same objects (no redraw); messages being sent and ephemeral replies stay at the end. A full
 page that doesn't reach anything shown replaces the list (`hasMore` again). Not while showing

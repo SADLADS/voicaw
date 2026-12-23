@@ -1,4 +1,5 @@
 import { isAndroidApp, saveToDownloads, showAndroidToast } from './android';
+import { isIOSDevice } from './presence';
 import { t } from '../i18n';
 
 // The Android app's WebView can't save files itself: they go into Downloads (and with `open`
@@ -16,16 +17,12 @@ async function saveInAndroidApp(objectUrl, name, open) {
   }
 }
 
-// iPhones and iPads (iPadOS Safari says it's a Mac; a Mac has no touch screen).
-const isIOS = () => typeof navigator !== 'undefined'
-  && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
-
 // iOS saves a download into Files, and a web page can't reach the photo library: only the share
 // sheet can, so pictures and videos go there (its Save Image / Save Video). Resolves to whether
 // the sheet opened; it can't on an older iOS, or once the tap that asked is too long ago (a big
 // file decrypting), and then it's an ordinary download after all.
 async function shareToPhotos(objectUrl, name) {
-  if (!isIOS() || !navigator.canShare) return false;
+  if (!isIOSDevice() || !navigator.canShare) return false;
   const blob = await (await fetch(objectUrl)).blob();
   if (!/^(image|video)\//.test(blob.type)) return false;
   const file = new File([blob], name, { type: blob.type });

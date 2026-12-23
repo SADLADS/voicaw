@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { videoMessageDeleted } from '../services/floatingVideo';
 import { onGroupEvent, setActiveChat } from '../utils/ws-client';
 import {
   addGroupReaction,
@@ -337,7 +338,7 @@ export function useGroupConversation({ groupId, user, onRead }) {
   };
 
   // Whatever the websocket missed (the phone asleep, a reconnect): the newest page again.
-  useCatchUp(async () => {
+  const noteEvent = useCatchUp(async () => {
     const requestedFor = groupId;
     const page = await fetchGroupMessages(requestedFor, { limit: GROUP_PAGE_SIZE });
     const rows = await Promise.all(page.map(decryptRow));
@@ -453,6 +454,7 @@ export function useGroupConversation({ groupId, user, onRead }) {
 
   async function deleteMessage(messageId) {
     await deleteGroupMessage(messageId);
+    videoMessageDeleted('group', messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 
@@ -514,6 +516,7 @@ export function useGroupConversation({ groupId, user, onRead }) {
     if (!groupId || !user?.id) return undefined;
     return onGroupEvent(async (event) => {
       if (event.groupId !== groupId && event.group?.id !== groupId) return;
+      noteEvent();
       switch (event.type) {
         case 'group_dm_message_new':
           addIncoming(await decryptRow(event.message));

@@ -11,22 +11,24 @@ const auth = (token) => ({ Authorization: `Bearer ${token}` });
 // Codes work once each, so tests move the clock on a step (30 s) before using another.
 let clock = Date.now();
 const nextStep = () => {
-  clock += twoFactor.STEP_SECONDS * 1000;
+  clock = Math.max(clock, Date.now()) + twoFactor.STEP_SECONDS * 1000;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(clock);
 };
 afterEach(() => vi.useRealTimers());
 const codeNow = (secret) => twoFactor.totp(secret, twoFactor.currentStep());
 
-// Registers `username` and turns two-factor on: { token, keys, secret, backupCodes }.
+// Registers `username` and turns two-factor on: { token, keys, secret, backupCodes }, and
+// `usedCode`, the code that did it.
 async function userWithTwoFactor(username, password = 'password1234', options) {
   const { response, keys } = await registerUser(app, request, username, password, options);
   const token = response.body.token;
   const secret = twoFactor.newSecret();
   const { exportKey, ...proof } = await passwordProof(app, request, username, password);
-  const res = await request(app).post('/api/two-factor/enable').set(auth(token)).send({ ...proof, secret, code: codeNow(secret) });
+  const usedCode = codeNow(secret);
+  const res = await request(app).post('/api/two-factor/enable').set(auth(token)).send({ ...proof, secret, code: usedCode });
   expect(res.status).toBe(200);
-  return { token, keys, secret, backupCodes: res.body.backupCodes };
+  return { token, keys, secret, usedCode, backupCodes: res.body.backupCodes };
 }
 
 describe('TOTP', () => {
@@ -82,14 +84,14 @@ describe('two-factor', () => {
   });
 
   it('holds back the session and the key backup until a code is given', async () => {
-    const { secret, keys } = await userWithTwoFactor('tf-login');
+    const { secret, usedCode, keys } = await userWithTwoFactor('tf-login');
     const login = await loginUser(app, request, 'tf-login', 'password1234');
     expect(login.response.status).toBe(200);
     expect(login.response.body).toEqual({ twoFactor: true, ticket: expect.any(String) });
     const { ticket } = login.response.body;
 
     // The code used to turn it on doesn't work again.
-    const reused = await request(app).post('/api/login/two-factor').send({ ticket, code: codeNow(secret) });
+    const reused = await request(app).post('/api/login/two-factor').send({ ticket, code: usedCode });
     expect(reused.status).toBe(401);
     expect(reused.body.code).toBe('two_factor_invalid');
 

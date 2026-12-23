@@ -42,7 +42,7 @@
   `i18n/<language>/<area>.json`, one file per area of the app (`settings`, `chat`, `guilds`,
   `guildAdmin`, `voice`...), each holding one top-level key named after the file; `common.json`
   has the everyday words (Cancel, Save, Close...). Files there are picked up automatically;
-  a new language also goes in `LANGUAGES` (`i18n/index.js`).
+  a new language also goes in `LANGUAGES` (`i18n/core.js`).
   - **Choosing:** Settings → Language (`LanguageSettings.jsx`), on this device
     (`localStorage`); Automatic, the default, takes the browser's languages in order and
     falls back to British English. Changing it reloads the app. Anything missing from a
@@ -50,8 +50,19 @@
     in Russian falls back to the English plural). The service worker can't read the choice,
     so notification text follows the browser's language.
   - `import { t } from '../i18n'` works anywhere (components, hooks, services, memoised
-    parts): the strings are bundled and looked up synchronously. Changing language will
-    reload the app, so there's no `useTranslation` hook to thread through.
+    parts): the strings are looked up synchronously. British English is bundled; another
+    language is its own file (`i18n-ru`…, `vite.config.js` `vendorChunk`) that `i18n/index.js`
+    loads with a top-level await before it finishes, so importers still find every string (one
+    that can't be loaded leaves the app in British English; since 2026-11-24, it saved ~760 kB of
+    JS on every start). Changing language will reload the app, so there's no
+    `useTranslation` hook to thread through.
+  - **The service worker** (notification text, `services/pushNotifications.js`) can't run that
+    top-level await: a classic service worker with one doesn't start at all (from 2026-11-24
+    until 2026-11-26 the built web app's didn't: no push notifications, offline page or update
+    prompt; found with the PDF reader). Its build resolves `i18n/index.js` to `i18n/worker.js`
+    (`vite.config.js` `serviceWorkerI18n`), which bundles every language and awaits nothing; the
+    two share `i18n/core.js`. On the dev server, whose service worker loads modules by the
+    page's URLs, its own imports are marked `?sw` (separate modules) and get `worker.js` too.
   - One key per whole sentence, with `{{name}}` for what goes in it; never glue translated
     pieces together (word order differs). Counts use i18next plurals: `foo_one` / `foo_other`
     and `t('area.foo', { count })` (Russian will add `_few` / `_many`). A sentence with
@@ -249,7 +260,7 @@
   `components/ContextMenu.jsx` draws them (items with icons, hints, ticks, disabled items and
   submenus, and an optional `header` above them;
   floating by the pointer with submenus beside it on a computer, hover/click/arrow keys; a
-  bottom sheet on a phone where a submenu replaces it, with Back). Picking an item closes the
+  bottom sheet on a phone where a submenu replaces it, with Back; the phone's back button closes it). Picking an item closes the
   menu as soon as it's done; Copy … items (text, links, pictures, ids) just close it, with no
   "Copied" message (only a failure shows, in the menu). Channels, categories, the
   channel list's empty space and guild icons have one (see `docs/guilds.md`), and so do
@@ -336,6 +347,19 @@
   (localStorage `messageDisplay`, never sent), put on `<html>` as `data-message-display`; the
   layout is CSS (dms.css, COMPACT MESSAGES) but for MessageList giving follow-up lines their name
   and a short time column in compact.
+- **Double-click on a message** (`utils/messageDoubleClick.js`, Settings → Appearance →
+  Double-click on a message, `MessageDoubleClickSettings.jsx`, 2026-12-04): Nothing (the
+  default), Reply, or React with an emoji picked there (any, custom ones too; 👍 until one is
+  picked, and picking one also chooses React). React toggles: a second double-click takes your
+  reaction off (and without Add Reactions it only takes one off). Per device (localStorage
+  `messageDoubleClick`, JSON `{ action, emoji }`, never sent). MessageRow uses
+  `hooks/useDoubleTap.js`: with a mouse the browser's dblclick, its second mousedown cancelled so
+  the word isn't selected as well (dragging and triple-clicking still select); on a touch screen
+  two taps (clicks) within 350 ms and 30 px, so long presses, swipes and scrolls never count, and
+  the touch screen's own dblclick is ignored. Clicks on links, buttons (reactions, spoilers,
+  mentions, the hover menu), pictures, videos, code and the inline editor never count. Message
+  rows on phones have `touch-action: manipulation` (no double-tap zoom). Only ordinary message
+  rows (not "poll ended" or other notices), and only once the message is sent.
 - **Themes** (`utils/theme.js`, Settings → Appearance, `ThemeSettings.jsx`): Dark (default),
   Light, Ol' Familiar, Halloween, Christmas, Slack or Match system (follows `prefers-color-scheme` live, light or dark),
   **per device only**
@@ -446,14 +470,46 @@
     Familiar. Night-purple neutrals, pumpkin orange accent (white on it 5:1), candlelight
     yellow for attention and mention counts, orange unread markers, witch-purple links, slime
     green online, blood red errors; warnings are a pale amber so they don't read as the accent.
-    The rail's bird logo goes the same pumpkin: it's drawn as a CSS mask of
-    `logo-no-border.svg` filled with `--vc-logo` (the bird yellow in every other theme), so a
-    theme can recolour it. Colours only: no decorations.
+    The rail's bird logo is drawn as a CSS mask of `logo-no-border.svg` filled with
+    `--vc-logo`; it was pumpkin here until 2026-12-04, when the bird became the bird yellow in
+    every theme (it never changes colour; Slack's was its own yellow too), so the token stays but no
+    theme recolours it. Since 2026-12-04 Halloween has decorations too, all in `halloween.css`
+    (loaded after `christmas.css`, every rule under `:root[data-theme="halloween"]`, every colour
+    a `--vc-*` token but the hat's): the rail's bird wears a bent-tip witch hat,
+    `logo-halloween-hat.svg` drawn as `.rail-bird::after` in the bird's own coordinates as
+    Christmas's Santa hat is (viewBox the logo's, raised 104.5) and turning with it; the hat is
+    tall, so in the first slot the bird is 34px and 7px lower. The rail's pips and channel and
+    thread unread pills are candy corn (`--vc-fg`, `--vc-unread`, `--vc-accent`, tip to base).
+    The New line is the unread orange (not red) with a plain NEW pill, the line before the pill
+    2px with five thin drips hanging off it (three below 600px), and the day separators are the
+    same orange with three drips on each half (two below 600px): one mask shape,
+    `halloween-drip.svg`, at several positions and lengths (each day-separator half is masked to
+    its 2px line plus its drips). Typing dots are `--vc-online` bubbles that rise and pop; the
+    avatar speaking ring (`.user-avatar.speaking`) breathes a soft glow (voice tiles keep their
+    plain ring). Sidebar section dividers stay plain. Nothing moves under
+    `prefers-reduced-motion`.
+  - **Christmas** (`data-theme="christmas"`, added 2026-10-28, reworked 2026-12-03 as
+    "Evergreen"): dark underneath like Halloween. Pine-green neutrals, holly green for what you
+    can do, star gold for attention, ruby mention counts, frosty blue links. Unlike the other
+    themes it has decorations, all in `christmas.css` (loaded after `voicaw.css`, every rule
+    under `:root[data-theme="christmas"]`, its own `--xmas-*` colours, which aren't tokens):
+    the rail's bird (still `--vc-logo` gold) wears a Santa hat, `logo-christmas-hat.svg` drawn
+    as `.rail-bird::after` in the bird's own coordinates (the SVG's viewBox is the logo's,
+    widened and raised; the CSS percentages say how) and turning with it (`:has(.rail-logo.turned)`; in the first slot the bird moves down 4px so the hat clears the rail's top, which needs the slot to keep the header's height in a short window, `flex-shrink: 0`);
+    the rail's pips are candy cane (red and white stripes, a soft red glow; unread the usual
+    short pip, hovered and open longer, the stripes still), and so are channel and thread unread
+    pills; the typing dots are
+    three lights; the New line is a garland, a sine wave of wire with a light hanging from each low point (an SVG tile of four waves, `background-repeat: round` so the line holds whole waves and ends on their middle line), running into the NEW pill drawn as a ruby gift tag threaded on it (its shape and punched hole are `::before`, the wire's end and the hole's ring `::after`), and with a date, a garland either side of it; the day separators are the same garland either side of their date (one `--xmas-garland`); mention counts
+    (`.mention-badge`, Friends' and the user panel's counts) are baubles, ruby or (every other
+    one on the rail and down a channel list) gold, with a gold cap; channel icons take the
+    lights' colours, the header's is gold; online status diamonds stay plain (as in every theme). Lights twinkle slowly, not
+    under `prefers-reduced-motion`. `e2e/christmas.mjs` checks and shoots them. A new unread
+    marker or count elsewhere joins these selectors.
   - **Slack** (`data-theme="slack"`, added 2026-10-25): Slack's colours, colours only (no
     layout or feature changes). Light underneath (`BASES`: Bootstrap light, light code
     highlighting, which now follows `data-bs-theme="light"` rather than the theme's name): a white
     chat in Slack's neutral greys, its green (`#007a5a`) for what you can do, blue links,
-    red counts, unread markers and errors, its yellow for mentions and the bird. The left side
+    red counts, unread markers and errors, its yellow for mentions (the bird keeps the bird yellow). The left side
     (rail, the column beside it, the user card) is its aubergine: a second block sets the same
     tokens again on `.sidebar-wrapper` (and the picture's rail and sidebar), white text, a
     lighter aubergine for the open row, white unread markers, a light red for Log Out, and
@@ -517,7 +573,8 @@
   page) on top, Discord style. In Settings a page goes over the list with `replace` (Settings'
   `go()`) and its own entry above it, so Back shows the list and Back again closes Settings;
   `/settings` alone opens on the list (`opensOnList`), My Account behind it. A sideways swipe
-  (decided after 8px, so scrolling never moves them; not in pickers, sheets, member panels or
+  (decided after 8px, so scrolling never moves them; not in pickers, sheets, member panels,
+  sliders, the corner players (dragging one moves only it, 2026-12-04; `e2e/videocorner.mjs`) or
   anything that scrolls sideways itself) drags the chat with the finger, and letting go
   finishes or undoes it by position and speed (a critically damped spring, computed exactly
   from the time since letting go, not stepped per frame: stepping made it shake back and forth
@@ -549,7 +606,14 @@
   themselves in `history.state.voicawOverlays`, and going to the list (a swipe, the arrow) goes
   back past them in one step, closing them. A panel closed some other way takes its entry out
   after 400 ms, so a tap outside the emoji panel (which closes it on mousedown) that lands on +
-  or the arrow still finds history as it was (`e2e/composerback.mjs`). Every chat's header (DM, group DM, bot DM, notes, guild channel) starts with a back arrow
+  or the arrow still finds history as it was (`e2e/composerback.mjs`). The phone's menus do the
+  same (2026-12-23, `e2e/menuback.mjs`): every bottom sheet (a held message's actions,
+  `ContextMenu`'s sheets, a person's volume, the soundboard), a guild's header menu, your own menu
+  and a channel's mute menu; Back in a submenu goes to its menu. A new one calls
+  `useBackClosesWhile`. The entries are kept in `utils/overlayHistory.js`: one left under what a
+  menu's item opened (a thread, Settings) is gone past when Back reaches it, and a menu's item
+  that goes to another chat (a person's Message) replaces the chat under the menu, not just the
+  menu's entry (`settleReplaced`). Every chat's header (DM, group DM, bot DM, notes, guild channel) starts with a back arrow
   on phones (`PaneBackButton`, like Discord's): it shows the chat can be swiped away, and
   pressing it slides to the list the same way (`showList()`); threads and voice channels' chat
   have their own, back to their channel. Open the chat from elsewhere with `showContent()`
@@ -658,8 +722,8 @@ connections (other servers, LiveKit) come from wherever they did. The page loads
 or font from another site (Font Awesome's CSS from cdnjs went, 2026-11-19: icons are inline
 SVGs). app.voicaw.com's nginx adds the headers a `<meta>` can't (see Security headers in
 `docs/desktop-and-site.md`).
-`'wasm-unsafe-eval'` is for RNNoise and DeepFilterNet; workers and AudioWorklets are our own
-files. A page opened from a `blob:` URL inherits the policy, so a script in one doesn't run (the
+`'wasm-unsafe-eval'` is for RNNoise and DeepFilterNet (and PDF.js's image decoders); workers and
+AudioWorklets are our own files (PDF.js's worker and data files too, see PDF reader in `docs/uploads.md`). A page opened from a `blob:` URL inherits the policy, so a script in one doesn't run (the
 second line behind Attachment types in `docs/uploads.md`). The dev server has none (Vite adds
 inline scripts of its own); `e2e/attachmenttypes.mjs` checks a production build. Anything new
 that needs `eval`, an inline script added at run time or a script from another site will be
@@ -918,6 +982,15 @@ repeats (a burst of messages dings once).
   a page dings, so it doesn't sound twice. Until a page has had a click (or with no page open),
   the system notification makes the sound. Turning Message off in Settings → Sounds therefore
   also quiets message notifications while the app is open on a computer.
+- **iPhones and iPads** (2026-12-10, `sparing` in `sounds.js`): a running `AudioContext` can stop
+  other apps' music there, and iOS restarts one whenever the app comes back to the front unless
+  the page itself suspended it. So the context runs only while a sound plays (suspended 5 s after
+  the last, and at once when the app is hidden), and isn't started by the first tap but by a
+  sound that follows one, or by joining voice (`prepareSounds`, from `voiceClient`'s `connect`).
+  The page never dings for a message: the notification makes that sound in front too (none
+  with notifications off), unless Message is off in Settings → Sounds. An incoming call rings
+  in the page only once its audio has started or the screen was just tapped; its notification
+  sounds either way.
 - **Not done yet** (Discord has them; the features don't exist yet): stream started/ended and viewer join/leave, activities, stage, user moved.
 
 ## Admin settings

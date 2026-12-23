@@ -432,6 +432,12 @@ export function useGuildList({ userId, activeChannelId, activeThreadId = null, o
           learnCategory(event.guildId, message.channel_id);
           break;
         }
+        // A channel read on one of your devices: its unread row (and mentions) goes, or (read up to
+        // an older message) the counts are fetched again.
+        case 'guild_channel_read':
+          if (event.allRead) setUnread((prev) => prev.filter((u) => u.channel_id !== event.channelId));
+          else refreshUnread();
+          break;
         // Sent to you, right after the message itself, when it mentions you.
         case 'guild_mention':
           if (isOnScreen(event.channelId)) break;
@@ -475,7 +481,7 @@ export function useGuildList({ userId, activeChannelId, activeThreadId = null, o
         default:
       }
     });
-  }, [userId, upsertGuild, removeGuild, applyOrder, applyMute, applyGuildMute, applyCategoryMute, applyChannelLevel, learnCategory]);
+  }, [userId, upsertGuild, removeGuild, applyOrder, applyMute, applyGuildMute, applyCategoryMute, applyChannelLevel, learnCategory, refreshUnread]);
 
   const guildVoice = useMemo(() => {
     const result = {};

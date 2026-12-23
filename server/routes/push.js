@@ -3,7 +3,8 @@ const net = require('net');
 const express = require('express');
 const db = require('../db');
 const { authenticateJWT } = require('../auth');
-const { sendPushToUser } = require('../push');
+const { sendPushToUser, clearNotifications } = require('../push');
+const { PERMISSIONS, has } = require('../permissions');
 const { createLimiter, limitRequests } = require('../rateLimit');
 const { isPublicAddress } = require('../safeFetch');
 
@@ -146,6 +147,50 @@ router.post('/test-push', authenticateJWT, limitRequests(tests), async (req, res
     url: '/settings',
     tag: 'test',
   }));
+});
+
+// Which of the chat notifications a device still shows are for chats read since (on another
+// device while this one couldn't be told: a browser that wasn't open when the clear went out,
+// or before the server kept track). `tags`: theirs (`dm-5`, `group-3`, `channel-12`,
+// `bot-dm-7`, at most MAX_READ_TAGS); answers { read: [tags to close] }. Anything else (calls,
+// reactions, friend requests) has its own clearing and is never in the answer.
+const MAX_READ_TAGS = 50;
+router.post('/notifications/read', authenticateJWT, async (req, res) => {
+  const tags = Array.isArray(req.body?.tags) ? req.body.tags : null;
+  if (!tags || tags.length > MAX_READ_TAGS || !tags.every((tag) => typeof tag === 'string' && tag.length <= 40)) {
+    return res.status(400).json({ error: 'Invalid tags' });
+  }
+  // Required here: these routers need much of the server, and this one is loaded early.
+  const { firstUnread: firstUnreadInChannel } = require('./guildMessages');
+  const { firstUnread: firstUnreadInGroup } = require('./groupDms');
+  const { getChannelAccess } = require('../guilds');
+  const userId = req.user.id;
+  const isRead = async (tag) => {
+    const [, kind, id] = /^(dm|group|channel|bot-dm)-(\d+)$/.exec(tag) ?? [];
+    if (!kind) return false;
+    const n = Number(id);
+    if (kind === 'dm') return !(await db.get('SELECT 1 FROM dm_unread WHERE user_id = ? AND from_user_id = ?', [userId, n]));
+    if (kind === 'group') return await firstUnreadInGroup(userId, n) == null;
+    if (kind === 'channel') {
+      // A channel they can't see (any more) has nothing for them to read.
+      const access = await getChannelAccess(n, userId);
+      if (!access || !has(access.permissions, PERMISSIONS.VIEW_CHANNEL)) return true;
+      return await firstUnreadInChannel(userId, n) == null;
+    }
+    return !(await db.get(
+      `SELECT 1 FROM bot_dm_messages m JOIN bot_dms d ON d.id = m.dm_id
+       WHERE d.id = ? AND d.user_id = ? AND m.id > d.read_id AND m.sender_id != d.user_id LIMIT 1`,
+      [n, userId]
+    ));
+  };
+  const read = [];
+  for (const tag of new Set(tags)) {
+    if (await isRead(tag)) read.push(tag);
+  }
+  // One still noted as shown never had its clear (it was read before the server kept track):
+  // the user's other devices take it down too.
+  for (const tag of read) await clearNotifications(userId, tag);
+  res.json({ read });
 });
 
 module.exports = router;

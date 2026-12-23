@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ImageViewerContext } from '../contexts';
+import { closedOnTop, newToken, pushOverlay } from '../utils/overlayHistory';
 import ImageViewer from './ImageViewer';
 
 const HISTORY_MARK = 'voicawImageViewer';
@@ -12,14 +13,14 @@ export default function ImageViewerProvider({ children }) {
   const [gallery, setGallery] = useState(null);
 
   const openImage = useCallback((next) => {
-    window.history.pushState({ ...window.history.state, [HISTORY_MARK]: true }, '');
+    pushOverlay(HISTORY_MARK, newToken());
     setGallery(next);
   }, []);
 
   const showIndex = useCallback((index) => setGallery((g) => g && { ...g, index }), []);
 
   const close = useCallback(() => {
-    if (window.history.state?.[HISTORY_MARK]) window.history.back(); // popstate closes it
+    if (window.history.state?.[HISTORY_MARK]) window.history.go(-1 - closedOnTop()); // popstate closes it
     else setGallery(null);
   }, []);
 

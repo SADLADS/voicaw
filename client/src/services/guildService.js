@@ -125,8 +125,9 @@ export async function acceptInvite(code) {
   return (await api.post(invitePath(code))).data;
 }
 
-export async function createCategory(guildId, name) {
-  return (await api.post(`/guilds/${guildId}/categories`, { name })).data;
+// `options` { private, roleIds }: a private category (its channels start private too).
+export async function createCategory(guildId, name, options = {}) {
+  return (await api.post(`/guilds/${guildId}/categories`, { name, ...options })).data;
 }
 
 export async function renameCategory(guildId, categoryId, name) {
@@ -325,6 +326,21 @@ export async function setChannelOverride(guildId, channelId, targetType, targetI
   return (await api.put(`/guilds/${guildId}/channels/${channelId}/overrides/${targetType}/${targetId}`, { allow, deny })).data;
 }
 
+// A category's own overrides (its channels synced with it follow them; docs/guilds.md).
+export async function fetchCategoryOverrides(guildId, categoryId) {
+  return (await api.get(`/guilds/${guildId}/categories/${categoryId}/overrides`)).data;
+}
+
+// Resolves to { ..., synced_channels: how many channels followed }.
+export async function setCategoryOverride(guildId, categoryId, targetType, targetId, { allow = 0, deny = 0 }) {
+  return (await api.put(`/guilds/${guildId}/categories/${categoryId}/overrides/${targetType}/${targetId}`, { allow, deny })).data;
+}
+
+// Sync now: the channel's overrides become its category's.
+export async function syncChannelPermissions(guildId, channelId) {
+  await api.put(`/guilds/${guildId}/channels/${channelId}/sync`);
+}
+
 // ---- Custom emoji and the guild rail order ----
 
 // Every emoji of every guild you're in: [{ id, guild_id, name, animated }].
@@ -414,12 +430,12 @@ export async function fetchTasks(channelId) {
   return (await api.get(`/channels/${channelId}/tasks`)).data;
 }
 
-// { title, description?, dueDate?, assigneeIds?, parentId? }
+// { title, description?, dueDate?, assigneeIds?, labelIds?, parentId? }
 export async function createTask(channelId, task) {
   return (await api.post(`/channels/${channelId}/tasks`, task)).data;
 }
 
-// Any of { title, description, dueDate, assigneeIds, completed }.
+// Any of { title, description, dueDate, assigneeIds, labelIds, completed }.
 export async function updateTask(taskId, changes) {
   return (await api.patch(`/tasks/${taskId}`, changes)).data;
 }
@@ -430,6 +446,24 @@ export async function moveTask(taskId, { parentId, beforeId }) {
 
 export async function deleteTask(taskId) {
   return (await api.delete(`/tasks/${taskId}`)).data;
+}
+
+export async function fetchTaskLabels(channelId) {
+  return (await api.get(`/channels/${channelId}/task-labels`)).data;
+}
+
+// { name, color? } (an RGB integer; left out, the server picks one the list doesn't use).
+export async function createTaskLabel(channelId, label) {
+  return (await api.post(`/channels/${channelId}/task-labels`, label)).data;
+}
+
+// Any of { name, color }.
+export async function updateTaskLabel(labelId, changes) {
+  return (await api.patch(`/task-labels/${labelId}`, changes)).data;
+}
+
+export async function deleteTaskLabel(labelId) {
+  await api.delete(`/task-labels/${labelId}`);
 }
 
 export async function fetchTaskComments(taskId) {

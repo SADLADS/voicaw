@@ -20,6 +20,11 @@
 // other people's reactions; in guilds the server removes them (anyone with Manage Messages
 // too). pollWithAnswers is the poll with them: at most MAX_POLL_OPTIONS answers in all, none
 // that repeats another ignoring case, none added after the poll closed.
+//
+// A poll with hidden results (`h: true`) shows nobody (its author neither) who voted for what
+// until it closes, only how many people have voted. In guilds the server holds the votes back
+// (server polls.js; the message's `hidden_voters` is then the number); in DMs and groups it
+// can't tell a vote from an emoji, so only the apps hide them.
 
 import { t } from '../i18n';
 
@@ -58,13 +63,14 @@ export function newOptionId() {
   return Array.from(bytes, (b) => ID_CHARS[b % ID_CHARS.length]).join('');
 }
 
-// { question, multi, open?, round?, duration, endedAt?, options: [{ id, text, emoji? }] } ->
+// { question, multi, open?, round?, hidden?, duration, endedAt?, options: [{ id, text, emoji? }] } ->
 // message text. An open poll needs its `round` (newOptionId).
-export function pollMarkup({ question, multi, open, round, duration, endedAt, options }) {
+export function pollMarkup({ question, multi, open, round, hidden, duration, endedAt, options }) {
   return POLL_PREFIX + JSON.stringify({
     q: question,
     multi: Boolean(multi),
     ...(open ? { open: true, r: round } : {}),
+    ...(hidden ? { h: true } : {}),
     ...(duration ? { d: duration } : {}),
     ...(endedAt ? { x: endedAt } : {}),
     o: options.map((o) => (o.emoji ? { id: o.id, t: o.text, e: o.emoji } : { id: o.id, t: o.text })),
@@ -97,6 +103,7 @@ export function parsePoll(text) {
     multi: data.multi === true,
     open,
     round: open ? data.r : null,
+    hidden: data.h === true,
     duration: positiveInt(data.d, MAX_POLL_DURATION),
     endedAt: positiveInt(data.x),
     options,
@@ -137,21 +144,32 @@ export function optionChanged(poll, option) {
   return !old || old.text !== option.text || (old.emoji ?? null) !== (option.emoji ?? null);
 }
 
+// Whether an edit to `question` and `options` drops every vote and added answer: a new question
+// does, and with hidden results so does changing or removing any answer (if only that answer's
+// votes went, the number of voters would show how many it had).
+export function editResetsVotes(original, { question, options }) {
+  if (question !== original.question) return true;
+  const kept = new Set(options.filter((o) => o.id && !optionChanged(original, o)).map((o) => o.id));
+  return Boolean(original.hidden) && original.options.some((o) => !kept.has(o.id));
+}
+
 // The poll after an edit: options keep their id only if their text and emoji are unchanged
-// (so votes on an edited option are dropped); new ones get a new id. A new question drops
-// every vote: all options get new ids, and an open poll a new round (so the answers people
-// added are gone too). `multi`, `open`, the duration and an early end can't change.
+// (so votes on an edited option are dropped); new ones get a new id. An edit that drops
+// every vote (editResetsVotes) gives all options new ids, and an open poll a new round (so the
+// answers people added are gone too). `multi`, `open`, `hidden`, the duration and an early end
+// can't change.
 export function editedPoll(original, { question, options }) {
-  const newQuestion = question !== original.question;
+  const reset = editResetsVotes(original, { question, options });
   return {
     question,
     multi: original.multi,
     open: original.open,
-    round: original.open ? (newQuestion ? newOptionId() : original.round) : null,
+    round: original.open ? (reset ? newOptionId() : original.round) : null,
+    hidden: original.hidden,
     duration: original.duration,
     endedAt: original.endedAt,
     options: options.map((o) => ({
-      id: o.id && !newQuestion && !optionChanged(original, o) ? o.id : newOptionId(),
+      id: o.id && !reset && !optionChanged(original, o) ? o.id : newOptionId(),
       text: o.text,
       emoji: o.emoji ?? null,
     })),
@@ -252,10 +270,12 @@ export function answerProblem(poll, text) {
 // Whether `userId` may remove the added answer `option` from `poll` (pollWithAnswers'): its
 // creator, the poll's author (`authorId`) or, in a guild, a moderator (`canModerate`; not an
 // answer the author added), and only while nobody but its creator and them has voted for it
-// (`voters`, tallyVotes').
-export function canRemoveAnswer(option, { userId, authorId, canModerate = false, voters }) {
+// (`voters`, tallyVotes'). While results are hidden, only while nobody but `userId` has voted at
+// all (`othersVoted`): refusing just the answers with votes would give them away.
+export function canRemoveAnswer(option, { userId, authorId, canModerate = false, voters, hidden = false, othersVoted = false }) {
   if (!option.addedBy) return false;
   const allowed = userId === option.addedBy || userId === authorId || (canModerate && option.addedBy !== authorId);
+  if (hidden) return allowed && !othersVoted;
   return allowed && (voters[option.id] ?? []).every((id) => id === option.addedBy || id === userId);
 }
 

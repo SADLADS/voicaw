@@ -988,6 +988,56 @@ small {
   cursor: default;
 }
 
+.attachment-book {
+  align-items: flex-start;
+}
+
+/* A book's cover, as a small book would sit on the page (more specific than `.dm-message img`
+   in voicaw.css). */
+.attachment-book-cover,
+.dm-message img.attachment-book-cover {
+  display: block;
+  width: 72px;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: var(--vc-radius-sm);
+  box-shadow: var(--vc-elevation-1);
+  background-color: var(--vc-bg-subtle);
+}
+
+.attachment-book .attachment-spoiler {
+  flex-shrink: 0;
+}
+
+.attachment-book .attachment-file-icon {
+  align-self: center;
+}
+
+.attachment-book .attachment-file-download {
+  align-self: center;
+}
+
+.attachment-book-read {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--vc-bg-hover);
+  color: var(--vc-fg);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.attachment-book-read:hover {
+  background-color: var(--vc-bg-elevated-hover);
+}
+
 .attachment-missing {
   color: var(--vc-fg-muted);
   font-style: italic;
@@ -2717,6 +2767,17 @@ body.mobile-mode .each-dm-message-wrapper textarea {
   color: var(--vc-fg-muted);
 }
 
+/* "@time" words that aren't a time; "Members" under the timestamps for "@time". */
+.mention-suggestions-hint {
+  padding: 3px 6px 4px;
+  font-size: 13px;
+  color: var(--vc-fg-muted);
+}
+
+.mention-suggestions-section {
+  margin-top: 4px;
+}
+
 .mention-suggestion-note {
   margin-left: auto;
   padding-left: 12px;
@@ -4404,6 +4465,18 @@ body.mobile-mode .dm-user-list-container .dm-user {
   border-radius: 4px;
 }
 
+.message-file-book {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.message-file-book .attachment-book-read {
+  margin-top: 0;
+  align-self: center;
+}
+
 .message-file-box {
   display: flex;
   align-items: center;
@@ -4532,7 +4605,12 @@ body.mobile-mode .dm-user-list-container .dm-user {
   cursor: pointer;
 }
 
-.poll-option:hover:not(:disabled) {
+/* An answer that isn't a button: a poll's whose results are hidden. */
+.poll-option.static {
+  cursor: default;
+}
+
+.poll-option:hover:not(:disabled, .static) {
   border-color: var(--vc-border-light);
 }
 

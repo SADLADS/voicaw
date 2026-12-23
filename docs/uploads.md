@@ -125,7 +125,8 @@ a download box), and plain URLs (legacy unencrypted uploads, external images) as
 **Attachment types** (security audit, 2026-11-18): `t=` is whatever the sender wrote, and becomes
 the type of the decrypted `blob:` URL, which is the app's own origin. `parseAttachmentUrl` keeps
 only types that can't hold script (`safeAttachmentType`: png, jpeg, gif, webp, avif and bmp
-pictures, any video/ or audio/ type, pdf, a few archives, text/plain; parameters dropped) and makes
+pictures, any video/ or audio/ type, pdf (see PDF reader), epub (see EPUB reader), a few archives, text/plain;
+parameters dropped) and makes
 the rest `application/octet-stream`, so an SVG (or HTML...) arrives as a download box, never a
 picture, and the service worker never serves one with that type. `openInNewTab`
 (`utils/saveFile.js`, the image menu's Open Image) only opens a blob whose type is a picture,
@@ -226,7 +227,13 @@ its chat going out of sight while still on it (a phone's chat pane slid away to 
 chat closed); with Settings → Appearance → Picture in picture's second box, also the player
 alone scrolled under half in view (`utils/pipPrefs.js`, per device: "Keep videos playing in a
 corner when I leave the chat" on, "Also when I scroll a playing video out of view" off by
-default). A paused video just stops, as before.
+default). A paused video just stops, as before. **A deleted message's video stops**
+(2026-12-16): its player goes from the page like one you left, so `floatingVideo.js` hears of
+deletions first (`noteDeletionEvent`, from `ws-client` before the chats do: `delete_dm`,
+`group_dm_message_delete`, `guild_message_delete`, `bot_dm_message_delete`, and a whole thread
+or bot conversation going; and `videoMessageDeleted` from the chats' own Delete) and refuses
+the corner to that message's video (matched by the player's chat kind and message id), or
+closes the corner or window already playing it.
 - **The same element, never a copy** (`services/floatingVideo.js`). `VideoPlayer` makes its
   `<video>` in code (in `.video-slot`) instead of rendering it, and when it goes, hands it over in
   a layout-effect cleanup: React runs that in the same task as removing it, and a media element
@@ -277,7 +284,8 @@ tab (`utils/saveFile.js`). It steps through the other images in the same message
 ← → keys, swiping an unzoomed image, a thumbnail strip): each image registers itself on its
 element (`utils/imageGallery.js` `galleryItemRef`, including ones still decrypting), and
 `MessageList` marks the message content `data-image-gallery`; opening collects them in reading
-order. Pictures attached to a message still being written open in it too: clicking (tapping)
+order. A document's page is one gallery too, its cover first (`DocumentCover` `viewable`; a cover
+on a feed card opens the document). Pictures attached to a message still being written open in it too: clicking (tapping)
 a thumbnail in the composer's tray (`AttachmentTray`) shows the local copy, stepping through
 the tray's other pictures. Its keys are caught at the window's capture phase, so Escape doesn't
 also cancel a reply. Opening it pushes a history entry (keeping the router's state), so the
@@ -375,3 +383,150 @@ timer runs (a hidden page's are slowed), so it stays in time with the audio.
   previews and replies say "🎤 Voice message".
 - Checked by `e2e/voicemessages.mjs`. Not yet tried on a real iPhone: Safari records AAC, which
   everything plays, but Safari may not play others' WebM/Opus.
+
+## EPUB reader
+
+Books (`.epub`) sent as attachments are read in the app (2026-11-26, Kan card VOI-275), in DMs,
+group DMs, notes and guilds, without leaving it and without anything going to the server or
+another site. A book is someone else's HTML, so the design is mostly about what it can't do.
+
+- **In the chat** (`Attachment.jsx` `DocumentBox`, shared with PDFs): the book's cover, its name and size, **Read** and
+  the download button. A book is told by its type (`application/epub+zip`, kept by
+  `safeAttachmentType`) or a `.epub` name (some systems give the file no type, and older apps
+  sent it as `application/octet-stream`; `utils/epub.js` `isEpub`, and new uploads are typed by
+  the name when the system gave none). A spoiler book's cover is covered like an image, as in
+  an NSFW channel. Webhooks' and bots' books (`MessageFiles.jsx`) get Read too when they're in
+  our own store, without a cover.
+- **The cover** is made on the sender's device when the book is attached
+  (`utils/mediaDimensions.js` → `services/epub/epubCover.js`) and sent as the attachment's
+  thumbnail (`p=` with `w`/`h`, encrypted with the file's key like an image's, see Image
+  thumbnails), so others see it without downloading the book. It's found as the manifest's
+  `cover-image` (EPUB 3), the item `<meta name="cover">` names (EPUB 2), or the first picture of
+  a first page called a cover; only a PNG, JPEG, GIF or WebP (by its bytes) is used, decoded and
+  redrawn on a canvas as a new JPEG (at most 280×400), so nothing of the book's own file is
+  passed on and an SVG cover (which could carry script) means no cover. The tray shows it too.
+  Books sent before this, or by older apps, have no cover; older apps show a book with one as a
+  plain file. Readers never download a book to find its cover.
+- **The reader** (`EpubReader.jsx`, loaded with its parser and DOMPurify only when a book is
+  first opened; `ReaderProvider.jsx`, shared with the PDF reader, adds a history entry, so Back closes it, as the image
+  viewer): full screen, the book's title and author, text size (−/+, kept per device in
+  `epubTextSize`), Contents (EPUB 3's `nav`, else the EPUB 2 NCX), chapters that scroll one at a
+  time with Previous/Next chapter at the end, keys (Escape, ← →, ↑ ↓, Page Up/Down, Space,
+  Home/End). The app's theme colours are laid over the book's own CSS (text, links, no
+  backgrounds), pictures fit the page. Where a book was left (chapter and how far down) is kept
+  in this device's localStorage only (`epubPosition:<the file's name in the store>`,
+  `utils/epubPosition.js`), deleted at logout (`services/logout.js`). The book is downloaded and
+  decrypted whole when Read is pressed (`loadDecryptedAttachment`), read in place as a zip
+  (`utils/zip.js`, shared with the history import), each chapter parsed when shown.
+- **Nothing in a book runs** (`services/epub/sanitize.js`):
+  - Chapters are parsed by `DOMParser` (inert documents: no scripts, nothing loaded, no external
+    entities or DTDs) and sanitised by DOMPurify into nodes (never turned back into HTML and
+    parsed again): no `script`, `iframe`/`object`/`embed`, forms and their fields, `base`, `meta`,
+    `link`, `video`/`audio`, `template`, SVG `foreignObject` and animation elements, no `on*`
+    attribute (a hook removes any that's left), no `data-*`. They're drawn into a **shadow root**,
+    never as a page of their own (no iframe, no new tab).
+  - The app's Content-Security-Policy is the second line (no inline script or handler runs in a
+    built app), but the reader doesn't rely on it: `e2e/epubreader.mjs` runs against the dev
+    server, which has none.
+- **Nothing is fetched from another site**: every address left is rewritten. A file of the book
+  becomes a `blob:` URL of its bytes, typed by what the bytes are (`services/epub/imageType.js`:
+  PNG, JPEG, GIF or WebP only, never the manifest's type; anything else is no picture). An SVG
+  picture is sanitised (DOMPurify's SVG profile) and put inline in the `<img>`'s place, never a
+  blob typed `image/svg+xml` (opened from the browser's own menu, that would be a page of the
+  app's origin). A link to a chapter jumps there (`#epub:<chapter>:<place>`, handled by the
+  reader; the address bar never changes); a link to another site (`http(s):`, `mailto:` only)
+  stays a link that opens in the browser, `noopener noreferrer`, and is never loaded inline;
+  anything else loses its address (`srcset`, `poster`, `background` and the like are removed).
+  CSS (stylesheets, `<style>`, `style` attributes) has its escapes written out first, then every
+  `url()` resolved inside the book (pictures only) or replaced with `none`, `@import`,
+  `@font-face` and `@namespace` dropped, and functions that could still fetch (`image-set()`,
+  `image()`, `src()`, `cross-fade()`, `element()`, `paint()`, `expression()`, and any `url(` the
+  pattern didn't take) made invalid, so the browser drops the declaration. A book's own fonts
+  aren't used (a shadow root doesn't apply `@font-face` anyway).
+- **The book stays in its box**: the page has `contain: paint`, so even `position: fixed`
+  content is drawn inside it, under the reader's toolbar.
+- **Broken or hostile files**: each zip entry inflates only up to the size its directory gave
+  and 50 MB at most (zip bombs), at most 20,000 entries and 5,000 chapters, chapters up to 10 MB,
+  stylesheets 2 MB, SVGs 5 MB. A file that can't be read says "This book couldn't be opened"
+  (damaged, copy-protected or not an EPUB); Download still works.
+- Not done: fixed-layout books (comics, picture books) open as ordinary chapters; no page
+  turning (the user chose scrolling); no audio or video in books; positions aren't synced
+  between devices (nothing about reading reaches the server).
+- **Privacy:** the server sees one more upload (the cover) beside the book, never what's in
+  either, as for image thumbnails; in guilds, where it can read the message, it could read both,
+  as any guild file. Checked by `e2e/epubreader.mjs`.
+
+## PDF reader
+
+PDFs sent as attachments are read in the app (2026-11-26, Kan card VOI-276), in DMs, group DMs,
+notes and guilds, without leaving it and without anything going to the server or another site.
+Drawn by Mozilla's PDF.js (`pdfjs-dist`, Apache-2.0, credited in Settings → About), its legacy
+build: the modern one needs JavaScript newer than many phones' WebViews (`Uint8Array.toHex`), and
+the legacy one is only ~60 KB bigger. Not the browser's own viewer: Android's WebView has none,
+Electron's needs plugins on, and opening a `blob:` PDF as a page is what Attachment types avoid.
+
+- **In the chat** (`Attachment.jsx` `DocumentBox`, shared with books): the PDF's first page, its
+  name, "12 pages · 3.4 MB", **Open** and the download button. A PDF is told by its type
+  (`application/pdf`) or a `.pdf` name (`utils/pdf.js` `isPdf`; new uploads with no type are typed
+  by the name, `utils/fileTypeFromName.js`). A spoiler's page is covered like an image.
+  Webhooks' and bots' PDFs (`MessageFiles.jsx`) get Open when they're in our own store, without a
+  preview or page count (they don't carry our fragment).
+- **The preview and page count** are made on the sender's device when the PDF is attached
+  (`utils/mediaDimensions.js` → `services/pdf/pdfPreview.js`), for PDFs up to 50 MB (PDF.js reads a
+  whole file into memory): page 1 drawn by PDF.js on a canvas and saved as a new JPEG (at most
+  280×400), sent as the attachment's thumbnail (`p=` with `w`/`h`, encrypted with the file's key,
+  see Image thumbnails), and the number of pages as `pg=` in the attachment's URL (inside the
+  message's encryption in DMs and groups; `attachmentCrypto.js`, at most 10,000). Bigger, locked
+  and broken PDFs get neither. Older apps ignore both and show a plain file. Readers never
+  download a PDF to find either.
+- **The reader** (`PdfReader.jsx`, loaded with PDF.js only when a PDF is first opened; the same
+  provider as books, `ReaderProvider.jsx`, so Back closes it): full screen, pages scrolling,
+  laid out and drawn by PDF.js's `PDFViewer` (only pages near the screen are drawn; far ones are
+  let go), with selectable text. Toolbar: the page number (type one to jump), zoom (−/+ and a menu:
+  Automatic, the page's width up to 125%, the default; Fit width; Fit page; percentages; pinch and
+  Ctrl+wheel too; on a phone only the menu and pinching), Find (PDF.js's find controller: every
+  match highlighted, next/previous, "3 of 12"), Contents (the PDF's outline, when it has one) and
+  Download. Keys: Escape (Find, then Contents, then the PDF), ← → and Page Up/Down by a page,
+  Home/End, Ctrl/⌘+F, Ctrl/⌘ +/−/0. Pages stay white, like paper (the user chose no dark pages);
+  everything around them is the theme's (`pdfReader.css`; `pdfjsViewer.css` is the part of PDF.js's
+  `pdf_viewer.css` the reader uses, copied because the whole file styles global names such as
+  `.dialog` and `.sidebar`; regenerate it when updating `pdfjs-dist`). Where a PDF was left (page and
+  how far down it) is kept in this device's localStorage (`pdfPosition:<the file's name in the
+  store>`, `utils/pdfPosition.js`), deleted at logout; the zoom is the device's own (`pdfZoom`).
+- **Locked PDFs** (the user's choice): the reader asks for the password (PDF.js's `onPassword`),
+  says when one was wrong and asks again; Cancel closes it. The password is only handed to PDF.js
+  in this page, never saved or sent anywhere.
+- **What PDF.js may do** (`services/pdf/pdfjs.js`, the only place it's set up):
+  - Its worker is our own file (`pdf.worker.min-*.js`; Vite emits it as `.js`, so the precache takes
+    it and servers give it a script's type), allowed by the CSP's `script-src 'self'`.
+  - PDF JavaScript never runs: no scripting sandbox (`PDFScriptingManager`) is ever made, XFA is off,
+    and PDF.js 6 has no eval-based font path (CVE-2024-4367's route; the CSP refuses eval anyway).
+  - Forms are drawn but can't be filled in (`annotationMode: ENABLE`), and files attached inside a
+    PDF are never opened (no download manager).
+  - Links: the PDF's own (`#...`) go to their page; a link to another site opens in the browser
+    (target `_blank`, `noopener noreferrer`), and only `http(s):` and `mailto:` ones (the reader
+    stops anything else). PDF.js itself makes a plain web link of a script that only opens an
+    address (`app.launchURL`) and of a link to another site's PDF (GoToR); Launch, form
+    submissions and `javascript:` become no link at all.
+  - Caps against hostile files: pictures over 50 megapixels aren't decoded, a canvas is at most
+    256 MB, and a PDF of more than 10,000 pages isn't opened.
+- **Nothing is fetched from another site**: PDF.js's data files (character maps, standard fonts,
+  colour profiles, and its JPEG 2000/JBIG2 decoders as WebAssembly with JavaScript fallbacks) are
+  served by us at `/pdfjs/<folder>/`, listed in `/pdfjs/files.json` (`vite.config.js`
+  `pdfjsAssets`: from the npm package in dev, copied into the build). QuickJS, the engine of
+  PDF.js's PDF-JavaScript sandbox, isn't shipped at all. PDF.js and its worker are precached.
+- **Offline** (web app; the desktop and Android apps have every file inside them): the data
+  files (~4 MB) aren't precached, so devices that never open a PDF don't download them. The
+  service worker keeps each one cache-first in `pdfjs-<version>` as it's fetched (older versions'
+  caches deleted), and the first PDF opened while online fetches the rest in the background, one
+  at a time (`services/pdf/pdfjsData.js` `keepPdfDataOffline`). From then on any PDF draws fully
+  without a connection, a CJK one without its own fonts or a JPEG 2000 picture included. (The
+  PDF itself must still be downloaded: attachments aren't kept offline.)
+- **Broken or other files**: one that can't be read says "This PDF couldn't be opened" (damaged or
+  not a PDF); Download still works.
+- Not done: streaming big PDFs in ranges (the whole file is downloaded and decrypted first, as for
+  books); filling in forms, printing, annotating; positions synced between devices.
+- **Privacy:** the server sees one more upload (the preview) beside the PDF, never what's in
+  either, as for image thumbnails; in guilds, where it can read the message, it could read both,
+  as any guild file. The page count is inside the encrypted message in DMs and groups. Passwords
+  and reading positions never leave the device. Checked by `e2e/pdfreader.mjs`.

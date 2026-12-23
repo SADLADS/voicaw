@@ -14,12 +14,17 @@ const { parseForward } = require('./forwards');
 // - Permissions are Discord's bits (decimal strings). Ours each have one; Discord's that we
 //   don't have are implied by the nearest of ours (Read Message History by View Channel, Embed
 //   Links and Attach Files by Send Messages...). Edit Tasks and Create Documents are ours only.
-// - Channels: text (0), voice (2, with its chat's messages, as Discord's), category (4) and
-//   threads (11). List and document channels aren't in the bot API.
+// - Channels: text (0), voice (2, with its chat's messages, as Discord's), category (4),
+//   threads (11), and list (VOICAW_LIST) and document (VOICAW_DOCUMENTS) channels, ours only:
+//   Discord's libraries skip types they don't know.
 
 const CATEGORY_ID_BASE = 2 ** 40;
 
-const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, thread: 11 };
+// Ours only (list channels' tasks: taskObject; document channels' documents: documentObject)
+// from 1000, well clear of Discord's.
+const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, thread: 11, list: 1000, doc: 1001 };
+// The types only offered to commands and selects that name them (`channel_types`).
+const OUR_CHANNEL_TYPES = [CHANNEL_TYPES.list, CHANNEL_TYPES.doc];
 const isBotChannel = (channel) => channel && Object.hasOwn(CHANNEL_TYPES, channel.type) && channel.type !== 'category';
 
 // Ours -> Discord's bit numbers: the first is the one it stands for, the rest are implied.
@@ -283,6 +288,7 @@ function channelObject(channel, { everyoneRoleId, overrides = [], lastMessageId 
     parent_id: categoryId(channel.category_id),
     nsfw: Boolean(channel.nsfw),
   };
+  if (channel.type === 'list' || channel.type === 'doc') return shared;
   if (channel.type === 'voice') {
     // rtc_region: the voice region's id as a string (voiceRegions.js), null for Automatic.
     return { ...shared, bitrate: channel.bitrate ?? 64000, user_limit: channel.user_limit ?? 0,
@@ -291,18 +297,91 @@ function channelObject(channel, { everyoneRoleId, overrides = [], lastMessageId 
   return { ...shared, topic: channel.topic ?? null, last_message_id: id(lastMessageId), rate_limit_per_user: 0, default_auto_archive_duration: 10080 };
 }
 
-function categoryObject(category, guildId) {
+// `context` { everyoneRoleId, overrides (its rows in guild_category_overrides) }.
+function categoryObject(category, guildId, { everyoneRoleId, overrides = [] } = {}) {
   return {
     id: categoryId(category.id),
     type: CHANNEL_TYPES.category,
     guild_id: id(guildId),
     name: category.name,
     position: category.position ?? 0,
-    permission_overwrites: [],
+    permission_overwrites: overrides.map((o) => overwriteObject(o, guildId, everyoneRoleId)),
     parent_id: null,
     nsfw: false,
     flags: 0,
   };
+}
+
+// A list channel's task (guildTasks.js's row with `assignees` and `comment_count`). Ours only:
+// Discord has nothing like it. `due_date` is a day ('YYYY-MM-DD'), the rest Discord's style.
+function taskObject(task, guildId) {
+  return {
+    id: id(task.id),
+    channel_id: id(task.channel_id),
+    guild_id: id(guildId),
+    parent_id: id(task.parent_id),
+    position: task.position,
+    title: task.title,
+    description: task.description ?? null,
+    due_date: task.due_date ?? null,
+    completed: task.completed_at != null,
+    completed_at: iso(task.completed_at),
+    completed_by: id(task.completed_by),
+    creator_id: id(task.created_by),
+    created_at: iso(task.created_at),
+    updated_at: iso(task.updated_at),
+    assignee_ids: (task.assignees ?? []).map((userId) => String(userId)),
+    label_ids: (task.label_ids ?? []).map((labelId) => String(labelId)),
+    comment_count: task.comment_count ?? 0,
+  };
+}
+
+// A list channel's label (guildTasks.js's row): `color` an RGB integer, as roles' are.
+const taskLabelObject = (label, guildId) => ({
+  id: id(label.id), channel_id: id(label.channel_id), guild_id: id(guildId), name: label.name, color: label.color,
+});
+
+// Where a task now is, after a move: { id, parent_id, position }.
+const taskPositionObject = (placed) => ({ id: id(placed.id), parent_id: id(placed.parent_id), position: placed.position });
+
+// A task's comment (routes/guildTasks.js's row); `author` a users row (USER_COLUMNS), or null
+// for a deleted account.
+function taskCommentObject(comment, guildId, author) {
+  return {
+    id: id(comment.id),
+    task_id: id(comment.task_id),
+    channel_id: id(comment.channel_id),
+    guild_id: id(guildId),
+    author: author ? userObject(author) : null,
+    content: comment.content,
+    timestamp: iso(comment.timestamp),
+    edited_timestamp: iso(comment.edited_at),
+  };
+}
+
+// A document channel's document (guildDocuments.js's row, with `reactions` and the reply
+// fields). Ours only. A whole document has `content`; a feed's card has `content_start` (its
+// first 1000 characters) instead. `reactions` are messages' (by emoji, `me` the bot's).
+function documentObject(document, guildId, botId = null) {
+  const object = {
+    id: id(document.id),
+    channel_id: id(document.channel_id),
+    guild_id: id(guildId),
+    title: document.title,
+    cover: document.cover ?? null,
+    author_id: id(document.created_by),
+    created_at: iso(document.created_at),
+    updated_by: id(document.updated_by),
+    updated_at: iso(document.updated_at),
+    version: document.version,
+    open_editing: Boolean(document.open_editing),
+    reply_count: document.reply_count ?? 0,
+    last_message_id: id(document.last_reply_id),
+    reactions: reactionsObject(document.reactions, botId),
+  };
+  if (document.content !== undefined) object.content = document.content;
+  else object.content_start = document.content_start ?? '';
+  return object;
 }
 
 const guildIconHash = (guild) => (guild.icon_version > 0 ? `v${guild.icon_version}` : null);
@@ -581,6 +660,8 @@ async function messageObjects(rows, { botId = null, guildId = null, references =
       flags: (m.flags ?? 0) | (m.ephemeral ? 1 << 6 : 0),
       components: m.components ?? [],
       sticker_items: [],
+      // Ours: a document channel's reply names its document.
+      ...(m.document_id ? { document_id: id(m.document_id) } : {}),
     };
     // An answer to an interaction (interactions.js): who used which command or component.
     if (m.interaction) {
@@ -639,6 +720,7 @@ module.exports = {
   scheduledEventObject,
   CATEGORY_ID_BASE,
   CHANNEL_TYPES,
+  OUR_CHANNEL_TYPES,
   DISCORD_PERMISSIONS,
   isBotChannel,
   toDiscordPermissions,
@@ -657,6 +739,11 @@ module.exports = {
   soundObject,
   overwriteObject,
   channelObject,
+  taskObject,
+  taskCommentObject,
+  taskPositionObject,
+  taskLabelObject,
+  documentObject,
   categoryObject,
   guildObject,
   reactionEmoji,

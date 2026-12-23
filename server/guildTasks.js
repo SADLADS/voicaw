@@ -13,11 +13,22 @@ const MAX_ASSIGNEES = 10;
 const MAX_TASKS_PER_BOARD = 2000;
 // Levels of nesting: a top-level task is 1, its subtasks 2, and so on.
 const MAX_DEPTH = 5;
+// Labels: per board, applied to tasks.
+const MAX_LABEL_NAME = 30;
+const MAX_LABELS_PER_BOARD = 50;
+const MAX_LABELS_PER_TASK = 10;
+// A new label without a colour takes the first of these the board doesn't use yet (the role
+// colour swatches; client/src/utils/permissions.js COLOR_SWATCHES, in the same order).
+const LABEL_COLORS = [
+  0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6, 0x607d8b,
+  0x11806a, 0x1f8b4c, 0x206694, 0x71368a, 0xad1457, 0xc27c0e, 0xa84300, 0x992d22, 0x979c9f, 0x546e7a,
+];
 
 const TASK_COLUMNS = `t.id, t.channel_id, t.parent_id, t.position, t.title, t.description, t.due_date,
   t.completed_at, t.completed_by, t.created_by, t.created_at, t.updated_at`;
 
-// The tasks with their `assignees` (user ids, in the order assigned) and `comment_count`.
+// The tasks with their `assignees` (user ids, in the order assigned), `label_ids` and
+// `comment_count`.
 async function withDetails(tasks) {
   if (!tasks.length) return tasks;
   const ids = tasks.map((t) => t.id);
@@ -26,14 +37,20 @@ async function withDetails(tasks) {
     `SELECT task_id, user_id FROM guild_task_assignees WHERE task_id IN (${marks}) ORDER BY assigned_at, user_id`,
     ids
   );
+  const labels = await db.all(
+    `SELECT task_id, label_id FROM guild_task_label_links WHERE task_id IN (${marks}) ORDER BY label_id`,
+    ids
+  );
   const counts = await db.all(
     `SELECT task_id, COUNT(*) AS count FROM guild_task_comments WHERE task_id IN (${marks}) GROUP BY task_id`,
     ids
   );
   const byTask = new Map(ids.map((id) => [id, []]));
   for (const row of assignees) byTask.get(row.task_id).push(row.user_id);
+  const labelsOf = new Map(ids.map((id) => [id, []]));
+  for (const row of labels) labelsOf.get(row.task_id).push(row.label_id);
   const countOf = new Map(counts.map((c) => [c.task_id, c.count]));
-  return tasks.map((t) => ({ ...t, assignees: byTask.get(t.id), comment_count: countOf.get(t.id) ?? 0 }));
+  return tasks.map((t) => ({ ...t, assignees: byTask.get(t.id), label_ids: labelsOf.get(t.id), comment_count: countOf.get(t.id) ?? 0 }));
 }
 
 // Every task of the board, siblings in order (the client builds the tree).
@@ -42,6 +59,16 @@ async function boardTasks(channelId) {
     `SELECT ${TASK_COLUMNS} FROM guild_tasks t WHERE t.channel_id = ? ORDER BY t.parent_id, t.position, t.id`,
     [channelId]
   ));
+}
+
+// The board's labels, by name.
+async function boardLabels(channelId) {
+  return db.all('SELECT id, channel_id, name, color FROM guild_task_labels WHERE channel_id = ? ORDER BY name COLLATE NOCASE, id', [channelId]);
+}
+
+async function getLabel(labelId) {
+  if (!Number.isInteger(labelId)) return null;
+  return db.get('SELECT id, channel_id, name, color FROM guild_task_labels WHERE id = ?', [labelId]);
 }
 
 async function getTask(taskId) {
@@ -97,6 +124,7 @@ async function deleteTaskRows(ids) {
   if (!ids.length) return;
   const marks = ids.map(() => '?').join(',');
   await db.run(`DELETE FROM guild_task_comments WHERE task_id IN (${marks})`, ids);
+  await db.run(`DELETE FROM guild_task_label_links WHERE task_id IN (${marks})`, ids);
   await db.run(`DELETE FROM guild_task_assignees WHERE task_id IN (${marks})`, ids);
   await db.run(`DELETE FROM guild_tasks WHERE id IN (${marks})`, ids);
 }
@@ -106,6 +134,8 @@ async function deleteChannelTasks(channelIdsSql, params) {
   const where = `task_id IN (SELECT id FROM guild_tasks WHERE channel_id IN (${channelIdsSql}))`;
   await db.run(`DELETE FROM guild_task_comments WHERE ${where}`, params);
   await db.run(`DELETE FROM guild_task_assignees WHERE ${where}`, params);
+  await db.run(`DELETE FROM guild_task_label_links WHERE ${where}`, params);
+  await db.run(`DELETE FROM guild_task_labels WHERE channel_id IN (${channelIdsSql})`, params);
   await db.run(`DELETE FROM guild_tasks WHERE channel_id IN (${channelIdsSql})`, params);
 }
 
@@ -158,7 +188,13 @@ module.exports = {
   MAX_ASSIGNEES,
   MAX_TASKS_PER_BOARD,
   MAX_DEPTH,
+  MAX_LABEL_NAME,
+  MAX_LABELS_PER_BOARD,
+  MAX_LABELS_PER_TASK,
+  LABEL_COLORS,
   withDetails,
+  boardLabels,
+  getLabel,
   boardTasks,
   getTask,
   subtreeIds,

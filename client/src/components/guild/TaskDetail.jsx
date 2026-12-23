@@ -4,7 +4,8 @@ import { faChevronLeft, faPen, faPlus, faTrash, faXmark } from '@fortawesome/fre
 import Avatar from '../Avatar';
 import ConfirmDialog from './ConfirmDialog';
 import { MessageContent } from '../MessageList';
-import { DueChip, DueStatus, TaskCheck } from './TaskBits';
+import TaskLabelPicker from './TaskLabelPicker';
+import { DueChip, DueStatus, TaskCheck, TaskLabel } from './TaskBits';
 import { ConfigContext } from '../../contexts';
 import { onGuildEvent } from '../../utils/ws-client';
 import { addTaskComment, deleteTaskComment, editTaskComment, fetchTaskComments } from '../../services/guildService';
@@ -15,6 +16,7 @@ import { t } from '../../i18n';
 import {
   MAX_ASSIGNEES, MAX_COMMENT, MAX_DEPTH, MAX_DESCRIPTION, MAX_TITLE, depthOf, progressOf,
 } from '../../utils/taskTree';
+import { labelsOf } from '../../utils/taskLabels';
 
 // Plain text drawn like a message (markdown, mentions, emoji).
 function RichText({ text, user, reactionNames, mentionRoles, myRoleIds }) {
@@ -264,7 +266,7 @@ function AssigneePicker({ people, assigned, onChange, onClose }) {
 }
 
 // A task's details, beside the board (a full-screen panel on a phone): completion, title,
-// assignees, due date, description, subtasks and comments. Changes save as they're made.
+// assignees, labels, due date, description, subtasks and comments. Changes save as they're made.
 export default function TaskDetail({
   guild, channel, task, tree, board, user, people, canEdit, canComment, canModerate,
   reactionNames, mentionRoles, nameColors, isMobile, nameFor, onSelect, onClose,
@@ -276,6 +278,7 @@ export default function TaskDetail({
   const [editingDescription, setEditingDescription] = useState(false);
   const [description, setDescription] = useState(task.description ?? '');
   const [picking, setPicking] = useState(false);
+  const [pickingLabels, setPickingLabels] = useState(false);
   const [subTitle, setSubTitle] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState(null);
@@ -343,6 +346,15 @@ export default function TaskDetail({
   const canNest = depthOf(tree.byId, task.id) < MAX_DEPTH;
   // Who can be assigned: those who can see the board.
   const peopleIds = new Set(people.map((p) => p.id));
+  const labelsById = useMemo(() => new Map(board.labels.map((l) => [l.id, l])), [board.labels]);
+  const taskLabels = labelsOf(task, labelsById);
+  const labelIds = taskLabels.map((l) => l.id);
+  // How many tasks have each label (for the label editor).
+  const labelUsage = useMemo(() => {
+    const counts = new Map();
+    for (const each of board.tasks) for (const id of each.label_ids ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [board.tasks]);
 
   return (
     <aside className="task-detail" aria-label={t('guilds.tasks.detail.label', { title: task.title })}>
@@ -437,6 +449,35 @@ export default function TaskDetail({
               </span>
             )}
           </dd>
+
+          <dt>{t('guilds.tasks.labels.title')}</dt>
+          <dd className="task-label-field-row">
+            {taskLabels.map((label) => (
+              <TaskLabel
+                key={label.id}
+                label={label}
+                onRemove={canEdit ? () => save({ labelIds: labelIds.filter((id) => id !== label.id) }) : undefined}
+              />
+            ))}
+            {!taskLabels.length && !canEdit && <span className="vc-hint">{t('guilds.tasks.detail.none')}</span>}
+            {canEdit && (
+              <button type="button" className="task-link-button" data-label-picker-toggle="" aria-label={t('guilds.tasks.labels.addLabels')} aria-expanded={pickingLabels} onClick={() => setPickingLabels((p) => !p)}>
+                <Icon icon={faPlus} /> {t('guilds.tasks.labels.add')}
+              </button>
+            )}
+          </dd>
+          {pickingLabels && (
+            <div className="task-label-picker-slot">
+              <TaskLabelPicker
+                labels={board.labels}
+                selected={labelIds}
+                usage={labelUsage}
+                board={board}
+                onChange={(ids) => save({ labelIds: ids })}
+                onClose={() => setPickingLabels(false)}
+              />
+            </div>
+          )}
 
           <dt>{t('guilds.tasks.detail.dueDate')}</dt>
           <dd className="task-due-field">

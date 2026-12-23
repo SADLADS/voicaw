@@ -21,6 +21,8 @@
 //       and reads lines on stdin: "free <gen> <slot>" (the app is done with that frame),
 //       "retire <gen>" (the app has moved on to a newer set: close the old one), "fps <n>",
 //       "stop". Its stdin closing (the app gone) stops it too.
+//   voicaw-capture.exe --sound window --hwnd <window> | --sound screen --pid <app pid>
+//       A screen share's sound, without the app's own (stream-sound.cpp).
 //
 // Only this file and hook-protocol.h are ours; the hook, inject helper and offsets program are
 // OBS's (GPL v2, see LICENSE-OBS.txt beside them).
@@ -50,6 +52,7 @@
 #include <vector>
 
 #include "hook-protocol.h"
+#include "stream-sound.h"
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
@@ -995,18 +998,21 @@ int wmain(int argc, wchar_t **argv)
     // Per-monitor aware, so window sizes are in real pixels.
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-    const wchar_t *list = nullptr, *dir = nullptr;
+    const wchar_t *list = nullptr, *dir = nullptr, *sound = nullptr;
     unsigned long long hwnd = 0;
-    unsigned long parent = 0;
+    unsigned long parent = 0, pid = 0;
     int fps = 60;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!wcscmp(argv[i], L"--list")) list = argv[i + 1];
         else if (!wcscmp(argv[i], L"--hwnd")) hwnd = wcstoull(argv[i + 1], nullptr, 10);
         else if (!wcscmp(argv[i], L"--parent")) parent = wcstoul(argv[i + 1], nullptr, 10);
         else if (!wcscmp(argv[i], L"--dir")) dir = argv[i + 1];
+        else if (!wcscmp(argv[i], L"--sound")) sound = argv[i + 1];
+        else if (!wcscmp(argv[i], L"--pid")) pid = wcstoul(argv[i + 1], nullptr, 10);
         else if (!wcscmp(argv[i], L"--fps")) fps = static_cast<int>(wcstol(argv[i + 1], nullptr, 10));
     }
     if (list) return list_windows(list);
+    if (sound) return run_sound(sound, hwnd, pid);
     if (!hwnd || !parent || !dir || fps <= 0 || fps > 240) fail("bad_arguments", "voicaw-capture --hwnd --parent --dir [--fps]");
     Capture capture(reinterpret_cast<HWND>(static_cast<uintptr_t>(hwnd)), static_cast<DWORD>(parent), dir, fps);
     active_capture = &capture;

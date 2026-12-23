@@ -145,7 +145,7 @@ describe('ImageViewer', () => {
     renderImage();
 
     fireEvent.click(screen.getByRole('button', { name: 'cat.png' }));
-    expect(window.history.state?.voicawImageViewer).toBe(true);
+    expect(window.history.state?.voicawImageViewer).toBeTruthy();
 
     window.history.back();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

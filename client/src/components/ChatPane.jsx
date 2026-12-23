@@ -565,6 +565,7 @@ export default function ChatPane({
             onAddPollAnswer={reactions.addAnswer}
             onRemovePollAnswer={reactions.removeAnswer}
             onEndPoll={endPollNow}
+            onRevealPoll={conversation.revealPoll}
             onJumpToMessage={jumpToMessage}
             onShowPins={readOnly ? undefined : onShowPins}
             reactionNames={reactionNames}

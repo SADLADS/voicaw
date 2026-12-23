@@ -85,6 +85,17 @@ export function lastSeenText(lastOnline, now = Date.now()) {
   return t('app.presence.lastSeenOn', { date: formatDate(lastOnline * 1000) });
 }
 
+// An Android phone or tablet (a browser there, or the Android app).
+export function isAndroidDevice() {
+  if (typeof navigator === 'undefined') return false;
+  if (navigator.userAgentData?.platform) return /Android/i.test(navigator.userAgentData.platform);
+  return /Android/i.test(navigator.userAgent ?? '');
+}
+
+// iPhones and iPads (iPadOS Safari says it's a Mac; a Mac has no touch screen).
+export const isIOSDevice = () => typeof navigator !== 'undefined'
+  && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+
 // Whether this device is a phone or tablet (not the chosen layout: someone on a computer
 // using the mobile layout is still on a computer).
 export function isMobileDevice() {

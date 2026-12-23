@@ -5,10 +5,13 @@
 // display media handler) answers it with that source. A choice is good for one request, for
 // a minute, and only for a source we listed.
 //
-// Sound: Electron can only capture the whole system's sound ("loopback"), and only on Windows.
-// The page asks for it with restrictOwnAudio, and Electron then captures it without this app's
-// own sound (the call's voices), like Discord. On Linux with PipeWire the page records a virtual
-// microphone of ours instead (streamSound.js; `soundFrom: 'device'`), also without our own sound.
+// Sound, never with this app's own (the call's voices), like Discord. Windows: our helper
+// records it with Windows' per-process loopback (processSound.js; `soundFrom: 'process'`): a
+// window's program only, or for a screen everything but this app; `soundTarget()` says which,
+// for the pick just made. Chromium's own system sound ("loopback", asked with restrictOwnAudio)
+// still carried the call's voices on Windows 11, so it's only used where the helper can't be
+// (`soundFrom: 'system'`: before Windows 10 2004, or a development run without it). On Linux
+// with PipeWire the page records a virtual microphone of ours (streamSound.js; 'device').
 
 const CHOICE_MS = 60 * 1000;
 const THUMBNAIL = { width: 384, height: 216 };
@@ -21,10 +24,12 @@ const canShareSound = (platform) => platform === 'win32';
 // game's own frames).
 const windowHandle = (id) => /^window:(\d+):/.exec(id)?.[1] ?? null;
 
-// `deviceSound()`: whether streamSound.js can make the sound here (resolves to a boolean).
-function createScreenShare({ desktopCapturer, platform, origin, ownSourceId = () => null, deviceSound = async () => false, listGames = async () => [], now = Date.now }) {
+// `deviceSound()`: whether streamSound.js can make the sound here (resolves to a boolean);
+// `processSound()`: whether processSound.js can (a boolean).
+function createScreenShare({ desktopCapturer, platform, origin, ownSourceId = () => null, deviceSound = async () => false, processSound = () => false, listGames = async () => [], now = Date.now }) {
     let listed = new Map(); // id → source, from the last listing
     let choice = null; // { source, audio, at }
+    let target = null; // the last pick's sound for processSound.js: { kind: 'window', hwnd } | { kind: 'screen' }
 
     // Screens first, then windows (not our own), each { id, name, kind, thumbnail, icon }; and
     // `games`, { hwnd, name, sourceId, thumbnail, icon } (see above).
@@ -56,7 +61,7 @@ function createScreenShare({ desktopCapturer, platform, origin, ownSourceId = ()
         return {
             canShareSound: loopback || device,
             // How the page gets it: from getDisplayMedia, or from streamSound.js's microphone.
-            soundFrom: loopback ? 'system' : device ? 'device' : null,
+            soundFrom: loopback ? (processSound() ? 'process' : 'system') : device ? 'device' : null,
             sources: shown,
             games,
         };
@@ -65,13 +70,21 @@ function createScreenShare({ desktopCapturer, platform, origin, ownSourceId = ()
     // The page's pick, for its next getDisplayMedia. False if it wasn't one we listed.
     function choose(id, audio) {
         const source = listed.get(id);
+        target = null;
         if (!source) {
             choice = null;
             return false;
         }
-        choice = { source, audio: audio === true && canShareSound(platform), at: now() };
+        const sound = audio === true && canShareSound(platform);
+        const ours = sound && processSound();
+        if (ours) target = source.id.startsWith('window:') ? { kind: 'window', hwnd: windowHandle(source.id) } : { kind: 'screen' };
+        // With our own sound, getDisplayMedia gets none.
+        choice = { source, audio: sound && !ours, at: now() };
         return true;
     }
+
+    // Where the last pick's sound comes from, for processSound.js (or null: none of ours).
+    const soundTarget = () => target;
 
     // setDisplayMediaRequestHandler's handler.
     function handleRequest(request, callback) {
@@ -88,7 +101,7 @@ function createScreenShare({ desktopCapturer, platform, origin, ownSourceId = ()
         callback(streams);
     }
 
-    return { listSources, choose, handleRequest };
+    return { listSources, choose, handleRequest, soundTarget };
 }
 
 module.exports = { createScreenShare, canShareSound, CHOICE_MS };

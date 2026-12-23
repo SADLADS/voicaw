@@ -41,6 +41,15 @@ contextBridge.exposeInMainWorld('voicawDesktop', {
     // resolving to { label } (to find it among the devices) or null; stop when the share ends.
     startStreamSound: () => ipcRenderer.invoke('desktop:stream-sound-start'),
     stopStreamSound: () => ipcRenderer.invoke('desktop:stream-sound-stop'),
+    // Windows (soundFrom 'process', electron/processSound.js): the sound of the source just
+    // picked, without the app's own. start() resolves to { id, sampleRate, channels } or
+    // { error: { code, message } }; onData({ id, data }) gets its PCM (16-bit stereo
+    // Uint8Array; null once it ended by itself); stop when the share ends.
+    processSound: process.platform === 'win32' ? {
+        start: () => ipcRenderer.invoke('desktop:process-sound-start'),
+        stop: () => ipcRenderer.invoke('desktop:process-sound-stop'),
+        onData: listen('desktop:process-sound'),
+    } : null,
     // Game capture (Windows, electron/gameCapture.js): getScreenSources' `games` (the window
     // handle `hwnd`), start(hwnd, fps) resolving to { id, width, height } or { error: { code,
     // message } }, onState({ id, state: 'live' | 'error' | 'stopped', ... }), and onFrame(callback):

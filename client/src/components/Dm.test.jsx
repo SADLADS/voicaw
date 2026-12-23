@@ -1348,8 +1348,12 @@ describe('Dm reactions', () => {
     fireEvent.click(screen.getByTestId('react-10'));
     const picker = screen.getByRole('dialog', { name: 'Emoji picker' });
     expect(picker).toHaveClass('docked');
-    // (The picker draws its grid over a few frames.)
-    fireEvent.click((await within(picker).findAllByRole('button', { name: 'Party Popper' }, { timeout: 10000 }))[0]);
+    // (The picker draws its grid over a few frames. Not findByRole: slow over so many buttons.)
+    fireEvent.click(await waitFor(() => {
+      const button = picker.querySelector('button[aria-label="Party Popper"]');
+      expect(button).toBeTruthy();
+      return button;
+    }, { timeout: 9000 }));
 
     await waitFor(() => expect(screen.getByTestId('reactions-10')).toHaveTextContent('🎉:1'));
     expect(screen.queryByRole('dialog', { name: 'Emoji picker' })).not.toBeInTheDocument();

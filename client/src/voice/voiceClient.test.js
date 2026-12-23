@@ -111,6 +111,9 @@ const lk = vi.hoisted(() => {
       await this.mic?.mute();
       return this.getTrackPublication('microphone');
     }
+    async publishTrack(track, options) {
+      state.published = [...(state.published ?? []), { track, options }];
+    }
     async unpublishTrack(track) {
       if (track === this.mic) this.mic = null;
       if (track === this.camera) this.camera = null;
@@ -201,14 +204,14 @@ vi.mock('../services/voiceService', () => ({
   saveWatching: vi.fn(async () => {}),
   leaveVoiceChannel: vi.fn(async () => {}),
 }));
-vi.mock('../sounds/sounds', () => ({ playSound: vi.fn() }));
+vi.mock('../sounds/sounds', () => ({ playSound: vi.fn(), prepareSounds: vi.fn() }));
 // The server's guild events (onGuildEvent), sent by the tests.
 const guildEvents = vi.hoisted(() => ({ listeners: [] }));
 vi.mock('../utils/ws-client', () => ({ onGuildEvent: (cb) => guildEvents.listeners.push(cb) }));
 const sendGuildEvent = (event) => guildEvents.listeners.forEach((cb) => cb(event));
 // A phone (isMobileDevice) while `device.mobile`, the Android app (isAndroidApp) while
 // `device.androidApp`; the screen kept on (keepScreenOn) while `device.screenOn`.
-const device = vi.hoisted(() => ({ mobile: false, androidApp: false, screenOn: false }));
+const device = vi.hoisted(() => ({ mobile: false, androidApp: false, screenOn: false, holdsMic: false, micHeld: false }));
 vi.mock('../utils/android', async (importOriginal) => ({
   ...(await importOriginal()),
   isAndroidApp: () => device.androidApp,
@@ -223,6 +226,12 @@ vi.mock('../utils/keepScreenOn', () => ({
     return () => { device.screenOn = false; };
   },
 }));
+// The microphone held while muted (holdMicrophone.js): an Android phone browser while
+// `device.holdsMic`; `device.micHeld` is whether it's held now.
+vi.mock('./holdMicrophone', () => ({
+  holdsMicrophoneWhileMuted: () => device.holdsMic,
+  holdMicrophone: (on) => { device.micHeld = on; },
+}));
 vi.mock('./noise/noiseStages', () => ({ VOICE_SAMPLE_RATE: 48000, voiceProcessingStage: vi.fn() }));
 // Game capture's frames (gameCapture.js): what startGameFrames does is up to each test.
 const gameFrames = vi.hoisted(() => ({ start: null }));
@@ -230,6 +239,9 @@ vi.mock('./gameCapture', async (importOriginal) => ({
   ...(await importOriginal()),
   startGameFrames: (...args) => gameFrames.start(...args),
 }));
+// The desktop app's own recording of a share's sound on Windows (processStreamSound.js).
+const processSound = vi.hoisted(() => ({ capture: null }));
+vi.mock('./processStreamSound', () => ({ captureProcessSound: (...args) => processSound.capture(...args) }));
 vi.mock('./speaking', () => ({
   createSpeakingMeters: () => ({ add() {}, remove() {}, destroy() {} }),
   whoIsSpeaking: () => [],
@@ -420,6 +432,48 @@ describe('voiceClient mute and deafen', () => {
     setStreamVolume('8', 1);
     setUserVolume('8', 1);
   });
+
+  it('without Web Audio, a stream at 0 has its element muted', async () => {
+    vi.stubGlobal('AudioContext', undefined);
+    try {
+      lk.state.capture = lk.deferred();
+      lk.state.capture.resolve();
+      voice.setSelfDeaf(false);
+      await voice.joinVoice(1, 2);
+      const room = lk.state.room;
+      const track = new lk.RemoteAudioTrack();
+      const publication = { source: 'screen_share_audio', track, setSubscribed() {} };
+      const participant = {
+        identity: '8',
+        trackPublications: new Map([['b', publication]]),
+        audioTrackPublications: new Map([['b', publication]]),
+        getTrackPublication: () => undefined,
+      };
+      room.remoteParticipants.set('8', participant);
+      room.emit('TrackSubscribed', track, publication, participant);
+      const [element] = track.attachedElements;
+      expect(element.muted).toBe(false);
+      setStreamVolume('8', 0);
+      expect(element.muted).toBe(true);
+      setStreamVolume('8', 1);
+      expect(element.muted).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts an interrupted audio context again when the page is back', async () => {
+    lk.state.capture = lk.deferred();
+    lk.state.capture.resolve();
+    await voice.joinVoice(1, 2);
+    const context = lk.state.contexts.at(-1);
+    context.state = 'interrupted';
+    const resume = vi.spyOn(context, 'resume');
+    await setHidden(true);
+    expect(resume).not.toHaveBeenCalled();
+    await setHidden(false);
+    expect(resume).toHaveBeenCalled();
+  });
 });
 
 describe('voiceClient channel settings', () => {
@@ -550,6 +604,39 @@ describe('voiceClient screen share quality', () => {
     } finally {
       lk.state.permissions = undefined;
       setStreamSettings({ resolution: '1080', frameRate: 15 });
+    }
+  });
+
+  it('on Windows, shares the sound the app records itself, never getDisplayMedia\'s', async () => {
+    lk.state.permissions = { canPublish: true, canPublishSources: [2, 3] };
+    lk.state.capture = lk.deferred();
+    lk.state.capture.resolve();
+    lk.state.published = [];
+    const sound = { track: { kind: 'audio' }, stop: vi.fn() };
+    processSound.capture = vi.fn(async () => sound);
+    try {
+      await voice.joinVoice(1, 2);
+      await flush();
+      await voice.startScreenShare({ audio: true, soundFrom: 'process' });
+      expect(lk.state.screenShares.at(-1).capture.audio).toBe(false);
+      expect(lk.state.published).toEqual([{ track: sound.track, options: expect.objectContaining({ source: 'screen_share_audio' }) }]);
+      // Leaving ends the recording.
+      await voice.leaveVoice();
+      expect(sound.stop).toHaveBeenCalled();
+
+      // It failing leaves the screen shared, silent, and says so.
+      processSound.capture = vi.fn(async () => { throw Object.assign(new Error('no'), { code: 'unsupported' }); });
+      lk.state.published = [];
+      await voice.joinVoice(1, 2);
+      await flush();
+      await voice.startScreenShare({ audio: true, soundFrom: 'process' });
+      expect(lk.state.published).toEqual([]);
+      expect(voice.getVoiceSnapshot().streamError).toBeTruthy();
+      expect(lk.state.screenShares.at(-1).enabled).toBe(true);
+    } finally {
+      lk.state.permissions = undefined;
+      lk.state.published = undefined;
+      await voice.leaveVoice();
     }
   });
 
@@ -938,7 +1025,9 @@ describe('voiceClient camera', () => {
   });
 
   it("keeps the screen on while the camera is on and shown", async () => {
+    // (The Android app: a phone browser keeps it on all the time in voice.)
     device.mobile = true;
+    device.androidApp = true;
     try {
       await joinWithCamera();
       expect(device.screenOn).toBe(true);
@@ -954,6 +1043,7 @@ describe('voiceClient camera', () => {
       expect(device.screenOn).toBe(false);
     } finally {
       device.mobile = false;
+      device.androidApp = false;
       hidden = false;
     }
   });
@@ -1085,5 +1175,105 @@ describe('voiceClient lost connections', () => {
   });
   afterAll(() => {
     lk.state.permissions = undefined;
+  });
+});
+
+describe('voiceClient on an Android phone browser with the screen off', () => {
+  beforeEach(async () => {
+    await voice.leaveVoice();
+    device.holdsMic = true;
+  });
+  afterAll(() => {
+    device.holdsMic = false;
+  });
+
+  it('holds the microphone while muted or deafened in voice, and lets it go otherwise', async () => {
+    await joinMuted();
+    expect(device.micHeld).toBe(true);
+    voice.setSelfMute(false);
+    lk.state.capture.resolve();
+    await flush();
+    expect(device.micHeld).toBe(false);
+    voice.setSelfDeaf(true);
+    await flush();
+    expect(device.micHeld).toBe(true);
+    await voice.leaveVoice();
+    expect(device.micHeld).toBe(false);
+  });
+
+  it('a phone browser keeps the screen on while in voice and shown', async () => {
+    device.mobile = true;
+    try {
+      await joinMuted();
+      expect(device.screenOn).toBe(true);
+      await setHidden(true);
+      expect(device.screenOn).toBe(false);
+      await setHidden(false);
+      expect(device.screenOn).toBe(true);
+      await voice.leaveVoice();
+      expect(device.screenOn).toBe(false);
+    } finally {
+      device.mobile = false;
+      hidden = false;
+    }
+  });
+
+  it('a computer and the Android app leave the screen alone without a camera', async () => {
+    await joinMuted();
+    expect(device.screenOn).toBe(false);
+    await voice.leaveVoice();
+    device.mobile = true;
+    device.androidApp = true;
+    try {
+      await joinMuted();
+      expect(device.screenOn).toBe(false);
+    } finally {
+      device.mobile = false;
+      device.androidApp = false;
+    }
+  });
+
+  it('never holds it elsewhere', async () => {
+    device.holdsMic = false;
+    await joinMuted();
+    expect(device.micHeld).toBe(false);
+  });
+});
+
+describe('voiceClient after the browser threw the page away', () => {
+  beforeEach(async () => {
+    await voice.leaveVoice();
+    sessionStorage.clear();
+  });
+
+  it('remembers the channel while in it, and forgets it on leaving', async () => {
+    await joinMuted();
+    expect(JSON.parse(sessionStorage.getItem('voiceResume'))).toMatchObject({ guildId: 1, channelId: 2 });
+    await voice.leaveVoice();
+    expect(sessionStorage.getItem('voiceResume')).toBeNull();
+  });
+
+  it('joins the remembered channel again on the next load, once', async () => {
+    sessionStorage.setItem('voiceResume', JSON.stringify({ guildId: 1, channelId: 2, at: Date.now() - 60 * 1000 }));
+    expect(await voice.resumeVoiceAfterReload()).toBe(true);
+    expect(voice.getVoiceSnapshot()).toMatchObject({ status: 'connected', guildId: 1, channelId: 2 });
+    await voice.leaveVoice();
+    expect(await voice.resumeVoiceAfterReload()).toBe(false);
+  });
+
+  it('not after RESUME_WITHIN_MS', async () => {
+    sessionStorage.setItem('voiceResume', JSON.stringify({ guildId: 1, channelId: 2, at: Date.now() - voice.RESUME_WITHIN_MS - 1000 }));
+    expect(await voice.resumeVoiceAfterReload()).toBe(false);
+    expect(voice.getVoiceSnapshot().status).toBe('idle');
+  });
+
+  // Last: a page that's going stays gone for the rest of the file.
+  it('forgets it when the page is closed or reloaded on purpose', async () => {
+    await joinMuted();
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+    expect(sessionStorage.getItem('voiceResume')).toBeNull();
+    voice.setSelfMute(false);
+    await flush();
+    expect(sessionStorage.getItem('voiceResume')).toBeNull();
   });
 });

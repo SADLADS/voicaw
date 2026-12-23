@@ -5,10 +5,12 @@ import { renderHook, waitFor } from '@testing-library/react';
 
 // The offline copy's part of a DM: online it follows what's shown, and only a server that
 // can't be reached makes the chat come from it.
+const newDm = vi.hoisted(() => new Set());
 vi.mock('../utils/ws-client', () => {
   const off = () => () => {};
   return {
-    onNewDm: off, onDeleteDm: off, onEditDm: off, onReactionAdd: off, onReactionRemove: off,
+    onNewDm: (cb) => { newDm.add(cb); return () => newDm.delete(cb); },
+    onDeleteDm: off, onEditDm: off, onReactionAdd: off, onReactionRemove: off,
     onDmPin: off, onDmLinkPreviews: off, setActiveChat: vi.fn(),
   };
 });
@@ -111,6 +113,17 @@ describe('useConversation catching up', () => {
     await waitFor(() => expect(result.current.messages.map((m) => m.id)).toEqual([1, 2, 3, 4, 5, 6]));
     expect(result.current.messages[5].plaintext).toBe('text 6');
     expect(markMessagesRead).toHaveBeenCalledWith(2);
+  });
+
+  it('shows a message that came while the chat was loading', async () => {
+    let answer;
+    fetchMessagesForUser.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = open();
+    await waitFor(() => expect(answer).toBeDefined());
+    fetchMessagesForUser.mockResolvedValue(rows(1, 3));
+    newDm.forEach((cb) => cb(rows(3, 3)[0]));
+    answer(rows(1, 2));
+    await waitFor(() => expect(result.current.messages.map((m) => m.id)).toEqual([1, 2, 3]));
   });
 
   it("doesn't fetch from the server while showing the offline copy", async () => {

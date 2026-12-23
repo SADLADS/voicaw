@@ -1,0 +1,237 @@
+/* The Halloween theme's decorations (2026-12-04; see Themes in docs/client.md). Its colours are
+   the tokens in voicaw.css like every theme's, and so are the decorations': this file only
+   changes how a few things are drawn while data-theme="halloween" is on:
+   - the rail's bird wears a witch hat (logo-halloween-hat.svg, drawn over the pumpkin mask);
+   - unread pips (the rail's, a channel's, a thread's) are candy corn;
+   - the New line and the day separators drip, in the unread orange;
+   - the typing dots are slime-green bubbles, and the speaking ring glows.
+   Nothing here moves under prefers-reduced-motion. */
+
+/* ---- The bird's witch hat. logo-halloween-hat.svg shares the bird's coordinates (its viewBox is
+   the logo's, 104.5 taller above it), so in the bird's box (as wide as the bird drawn in it,
+   which is centred) it's 100% wide and starts 85.95% of the width above the middle (half the
+   logo's height plus the extra, over its width). It turns with the bird, about the bird's
+   middle. */
+:root[data-theme="halloween"] .rail-bird {
+  position: relative;
+}
+
+:root[data-theme="halloween"] .rail-bird::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  margin-top: -85.95%;
+  aspect-ratio: 269.204 / 358.267;
+  background: url('../images/logo-halloween-hat.svg') 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+  transform-origin: 50% 64.58%;
+  transform: perspective(200px) rotateY(0deg);
+  transition: transform 0.28s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+:root[data-theme="halloween"] .rail-bird:has(.rail-logo.turned)::after {
+  transform: perspective(200px) rotateY(180deg);
+}
+
+/* The hat is tall (two fifths of the bird's width above it): in the first slot the bird is 34px
+   rather than 38px and moves down 7px, so the hat's tip clears the rail's top. */
+:root[data-theme="halloween"] .sidebar > .nav-item:first-child .rail-bird {
+  top: 7px;
+  width: 34px;
+  height: 34px;
+}
+
+/* ---- Candy corn: the rail's pips (unread, hovered, the open guild's bar) and channel and thread
+   unread pills, tip to base. */
+:root[data-theme="halloween"] .sidebar .dot,
+:root[data-theme="halloween"] .guild-channel.unread::before,
+:root[data-theme="halloween"] .guild-thread.unread::before {
+  background: linear-gradient(var(--vc-fg) 0 30%, var(--vc-unread) 30% 64%, var(--vc-accent) 64%);
+}
+
+/* ---- The new-messages line: the unread orange, a plain "NEW", and five thin drips off the line
+   before it (three on a phone). The drips are one mask shape (halloween-drip.svg) at five
+   places and lengths. */
+:root[data-theme="halloween"] .new-divider {
+  color: var(--vc-unread);
+}
+:root[data-theme="halloween"] .new-divider-line {
+  background: var(--vc-unread);
+}
+:root[data-theme="halloween"] .new-divider-line:nth-last-child(2) {
+  position: relative;
+  height: 2px;
+  border-radius: 1px;
+  opacity: 0.8;
+}
+:root[data-theme="halloween"] .new-divider-line:nth-last-child(2)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1px;
+  height: 14px;
+  background: var(--vc-unread);
+  -webkit-mask:
+    url('../images/halloween-drip.svg') 8% 0 / 9px 8px no-repeat,
+    url('../images/halloween-drip.svg') 27% 0 / 9px 13px no-repeat,
+    url('../images/halloween-drip.svg') 49% 0 / 9px 6px no-repeat,
+    url('../images/halloween-drip.svg') 68% 0 / 9px 11px no-repeat,
+    url('../images/halloween-drip.svg') 86% 0 / 9px 7px no-repeat;
+  mask:
+    url('../images/halloween-drip.svg') 8% 0 / 9px 8px no-repeat,
+    url('../images/halloween-drip.svg') 27% 0 / 9px 13px no-repeat,
+    url('../images/halloween-drip.svg') 49% 0 / 9px 6px no-repeat,
+    url('../images/halloween-drip.svg') 68% 0 / 9px 11px no-repeat,
+    url('../images/halloween-drip.svg') 86% 0 / 9px 7px no-repeat;
+}
+@media (max-width: 600px) {
+  :root[data-theme="halloween"] .new-divider-line:nth-last-child(2)::after {
+    -webkit-mask:
+      url('../images/halloween-drip.svg') 12% 0 / 9px 8px no-repeat,
+      url('../images/halloween-drip.svg') 49% 0 / 9px 12px no-repeat,
+      url('../images/halloween-drip.svg') 84% 0 / 9px 7px no-repeat;
+    mask:
+      url('../images/halloween-drip.svg') 12% 0 / 9px 8px no-repeat,
+      url('../images/halloween-drip.svg') 49% 0 / 9px 12px no-repeat,
+      url('../images/halloween-drip.svg') 84% 0 / 9px 7px no-repeat;
+  }
+}
+:root[data-theme="halloween"] .new-divider-pill {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  clip-path: none;
+  letter-spacing: 0.06em;
+  color: var(--vc-bg-rail);
+  background: var(--vc-unread);
+}
+
+/* ---- Date dividers: the same orange and drips, on both halves of the line (three drips each, two on
+   a phone). Each half is one pseudo-element masked to a 2px line plus its drips, so the date
+   stays in the middle. */
+:root[data-theme="halloween"] .day-divider {
+  align-items: flex-start;
+  color: var(--vc-unread);
+}
+:root[data-theme="halloween"] .day-divider::before,
+:root[data-theme="halloween"] .day-divider::after {
+  height: 15px;
+  margin-top: 7px;
+  opacity: 0.8;
+  background: var(--vc-unread);
+}
+:root[data-theme="halloween"] .day-divider::before {
+  -webkit-mask:
+    linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+    url('../images/halloween-drip.svg') 18% 1px / 9px 8px no-repeat,
+    url('../images/halloween-drip.svg') 52% 1px / 9px 12px no-repeat,
+    url('../images/halloween-drip.svg') 84% 1px / 9px 6px no-repeat;
+  mask:
+    linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+    url('../images/halloween-drip.svg') 18% 1px / 9px 8px no-repeat,
+    url('../images/halloween-drip.svg') 52% 1px / 9px 12px no-repeat,
+    url('../images/halloween-drip.svg') 84% 1px / 9px 6px no-repeat;
+}
+:root[data-theme="halloween"] .day-divider::after {
+  -webkit-mask:
+    linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+    url('../images/halloween-drip.svg') 14% 1px / 9px 10px no-repeat,
+    url('../images/halloween-drip.svg') 47% 1px / 9px 6px no-repeat,
+    url('../images/halloween-drip.svg') 80% 1px / 9px 11px no-repeat;
+  mask:
+    linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+    url('../images/halloween-drip.svg') 14% 1px / 9px 10px no-repeat,
+    url('../images/halloween-drip.svg') 47% 1px / 9px 6px no-repeat,
+    url('../images/halloween-drip.svg') 80% 1px / 9px 11px no-repeat;
+}
+@media (max-width: 600px) {
+  :root[data-theme="halloween"] .day-divider::before {
+    -webkit-mask:
+      linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+      url('../images/halloween-drip.svg') 25% 1px / 9px 8px no-repeat,
+      url('../images/halloween-drip.svg') 75% 1px / 9px 11px no-repeat;
+    mask:
+      linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+      url('../images/halloween-drip.svg') 25% 1px / 9px 8px no-repeat,
+      url('../images/halloween-drip.svg') 75% 1px / 9px 11px no-repeat;
+  }
+  :root[data-theme="halloween"] .day-divider::after {
+    -webkit-mask:
+      linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+      url('../images/halloween-drip.svg') 30% 1px / 9px 10px no-repeat,
+      url('../images/halloween-drip.svg') 78% 1px / 9px 6px no-repeat;
+    mask:
+      linear-gradient(currentColor, currentColor) 0 0 / 100% 2px no-repeat,
+      url('../images/halloween-drip.svg') 30% 1px / 9px 10px no-repeat,
+      url('../images/halloween-drip.svg') 78% 1px / 9px 6px no-repeat;
+  }
+}
+
+/* ---- Typing dots in slime green (the online colour) that rise and pop like bubbles. */
+:root[data-theme="halloween"] .typing-dots {
+  align-items: flex-end;
+  height: 12px;
+}
+:root[data-theme="halloween"] .typing-dots span {
+  background-color: var(--vc-online);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="halloween"] .typing-dots span {
+    animation: halloween-bubble 1.2s infinite ease-in;
+  }
+  :root[data-theme="halloween"] .typing-dots span:nth-child(2) {
+    animation-delay: 0.4s;
+  }
+  :root[data-theme="halloween"] .typing-dots span:nth-child(3) {
+    animation-delay: 0.8s;
+  }
+}
+@keyframes halloween-bubble {
+  0% {
+    opacity: 0;
+    transform: translateY(2px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-7px) scale(1.5);
+  }
+}
+
+/* ---- Speaking: the green ring breathes a soft glow. */
+:root[data-theme="halloween"] .user-avatar.speaking {
+  --halloween-ring: 2px;
+}
+:root[data-theme="halloween"] .call-panel .user-avatar.speaking {
+  --halloween-ring: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="halloween"] .user-avatar.speaking {
+    animation: halloween-glow 1.8s ease-in-out infinite;
+  }
+}
+@keyframes halloween-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 var(--halloween-ring) var(--vc-online),
+      0 0 4px 0 color-mix(in srgb, var(--vc-online) 40%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 var(--halloween-ring) var(--vc-online),
+      0 0 14px 4px color-mix(in srgb, var(--vc-online) 55%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="halloween"] .rail-bird::after {
+    transition: none;
+  }
+}

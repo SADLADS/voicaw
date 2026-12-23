@@ -128,7 +128,7 @@ router.get('/threads/:threadId', authenticateJWT, requireThread, async (req, res
     `${MESSAGE_SELECT} WHERE m.id = ? AND m.system IS NULL`,
     [req.thread.starter_message_id]
   );
-  const [starter = null] = row ? await withReactions([row]) : [];
+  const [starter = null] = row ? await withReactions([row], req.user.id) : [];
   res.json({ thread: req.thread, starter });
 });
 

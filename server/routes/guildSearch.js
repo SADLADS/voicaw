@@ -132,7 +132,7 @@ router.get('/guilds/:guildId/messages/search', authenticateJWT, limit('searches'
   const rows = total > offset
     ? await db.all(`${MESSAGE_SELECT} WHERE ${whereSql} ORDER BY m.timestamp ${order.toUpperCase()}, m.id ${order.toUpperCase()} LIMIT ? OFFSET ?`, [...params, PAGE_SIZE, offset])
     : [];
-  res.json({ total_results: total, messages: await withReactions(rows) });
+  res.json({ total_results: total, messages: await withReactions(rows, req.user.id) });
 });
 
 module.exports = router;

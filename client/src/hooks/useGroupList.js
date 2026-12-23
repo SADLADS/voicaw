@@ -86,6 +86,11 @@ export function useGroupList({ userId, activeGroupId, onRemoved }) {
         case 'group_dm_epoch':
           openGroup({ id: userId }, event.groupId).catch((err) => console.warn('Failed to open the group', err));
           break;
+        // Read on one of your devices: nothing unread, or (read up to an older message) counted again.
+        case 'group_dm_read':
+          if (event.allRead) setGroups((prev) => prev.map((g) => (g.id === event.groupId && g.unread ? { ...g, unread: 0 } : g)));
+          else refresh();
+          break;
         case 'group_dm_remove':
           setGroups((prev) => prev.filter((g) => g.id !== event.groupId));
           forgetGroup(event.groupId);

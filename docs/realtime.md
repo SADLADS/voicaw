@@ -247,19 +247,47 @@ one user at a time).
   endpoint, with the phone's own key), and `sendPushToUser` sends it the same payload through
   FCM, encrypted for that phone (`fcm.js`). Calls also get `call_stop` there
   (`sendToAndroidApps`) to stop the phone ringing. See Android app in `docs/desktop-and-site.md`.
+- **Call notifications in browsers** (2026-12-04): a ringing call's push (`ringing`, `callId`)
+  gets Answer and Decline buttons where the browser has them (Chrome and Edge, Android's Chrome
+  too; not Safari or Firefox) and a ring-like vibration (`RING_VIBRATION`, phones that let a
+  page vibrate: Android's Chrome) (`pushNotifications.js`). The service worker hands a button
+  to an open page (`{ action: 'call' }`; Decline leaves the page where it is); with none open
+  it saves it (`services/callNotificationActions.js`, IndexedDB, good for 75 s, read once) and
+  opens the chat, and the page does it once logged in (`hooks/useNotificationCallActions.js`,
+  `callClient.js` `answerWhenRinging` / `declineWhenRinging`). Not in the page's address, so no
+  link can answer a call for someone. When the call stops ringing without being missed
+  (answered or declined on any device, `calls.js` `stopRinging`), the callee's open pages and
+  desktop apps get `notification_clear` for `call-<id>` and close it; a browser with no page
+  open keeps it until it's dismissed (a push that shows nothing isn't allowed), and a missed
+  call's push replaces it. What a web page can't do (2026-12-04): choose a notification's
+  sound (the browser's own plays, once), ring on repeat or full screen; on an iPhone (Home
+  Screen app) not even buttons or vibration. Ringing like a phone call needs the Android app.
+- **Read on another device** (2026-12-16): the read routes also tell all the reader's sockets,
+  so the unread dots, counts, mention badges, the desktop app's badge and the favicon dot go on
+  their other devices without a reload: `dm_read { userId }` (`/dm-mark-read`, Layout drops that
+  DM from `unreadDms`), `group_dm_read { groupId, allRead }` (useGroupList) and
+  `guild_channel_read { guildId, channelId, allRead }` (useGuildList drops the channel's unread
+  row, mentions included); bot DMs already had `bot_dm_read`. Read only up to an older message
+  (`allRead: false`), the device fetches its counts again instead. `e2e/readsync.mjs` checks it.
 - **Clearing read chats** (`clearNotifications` in `push.js`): reading a chat anywhere takes its
   notification down on the reader's other devices. The four read routes (`/dm-mark-read`,
   `/group-dms/:id/read`, `/channels/:id/read`, `/bot-dms/:id/read`) call it once nothing is left
   unread there (reading up to an older message leaves a newer one's notification up). It only
   sends when a message push with that tag (`dm-<sender>`, `group-<id>`, `channel-<id>`,
-  `bot-dm-<id>`) went out since the last clear, remembered in memory (`shownTags`; after a
-  restart, earlier notifications stay up), so reading a busy channel doesn't send one per
-  message. It sends `notification_clear { tags }` to the user's sockets (`ws-client` →
+  `bot-dm-<id>`) went out since the last clear, remembered in the database (`push_shown_tags`,
+  since 2026-12-16; it was in memory, so a restart left earlier notifications up for good), so
+  reading a busy channel doesn't send one per message. It sends `notification_clear { tags }` to the user's sockets (`ws-client` →
   `pushService.closeNotifications`: the service worker's notifications with that tag and the
   desktop app's) and to Android apps (`sendToAndroidApps`, normal FCM priority so a dozing
   phone isn't woken, kept for a day), which cancel it even while closed. A browser that isn't
   open can't be reached (web push must show something for every push), so a page also closes
-  its own notifications for whichever chat it puts on screen (`setActiveChat` / `setSideChat`).
+  its own notifications for whichever chat it puts on screen (`setActiveChat` / `setSideChat`),
+  and, when it connects and each time it comes to the front, the ones for chats read elsewhere
+  meanwhile (`pushService.closeReadNotifications`, 2026-12-16): it lists its browser's chat
+  notifications and asks `POST /notifications/read { tags }` (at most 50), which answers the
+  ones with nothing unread (a channel they can't see counts as read) and sends a clear for any
+  still noted as shown, so the user's apps drop them too. Calls, reactions and friend requests
+  have their own clearing and are never in the answer.
   Reaction notifications (tagged per message) go when their chat is on one of the user's
   screens instead, since a reaction doesn't make a chat unread: `reactionPushes.js` notes each
   one that reached a device under its chat as presence names it (`noteReactionShown`: the
@@ -321,6 +349,7 @@ one user at a time).
 - Message pushes (`dm`, `group`, `guild`) also send `message_sound` to every socket of the user
   (see Sounds). Before showing one, the service worker asks the open pages
   (`handles-message-sound`, answered within 500 ms) whether one plays the Message sound itself;
-  if so (or a window of the app is focused) the notification is `silent`.
+  if so (or a focused window of the app doesn't answer) the notification is `silent`. On iPhones
+  the page answers no even in front, so the notification sounds (iPhones and iPads under Sounds).
 - The PWA manifest is `public/manifest.json` only (VitePWA `manifest: false`). The dev server also
   serves the real service worker (`devOptions`), so push works under `npm run dev`.

@@ -2,7 +2,8 @@ import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { Icon } from '../Icon';
 import { faBell, faBellSlash } from '@fortawesome/free-solid-svg-icons';
-import { LayoutContext } from '../../contexts';
+import { InteractionContext, LayoutContext } from '../../contexts';
+import { useBackClosesWhile } from '../../hooks/useBackCloses';
 import { muteChannel, unmuteChannel } from '../../services/guildService';
 import { errorMessage } from '../../utils/guildDisplay';
 import { useDateFormat } from '../../utils/dateFormat';
@@ -14,7 +15,7 @@ const MARGIN = 8;
 // Mute or unmute a channel (your own setting, like Discord's): a menu floating by `anchor` (a
 // rect: the channel header's bell button; `align` 'end' lines its right edge up with the
 // anchor's; the channel list's menu, ChannelMenu, has the same choices), kept on screen; closes on a pick, a click
-// elsewhere or Escape. A muted channel isn't marked unread and doesn't notify, except when
+// elsewhere, Escape or (on a phone) Back. A muted channel isn't marked unread and doesn't notify, except when
 // someone mentions you. A channel muted with its category says so (its own mute can still be set).
 export default function ChannelMuteMenu({ channel, anchor, align = 'start', onClose }) {
   useDateFormat();
@@ -23,6 +24,9 @@ export default function ChannelMuteMenu({ channel, anchor, align = 'start', onCl
   const [position, setPosition] = useState({ left: anchor.left, top: anchor.bottom, visibility: 'hidden' });
   const [error, setError] = useState(null);
   const mute = guildList.mutes[channel.id];
+
+  const { isMobile } = useContext(InteractionContext);
+  useBackClosesWhile(isMobile, onClose, 'voicawMenu');
 
   useLayoutEffect(() => {
     const box = ref.current.getBoundingClientRect();

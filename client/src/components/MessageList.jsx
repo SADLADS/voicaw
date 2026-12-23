@@ -25,6 +25,8 @@ import defaultAvatar from '../assets/images/default.png';
 import { useLongPress } from '../hooks/useLongPress';
 import { openPersonMenu } from '../utils/personMenu';
 import { useSwipeToReply } from '../hooks/useSwipeToReply';
+import { useDoubleTap } from '../hooks/useDoubleTap';
+import { useMessageDoubleClick } from '../utils/messageDoubleClick';
 import InlineMessageEdit from './InlineMessageEdit';
 import { isVoiceMessage, placeholderIdFromUrl, summarizeAttachments } from '../utils/attachmentMarkup';
 import { useEmojiIndex } from '../emoji/emojiContext';
@@ -310,7 +312,7 @@ export const DocumentMarkdown = memo(function DocumentMarkdown({ text, user, s3E
     [reactionNames, mentionRoles, user.id, myRoleIds]
   );
   return (
-    <div className="document-body dm-message-content" data-image-gallery="">
+    <div className="document-body dm-message-content">
       <MentionContext.Provider value={mentions}>
         <ReactMarkdown remarkPlugins={documentRemarkPlugins} rehypePlugins={rehypePlugins} urlTransform={defaultUrlTransform} components={markdownComponents}>
           {text}
@@ -356,7 +358,7 @@ export function MessageContent({ msg, user, s3Endpoint, reactionNames, mentionRo
   return (
     <div className={`dm-message-content${isEmojiOnly(msg.plaintext, emojiIndex) ? ' emoji-only' : ''}`} data-image-gallery="">
       {poll
-        ? <Poll poll={poll} reactions={msg.reactions} userId={user.id} authorId={msg.sender_id} names={reactionNames} sentAt={msg.timestamp} />
+        ? <Poll poll={poll} reactions={msg.reactions} userId={user.id} authorId={msg.sender_id} names={reactionNames} sentAt={msg.timestamp} hiddenVoters={msg.hidden_voters} />
         : forward
           ? <ForwardedMessage forward={forward} rehypePlugins={rehypePlugins} mentions={mentions} />
           : !gifOnly && <MessageMarkdown {...markdownProps(msg)} rehypePlugins={rehypePlugins} mentions={mentions} />}
@@ -396,6 +398,11 @@ function HoverQuickReactions({ msg, userId, onToggle }) {
   );
 }
 
+// Whether `userId` has reacted to `msg` with `emoji` (one they have can always be taken off).
+function hasMyReaction(msg, userId, emoji) {
+  return (msg.reactions ?? []).some((r) => r.user_id === userId && r.emoji === emoji);
+}
+
 // Memoised: MessageList gives each row only what concerns it (whether its menu shows, it's
 // focused, edited or replied to) and the same functions every render, so a row redraws only
 // when its message or what it shows changes, not on every hover, picker, reply or new message.
@@ -432,6 +439,7 @@ const MessageRow = memo(function MessageRow({
   onAddPollAnswer,
   onRemovePollAnswer,
   onEndPoll,
+  onRevealPoll,
   onJumpToMessage,
   reactionNames,
   onOpenActions,
@@ -524,6 +532,15 @@ const MessageRow = memo(function MessageRow({
   const sent = msg.status !== 'pending' && msg.status !== 'failed';
   const canReact = Boolean(onToggleReaction) && sent && !ephemeral;
   const pinned = Boolean(msg.pinned_at);
+  // Settings → Appearance → Double-click on a message (per device, utils/messageDoubleClick.js):
+  // nothing, reply, or toggle your reaction with the chosen emoji. A double tap on a phone too.
+  const doubleClick = useMessageDoubleClick();
+  const doubleClickDoes = !sent || ephemeral || editing ? null
+    : doubleClick.action === 'reply' && canReply ? () => handleReply(msg)
+      : doubleClick.action === 'react' && canReact && (canAddReactions || hasMyReaction(msg, user.id, doubleClick.emoji))
+        ? () => onToggleReaction(msg, doubleClick.emoji)
+        : null;
+  const doubleTap = useDoubleTap(() => doubleClickDoes?.(), { enabled: Boolean(doubleClickDoes) });
   // Pinned: a pin by the time (or after the text, without a header).
   const pinMark = pinned ? (
     <Icon icon={faThumbtack} className="message-pinned" title={t('chat.message.pinned')} aria-label={t('chat.message.pinned')} />
@@ -561,8 +578,12 @@ const MessageRow = memo(function MessageRow({
       onMouseEnter={() => setHoveredMsgId(msg.id)}
       onMouseLeave={() => setHoveredMsgId(null)}
       onContextMenu={onContextMenu}
-      onClick={(e) => { if (cannotHover()) flashRow(e.currentTarget, 'tap-highlight'); }}
+      onClick={(e) => {
+        if (cannotHover()) flashRow(e.currentTarget, 'tap-highlight');
+        doubleTap.tap(e);
+      }}
       {...longPress}
+      {...doubleTap.props}
     >
       <InteractionHeader interaction={msg.interaction} />
       {parent && (
@@ -756,6 +777,8 @@ const MessageRow = memo(function MessageRow({
               onAddAnswer={canReact && canReply && onAddPollAnswer ? (text) => onAddPollAnswer(msg, text) : undefined}
               onRemoveAnswer={canReact && onRemovePollAnswer ? (option) => onRemovePollAnswer(msg, option) : undefined}
               onEnd={sent && msg.sender_id === user.id && onEndPoll ? () => onEndPoll(msg) : undefined}
+              hiddenVoters={msg.hidden_voters}
+              onReveal={onRevealPoll ? () => onRevealPoll(msg.id) : undefined}
             />
           ) : thinking ? (
             <ThinkingLine botName={senderName} />
@@ -969,6 +992,7 @@ export default function MessageList({
   onAddPollAnswer,
   onRemovePollAnswer,
   onEndPoll,
+  onRevealPoll,
   onJumpToMessage,
   onShowPins,
   reactionNames,
@@ -1092,7 +1116,7 @@ export default function MessageList({
   const handlers = {
     setHoveredMsgId, handleEdit, handleDelete, handleReply, setEditingMessageContent, setEditingMessageId,
     handleSaveEdit, onToggleReaction, onOpenReactionPicker, onVote, onAddPollAnswer, onRemovePollAnswer,
-    onEndPoll, onJumpToMessage, onOpenActions, onOpenMenu, onTogglePin, onShowEdits, canRemovePreviews,
+    onEndPoll, onRevealPoll, onJumpToMessage, onOpenActions, onOpenMenu, onTogglePin, onShowEdits, canRemovePreviews,
     onRemovePreviews, onRetrySend, onForward,
   };
   const latestHandlers = useRef(handlers);

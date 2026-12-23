@@ -6,6 +6,7 @@ import { useCustomEmoji } from '../emoji/customEmojiContext';
 import { quickReactions } from '../emoji/quickReactions';
 import { groupReactions } from '../utils/reactions';
 import { displayName } from '../utils/profiles';
+import { useBackClosesWhile } from '../hooks/useBackCloses';
 import { t } from '../i18n';
 
 // Mobile: what a long press on a message opens (in place of the desktop hover menu). A row of
@@ -16,7 +17,7 @@ import { t } from '../i18n';
 // and editing only your own (deleting: your own, or `canDelete`, e.g. a guild's owner; pinning:
 // `onTogglePin`, when you may).
 // `apps` (a guild channel's bots' message commands) are listed under Apps; `onRunApp(command)`.
-// `onClose` also runs after any action.
+// `onClose` also runs after any action. Back closes it.
 export default function MessageActionSheet({
   msg,
   isOwn,
@@ -49,6 +50,8 @@ export default function MessageActionSheet({
   // on this sheet (or its backdrop). Only clicks from a touch that started here count.
   const touchedHere = useRef(false);
   const sent = msg.status !== 'pending' && msg.status !== 'failed';
+
+  useBackClosesWhile(true, onClose, 'voicawMenu');
 
   useEffect(() => {
     const onKey = (e) => {

@@ -36,7 +36,7 @@ vi.mock('./voiceClient', () => ({
 vi.mock('../sounds/sounds', () => ({ startLoop: vi.fn(), stopLoop: vi.fn(), playSound: vi.fn() }));
 
 import {
-  acceptCall, answerWhenRinging, declineCall, getCallSnapshot, hangUp, initCalls, noteGroupCall, startCall,
+  acceptCall, answerWhenRinging, declineCall, declineWhenRinging, getCallSnapshot, hangUp, initCalls, noteGroupCall, startCall,
 } from './callClient';
 import { acceptCallRequest, declineCallRequest, fetchCurrentCall, hangUpRequest, startCallRequest } from '../services/callService';
 import { catchUp } from '../utils/catchUp';
@@ -233,6 +233,16 @@ describe('callClient', () => {
       answer(ringing());
       await flush();
       expect(getCallSnapshot().call).toBeNull();
+    });
+
+    it("declines from a notification the call ringing here, or one this page hasn't heard of", async () => {
+      await as(bob);
+      emit({ type: 'call_incoming', call: ringing() });
+      await declineWhenRinging('c1');
+      expect(getCallSnapshot().call).toBeNull();
+      expect(declineCallRequest).toHaveBeenLastCalledWith('c1');
+      await declineWhenRinging('c9');
+      expect(declineCallRequest).toHaveBeenLastCalledWith('c9');
     });
 
     it('moves the caller on when the call was answered while asleep', async () => {

@@ -6,12 +6,22 @@ import { act } from 'react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 const newDmListeners = vi.hoisted(() => ({ list: [] }));
+const dmReadListeners = vi.hoisted(() => ({ list: [] }));
+const deleteDmListeners = vi.hoisted(() => new Set());
 
 vi.mock('../utils/ws-client', () => ({
   connectWebSocket: vi.fn(),
   onNewDm: (cb) => {
     newDmListeners.list.push(cb);
     return () => { newDmListeners.list = newDmListeners.list.filter((x) => x !== cb); };
+  },
+  onDmRead: (cb) => {
+    dmReadListeners.list.push(cb);
+    return () => { dmReadListeners.list = dmReadListeners.list.filter((x) => x !== cb); };
+  },
+  onDeleteDm: (cb) => {
+    deleteDmListeners.add(cb);
+    return () => deleteDmListeners.delete(cb);
   },
   onGuildEvent: () => () => {},
   onGroupEvent: () => () => {},
@@ -125,6 +135,7 @@ function renderLayout({ path, user = { id: 1, username: 'me' }, isMobile = false
 beforeEach(() => {
   vi.clearAllMocks();
   newDmListeners.list = [];
+  dmReadListeners.list = [];
   api.get.mockResolvedValue({ data: [] });
   fetchUsersList.mockResolvedValue([]);
 });
@@ -216,6 +227,22 @@ describe('Layout', () => {
     expect(document.querySelector('#dm-sidebar a[href="/dm/7"]')).not.toBeNull();
   });
 
+  it('drops a DM from the unread ones when it was read on another device', async () => {
+    api.get.mockImplementation(async (url) => ({
+      data: url === '/dm-get-unread'
+        ? [{ user_id: 1, from_user_id: 7, count: 2 }, { user_id: 1, from_user_id: 8, count: 1 }]
+        : [],
+    }));
+    renderLayout({ path: '/settings' });
+    await waitFor(() => expect(screen.getByTestId('unreadCount')).toHaveTextContent('2'));
+
+    act(() => dmReadListeners.list.forEach((cb) => cb({ type: 'dm_read', userId: 7 })));
+    expect(screen.getByTestId('unreadCount')).toHaveTextContent('1');
+    act(() => dmReadListeners.list.forEach((cb) => cb({ type: 'dm_read', userId: 8 })));
+    expect(screen.getByTestId('unreadCount')).toHaveTextContent('0');
+    expect(screen.getByTestId('hasUnreadDms')).toHaveTextContent('false');
+  });
+
   it('moves a conversation to the top of the DM list when you send a message in it', async () => {
     fetchUsersList.mockResolvedValue([
       { id: 7, username: 'bob', status: 'offline', last_timestamp: 200 },
@@ -244,6 +271,15 @@ describe('Layout', () => {
 
     expect(await screen.findByTestId('hasUnreadDms')).toHaveTextContent('true');
     expect(screen.getByTestId('unreadCount')).toHaveTextContent('2');
+  });
+
+  it('drops the unread badge when the unread DM is deleted', async () => {
+    api.get.mockResolvedValue({ data: [{ id: 1 }] });
+    renderLayout({ path: '/settings' });
+    await waitFor(() => expect(screen.getByTestId('hasUnreadDms')).toHaveTextContent('true'));
+    api.get.mockResolvedValue({ data: [] });
+    act(() => deleteDmListeners.forEach((cb) => cb({ messageId: 5 })));
+    await waitFor(() => expect(screen.getByTestId('hasUnreadDms')).toHaveTextContent('false'));
   });
 
   it('connects the websocket for the logged-in user', () => {

@@ -91,8 +91,14 @@ Unknown paths get Discord's 404.
   its @everyone, so no other role of a guild can have its id), and categories, a table of their
   own, are `CATEGORY_ID_BASE` (2^40) + their id so they can't clash with channels. Our ids aren't
   snowflakes: "created at" worked out from one is meaningless.
-- **Channels**: text (0), voice (2), category (4) and threads (11). List and document channels
-  aren't in the bot API (no Discord type fits).
+- **Channels**: text (0), voice (2), category (4), threads (11), list channels (1000, ours
+  only; see List channels' tasks) and document channels (1001, ours only; see Document channels'
+  documents). A category has its real `permission_overwrites`
+  (Category permissions in `docs/guilds.md`), and `PUT`/`DELETE /channels/:category/permissions/:id`
+  change them, the same change going to its synced channels, as in Discord. `PATCH` on a
+  channel takes `lock_permissions` with or without `parent_id`: true makes its overwrites the
+  category's, false keeps its own; left out, a synced channel moved takes the new category's.
+  Categories still can't be created, changed or deleted through the bot API.
 - **Permissions** are Discord's bits as decimal strings. Each of ours stands for one; Discord's
   that we don't have are implied by the nearest of ours (Read Message History by View Channel;
   Embed Links, Attach Files, Use External Emoji and Use Application Commands by Send Messages;
@@ -311,6 +317,120 @@ the app) under the bot API, snake_case like the rest; Discord has nothing like t
   announce level-ups or give roles. discord.js and discord.py ignore events they don't know
   (read it from the raw packet: `client.on('raw')`, `on_socket_raw_receive`).
 - Bots never earn XP themselves (they can be given some).
+
+## List channels' tasks (Voicaw's own)
+
+List channels (see List channels in `docs/guilds.md`) under the bot API, built 2026-12-09.
+Discord has nothing like them, so they're a channel type of ours, **1000** (`CHANNEL_TYPES.list`
+in `discord.js`), in `GET /guilds/:id/channels`, `GET /channels/:id`, `GUILD_CREATE` and
+`CHANNEL_CREATE/UPDATE/DELETE` like other channels (just the shared fields: name, position,
+overwrites, parent, nsfw). discord.js and discord.py skip channel types they don't know (a
+debug log line), so bots that don't care see nothing new; others read the raw payloads or call
+the REST routes themselves.
+- **Rules are the app's**: the routes call `routes/guildTasks.js`'s actions (`createTask`,
+  `updateTask`, `moveTask`, `deleteTask`, `addComment`, `editComment`, `deleteComment`, throwing
+  `ActionError`), so View Channel sees the board, Edit Tasks (bit 56, `VOICAW_EDIT_TASKS`; on for
+  @everyone by default, so bots have it too unless the board denies it) changes tasks, Send
+  Messages comments and Manage Messages deletes others' comments. Assignees must be able to see
+  the board; a bot can be assigned tasks (no push: it has no devices) and earns no XP for
+  completing one. **Channels only in the app** (decided 2026-12-09): `PATCH`/`DELETE` on a list
+  channel and its permission overwrites answer 50024, and `POST /guilds/:id/channels` doesn't
+  make them; messages, typing and threads answer 50024 there too.
+- **Objects** (snake_case, ids as strings): a task is `{ id, channel_id, guild_id, parent_id,
+  position, title, description, due_date ('YYYY-MM-DD' or null), completed, completed_at,
+  completed_by, creator_id, created_at, updated_at, assignee_ids, label_ids, comment_count }`
+  (`D.taskObject`); a label `{ id, channel_id, guild_id, name, color }` (`D.taskLabelObject`); a comment `{ id, task_id, channel_id, guild_id, author (user object, null
+  for a deleted account), content, timestamp, edited_timestamp }` (`D.taskCommentObject`).
+- **REST** (all under `/channels/:channel_id/tasks`, 404 10003 for a board it can't see, 50024
+  for a channel that isn't a list, 404 10000 "Unknown Task"/"Unknown Comment" for one not on
+  that board): `GET` (every task, siblings in order: `parent_id` and `position` make the tree),
+  `POST { title, description?, due_date?, assignee_ids?, parent_id? }` (201, last among its
+  parent's subtasks), `GET/PATCH/DELETE /:task_id` (PATCH any of `title`, `description`,
+  `due_date`, `assignee_ids` (the whole list), `completed`; DELETE 204, with its subtasks and their
+  comments), `PUT /:task_id/position { parent_id, before_id }` (null: top level / last; answers
+  the siblings' `{ id, parent_id, position }`), `GET/POST /:task_id/comments` (oldest first;
+  `{ content }`), `PATCH/DELETE /:task_id/comments/:comment_id` (its own; DELETE also others' with
+  Manage Messages; 204). `POST` and `PATCH` also take `label_ids` (the whole list, up to 10, all
+  from that board). Labels (2026-12-09) are under `/channels/:channel_id/task-labels`: `GET`
+  (by name), `POST { name, color? }` (201; a free swatch when no colour), `PATCH /:label_id {
+  name?, color? }`, `DELETE /:label_id` (204, off every task); 404 10000 "Unknown Label", Edit
+  Tasks for all but `GET`. Buckets: create 5 and delete 5 per 5 s, update and move 10 per 5 s,
+  comments 5 per 5 s, labels 5 per 5 s.
+- **Gateway** (Guilds intent; from the app's `guild_task_*` events, which go to whoever can see
+  the board): `TASK_CREATE` and `TASK_UPDATE` (the task; `guild_task_upsert` carries `created`
+  for this), `TASK_POSITIONS_UPDATE { guild_id, channel_id, tasks: [{ id, parent_id, position }] }`,
+  `TASK_DELETE { guild_id, channel_id, ids }` (the task and its subtasks),
+  `TASK_COMMENT_CREATE`/`_UPDATE` (the comment), `TASK_COMMENT_DELETE { id, task_id, channel_id,
+  guild_id }`, `TASK_LABEL_CREATE`/`_UPDATE` (the label), `TASK_LABEL_DELETE { id, channel_id,
+  guild_id }` (tasks that had it don't get a `TASK_UPDATE`: drop the id yourself). Being assigned shows in `TASK_UPDATE`'s `assignee_ids` (`guild_task_assigned`
+  isn't sent on).
+- **Commands**: a channel option or channel select offers list channels only when its
+  `channel_types` names 1000 (`interactions.js` `addChannel`, the client's
+  `commandOptions.js` `channelTypeAllowed`), so a bot that never asked can't be handed one; the
+  resolved channel has type 1000.
+- **Not done yet**: making, changing or deleting list channels through the API (left to the app
+  on purpose, for now).
+
+## Document channels' documents (Voicaw's own)
+
+Document channels (see Document channels in `docs/guilds.md`) under the bot API, built
+2026-12-09 the same way as list channels: a channel type of ours, **1001** (`CHANNEL_TYPES.doc`
+in `discord.js`), in the channel lists and `CHANNEL_*` events with just the shared fields, skipped
+by discord.js and discord.py.
+- **Rules are the app's**: the routes call `routes/guildDocuments.js`'s actions
+  (`createDocument`, `updateDocument`, `deleteDocument`, `addDocumentReaction`,
+  `removeDocumentReaction`, throwing `ActionError`), so View Channel sees the documents, Create
+  Documents (bit 57, `VOICAW_CREATE_DOCUMENTS`; on for @everyone by default) writes new ones and
+  edits its own, Others can edit lets it edit people's, Manage Messages edits and deletes anyone's,
+  Add Reactions reacts. A bot's document earns it no XP. **Channels only in the app**, as list
+  channels: `PATCH`/`DELETE` on a document channel and its overwrites answer 50024, and so do
+  typing and threads there.
+- **Object** (`D.documentObject`): `{ id, channel_id, guild_id, title, content, cover, author_id,
+  created_at, updated_by, updated_at, version, open_editing, reply_count, last_message_id,
+  reactions }`, `reactions` grouped as a message's (`count`, `me`, `emoji`). The list (`GET
+  /channels/:id/documents`, the app's feed cards) has `content_start` (the first 1000 characters)
+  instead of `content`, so 1000 documents of 100,000 characters don't go out at once.
+- **REST** (under `/channels/:channel_id/documents`, 404 10003 for a channel it can't see, 50024
+  for one that isn't a document channel, 404 10000 "Unknown Document" for one not in that
+  channel): `GET`, `POST { title, content?, cover?, open_editing? }` (201), `GET/PATCH/DELETE
+  /:document_id` (PATCH any of `title`, `content`, `cover`, `open_editing`, `version`; DELETE
+  204), `PUT/DELETE /:document_id/reactions/:emoji/@me` (204 either way, as messages' reactions)
+  and `GET /:document_id/reactions/:emoji` (who). **Images**: `POST /attachments` (Create
+  Documents; bucket 5 per 10 s) takes up to 10 files as a message's attachments are (multipart,
+  `files[n]`, the bot upload limit) and stores them with `webhooks.storeFiles`, answering their
+  attachment objects (201). Only PNG, JPEG, GIF, WebP and AVIF, decided by sharp reading the file
+  (`documentImage`), whose type then replaces the one sent, so the store always serves an image.
+  A `url` (`<S3>/uploads/webhooks/<id>/<name>`) goes in the content (`![alt](url)`) or `cover`
+  (which takes any `<S3>/uploads/` address); saving the document links it (`linkDocumentUploads`),
+  and one no document takes within a day is swept (`UNSENT_SECONDS`). Unencrypted, as the rest of
+  a guild; the app shows them straight from the store (no gate, as for other sites' pictures).
+  Without it a bot could only use an image it had posted in a message, or another site's. **Editing while people edit live**: a bot's PATCH
+  is the app's whole-document save (`updateDocument`): the live session is saved first, then the
+  bot's version is saved and the session ended, so the editors load it. Steps an editor had sent
+  that the server hadn't taken yet (the last moment of typing) can't go on top of it: the client's
+  `documentCollab.js` drops them and says some changes couldn't be kept, as after any
+  whole-document save. `version` is optional for bots (the app must send it): given, a
+  save since is 409 `{ message, code: 0, document }` with the newer document; left out, the edit
+  goes on top of whatever is saved after that flush. Buckets: create 5 per 10 s, update and delete
+  5 per 5 s, reactions as messages'.
+- **Replies are messages** through the message routes: `inTextChannel` lets document channels in,
+  and `replyDocument` needs `document_id` there (query on `GET /channels/:id/messages`, body on
+  `POST`; 50035 without it, 10000 for another channel's document; ignored in other channels). A
+  `POST` with a `message_reference` to a reply and no `document_id` takes that reply's document,
+  so discord.py's `message.reply()` works. Editing, deleting, bulk deletes and reactions go by
+  message id as anywhere; pins are refused by the shared action. Message objects of replies carry
+  `document_id`.
+- **Gateway**: `DOCUMENT_CREATE` (from `guild_document_upsert` with `created`, the whole document,
+  fetched again) and `DOCUMENT_UPDATE` (from `guild_document_update`, the whole document; live
+  editing saves every 2–10 s while people type, so a bot gets one per save) with the Guilds intent;
+  `DOCUMENT_DELETE { id, channel_id, guild_id, message_ids }` (the replies deleted with it, no
+  `MESSAGE_DELETE` of their own); `DOCUMENT_REACTION_ADD`/`_REMOVE { user_id, document_id,
+  channel_id, guild_id, emoji }` with Guild Message Reactions (`guild_document_reaction_remove`
+  carries `userId` and `emoji` for this). Replies are `MESSAGE_CREATE`/`UPDATE` with
+  `document_id` (since 2026-12-09; they were left out before); their deletes and reactions were
+  already sent as any message's.
+- **Commands**: as list channels, a channel option or channel select offers document channels only
+  when its `channel_types` names 1001 (`D.OUR_CHANNEL_TYPES`).
 
 ## Login with Voicaw (`server/oauth.js`)
 

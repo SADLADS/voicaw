@@ -303,3 +303,86 @@ describe('list channels', () => {
     expect((await override(owner, guild, board, 'role', everyone.id, 0, P.EDIT_TASKS)).status).toBe(200);
   });
 });
+
+describe('task labels', () => {
+  it("picks colours from the client's swatches, in the same order", async () => {
+    const client = await import('../../client/src/utils/permissions.js');
+    expect(require('../guildTasks.js').LABEL_COLORS).toEqual(client.COLOR_SWATCHES);
+  });
+
+  it('makes, renames, recolours and deletes labels, and tells everyone who can see the board', async () => {
+    const { owner, members: [alice], board } = await setUp(1);
+    const events = listen(alice);
+    const made = await api.post(owner, `/channels/${board.id}/task-labels`, { name: '  Bug  fix ' });
+    expect(made.status).toBe(201);
+    // No colour given: the first swatch.
+    expect(made.body).toMatchObject({ name: 'Bug fix', color: 0x1abc9c, channel_id: board.id });
+    const next = (await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'Feature' })).body;
+    expect(next.color).toBe(0x2ecc71);
+    const own = (await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'Design', color: 0x123456 })).body;
+    expect(own.color).toBe(0x123456);
+    expect(events.find((e) => e.type === 'guild_task_label_upsert' && e.created)).toMatchObject({ label: { name: 'Bug fix' }, channelId: board.id });
+
+    // Names are unique on a board, whatever their case.
+    expect((await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'bug FIX' })).status).toBe(400);
+    expect((await api.post(owner, `/channels/${board.id}/task-labels`, { name: '' })).status).toBe(400);
+    expect((await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'x'.repeat(31) })).status).toBe(400);
+    expect((await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'Bad', color: 0x1000000 })).status).toBe(400);
+
+    expect((await api.get(alice, `/channels/${board.id}/task-labels`)).body.map((l) => l.name)).toEqual(['Bug fix', 'Design', 'Feature']);
+
+    const renamed = await api.patch(owner, `/task-labels/${made.body.id}`, { name: 'Bug', color: 0xe74c3c });
+    expect(renamed.body).toMatchObject({ name: 'Bug', color: 0xe74c3c });
+    expect((await api.patch(owner, `/task-labels/${made.body.id}`, { name: 'feature' })).status).toBe(400);
+    expect((await api.patch(owner, `/task-labels/${made.body.id}`, { name: 'BUG' })).status).toBe(200); // its own name, re-cased
+
+    const task = (await addTask(owner, board, { title: 'Labelled', labelIds: [made.body.id, next.id] })).body;
+    expect(task.label_ids.sort()).toEqual([made.body.id, next.id].sort());
+    expect((await api.delete(owner, `/task-labels/${made.body.id}`)).status).toBe(200);
+    expect(events.at(-1)).toMatchObject({ type: 'guild_task_label_delete', labelId: made.body.id });
+    expect((await tasksOf(owner, board))[0].label_ids).toEqual([next.id]);
+    expect((await api.patch(owner, `/task-labels/${made.body.id}`, { name: 'x' })).status).toBe(404);
+  });
+
+  it("applies labels to tasks: only this board's, up to ten", async () => {
+    const { owner, guild, board } = await setUp(0);
+    const labels = [];
+    for (let i = 0; i < 11; i++) labels.push((await api.post(owner, `/channels/${board.id}/task-labels`, { name: `L${i}` })).body);
+    const task = (await addTask(owner, board, { title: 'T' })).body;
+    expect(task.label_ids).toEqual([]);
+    const set = await api.patch(owner, `/tasks/${task.id}`, { labelIds: [labels[0].id, labels[1].id, labels[0].id] });
+    expect(set.body.label_ids).toEqual([labels[0].id, labels[1].id]);
+    expect((await api.patch(owner, `/tasks/${task.id}`, { labelIds: labels.map((l) => l.id) })).status).toBe(400);
+    const other = (await api.post(owner, `/guilds/${guild.id}/channels`, { name: 'Other', type: 'list' })).body;
+    const elsewhere = (await api.post(owner, `/channels/${other.id}/task-labels`, { name: 'Elsewhere' })).body;
+    expect((await api.patch(owner, `/tasks/${task.id}`, { labelIds: [elsewhere.id] })).status).toBe(400);
+    expect((await api.patch(owner, `/tasks/${task.id}`, { labelIds: [] })).body.label_ids).toEqual([]);
+  });
+
+  it('needs Edit Tasks to change labels, and View Channel to see them', async () => {
+    const { owner, members: [alice], guild, board, everyone } = await setUp(1);
+    const label = (await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'Mine' })).body;
+    const task = (await addTask(owner, board, { title: 'T' })).body;
+    await override(owner, guild, board, 'role', everyone.id, 0, P.EDIT_TASKS);
+    expect((await api.get(alice, `/channels/${board.id}/task-labels`)).status).toBe(200);
+    expect((await api.post(alice, `/channels/${board.id}/task-labels`, { name: 'No' })).status).toBe(403);
+    expect((await api.patch(alice, `/task-labels/${label.id}`, { name: 'No' })).status).toBe(403);
+    expect((await api.delete(alice, `/task-labels/${label.id}`)).status).toBe(403);
+    expect((await api.patch(alice, `/tasks/${task.id}`, { labelIds: [label.id] })).status).toBe(403);
+    await override(owner, guild, board, 'role', everyone.id, 0, P.VIEW_CHANNEL);
+    expect((await api.get(alice, `/channels/${board.id}/task-labels`)).status).toBe(404);
+    expect((await api.patch(alice, `/task-labels/${label.id}`, { name: 'No' })).status).toBe(404);
+  });
+
+  it('goes with its board, and its tasks take their links with them', async () => {
+    const { owner, guild, board } = await setUp(0);
+    const label = (await api.post(owner, `/channels/${board.id}/task-labels`, { name: 'Gone' })).body;
+    const task = (await addTask(owner, board, { title: 'T', labelIds: [label.id] })).body;
+    await api.delete(owner, `/tasks/${task.id}`);
+    expect(await db.get('SELECT 1 FROM guild_task_label_links WHERE label_id = ?', [label.id])).toBeUndefined();
+    await addTask(owner, board, { title: 'U', labelIds: [label.id] });
+    await api.delete(owner, `/guilds/${guild.id}/channels/${board.id}`);
+    expect(await db.get('SELECT 1 FROM guild_task_labels WHERE id = ?', [label.id])).toBeUndefined();
+    expect(await db.get('SELECT 1 FROM guild_task_label_links WHERE label_id = ?', [label.id])).toBeUndefined();
+  });
+});

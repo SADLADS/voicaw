@@ -1,5 +1,5 @@
 import './helpers/mockS3.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import { Transform } from 'prosemirror-transform';
 import { registerUser, loginUser } from './helpers/authFlow.js';
@@ -259,6 +259,42 @@ describe('live document editing', () => {
     expect(saved.status).toBe(200);
     expect(events).toContainEqual({ type: 'guild_document_collab_end', documentId: document.id, session: a.session });
     expect(collab.sessions.has(document.id)).toBe(false);
+  });
+
+  it('a failed save is tried again, and loses nothing typed since or when everyone leaves', async () => {
+    const { owner, document } = await setUp(0);
+    const a = (await join(owner, document, 'tab-a')).body;
+    const db = require('../db.js');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stored = async () => (await db.get('SELECT content FROM guild_documents WHERE id = ?', [document.id])).content;
+    const type = async (state, version, text) => {
+      const step = typing(state, 7, text);
+      expect((await sendSteps(owner, document, { session: a.session, clientID: 'tab-a', version, steps: step.steps })).status).toBe(200);
+      return step.doc;
+    };
+    const failing = () => vi.spyOn(db, 'transaction').mockRejectedValue(new Error('database is locked'));
+    try {
+      let doc = await type(a.doc, 0, 'One. ');
+      let broken = failing();
+      await expect(collab.flush(document.id)).rejects.toThrow('locked');
+      broken.mockRestore();
+      // Still to be saved, by itself.
+      expect(collab.sessions.get(document.id).dirty).toBe(true);
+      await vi.waitFor(async () => expect(await stored()).toContain('One. First line.'), { timeout: 4000 });
+
+      doc = await type(doc, 1, 'Two. ');
+      broken = failing();
+      collab.leave(document.id, owner.id, { session: a.session, clientID: 'tab-a' });
+      await vi.waitFor(() => expect(collab.sessions.has(document.id)).toBe(true));
+      broken.mockRestore();
+      expect(await stored()).not.toContain('Two.');
+      collab.sweep();
+      await vi.waitFor(async () => expect(await stored()).toContain('Two. One. First line.'));
+      expect(collab.sessions.has(document.id)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+      errors.mockRestore();
+    }
   });
 
   it('deleting the document ends its session', async () => {

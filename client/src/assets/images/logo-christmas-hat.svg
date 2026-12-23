@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5.5 -62 300 310.267">
+<!-- The Christmas theme's Santa hat (christmas.css), drawn over the rail's bird: the viewBox is
+     logo-no-border.svg's, widened to the right and raised 56.5 above it, so the bird's own
+     coordinates place the hat. -->
+<g transform="translate(134 26) rotate(7) scale(1.1) translate(-129 -32)"><path d="M50 40 C54 -10 96 -44 150 -46 C196 -48 232 -26 250 6 C258 20 262 36 260 48 C252 40 242 26 228 18 C216 12 206 12 200 20 Z" fill="#C93541"/><path d="M150 -46 C196 -48 232 -26 250 6 C258 20 262 36 260 48 C250 22 222 -6 186 -20 C172 -26 160 -36 150 -46 Z" fill="#E0474F"/><rect x="46" y="19" width="166" height="27" rx="13.5" transform="rotate(-8.5 129 32)" fill="#F6F1E7"/><path d="M66 43 C72 39 78 44 84 40 M102 38 C108 34 114 39 120 35 M138 33 C144 29 150 34 156 30 M174 28 C180 24 186 29 192 25" stroke="#D9CFBD" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="258" cy="58" r="16" fill="#F6F1E7"/><path d="M250 64 C254 68 262 68 266 62" stroke="#D9CFBD" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>
+</svg>

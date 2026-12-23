@@ -18,8 +18,9 @@ import UserProfileHost from './UserProfileHost';
 import { ShareHost } from './ShareDialog';
 import BotModal from './BotModal';
 import { initCalls } from '../voice/callClient';
+import { resumeVoiceAfterReload } from '../voice/voiceClient';
 import { initSoundboard } from '../voice/soundboard';
-import { connectWebSocket, onNewDm } from '../utils/ws-client';
+import { connectWebSocket, onDeleteDm, onDmRead, onNewDm } from '../utils/ws-client';
 import { isOfflineMode } from '../utils/offlineMode';
 import api from '../utils/api';
 import { fetchUsersList } from '../services/dmService';
@@ -42,6 +43,7 @@ import { useSwipePanes } from '../hooks/useSwipePanes';
 import { useDesktopApp } from '../hooks/useDesktopApp';
 import { useGameOverlay } from '../hooks/useGameOverlay';
 import { useAndroidApp } from '../hooks/useAndroidApp';
+import { useNotificationCallActions } from '../hooks/useNotificationCallActions';
 import { useFaviconDot } from '../hooks/useFaviconDot';
 import { useRouteTitle } from '../hooks/usePageTitle';
 import { unreadChats } from '../utils/latestUnread';
@@ -313,7 +315,23 @@ export default function Layout({ user, onLogout }) {
         }
       });
 
-      return () => unsubscribe();
+      // Read on one of your devices: no longer unread here either.
+      const unsubscribeRead = onDmRead(({ userId }) => {
+        setUnreadDms((list) => {
+          const left = list.filter((u) => u.from_user_id !== userId);
+          setHasUnreadDms(left.length > 0);
+          return left.length === list.length ? list : left;
+        });
+      });
+
+      // One deleted before it was read is no longer unread.
+      const unsubscribeDelete = onDeleteDm(() => fetchUnreadMessages());
+
+      return () => {
+        unsubscribe();
+        unsubscribeRead();
+        unsubscribeDelete();
+      };
     }
   }, [user?.id]);
 
@@ -337,6 +355,8 @@ export default function Layout({ user, onLogout }) {
   useRouteTitle(location.pathname, { guilds: guildList.guilds, layouts: guildList.layouts, groups: groupList.groups, botDms: botDmList.botDms, me: user });
   // The Android app: its notifications, call buttons and ongoing-call notification.
   useAndroidApp({ navigate, user, guildList, groupList });
+  // A browser's call notification: its Answer and Decline buttons.
+  useNotificationCallActions(user);
   useGameOverlay({ user, guildList, groupList });
 
   // DM calls: ringing, from any page.
@@ -344,6 +364,12 @@ export default function Layout({ user, onLogout }) {
     initCalls(user?.id ? user : null);
     return () => initCalls(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Back in the voice channel this tab was in when the browser threw the page away (a phone with
+  // the screen off; see resumeVoiceAfterReload).
+  useEffect(() => {
+    if (user?.id) resumeVoiceAfterReload().catch(() => {});
   }, [user?.id]);
 
   // Soundboard sounds played in your voice channel, from any page.

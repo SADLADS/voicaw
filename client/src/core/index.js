@@ -4,7 +4,7 @@
 import init, * as core from '../../core/pkg/voicaw_core.js';
 import wasmUrl from '../../core/pkg/voicaw_core_bg.wasm?url';
 
-if (typeof process !== 'undefined' && process.versions?.node) {
+if (globalThis.process?.versions?.node) {
   // Tests (the client's, and the server's that import client code): Node can't fetch from the
   // dev server, so the file is read from disk. The name is in a variable so Vite leaves it out
   // of the app.

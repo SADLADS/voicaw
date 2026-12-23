@@ -17,5 +17,5 @@ exec docker run --rm \
     x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -Wall -Wextra -municode \
         -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 \
         -static -static-libgcc -static-libstdc++ \
-        -o dist/voicaw-capture.exe helper/voicaw-capture.cpp \
-        -ld3d11 -ldxgi -lwinmm -lshell32 -luser32
+        -o dist/voicaw-capture.exe helper/voicaw-capture.cpp helper/stream-sound.cpp \
+        -ld3d11 -ldxgi -lwinmm -lshell32 -luser32 -lole32

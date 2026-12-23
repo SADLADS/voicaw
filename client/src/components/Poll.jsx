@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ReactionEmoji } from './MessageReactions';
 import PollVoters from './PollVoters';
 import ConfirmDialog from './guild/ConfirmDialog';
@@ -33,6 +33,33 @@ function useNowUntil(endsAt) {
   return now;
 }
 
+const FIRST_RETRY_MS = 2000;
+const LAST_RETRY_MS = 60_000;
+
+// Calls `reveal` (async, whether it's done) once `waiting`, and again ever less often until it is
+// (this device's clock may be ahead of the server's, or the connection gone).
+function useReveal(waiting, reveal) {
+  const latest = useRef(reveal);
+  latest.current = reveal;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let cancelled = false;
+    let timer = null;
+    const attempt = async (wait) => {
+      const done = await latest.current().catch((err) => {
+        console.warn("Failed to get a poll's results", err);
+        return false;
+      });
+      if (!done && !cancelled) timer = setTimeout(() => attempt(Math.min(wait * 2, LAST_RETRY_MS)), wait);
+    };
+    attempt(FIRST_RETRY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [waiting]);
+}
+
 // A poll message (utils/pollMarkup.js), in two phases like Discord's:
 // - voting: tapping answers only selects them (one, or several in a multiple-choice poll);
 //   Vote sends the choice, Show results switches to the results without voting.
@@ -50,15 +77,28 @@ function useNowUntil(endsAt) {
 // added answer nobody else has voted for has a ✕ (on the vote screen only) for its creator, the
 // author and, in a guild, moderators (`canModerate`, not the author's answers):
 // `onRemoveAnswer(option)`, async, after asking.
-export default function Poll({ poll: message, reactions, userId, authorId, names, sentAt, onVote, onEnd, onAddAnswer, onRemoveAnswer, canModerate = false }) {
+// With hidden results there's no results phase until it closes: once you've voted, the answers
+// with yours marked, and everywhere only how many people have voted. In guilds the server holds
+// the votes back and says how many (`hiddenVoters`, null once it doesn't): when it closes,
+// `onReveal()` fetches them (async, whether they're here now).
+export default function Poll({
+  poll: message, reactions, userId, authorId, names, sentAt, onVote, onEnd, onAddAnswer, onRemoveAnswer, canModerate = false,
+  hiddenVoters = null, onReveal,
+}) {
   const endsAt = pollEndsAt(message, sentAt);
   const now = useNowUntil(endsAt);
   const ended = Boolean(message.endedAt) || (endsAt != null && now >= endsAt);
   // The poll with the answers people added.
   const poll = pollWithAnswers(message, reactions, authorId, endsAt);
-  const { voters, cast } = tallyVotes(poll, reactions, endsAt);
+  const { voters, total, cast } = tallyVotes(poll, reactions, endsAt);
   const mine = myVotes(poll, reactions, userId, endsAt);
   const voted = mine.length > 0;
+  const withheld = message.hidden && hiddenVoters != null;
+  const hidden = message.hidden && (!ended || withheld);
+  const fetching = Boolean(withheld && ended && onReveal);
+  useReveal(fetching, onReveal);
+  // Your own vote can be here before the server's count has it.
+  const people = Math.max(withheld ? hiddenVoters : total, voted ? 1 : 0);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -76,7 +116,7 @@ export default function Poll({ poll: message, reactions, userId, authorId, names
   const canAdd = canVote && !results && poll.open && Boolean(onAddAnswer) && poll.options.length < MAX_POLL_OPTIONS;
   // Only while voting, like adding: not on the results (Remove vote first).
   const removable = (option) => canVote && !results && Boolean(onRemoveAnswer) &&
-    canRemoveAnswer(option, { userId, authorId, canModerate, voters });
+    canRemoveAnswer(option, { userId, authorId, canModerate, voters, hidden, othersVoted: people > (voted ? 1 : 0) });
   // "added by Sam", for answers added by someone other than the poll's author.
   const addedBy = (option) => option.addedBy && option.addedBy !== authorId && (
     <span className="poll-option-by">
@@ -147,6 +187,7 @@ export default function Poll({ poll: message, reactions, userId, authorId, names
       <div className="poll-kind">
         {poll.multi ? t('chat.poll.selectMany') : t('chat.poll.selectOne')}
         {poll.open && ` · ${t('chat.poll.openHint')}`}
+        {hidden && !ended && ` · ${t('chat.poll.hiddenHint')}`}
       </div>
       <div className="poll-options" role={results ? undefined : poll.multi ? 'group' : 'radiogroup'}>
         {poll.options.map((option) => {
@@ -174,6 +215,17 @@ export default function Poll({ poll: message, reactions, userId, authorId, names
           const who = voters[option.id];
           const share = voteShare(who.length, cast);
           const isMine = mine.includes(option.id);
+          if (hidden) {
+            return (
+              <div key={option.id} className="poll-option-row">
+                <div className={`poll-option static${isMine ? ' mine' : ''}`}>
+                  {emoji}
+                  <span className="poll-option-text">{option.text}{addedBy(option)}</span>
+                  {isMine && <span className="poll-mine-mark" role="img" title={t('chat.poll.yourVote')} aria-label={t('chat.poll.yourVote')}>✓</span>}
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={option.id} className="poll-option-row">
               <button
@@ -213,15 +265,16 @@ export default function Poll({ poll: message, reactions, userId, authorId, names
       )}
       <div className="poll-footer">
         <span className="poll-status">
-          {t('chat.poll.votes', { count: cast })}
+          {hidden ? t('chat.poll.voters', { count: people }) : t('chat.poll.votes', { count: cast })}
           {ended ? <> · <strong className="poll-closed">{t('chat.poll.closed')}</strong></> : endsAt != null ? ` · ${timeLeft(endsAt - now)}` : null}
+          {fetching && ` · ${t('chat.poll.gettingResults')}`}
         </span>
         {canVote && (
           <span className="poll-actions">
             {onEnd && (
               <button type="button" className="poll-link poll-end" onClick={(e) => { stop(e); setConfirmingEnd(true); }}>{t('chat.poll.end')}</button>
             )}
-            {!results && (
+            {!results && !hidden && (
               <button type="button" className="poll-link" onClick={(e) => { stop(e); setShowResults(true); }}>{t('chat.poll.showResults')}</button>
             )}
             {results && voted && (

@@ -15,16 +15,18 @@ import { gameCaptureFailureKey, scaledEncodings, startGameFrames, targetHeight }
 import { getStreamViewQuality, onStreamViewQualityChange } from './streamViewSettings';
 import { createSpeakingMeters, whoIsSpeaking } from './speaking';
 import { onPushToTalkChange, pushToTalkStage, startPushToTalkKeys } from './pushToTalk';
-import { playSound } from '../sounds/sounds';
+import { playSound, prepareSounds } from '../sounds/sounds';
 import { isMobileDevice } from '../utils/presence';
 import { isAndroidApp } from '../utils/android';
 import {
   joinRefused, REJOIN_FOR_MS, rejoinDelay, shouldRejoin, STALE_AFTER_HIDDEN_MS, TAKE_OVER_AFTER_MS,
 } from './rejoin';
+import { holdMicrophone, holdsMicrophoneWhileMuted } from './holdMicrophone';
 import { t } from '../i18n';
 import { errorText } from '../utils/errors';
 import { desktop } from '../utils/desktop';
 import { captureStreamSound } from './deviceStreamSound';
+import { captureProcessSound } from './processStreamSound';
 import { keepScreenOn } from '../utils/keepScreenOn';
 
 // This device's voice connection (one at a time, like Discord): a voice channel or a DM
@@ -47,7 +49,7 @@ import { keepScreenOn } from '../utils/keepScreenOn';
 // Others' voices play through Web Audio (LiveKit's webAudioMix, in our own AudioContext,
 // `playback`), each through its own gain, so one person can be turned up past 100%. Not where
 // the browser can choose the speakers for a media element but not for an AudioContext
-// (Firefox): there they play from the <audio> elements, up to 100%.
+// (Firefox, Safari on a Mac): there they play from the <audio> elements, up to 100%.
 //
 // Who's talking (`speaking`, the green rings) is measured on this device from the voices
 // themselves (speaking.js): ours as sent, everyone else's as received, so the ring keeps up
@@ -150,6 +152,19 @@ function update(changes) {
   snapshot = { ...snapshot, ...changes };
   for (const listener of listeners) listener();
   reportWatching();
+  syncMicrophoneHold();
+  rememberChannel();
+  syncScreenOn();
+}
+
+// An Android phone browser holds the microphone open while you're in voice but muted or
+// deafened, so it keeps the page running with the screen off (holdMicrophone.js). Through a
+// rejoin too (still 'reconnecting'); let go on leaving, unmuting (LiveKit's capture takes
+// over), or when there's no microphone to hold.
+function syncMicrophoneHold() {
+  const wanted = snapshot.status !== 'idle' && snapshot.canSpeak && !snapshot.micError
+    && (snapshot.selfMute || snapshot.selfDeaf) && holdsMicrophoneWhileMuted();
+  holdMicrophone(wanted, wanted ? captureOptions() : undefined);
 }
 
 export const getVoiceSnapshot = () => snapshot;
@@ -200,6 +215,15 @@ function newPlaybackContext() {
   } catch {
     return null;
   }
+}
+
+// iOS interrupts the context (a phone call, Siri, another app) and may leave it stopped: started
+// again when the page is back, or every voice would stay silent.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !playback) return;
+    if (playback.state !== 'running' && playback.state !== 'closed') playback.resume().catch(() => {});
+  });
 }
 
 // Remote audio plays through <audio> elements kept here, out of sight.
@@ -382,11 +406,19 @@ function updateCameras() {
 }
 
 // While your camera is on and the page is shown, the screen is kept on (keepScreenOn), so a
-// phone doesn't time out and go to sleep in the middle of a video, as video calls do.
+// phone doesn't time out and go to sleep in the middle of a video, as video calls do. A phone
+// browser keeps it on all the time you're in voice (a channel or a call, rejoins included) and
+// the page is shown: a phone that sleeps stops its page (iOS always, Android browsers often),
+// which drops you (Phones with the screen off in docs/voice-and-calls.md). Locking it yourself
+// still works (the browser lets go once the page is hidden), and it's back when you return. Not
+// the Android app (it keeps running with the screen off) or computers.
 let releaseScreen = null;
 
+const keepsScreenOnInVoice = () => isMobileDevice() && !isAndroidApp();
+
 function syncScreenOn() {
-  const keep = room != null && snapshot.cameraOn && !(typeof document !== 'undefined' && document.hidden);
+  const shown = !(typeof document !== 'undefined' && document.hidden);
+  const keep = shown && ((room != null && snapshot.cameraOn) || (snapshot.status !== 'idle' && keepsScreenOnInVoice()));
   if (keep && !releaseScreen) {
     releaseScreen = keepScreenOn();
   } else if (!keep && releaseScreen) {
@@ -484,6 +516,7 @@ async function teardown() {
   endGameCapture();
   const oldPlayback = playback;
   playback = null;
+  watchDevicesWhilePlaying();
   if (old) {
     old.removeAllListeners();
     await old.disconnect().catch(() => {});
@@ -567,10 +600,17 @@ onPushToTalkChange((next, previous) => {
   playSound(next.pressed ? 'pushToTalkOn' : 'pushToTalkOff');
 });
 
-// A device plugged in or out: the chosen speakers may be back.
-onDeviceChange(() => {
-  if (outputSinkId()) playback?.setSinkId?.();
-});
+// A device plugged in or out while voices play: the chosen speakers may be back. Listened for
+// only then: listening for device changes at all makes Chromium start its audio and video
+// capture services (~40 MB in the desktop app) and keep the audio one running (Memory and
+// start-up in docs/desktop-and-site.md).
+let stopWatchingDevices = null;
+function watchDevicesWhilePlaying() {
+  stopWatchingDevices?.();
+  stopWatchingDevices = playback ? onDeviceChange(() => {
+    if (outputSinkId()) playback?.setSinkId?.();
+  }) : null;
+}
 
 // Voice settings changed (Settings → Voice & video): a new microphone or processing means
 // capturing it again (or, while muted, dropping the track so unmuting captures it afresh).
@@ -637,9 +677,10 @@ function applyTrackVolume(track, identity, source) {
     return;
   }
   track.setVolume(volume);
-  // Media elements only (Web Audio keeps them muted itself).
+  // Media elements only (Web Audio keeps them muted itself). Muted at 0 as well, for browsers
+  // that ignore an element's volume (iOS, should it have no AudioContext).
   if (!playback) {
-    for (const element of track.attachedElements) element.muted = snapshot.selfDeaf;
+    for (const element of track.attachedElements) element.muted = volume === 0;
   }
 }
 
@@ -815,6 +856,7 @@ async function e2eeOptions(key) {
 // attempt, which reports a failure (`{ error }`) instead of showing it; true once connected.
 async function connect(target, getToken, e2eeKey, { rejoining = false, unencrypted = null } = {}) {
   if (!rejoining) {
+    prepareSounds();
     cancelRejoin();
     cameraWanted = false;
     cameraFacing = null;
@@ -832,6 +874,7 @@ async function connect(target, getToken, e2eeKey, { rejoining = false, unencrypt
     callEncrypted = Boolean(e2ee);
     onUnencrypted = e2ee ? unencrypted ?? leaveVoice : null;
     playback = newPlaybackContext();
+    watchDevicesWhilePlaying();
     startMeters(current);
     const newRoom = new livekit.Room({
       webAudioMix: playback ? { audioContext: playback } : false,
@@ -1088,6 +1131,69 @@ if (typeof document !== 'undefined') {
   window.addEventListener('online', retryNow);
 }
 
+// A page the browser threw away while you were in a voice channel (a phone's browser short of
+// memory with the screen off, or Chrome discarding a background tab; iOS kills a suspended page
+// too) comes back as a fresh load, out of voice with nothing said. So the channel is kept in
+// sessionStorage (this tab only) while you're in it, and forgotten on leaving and when the page
+// is closed or reloaded on purpose (`pagehide`, which a discarded or killed page never gets).
+// Found on the next load (resumeVoiceAfterReload, from Layout): the channel is joined again,
+// the voice bar showing it as for any join (and "Click to turn on sound", since nobody clicked).
+const RESUME_KEY = 'voiceResume';
+export const RESUME_WITHIN_MS = 30 * 60 * 1000;
+let remembered = null;
+let pageGoing = false; // after pagehide: nothing is remembered any more
+
+function rememberChannel(force = false) {
+  if (pageGoing) return;
+  const key = snapshot.status !== 'idle' && snapshot.channelId != null ? `${snapshot.guildId}:${snapshot.channelId}` : null;
+  if (key === remembered && !force) return;
+  remembered = key;
+  try {
+    if (key) sessionStorage.setItem(RESUME_KEY, JSON.stringify({ guildId: snapshot.guildId, channelId: snapshot.channelId, at: Date.now() }));
+    else sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    // No sessionStorage: not resumed, then.
+  }
+}
+
+// Joins the voice channel this tab was in when the browser threw the page away (above), once,
+// if that was within RESUME_WITHIN_MS. Resolves true when it tried.
+export async function resumeVoiceAfterReload() {
+  let saved = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null');
+    sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    return false;
+  }
+  if (!saved || snapshot.status !== 'idle' || Date.now() - saved.at > RESUME_WITHIN_MS) return false;
+  if (!Number.isInteger(saved.guildId) || !Number.isInteger(saved.channelId)) return false;
+  await joinVoice(saved.guildId, saved.channelId);
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return; // kept in the back/forward cache: still this page
+    pageGoing = true;
+    remembered = null;
+    try {
+      sessionStorage.removeItem(RESUME_KEY);
+    } catch {
+      // Nothing kept.
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    pageGoing = false; // back from the back/forward cache
+    rememberChannel(true);
+  });
+  // Going into the background is when a page gets thrown away: note when, for RESUME_WITHIN_MS.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && remembered) rememberChannel(true);
+  });
+}
+
 // Shows `error` in the voice bar (e.g. why a call couldn't start).
 export function setVoiceError(error) {
   update({ error });
@@ -1141,6 +1247,7 @@ export function setSelfDeaf(selfDeaf) {
 
 // After the browser refused to play sound without a click: call from one.
 export function resumeAudio() {
+  prepareSounds();
   room?.startAudio().then(() => {
     meterContext?.resume().catch(() => {});
     applyVolumes();
@@ -1153,27 +1260,30 @@ export function clearVoiceError() {
 }
 
 // A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord:
-// restrictOwnAudio (Chromium 140+, Windows and macOS; the desktop app too) leaves it out of
-// system sound. Chrome does that by leaving out all of Chrome, so other tabs' sound goes too
-// (sharing that tab still carries its sound). Browsers without it ignore it.
+// restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. Chrome does
+// that by leaving out all of Chrome, so other tabs' sound goes too (sharing that tab still
+// carries its sound). Browsers without it ignore it. The desktop app records the sound itself
+// instead (soundFrom 'process' on Windows, 'device' on Linux; see startScreenShare).
 const SCREEN_AUDIO = { restrictOwnAudio: true };
 
 // Shares your screen (a voice channel, with Video). Must be called from a click: the browser
 // asks which screen, window or tab, and whether to share its sound (in the desktop app, our
-// picker has asked already: `audio` is its answer, `deviceSound` that it comes from the app's
-// microphone, on Linux). Your own stream is shown at once, like Discord's preview. At this
+// picker has asked already: `audio` is its answer, `soundFrom` where the sound comes from:
+// 'device', the app's microphone on Linux, or 'process', the app's own recording on Windows;
+// anything else, getDisplayMedia's). Your own stream is shown at once, like Discord's preview. At this
 // device's quality (streamSettings.js), within the server's cap. `game` (the desktop app on
 // Windows, a game picked in the Games tab: { hwnd }, its window having been chosen already):
 // the window's capture goes out first, then the game's own frames take its place (shareGame).
-export async function startScreenShare({ audio = true, deviceSound = false, game = null } = {}) {
+export async function startScreenShare({ audio = true, soundFrom = null, game = null } = {}) {
   const current = room;
   if (!current || snapshot.status !== 'connected' || !snapshot.canStream) return;
   update({ streamError: null });
   const quality = screenShareOptions(getStreamSettings(), snapshot.streamLimit);
+  const ownSound = audio && (soundFrom === 'device' || soundFrom === 'process');
   try {
     await current.localParticipant.setScreenShareEnabled(true, {
       ...quality.capture,
-      audio: audio && !deviceSound && SCREEN_AUDIO,
+      audio: audio && !ownSound && SCREEN_AUDIO,
       systemAudio: 'include',
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
@@ -1182,7 +1292,7 @@ export async function startScreenShare({ audio = true, deviceSound = false, game
     update({ watching: current.localParticipant.identity });
     updateStreams();
     if (game?.hwnd) shareGame(current, game.hwnd);
-    if (audio && deviceSound) await shareDeviceSound(current, quality.publish);
+    if (ownSound) await shareOwnSound(current, quality.publish, soundFrom);
   } catch (err) {
     if (room !== current) return;
     // Cancelling the browser's picker is a NotAllowedError too: nothing to say then.
@@ -1193,25 +1303,42 @@ export async function startScreenShare({ audio = true, deviceSound = false, game
   }
 }
 
-// The share's sound on Linux (deviceStreamSound.js): the app's microphone of every other
-// program's sound, published beside the screen as its sound. Ends with the share (LiveKit
-// unpublishes both), when you leave, or if it fails (the screen stays shared, silent).
+// The share's sound recorded by the desktop app, published beside the screen as its sound:
+// on Linux ('device', deviceStreamSound.js) the app's microphone of every other program's
+// sound, on Windows ('process', processStreamSound.js) the app's own recording of the shared
+// program, or of everything but Voicaw. Ends with the share (LiveKit unpublishes both), when
+// you leave, or if it fails (the screen stays shared, silent).
 let deviceSoundTrack = null; // the MediaStreamTrack while shared
+let deviceSoundStop = null; // ends it (the recording too)
 
-async function shareDeviceSound(current, publish) {
-  let track = null;
+async function captureOwnSound(soundFrom) {
+  if (soundFrom === 'process') return captureProcessSound({ bridge: desktop?.processSound });
+  const found = await desktop?.startStreamSound?.();
+  if (!found) throw new Error('No stream sound on this system');
   try {
-    const found = await desktop?.startStreamSound?.();
-    if (!found) throw new Error('No stream sound on this system');
-    track = await captureStreamSound({ label: found.label });
+    const track = await captureStreamSound({ label: found.label });
+    return { track, stop: () => { track.stop(); desktop?.stopStreamSound?.(); } };
+  } catch (err) {
+    desktop?.stopStreamSound?.();
+    throw err;
+  }
+}
+
+async function shareOwnSound(current, publish, soundFrom) {
+  let captured = null;
+  try {
+    captured = await captureOwnSound(soundFrom);
     if (room !== current || !current.localParticipant.isScreenShareEnabled) throw new Error('The share ended');
-    deviceSoundTrack = track;
-    await current.localParticipant.publishTrack(track, { ...publish, source: livekit.Track.Source.ScreenShareAudio });
+    deviceSoundTrack = captured.track;
+    deviceSoundStop = captured.stop;
+    await current.localParticipant.publishTrack(captured.track, { ...publish, source: livekit.Track.Source.ScreenShareAudio });
   } catch (err) {
     const ended = room !== current || !current.localParticipant.isScreenShareEnabled;
-    if (deviceSoundTrack === track) deviceSoundTrack = null;
-    track?.stop();
-    desktop?.stopStreamSound?.();
+    if (captured && deviceSoundTrack === captured.track) {
+      deviceSoundTrack = null;
+      deviceSoundStop = null;
+    }
+    captured?.stop();
     if (ended) return;
     console.warn('Could not share the sound', err);
     update({ streamError: t('voice.errors.streamSoundFailed') });
@@ -1222,9 +1349,10 @@ async function shareDeviceSound(current, publish) {
 function endDeviceSound(unpublished) {
   if (!deviceSoundTrack) return;
   if (unpublished && unpublished.kind === 'audio' && unpublished.mediaStreamTrack !== deviceSoundTrack) return;
-  deviceSoundTrack.stop();
+  const stop = deviceSoundStop;
   deviceSoundTrack = null;
-  desktop?.stopStreamSound?.();
+  deviceSoundStop = null;
+  stop?.();
 }
 
 // Game capture (voice/gameCapture.js; Game capture in docs/desktop-and-site.md): a game in

@@ -105,6 +105,10 @@
         "title": "メッセージの表示",
         "keywords": "コンパクト 標準 メッセージ 画像 アバター 詰める レイアウト 間隔 compact cozy"
       },
+      "messageDoubleClick": {
+        "title": "メッセージのダブルクリック",
+        "keywords": "ダブルクリック ダブルタップ 2回タップ 返信 リアクション 絵文字 ショートカット ジェスチャー"
+      },
       "pictureInPicture": {
         "title": "ピクチャー・イン・ピクチャー",
         "keywords": "pip ピクチャーインピクチャー 動画 隅 ミニプレイヤー ポップアウト 再生を続ける スクロール picture in picture"
@@ -238,6 +242,7 @@
       "attribution": "絵文字のグラフィックは <twemoji>Twemoji</twemoji>（© Twitter, Inc およびその他の貢献者、<ccby>CC-BY 4.0</ccby> ライセンス）を使用しています。絵文字フォントは <font>twemoji-color-font</font> を改変したもので、<ofl>SIL Open Font License 1.1</ofl> でライセンスされています。GIF は <klipy>KLIPY</klipy> 提供です。",
       "gameCaptureAttribution": "ゲームキャプチャには <obs>OBS Studio</obs> のグラフィックフックを無改変で使用しています。<gpl>GNU GPL バージョン 2</gpl> でライセンスされています（<source>ソースコード</source>）。",
       "linkRulesAttribution": "貼り付けたリンクから取り除くトラッキングパラメータは <adguard>AdGuard の URL トラッキングフィルタ</adguard>（<gpl>GNU GPL バージョン 3</gpl> でライセンス）を Voicaw サーバーが変換したものです。",
+      "pdfAttribution": "PDF は Mozilla の <pdfjs>PDF.js</pdfjs>（<apache>Apache License 2.0</apache> でライセンス）で表示し、PDFium の標準フォント（BSD ライセンス）と Liberation フォント（<ofl>SIL Open Font License</ofl>）を使っています。",
       "privacy": "プライバシーポリシー",
       "terms": "利用規約",
       "deleteAccount": "アカウントの削除について"
@@ -763,6 +768,17 @@
       "cozyHint": "プロフィール画像あり。メッセージのまとまりごとに名前と時刻を上に表示します。",
       "compact": "コンパクト",
       "compactHint": "プロフィール画像なし。時刻、名前、メッセージを 1 行に並べ、画面により多く表示します。"
+    },
+    "messageDoubleClick": {
+      "title": "メッセージのダブルクリック",
+      "none": "何もしない",
+      "noneHint": "ほかの場所と同じく、ダブルクリックで単語を選択します。",
+      "reply": "返信",
+      "replyHint": "そのメッセージへの返信を始めます。",
+      "react": "リアクション",
+      "reactHint": "下の絵文字でリアクションします。すでにリアクションしている場合は取り消します。",
+      "emoji": "リアクションに使う絵文字",
+      "hint": "タッチスクリーンではダブルタップです。この端末にのみ保存されます。"
     },
     "pip": {
       "title": "ピクチャー・イン・ピクチャー",

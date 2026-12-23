@@ -73,7 +73,7 @@ unexpected errors. The rest:
   selects and forms (Discord's limits); `interactions.js`: interactions (delivery, the 3 s
   wait, callbacks, follow-ups, ephemeral messages and open forms in memory); `botMessages.js`:
   bots' message bodies (shared by the bot API and interaction replies). See `docs/bots.md`.
-- `pins.js`: pinning and unpinning a message, the same for every kind of chat (see Pinned messages).
+- `dmUnread.js`: a DM deleted unread comes off the unread count; `pins.js`: pinning and unpinning a message, the same for every kind of chat (see Pinned messages).
 - `messageRanges.js`: per id range, how many DM or group DM messages there are and their latest
   edit, for the device's search copy (`POST /dm-messages/:id/ranges`,
   `/group-dms/:id/messages/ranges`; see Search in encrypted chats in docs/messages.md).

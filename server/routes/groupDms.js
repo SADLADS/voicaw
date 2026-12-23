@@ -517,8 +517,11 @@ router.post('/group-dms/:groupId/read', member, async (req, res) => {
     return { firstUnreadId: first, allRead: await firstUnread(req.user.id, groupId) == null };
   });
   if (allRead) clearNotifications(req.user.id, `group-${groupId}`);
+  // Their other devices: unread no more, or (read up to an older message) counted again.
+  sendToUserSockets(req.user.id, { type: 'group_dm_read', groupId, allRead });
   res.json({ success: true, first_unread_id: firstUnreadId });
 });
 
 module.exports = router;
 module.exports.messageFor = messageFor;
+module.exports.firstUnread = firstUnread;

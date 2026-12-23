@@ -1,8 +1,9 @@
 import React from 'react';
 import { Icon } from '../Icon';
-import { faCalendar, faCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCalendar, faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { formatDate, useDateFormat } from '../../utils/dateFormat';
 import { dueDateValue, dueStatus } from '../../utils/taskTree';
+import { labelStyle } from '../../utils/taskLabels';
 import { t } from '../../i18n';
 
 // Small pieces of a task drawn on the board (ListChannelView) and in its details (TaskDetail).
@@ -50,5 +51,44 @@ export function TaskCheck({ task, disabled, onToggle }) {
     >
       {done && <Icon icon={faCheck} />}
     </button>
+  );
+}
+
+// A label's chip: a dot of its colour and its name on a tint of it (tasks.css). With
+// `onRemove`, an × that takes it off the task.
+export function TaskLabel({ label, onRemove }) {
+  return (
+    <span className="task-label" style={labelStyle(label.color)}>
+      <span className="task-label-name">{label.name}</span>
+      {onRemove && (
+        <button
+          type="button"
+          className="task-label-remove"
+          aria-label={t('guilds.tasks.labels.remove', { name: label.name })}
+          onClick={onRemove}
+        >
+          <Icon icon={faXmark} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+// A row's labels: up to `max` chips, then "+N" (all of their names in its tooltip).
+export function TaskLabels({ labels, max }) {
+  if (!labels.length) return null;
+  const shown = labels.slice(0, max);
+  const hidden = labels.length - shown.length;
+  const rest = labels.slice(max).map((l) => l.name).join(', ');
+  return (
+    <span className="task-labels">
+      {shown.map((label) => <TaskLabel key={label.id} label={label} />)}
+      {hidden > 0 && (
+        <span className="task-label-more" title={rest}>
+          <span aria-hidden="true">{t('guilds.tasks.labels.more', { count: hidden })}</span>
+          <span className="visually-hidden">{t('guilds.tasks.labels.alsoLabelled', { names: rest })}</span>
+        </span>
+      )}
+    </span>
   );
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   canBoostVolume, maxUserVolume, cleanUserVolumes, getStreamVolume, getUserVolume, onStreamVolumesChange, playbackVolume, setStreamVolume,
 } from './userVolumes';
+import { canChooseOutput, outputSinkId } from './audioSettings';
 
 describe('stream volumes', () => {
   it('are kept apart from the person’s own volume', () => {
@@ -59,6 +60,16 @@ describe('canBoostVolume', () => {
   it('boosts through Web Audio where no speakers can be chosen at all', () => {
     vi.stubGlobal('AudioContext', class {});
     expect(canBoostVolume()).toBe(true);
+  });
+
+  it('plays through Web Audio on iPhones, which ignore a media element’s volume', () => {
+    // Safari 18.4 on: speakers can be chosen for a media element, not for an AudioContext.
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', maxTouchPoints: 5 });
+    vi.stubGlobal('AudioContext', class {});
+    vi.stubGlobal('HTMLMediaElement', class { setSinkId() {} });
+    expect(canBoostVolume()).toBe(true);
+    expect(canChooseOutput()).toBe(false);
+    expect(outputSinkId({ outputDeviceId: 'speaker' })).toBe('');
   });
 
   it('stops at 100% where only media elements can choose the speakers (Firefox), or without Web Audio', () => {

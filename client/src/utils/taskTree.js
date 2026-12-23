@@ -50,8 +50,10 @@ export function progressOf(node) {
 }
 
 // Whether `task` passes the board's filter: 'all', 'open' (not completed) or 'mine'
-// (assigned to `userId` and not completed).
-export function matchesFilter(task, filter, userId) {
+// (assigned to `userId` and not completed), and, if any `labelIds` (a Set) are picked, has one
+// of them.
+export function matchesFilter(task, filter, userId, labelIds = null) {
+  if (labelIds?.size && !task.label_ids?.some((id) => labelIds.has(id))) return false;
   if (filter === 'open') return !task.completed_at;
   if (filter === 'mine') return !task.completed_at && task.assignees?.includes(userId);
   return true;
@@ -61,10 +63,10 @@ export function matchesFilter(task, filter, userId) {
 // expanded }]. Collapsed tasks hide their subtasks. With a filter, a task shows if it or any
 // of its subtasks matches (so a match keeps its place in the tree); `dimmed` marks those shown
 // only for a subtask's sake.
-export function visibleRows(tree, { collapsed = new Set(), filter = 'all', userId = null } = {}) {
+export function visibleRows(tree, { collapsed = new Set(), filter = 'all', userId = null, labelIds = null } = {}) {
   const shown = new Map();
   const check = (node) => {
-    let any = matchesFilter(node, filter, userId);
+    let any = matchesFilter(node, filter, userId, labelIds);
     const self = any;
     for (const child of node.children) if (check(child)) any = true;
     shown.set(node.id, { any, self });

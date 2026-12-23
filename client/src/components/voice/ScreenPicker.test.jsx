@@ -40,7 +40,7 @@ describe('ScreenPicker', () => {
     fireEvent.click(screen.getByRole('option', { name: /Notes/ }));
     expect(screen.getByRole('checkbox', { name: /Share sound/ }).checked).toBe(true);
     fireEvent.click(goLive);
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ audio: true, deviceSound: false, game: null }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ audio: true, soundFrom: null, game: null }));
     expect(bridge.chooseScreenSource).toHaveBeenCalledWith('window:12:0', true);
     expect(onClose).toHaveBeenCalled();
   });
@@ -49,7 +49,7 @@ describe('ScreenPicker', () => {
     bridge.getScreenSources.mockResolvedValue({ canShareSound: true, soundFrom: 'device', sources: SOURCES });
     render(<ScreenPicker onClose={vi.fn()} />);
     fireEvent.doubleClick(await screen.findByRole('option', { name: /Entire screen/ }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ audio: true, deviceSound: true, game: null }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ audio: true, soundFrom: 'device', game: null }));
     expect(bridge.chooseScreenSource).toHaveBeenCalledWith('screen:0:0', true);
   });
 
@@ -66,7 +66,7 @@ describe('ScreenPicker', () => {
     expect(screen.getByText(/captured from inside/)).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Entire screen/ })).toBeNull();
     fireEvent.doubleClick(game);
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ audio: true, deviceSound: false, game: { hwnd: '12' } }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ audio: true, soundFrom: null, game: { hwnd: '12' } }));
     expect(bridge.chooseScreenSource).toHaveBeenCalledWith('window:12:0', true);
     expect(onClose).toHaveBeenCalled();
   });

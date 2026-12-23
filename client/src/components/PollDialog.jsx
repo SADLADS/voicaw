@@ -11,6 +11,7 @@ import {
   MAX_QUESTION_LENGTH,
   DEFAULT_POLL_DURATION,
   POLL_DURATIONS,
+  editResetsVotes,
   editedPoll,
   newOptionId,
   optionChanged,
@@ -51,10 +52,12 @@ function AnswerBox({ value, onChange, ...props }) {
 
 // Making a poll, or editing one (`poll`): a question and 1 to MAX_POLL_OPTIONS answers
 // (empty rows are left out), each with an optional emoji (the smiley button: the emoji
-// picker), how long it runs, whether more than one answer can be picked and whether anyone
-// can add answers (an open poll; none of these three can be changed afterwards).
+// picker), how long it runs, whether more than one answer can be picked, whether anyone
+// can add answers (an open poll) and whether votes stay hidden until it closes (none of these
+// four can be changed afterwards).
 // Editing an answer's text or emoji drops its votes, and changing the question drops them all,
-// with the answers people added (see editedPoll). While those stay, `addedAnswers` (how many
+// with the answers people added; with hidden results changing or removing an answer does too
+// (see editResetsVotes). While those stay, `addedAnswers` (how many
 // there are) take places from MAX_POLL_OPTIONS.
 // `onSubmit(poll)` (async) posts or saves it; its error is shown here.
 export default function PollDialog({ poll, addedAnswers = 0, onSubmit, onClose }) {
@@ -65,8 +68,8 @@ export default function PollDialog({ poll, addedAnswers = 0, onSubmit, onClose }
   const [options, setOptions] = useState(() => (poll ? poll.options.map(row) : [row(), row()]));
   const [multi, setMulti] = useState(poll?.multi ?? false);
   const [open, setOpen] = useState(poll?.open ?? false);
+  const [hidden, setHidden] = useState(poll?.hidden ?? false);
   const newQuestion = editing && question.trim() !== poll.question;
-  const maxOptions = MAX_POLL_OPTIONS - (newQuestion ? 0 : addedAnswers);
   const [duration, setDuration] = useState(poll ? poll.duration : DEFAULT_POLL_DURATION);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -77,6 +80,11 @@ export default function PollDialog({ poll, addedAnswers = 0, onSubmit, onClose }
 
   const filled = options.filter((o) => o.text.trim());
   const valid = question.trim() && filled.length > 0;
+  const resets = editing && editResetsVotes(poll, {
+    question: question.trim(),
+    options: filled.map((o) => ({ ...o, text: o.text.trim() })),
+  });
+  const maxOptions = MAX_POLL_OPTIONS - (resets ? 0 : addedAnswers);
 
   const setText = (key, text) => setOptions((list) => list.map((o) => (o.key === key ? { ...o, text } : o)));
   const setEmoji = (key, emoji) => setOptions((list) => list.map((o) => (o.key === key ? { ...o, emoji } : o)));
@@ -108,6 +116,7 @@ export default function PollDialog({ poll, addedAnswers = 0, onSubmit, onClose }
           multi,
           open,
           round: open ? newOptionId() : null,
+          hidden,
           duration,
           options: answers.map((o) => ({ ...o, id: newOptionId() })),
         };
@@ -213,7 +222,9 @@ export default function PollDialog({ poll, addedAnswers = 0, onSubmit, onClose }
         )}
         {newQuestion
           ? <p className="vc-hint">{poll.open ? t('chat.pollDialog.questionChangedOpen') : t('chat.pollDialog.questionChanged')}</p>
-          : changed && <p className="vc-hint">{t('chat.pollDialog.changedHint')}</p>}
+          : resets
+            ? <p className="vc-hint">{poll.open ? t('chat.pollDialog.hiddenChangedOpen') : t('chat.pollDialog.hiddenChanged')}</p>
+            : changed && <p className="vc-hint">{t('chat.pollDialog.changedHint')}</p>}
 
         <label htmlFor="poll-duration">{t('chat.pollDialog.duration')}</label>
         <select
@@ -241,6 +252,14 @@ export default function PollDialog({ poll, addedAnswers = 0, onSubmit, onClose }
           <span>
             <strong>{t('chat.pollDialog.open')}</strong>
             <span className="vc-hint">{editing ? t('chat.pollDialog.openLocked') : t('chat.pollDialog.openHint')}</span>
+          </span>
+        </label>
+
+        <label className="role-toggle">
+          <input type="checkbox" checked={hidden} disabled={editing} onChange={(e) => setHidden(e.target.checked)} />
+          <span>
+            <strong>{t('chat.pollDialog.hidden')}</strong>
+            <span className="vc-hint">{editing ? t('chat.pollDialog.hiddenLocked') : t('chat.pollDialog.hiddenHint')}</span>
           </span>
         </label>
       </form>

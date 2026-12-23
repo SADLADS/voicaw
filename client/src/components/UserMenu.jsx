@@ -1,10 +1,12 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { faIdCard, faPen, faRightFromBracket, faXmark } from '@fortawesome/free-solid-svg-icons';
 import Avatar from './Avatar';
 import StatusIcon from './StatusIcon';
 import StatusEmojiButton from './StatusEmojiButton';
+import { InteractionContext } from '../contexts';
+import { useBackClosesWhile } from '../hooks/useBackCloses';
 import { usePresence } from '../hooks/usePresence';
 import { updateProfile } from '../services/profileService';
 import { apiId } from '../utils/copyId';
@@ -21,7 +23,7 @@ const MARGIN = 8;
 // Log out. Your picture, your names and Edit Profile open your full profile (UserProfile), where
 // it's all edited. Right-clicking it opens nothing (neither PageMenus' menu nor the browser's).
 // `anchor` is the clicked element's rect; `trigger` its element (clicking it again closes the
-// menu through the panel, not as an outside click).
+// menu through the panel, not as an outside click). Back closes it on a phone.
 export default function UserMenu({ user, anchor, trigger, onLogout, onClose }) {
   useProfiles();
   const presenceOf = usePresence();
@@ -39,6 +41,9 @@ export default function UserMenu({ user, anchor, trigger, onLogout, onClose }) {
   const customStatus = profile.custom_status ?? '';
   const customEmoji = profile.custom_status_emoji ?? null;
   const hasStatus = Boolean(customStatus || customEmoji);
+
+  const { isMobile } = useContext(InteractionContext);
+  useBackClosesWhile(isMobile, onClose, 'voicawMenu');
 
   // Above what was clicked, within the window.
   useLayoutEffect(() => {

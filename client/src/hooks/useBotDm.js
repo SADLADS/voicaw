@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { videoMessageDeleted } from '../services/floatingVideo';
 import { onBotDmEvent, setActiveChat } from '../utils/ws-client';
 import {
   deleteBotDmMessage, editBotDmMessage, fetchBotDmMessages, markBotDmRead, sendBotDmMessage,
@@ -135,11 +136,12 @@ export function useBotDm({ dmId, user, onRead }) {
 
   async function deleteMessage(messageId) {
     await deleteBotDmMessage(dmId, messageId);
+    videoMessageDeleted('bot', messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 
   // Whatever the websocket missed (the phone asleep, a reconnect): the newest page again.
-  useCatchUp(async () => {
+  const noteEvent = useCatchUp(async () => {
     const requestedFor = dmId;
     const page = await fetchBotDmMessages(requestedFor, { limit: BOT_DM_PAGE_SIZE });
     if (activeDm.current !== requestedFor) return;
@@ -160,6 +162,7 @@ export function useBotDm({ dmId, user, onRead }) {
     if (!dmId || !user?.id) return undefined;
     return onBotDmEvent((event) => {
       if (event.dmId !== dmId) return;
+      noteEvent();
       switch (event.type) {
         case 'bot_dm_message_new': {
           const { message } = event;

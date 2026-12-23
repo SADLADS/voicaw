@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bringBackVideo, closeFloatingVideo, floatVideo, getFloatingVideo, parkingSpot, reclaimVideo,
-  registerVideoPlayer, resetFloatingVideo, setFloatingMode,
+  noteDeletionEvent, registerVideoPlayer, resetFloatingVideo, setFloatingMode, videoMessageDeleted,
 } from './floatingVideo';
 import { cornerHolder, leaveCorner, resetCornerSlot, wantCorner } from './cornerSlot';
 import { claimPlayback } from '../utils/videoPlayer';
@@ -119,5 +119,42 @@ describe('a video playing on outside its message', () => {
     bringBackVideo();
     expect(getFloatingVideo()).toBeNull();
     expect(video.release).toHaveBeenCalled();
+  });
+});
+
+describe('a deleted message\'s video', () => {
+  const at = (chatId, messageId) => ({ origin: { path: '/x', chatId, messageId } });
+
+  it('stops in the corner (or its window) when its message is deleted', () => {
+    const video = entry('a', at('channel-4', '90'));
+    floatVideo(video);
+    noteDeletionEvent({ type: 'guild_message_delete', channelId: 4, messageId: 91 });
+    expect(getFloatingVideo()).not.toBeNull();
+    noteDeletionEvent({ type: 'guild_message_delete', channelId: 4, messageId: 90 });
+    expect(getFloatingVideo()).toBeNull();
+    expect(video.element.pause).toHaveBeenCalled();
+    expect(video.release).toHaveBeenCalled();
+
+    const popped = entry('b', at('7', '12'));
+    floatVideo(popped, 'window');
+    videoMessageDeleted('dm', 12);
+    expect(getFloatingVideo()).toBeNull();
+  });
+
+  it("isn't handed to the corner once deleted (its player going with the message)", () => {
+    noteDeletionEvent({ type: 'group_dm_message_delete', groupId: 3, messageId: 5 });
+    expect(floatVideo(entry('a', at('group-3', '5')))).toBe(false);
+    expect(getFloatingVideo()).toBeNull();
+    // The same id in another kind of chat is another message.
+    expect(floatVideo(entry('b', at('channel-3', '5')))).toBe(true);
+  });
+
+  it('stops when its whole thread or bot conversation is deleted', () => {
+    floatVideo(entry('a', at('channel-8', '1')));
+    noteDeletionEvent({ type: 'guild_thread_delete', channelId: 2, threadId: 8 });
+    expect(getFloatingVideo()).toBeNull();
+    floatVideo(entry('b', at('bot-dm-6', '1')));
+    noteDeletionEvent({ type: 'bot_dm_delete', dmId: 6 });
+    expect(getFloatingVideo()).toBeNull();
   });
 });

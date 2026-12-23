@@ -5,7 +5,7 @@ vi.mock('./groupCache', () => ({ recallGroup: vi.fn(), rememberGroupName: vi.fn(
 vi.mock('./settingsStore', () => ({ getSetting: vi.fn() }));
 vi.mock('./contactKeys', () => ({ getPinnedContact: vi.fn(), checkContactKeys: vi.fn() }));
 
-import { notificationFromPush } from './pushNotifications';
+import { notificationFromPush, RING_VIBRATION } from './pushNotifications';
 import { loadEncryptionKey, loadOwnPublicKeys } from './keyStore';
 import { recallGroup, rememberGroupName } from './groupCache';
 import { getSetting } from './settingsStore';
@@ -44,6 +44,17 @@ beforeEach(async () => {
 });
 
 describe('notificationFromPush', () => {
+  it('gives a ringing call Answer and Decline and a ring-like buzz, and a missed one neither', async () => {
+    const ringing = await notificationFromPush({ type: 'call', title: 'alice', body: 'Incoming voice call', url: '/dm/1', tag: 'call-c1', callId: 'c1', ringing: true });
+    expect(ringing.options.actions.map((a) => a.action)).toEqual(['answer', 'decline']);
+    expect(ringing.options.vibrate).toEqual(RING_VIBRATION);
+    expect(ringing.options.data).toEqual({ url: '/dm/1', callId: 'c1' });
+    const missed = await notificationFromPush({ type: 'call', title: 'alice', body: 'Missed call', url: '/dm/1', tag: 'call-c1', callId: 'c1', ringing: false });
+    expect(missed.options.actions).toBeUndefined();
+    expect(missed.options.vibrate).toBeUndefined();
+    expect(missed.options.data).toEqual({ url: '/dm/1' });
+  });
+
   it('decrypts the preview with the sender key this device remembered, one notification per chat', async () => {
     const { title, options } = await notificationFromPush(await dmPushFromAlice('see you at 8'));
 

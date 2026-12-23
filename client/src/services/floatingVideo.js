@@ -80,10 +80,61 @@ function setCurrent(next) {
   notify();
 }
 
+// Messages (and chats) deleted, by anyone on any device: a video from one stops rather than
+// carrying on in the corner or its window. A deleted message's player goes from the page like
+// one you left, so without this its video would float on. Keys: `<kind>:<message id>` (ids are
+// unique within a kind) or `chat:<chat id>`; the most recent few hundred are kept.
+const gone = new Set();
+const GONE_KEPT = 500;
+
+// The kind of messages a chat (ChatPane's `chatId`, the player's `data-chat-id`) holds.
+function kindOf(chatId) {
+  const id = String(chatId ?? '');
+  if (/^\d+$/.test(id) || id === 'notes') return 'dm';
+  if (id.startsWith('group-')) return 'group';
+  if (id.startsWith('bot-dm-')) return 'bot';
+  if (id.startsWith('channel-') || id.startsWith('document-')) return 'guild';
+  return null;
+}
+
+function isGone(origin) {
+  if (!origin?.chatId) return false;
+  if (gone.has(`chat:${origin.chatId}`)) return true;
+  const kind = kindOf(origin.chatId);
+  return Boolean(kind && origin.messageId != null && gone.has(`${kind}:${origin.messageId}`));
+}
+
+function markGone(key) {
+  gone.delete(key);
+  gone.add(key);
+  if (gone.size > GONE_KEPT) gone.delete(gone.values().next().value);
+  if (current && isGone(current.origin)) closeFloatingVideo();
+}
+
+// Message `messageId` of `kind` ('dm' (notes too), 'group', 'guild', 'bot') was deleted.
+export function videoMessageDeleted(kind, messageId) {
+  if (messageId != null) markGone(`${kind}:${messageId}`);
+}
+
+// A websocket event (utils/ws-client.js, before the chats hear of it): if it deletes a message
+// or a chat, its video stops.
+export function noteDeletionEvent(data) {
+  switch (data?.type) {
+    case 'delete_dm': return videoMessageDeleted('dm', data.messageId);
+    case 'group_dm_message_delete': return videoMessageDeleted('group', data.messageId);
+    case 'guild_message_delete': return videoMessageDeleted('guild', data.messageId);
+    case 'bot_dm_message_delete': return videoMessageDeleted('bot', data.messageId);
+    case 'guild_thread_delete': return data.threadId != null && markGone(`chat:channel-${data.threadId}`);
+    case 'bot_dm_delete': return data.dmId != null && markGone(`chat:bot-dm-${data.dmId}`);
+    default: return undefined;
+  }
+}
+
 // A player letting its playing video go on: to the corner (refused, false, while a stream or
-// Watch Together has it) or a window. Must be called while the element is still in the page,
-// and moves it into the page's parking spot at once.
+// Watch Together has it, or when its message was deleted) or a window. Must be called while the
+// element is still in the page, and moves it into the page's parking spot at once.
 export function floatVideo(entry, mode = 'corner') {
+  if (isGone(entry.origin)) return false;
   if (mode === 'corner' && !cornerFreeFor('video')) return false;
   if (current && current.key !== entry.key) closeFloatingVideo();
   park(entry.element);
@@ -160,6 +211,7 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', () => clo
 export function resetFloatingVideo() {
   current = null;
   players.clear();
+  gone.clear();
   leaveCorner('video');
   notify();
 }

@@ -24,6 +24,7 @@ import ImportedMessagesSettings from './ImportedMessagesSettings';
 import ContentSettings from "./ContentSettings";
 import ThemeSettings, { SeasonalThemeSettings } from "./ThemeSettings";
 import MessageDisplaySettings from "./MessageDisplaySettings";
+import MessageDoubleClickSettings from "./MessageDoubleClickSettings";
 import PipSettings from "./PipSettings";
 import LanguageSettings from "./LanguageSettings";
 import SoundSettings from "./SoundSettings";
@@ -123,6 +124,7 @@ export default function Settings({ onLogout }) {
         sub('theme', 'theme', { content: <ThemeSettings /> }),
         sub('seasonal-themes', 'seasonalThemes', { content: <SeasonalThemeSettings /> }),
         sub('message-display', 'messageDisplay', { content: <MessageDisplaySettings /> }),
+        sub('double-click', 'messageDoubleClick', { aliases: ['double-tap'], content: <MessageDoubleClickSettings /> }),
         sub('picture-in-picture', 'pictureInPicture', { aliases: ['pip'], content: <PipSettings /> }),
       ],
     },
@@ -227,6 +229,17 @@ export default function Settings({ onLogout }) {
                   components={{
                     adguard: <a href="https://github.com/AdguardTeam/AdguardFilters" target="_blank" rel="noreferrer" />,
                     gpl: <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noreferrer" />,
+                  }}
+                />
+              </p>
+              {/* The PDF reader (services/pdf/pdfjs.js) and the fonts pdfjs-dist ships. */}
+              <p className="settings-attribution">
+                <Trans
+                  i18nKey="settings.about.pdfAttribution"
+                  components={{
+                    pdfjs: <a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noreferrer" />,
+                    apache: <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer" />,
+                    ofl: <a href="https://openfontlicense.org/open-font-license-official-text/" target="_blank" rel="noreferrer" />,
                   }}
                 />
               </p>

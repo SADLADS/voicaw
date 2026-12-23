@@ -25,6 +25,7 @@ const { createSplash } = require('./splash');
 const { setStartAtLogin, startedHidden } = require('./autoStart');
 const { createScreenShare } = require('./screenShare');
 const { createStreamSound } = require('./streamSound');
+const { createProcessSound } = require('./processSound');
 const { windowOpenAction, popoutNavigationAllowed, streamWindowPermission } = require('./windowOpen');
 const { EMBED_URLS, withYouTubeReferer } = require('./youtube');
 const { createApiLogin, apiFromConfig } = require('./apiLogin');
@@ -60,6 +61,12 @@ let splash = null; // while the app starts
 // The popped-out screen share's window (windowOpen.js), while it's open.
 const streamWindows = new WeakSet();
 let quitting = false;
+// While the splash looks for an update, the main window loads hidden behind it (startWithSplash):
+// asking for the app then (the tray, starting it again) brings the splash forward instead.
+let launching = false;
+// A window made hidden that was last maximised: maximised when first shown (maximize() would
+// show it at once).
+let maximizeOnShow = false;
 let settings;
 let login;
 // The login's go-between for the API's requests (apiLogin.js).
@@ -69,6 +76,7 @@ let notifier;
 let updater;
 let screenShare;
 let streamSound;
+let processSound;
 let fileSaver;
 let downloads;
 let richPresence;
@@ -93,9 +101,13 @@ if (!app.requestSingleInstanceLock()) {
 const fromApp = (event) => (event.senderFrame?.url ?? '').startsWith(`${ORIGIN}/`) && !overlay?.isOverlay(event.sender);
 
 function showWindow() {
-    if (!win) {
+    if (!win || launching) {
         splash?.window.focus();
         return;
+    }
+    if (maximizeOnShow) {
+        maximizeOnShow = false;
+        win.maximize();
     }
     if (win.isMinimized()) win.restore();
     win.show();
@@ -147,10 +159,17 @@ function createWindow(hidden, onShown = () => {}) {
             spellcheck: true,
             // Ringing, voice and the websocket carry on normally while it's in the tray.
             backgroundThrottling: false,
+            // Electron's default, relied on: the page's sounds start without a click first, so
+            // their audio context is only made when one plays (client sounds/sounds.js).
+            autoplayPolicy: 'no-user-gesture-required',
         },
     });
     setUpSpellcheck(win);
-    if (settings.get().window?.maximized) win.maximize();
+    maximizeOnShow = false;
+    if (settings.get().window?.maximized) {
+        if (hidden) maximizeOnShow = true;
+        else win.maximize();
+    }
 
     if (process.platform === 'darwin') {
         // macOS needs a menu for copy/paste shortcuts to work.
@@ -176,11 +195,13 @@ function createWindow(hidden, onShown = () => {}) {
         if (details.isMainFrame && !details.isSameDocument) {
             pushToTalk.set(null);
             streamSound.stop();
+            processSound.stop();
         }
     });
     win.webContents.on('render-process-gone', () => {
         pushToTalk.set(null);
         streamSound.stop();
+        processSound.stop();
     });
     // An update that finished downloading before the page was there to hear it (or before a reload).
     win.webContents.on('did-finish-load', () => {
@@ -519,6 +540,18 @@ function setUpIpc() {
     // A screen share's sound on Linux (streamSound.js): { label } of the microphone to record, or null.
     ipcMain.handle('desktop:stream-sound-start', (event) => (fromApp(event) ? streamSound.start() : null));
     ipcMain.handle('desktop:stream-sound-stop', (event) => (fromApp(event) ? streamSound.stop() : null));
+    // A screen share's sound on Windows (processSound.js), for the source just picked: resolves to
+    // { id, sampleRate, channels } or { error: { code, message } }; then 'desktop:process-sound'
+    // events { id, data } (data: PCM, or null once it ended by itself).
+    ipcMain.handle('desktop:process-sound-start', async (event) => {
+        if (!fromApp(event)) return { error: { code: 'not_allowed', message: '' } };
+        try {
+            return await processSound.start(screenShare.soundTarget());
+        } catch (err) {
+            return { error: { code: String(err?.code ?? 'failed'), message: String(err?.message ?? '') } };
+        }
+    });
+    ipcMain.handle('desktop:process-sound-stop', (event) => { if (fromApp(event)) processSound.stop(); });
     // The page's own right-click menu (client PageMenus): a real paste, and its dictionary.
     ipcMain.on('desktop:paste', (event) => { if (fromApp(event)) event.sender.paste(); });
     ipcMain.on('desktop:spelling-words', (event, words) => {
@@ -568,6 +601,16 @@ function start() {
         // Every process of the app (the audio service plays our sound), so none of it is shared.
         ownPids: () => [process.pid, ...app.getAppMetrics().map((metric) => metric.pid)],
     });
+    processSound = createProcessSound({
+        platform: process.platform,
+        release: os.release(),
+        dir: GAME_CAPTURE_DIR,
+        fs,
+        spawn,
+        appPid: process.pid,
+        send: (id, data) => { if (win && !win.isDestroyed()) win.webContents.send('desktop:process-sound', { id, data }); },
+        log: (message) => console.log('Stream sound:', message),
+    });
     setUpGameCapture();
     screenShare = createScreenShare({
         desktopCapturer,
@@ -575,6 +618,7 @@ function start() {
         origin: ORIGIN,
         ownSourceId: () => (win && !win.isDestroyed() ? win.getMediaSourceId() : null),
         deviceSound: () => streamSound.available(),
+        processSound: () => processSound.available(),
         listGames: () => gameCapture.listGames(),
     });
     setUpPermissions();
@@ -628,6 +672,7 @@ function start() {
         globalShortcut.unregisterAll();
         pushToTalk.stop();
         streamSound.stopNow();
+        processSound.stop();
     });
 }
 
@@ -637,11 +682,30 @@ function openApp(hidden, onShown) {
 }
 
 // The splash looks for an update and installs it (the app restarts onto it), or opens the app,
-// staying up until the main window is on screen. Closing it quits.
+// staying up until the main window is on screen. Closing it quits. The main window loads hidden
+// meanwhile, so the app is on screen as soon as the check is done rather than a page load after
+// it (Memory and start-up in docs/desktop-and-site.md); an update being installed just quits it.
 function startWithSplash() {
     let launch = null;
+    let loaded = false;
+    let started = false;
+    const reveal = () => {
+        if (!loaded || !started || quitting || !win) return;
+        launching = false;
+        showWindow();
+        splash?.close();
+    };
+    launching = true;
     splash = createSplash({ icon: ICON, onStartAnyway: () => launch?.startAnyway() });
-    splash.window.on('closed', () => { splash = null; });
+    splash.window.on('closed', () => {
+        splash = null;
+        // Closed by the person while it's still up (not by reveal): quit, hidden window and all.
+        if (launching) quit();
+    });
+    openApp(true, () => {
+        loaded = true;
+        reveal();
+    });
     launch = updater.launch({
         onStatus: (status) => splash?.status(status),
         beforeQuit: () => { quitting = true; },
@@ -649,7 +713,8 @@ function startWithSplash() {
     launch.result.then((outcome) => {
         if (outcome === 'installing' || quitting) return;
         splash?.status(null); // starting
-        openApp(false, () => splash?.close());
+        started = true;
+        reveal();
         updater.start({ lookNow: false });
     });
 }

@@ -33,6 +33,34 @@ group DMs. Anyone can create a guild; its creator is the owner (`guilds.owner`).
   all allows), the member's own. A **private channel** is @everyone denied View Channel. A
   channel you can't view doesn't exist for you: left out of your layout, 404, no events
   (`sendToChannel`), not in unread counts.
+- **Category permissions** (2026-11-24, Discord's copy-and-sync model; `server/categoryOverrides.js`):
+  a category has overrides of its own (`guild_category_overrides`, the same shape), edited in
+  its dialog's Permissions tab (`CategoryDialog` → `ChannelPermissions` with `category`, every
+  channel type's permissions) or made with "Private category" when creating it. They never count
+  by themselves: a channel's permissions still come only from its own overrides, so every check
+  stays as it was. Instead they're copied:
+  - a new channel in a category starts with its overrides (a private one adds its own on top);
+  - a change to a category's override goes, in the same transaction, to every channel of it that
+    was **synced** (its overrides exactly the category's; worked out by comparing, nothing
+    stored); channels changed by hand keep theirs. One `category_override_update` audit entry
+    lists the channels that followed (`syncedChannels`);
+  - a channel moved into another category (drag, `/move`, `/layout`, `PATCH` `categoryId`) that
+    was synced with its old one (or had no category and no overrides) takes the new one's,
+    silently, as in Discord (the user's choice), if the mover may make that change by hand
+    (Manage Roles, only targets below them, only bits they have there); otherwise it moves and
+    keeps its own, no longer synced. `lockPermissions` true always syncs, false never;
+  - **Sync now** (`PUT /guilds/:id/channels/:c/sync`, Manage Roles, the same rules; audited as
+    `channel_permissions_sync`) makes a channel its category's again. The channel's Permissions
+    tab says "Synced with X" or "Not synced with X" with the button;
+  - deleting a category keeps its channels' overrides.
+
+  Routes: `GET /guilds/:id/categories/:c/overrides` and `PUT …/overrides/:targetType/:targetId`
+  (`{ allow, deny }`, the channel route's rules with the actor's permissions in the category;
+  answers `synced_channels`), `POST /guilds/:id/categories { name, private, roleIds }`. The
+  layout gives each category `my_permissions` and `private` (from its own overrides) and each
+  channel `permissions_synced`. A category is shown when you can see one of its channels, or
+  else when you can view the category itself and it's empty or you manage channels, so a
+  private category is hidden from those it's closed to.
 - **Hierarchy:** you only manage roles, and kick, ban, change the roles of or set channel
   overrides for members, below your own highest role (yourself too; the owner is above all;
   `outranks`), only reorder roles below yours, and never give a permission (to a role or an
@@ -53,7 +81,7 @@ group DMs. Anyone can create a guild; its creator is the owner (`guilds.owner`).
   { beforeId }`. They only move the one item, so channels the mover can't see keep their places.
   `PUT /guilds/:id/layout` sets the whole order at once (every category id, every channel
   `{id, categoryId}`), so it only works for someone who sees every channel.
-- `GET /guilds/:id` (and the `guild_update` event, sent to every member on any change) is the
+- `GET /guilds/:id` (and the `guild_update` event, sent to every connected member on any change) is the
   layout as that member sees it: guild, `my_permissions`, `my_role_ids`, every role (highest
   first), and the `categories` and `channels` they can see, in order, each channel with its
   `my_permissions` and `private`.
@@ -273,7 +301,7 @@ group DMs. Anyone can create a guild; its creator is the owner (`guilds.owner`).
   a note saying how many. "Loading…" shows until the preferences have loaded, so someone who
   ticked never sees the gate flash. It's a client-side check: the API still serves an NSFW
   channel to any member (bots included), as Discord's does.
-- **Not done yet:** category-level permissions (overrides are per channel), search dates (see Guild search), muting a category, a list of your
+- **Not done yet:** search dates (see Guild search), muting a category, a list of your
   recent mentions. Voice: see
   Voice channels.
 
@@ -442,6 +470,25 @@ up to 2000 tasks.
   (with its subtasks and their comments), `GET/POST /tasks/:id/comments`, `PATCH/DELETE
   /task-comments/:id`. Assignees must be able to see the board. Deleting the channel (or guild)
   deletes its tasks; leaving a guild unassigns you from its tasks. Not in the audit log.
+- **Labels** (2026-12-09): each board has its own labels (up to 50: a name of 1–30 characters,
+  unique on the board whatever its case, and a colour, an RGB number like a role's), and a task
+  carries up to 10. Edit Tasks creates, renames, recolours, deletes and applies them; deleting
+  one takes it off every task. A new label without a colour gets the first of the colour picker's
+  swatches the board doesn't use yet (`LABEL_COLORS`, the client's `COLOR_SWATCHES`, a test
+  checks they match). Tables `guild_task_labels` (unique `(channel_id, name COLLATE NOCASE)`) and
+  `guild_task_label_links`; tasks come with `label_ids`. Routes `GET/POST
+  /channels/:id/task-labels`, `PATCH/DELETE /task-labels/:id`, and `labelIds` (the whole list)
+  on `POST /channels/:id/tasks` and `PATCH /tasks/:id`; events `guild_task_label_upsert {
+  label, created }` and `guild_task_label_delete { labelId }` (clients take the id off their
+  tasks themselves). Deleting the channel deletes its labels. Client: rows show up to three
+  labels beside the title, sorted by name, then "+N" (the title shortens first; screen readers
+  hear the rest); on a phone up to two go on a second line with the due date. The task details'
+  Labels row opens `TaskLabelPicker.jsx` (search, tick to apply, type a new name and Enter to
+  create it, the pencil edits name and colour with a preview and how many tasks use it, delete
+  asks first); `TaskLabelFilter.jsx` in the toolbar shows only tasks with any of the ticked labels
+  (with the other filter; parents of matches dimmed), forgotten when the channel changes. Chips
+  are `.task-label` with `--task-label` set to the colour: a tint of it behind text mixed with
+  `--vc-fg`, so they read in light and dark themes. Helpers in `utils/taskLabels.js`.
 - **Assignment notification:** whoever is newly assigned (never the person assigning) gets
   `guild_task_assigned` and a push (`type: 'task'`, "X assigned you a task (#board, Guild)", the
   task's title, url `/guild/<g>/<c>?task=<id>`, tag `task-<id>`; the desktop app shows it too),
@@ -457,8 +504,11 @@ up to 2000 tasks.
   30% puts it before or after, onto the middle makes it a subtask (last); below an open task
   with subtasks means its first subtask. `guild/TaskDetail.jsx` (beside the board; full screen
   on a phone; opened by `?task=<id>`, so links and notifications open it): completion, title,
-  assignees (picker of the board's viewers, "Assign me"), due date, description, subtasks,
+  assignees (picker of the board's viewers, "Assign me"), labels, due date, description, subtasks,
   comments. `TaskBits.jsx` has the checkbox and due chip; styles are `assets/css/tasks.css`.
+- **Bots** (2026-12-09) read and change tasks and comments through the bot API and get their
+  events on the gateway, by the same rules (the routes' actions are shared; see List channels'
+  tasks in `docs/bots.md`). They can't make, change or delete list channels.
 - **Not done yet:** a list of everything assigned to you across boards (and unread/assigned
   badges in the channel list), notifications for comments, due-date reminders, recurring
   tasks, moving a task to another board, keyboard reordering, and tasks in guild search.
@@ -519,7 +569,9 @@ take a 1 MB JSON body, `server/index.js`), a channel holds 1000.
   the title, cover and Others can edit (`collab/details`, last change wins), and sends the save
   to the channel as before (`guild_document_update`, `guild_document_upsert`; `updated_by` is the
   last to change it), so the feed and readers follow along; the editors get
-  `guild_document_saved` (the bar's "All changes saved"). There's no Save: Done closes the
+  `guild_document_saved` (the bar's "All changes saved"). A save that fails is tried again 2 s
+  later; if it was the last one, as everyone left, the session is kept, with nobody in it, and
+  the 15 s sweep tries until it's saved. There's no Save: Done closes the
   editor (after its last steps are confirmed), and an existing document's editor has no Cancel.
   Selections (`collab/presence`, at the server's version, mapped through the steps on each
   side) double as a 20 s heartbeat: an editor silent for 45 s is dropped, and the session ends
@@ -568,6 +620,11 @@ take a 1 MB JSON body, `server/index.js`), a channel holds 1000.
   `assets/css/documents.css`. ProseMirror reads the selection from the browser's
   `selectionchange`, so a script pressing keys back to back must pause after one that only moves
   the selection (`e2e/docs.mjs` `move`); people can't type that fast.
+- **Bots** (2026-12-09) read, write, edit, delete and react to documents through the bot API,
+  reply through its message routes, and get their events on the gateway, by the same rules (the
+  routes' actions are shared; see Document channels' documents in `docs/bots.md`). A bot's edit
+  is a whole-document save: what people editing live had sent is saved first, then they load the
+  bot's version (anything still on its way is dropped, with "some changes couldn't be kept"). Bots can't make, change or delete document channels.
 - **Not done yet:** a document's history (old versions), mentions in a
   document notifying anyone, searching documents (and their replies), pinning or ordering
   documents in the feed, comments on a passage, and templates.
@@ -646,8 +703,10 @@ Not end-to-end encrypted, like the rest of a guild.
   as bars), dated as their maker meant wherever they're read (`dateIn`). `emoji` (Unicode or a
   custom `<:name:id>`, checked like a reaction's) is shown before the name (`EventEmoji`), and
   `color` (0xRRGGBB, the role swatches or any) tints its chip, dot and day-list entry on the
-  calendar (`--event-color`). The editor has All day under the topic (dates only), and Emoji
-  (the emoji picker) and Colour after the cover; the audit log shows changes to all three.
+  calendar (`--event-color`). The editor has All day under the topic (dates only; moving the
+  first day moves the last with it when the event is one day, or when the last would come
+  first), and Emoji (the emoji picker) and Colour after the cover; the audit log shows changes
+  to all three.
 - **RSVPs** (built 2026-10-27, as Guilded's; they replaced Discord's Interested): each person
   answers **Going**, **Maybe** or **Can't go** (`rsvp` 'going' / 'maybe' / 'declined'), or
   nothing; its creator is going, at once. Discord's Interested is going or maybe: that's
@@ -945,7 +1004,8 @@ files); others can be added as adapters on the client.
 - **Reading** happens in the browser (`client/src/services/historyImport/`): `archive.js` takes
   picked `.json` files, a picked folder (`webkitRelativePath`) or a `.zip`, read in place (its
   directory from the end of the file, each entry sliced out and inflated with
-  `DecompressionStream`, Zip64 too), so a multi-GB export is never in memory at once.
+  `DecompressionStream`, Zip64 too; `utils/zip.js`, shared with the EPUB reader), so a multi-GB
+  export is never in memory at once.
   `discordChatExporter.js` makes one channel's file into the import's own shape: its content is
   already plain text, so `@Nickname` (with the people in `mentions`) becomes `<@archiveId>` and
   `:name:` (in `inlineEmojis`) `<:name:archiveId>`; replies; edits; pins; bots' answers to

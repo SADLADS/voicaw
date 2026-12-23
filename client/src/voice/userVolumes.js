@@ -14,7 +14,9 @@ export const DEFAULT_USER_VOLUME = 1;
 
 // Whether others' voices play through Web Audio here, so a person can be turned up past 100%:
 // not where the browser can choose the speakers for a media element but not for an
-// AudioContext (Firefox), which then plays them from <audio> elements, whose volume stops at 1.
+// AudioContext (Firefox, Safari on a Mac), which then plays them from <audio> elements, whose
+// volume stops at 1. Always on iPhones and iPads (canChooseOutput is false there): iOS ignores
+// a media element's volume, so there no volume but deafen's would do anything.
 export const canBoostVolume = () => typeof AudioContext !== 'undefined'
   && ('setSinkId' in AudioContext.prototype || !canChooseOutput());
 

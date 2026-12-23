@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { videoMessageDeleted } from '../services/floatingVideo';
 import { onGuildEvent, setActiveChat, setSideChat } from '../utils/ws-client';
 import { isEphemeral, onDismissRequest } from '../utils/botComponents';
 import {
@@ -12,6 +13,7 @@ import {
   setChannelMessageEmbedsSuppressed,
   fetchMessageEditHistory,
 } from '../services/guildService';
+import { fetchGuildPollReactions } from '../services/pollService';
 import { useCatchUp } from './useCatchUp';
 import { mergeNewestPage } from '../utils/catchUp';
 import { comparePosition, highestId } from '../utils/messageOrder';
@@ -70,6 +72,14 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
 
   const setMessageReactions = (messageId, update) => {
     updateMessage(messageId, (m) => ({ reactions: update(m.reactions ?? []) }));
+  };
+
+  // A poll that hid its votes has closed: gets them. Resolves to whether they're here (not yet
+  // if the server's clock says it's still running).
+  const revealPoll = async (messageId) => {
+    const { reactions, hidden_voters: hiddenVoters = null } = await fetchGuildPollReactions(messageId);
+    updateMessage(messageId, () => ({ reactions, hidden_voters: hiddenVoters }));
+    return hiddenVoters == null;
   };
 
   const applyPin = ({ messageId, pinned_at: pinnedAt, pinned_by: pinnedBy }) => {
@@ -236,6 +246,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
 
   async function deleteMessage(messageId) {
     await deleteChannelMessage(messageId);
+    videoMessageDeleted('guild', messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }
 
@@ -263,7 +274,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
 
   // Whatever the websocket missed (the phone asleep, a reconnect): the newest page again.
   // Not while looking at older history (jumpTo): the newest page isn't on screen then.
-  useCatchUp(async () => {
+  const noteEvent = useCatchUp(async () => {
     const requestedFor = chatKey;
     if (hasNewerRef.current) return;
     const page = (await fetchChannelMessages(channelId, pageParams({ limit: CHANNEL_PAGE_SIZE }))).map(toChatMessage);
@@ -333,6 +344,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
     if (!channelId || !user?.id) return undefined;
     const id = Number(channelId);
     return onGuildEvent((event) => {
+      if ((event.channelId ?? event.message?.channel_id) === id) noteEvent();
       switch (event.type) {
         case 'guild_message_new':
           // Only this chat's: in a document channel, this document's replies.
@@ -389,6 +401,10 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
           );
           break;
         }
+        // Someone voted, or took it back, in a poll that hides its votes: only how many have.
+        case 'guild_poll_voters':
+          if (event.channelId === id) updateMessage(event.messageId, () => ({ hidden_voters: event.hidden_voters }));
+          break;
         case 'guild_message_pin':
           if (event.channelId === id) applyPin(event);
           break;
@@ -434,6 +450,7 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
     editMessage,
     deleteMessage,
     setMessageReactions,
+    revealPoll,
     pinsVersion,
     loadPins,
     setPinned,

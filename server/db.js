@@ -222,6 +222,20 @@ CREATE TABLE IF NOT EXISTS guild_channel_overrides (
 );
 `);
 
+// A category's own overrides, the same shape as a channel's. They don't count in any channel by
+// themselves: they're copied into its channels (categoryOverrides.js, docs/guilds.md).
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS guild_category_overrides (
+  category_id INTEGER NOT NULL,
+  target_type TEXT CHECK(target_type IN ('role', 'member')) NOT NULL,
+  target_id INTEGER NOT NULL,
+  allow INTEGER NOT NULL DEFAULT 0,
+  deny INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (category_id, target_type, target_id),
+  FOREIGN KEY (category_id) REFERENCES guild_categories(id)
+);
+`);
+
 // Custom emoji: plain images (not encrypted), stored as emojis/<id> in the
 // object store and written `<:name:id>` in messages. A row is created before its upload and
 // only counts (available = 1) once the uploader says the upload finished.
@@ -960,7 +974,9 @@ CREATE TABLE IF NOT EXISTS guild_audit_log (
 sqlite.exec('CREATE INDEX IF NOT EXISTS guild_audit_log_guild ON guild_audit_log (guild_id, id)');
 
 // LIST CHANNELS (routes/guildTasks.js, guildTasks.js): a board's tasks, in a tree (`parent_id`
-// null: top level; `position` orders siblings), who each is assigned to, and comments on each.
+// null: top level; `position` orders siblings), who each is assigned to, comments on each, and
+// the board's labels (name unique per board, colour as an RGB integer like roles') with which
+// tasks have them.
 // `due_date` is a day ('YYYY-MM-DD', no time zone); `completed_at` unix s or null.
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS guild_tasks (
@@ -996,6 +1012,21 @@ CREATE TABLE IF NOT EXISTS guild_task_comments (
   edited_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS guild_task_comments_task ON guild_task_comments (task_id, id);
+CREATE TABLE IF NOT EXISTS guild_task_labels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  color INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS guild_task_labels_name ON guild_task_labels (channel_id, name COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS guild_task_label_links (
+  task_id INTEGER NOT NULL,
+  label_id INTEGER NOT NULL,
+  PRIMARY KEY (task_id, label_id)
+);
+CREATE INDEX IF NOT EXISTS guild_task_label_links_label ON guild_task_label_links (label_id);
 `);
 
 // DOCUMENT CHANNELS (routes/guildDocuments.js, guildDocuments.js): each document's title,
@@ -1693,6 +1724,17 @@ CREATE TABLE IF NOT EXISTS activity_sessions (
 );
 CREATE INDEX IF NOT EXISTS activity_sessions_user ON activity_sessions (user_id, ended_at);
 CREATE INDEX IF NOT EXISTS activity_sessions_age ON activity_sessions (ended_at);
+`);
+
+// NOTIFICATIONS SHOWN (push.js noteShown / clearNotifications): a message or friend request
+// notification (`dm-5`, `group-3`, `channel-12`, `bot-dm-7`, `friend-5`) went to the user's
+// devices since they last read that chat, so reading it sends a clear.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS push_shown_tags (
+  user_id INTEGER NOT NULL,
+  tag TEXT NOT NULL,
+  PRIMARY KEY (user_id, tag)
+) WITHOUT ROWID;
 `);
 
 // ---- Queries ----

@@ -197,6 +197,27 @@ export async function closeNotifications(tag) {
   }
 }
 
+// A chat's notification (`dm-5`, `group-3`, `channel-12`, `bot-dm-7`, server/push.js).
+const CHAT_TAG = /^(dm|group|channel|bot-dm)-\d+$/;
+
+// Closes this browser's notifications for chats read since, on another device: a clear only
+// reaches a browser with a page open (web push must show something), so one that was closed then
+// still shows them. Done when the page connects and each time it comes to the front.
+export async function closeReadNotifications() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const shown = (await registration?.getNotifications() ?? []).filter((n) => CHAT_TAG.test(n.tag));
+    if (!shown.length) return;
+    const tags = [...new Set(shown.map((n) => n.tag))].slice(0, 50);
+    const { data } = await api.post('/notifications/read', { tags });
+    const read = new Set(data?.read ?? []);
+    for (const notification of shown) if (read.has(notification.tag)) notification.close();
+  } catch {
+    // Offline, or no service worker: they stay until next time.
+  }
+}
+
 // Resolves to { devices, delivered } for the current account.
 export async function sendTestNotification() {
   const { data } = await api.post('/test-push');

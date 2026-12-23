@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { onPaneRequest, takePendingContent } from '../utils/mobilePanes';
-import { isPanesPage } from '../utils/phoneHistory';
+import { PANE_MARK as MARK, isPanesPage } from '../utils/phoneHistory';
 import { isTouchDragging } from './usePointerDrag';
-import { OVERLAYS } from './useBackCloses';
+import { OVERLAYS } from '../utils/overlayHistory';
 
 // The phone layout's two panes, Discord style: the list (rail + conversations or channels)
 // underneath, and the content (the chat) on top, which slides in from the right. A horizontal
@@ -18,7 +18,7 @@ import { OVERLAYS } from './useBackCloses';
 // from one chat to another replaces the entry (utils/phoneHistory.js), so the list's entry
 // keeps the page it last showed: going back to it shows the list of the chat just left (the
 // guild's channels, or the DMs), as Discord does, not the one before. Panels over the chat with
-// entries of their own (useBackCloses: the message box's emoji and + panels) are gone past in
+// entries of their own (useBackCloses: the message box's emoji and + panels, menus) are gone past in
 // the same step, which closes them.
 //
 // The panes only have a transform while moving: at rest the one on screen has none, since a
@@ -36,7 +36,6 @@ import { OVERLAYS } from './useBackCloses';
 // browser runs on its compositor: stepping it from requestAnimationFrame on the page's thread
 // dropped frames on phones once the finger was up (no more input to keep frames coming, and the
 // history change re-rendering the page mid-slide), so a flick looked slower than a drag.
-const MARK = 'voicawPane';
 const DECIDE_PX = 8; // movement before a touch is judged sideways or not
 const FLING_PX_PER_MS = 0.35; // a flick at least this fast goes its way, wherever it's let go
 const PARALLAX = 0.3; // how far the list moves behind the content, as a share of the width
@@ -50,9 +49,10 @@ const OMEGA = Math.sqrt(STIFFNESS);
 const TAP_SPEED = 0.6;
 const FRAME_S = 1 / 120; // how finely the spring is laid out (the browser draws straight lines between)
 // Touches that start in these don't move the panes (their own gestures, or panels over the chat;
-// `[role="slider"]`: our own sliders, such as a video's seek bar or a voice message's waveform).
+// `[role="slider"]`: our own sliders, such as a video's seek bar or a voice message's waveform;
+// `.corner-players`: the small players in a corner, dragged to another corner by useCornerDrag).
 const NO_SWIPE = '.emoji-picker, .action-sheet-backdrop, .action-sheet, .member-list, .group-members, '
-  + '[role="dialog"], input[type="range"], [role="slider"], [data-no-pane-swipe]';
+  + '[role="dialog"], input[type="range"], [role="slider"], .corner-players, [data-no-pane-swipe]';
 
 const markOf = () => window.history.state?.[MARK];
 const overlaysOf = () => window.history.state?.[OVERLAYS] ?? 0;
