@@ -22,7 +22,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-# The Rust crates (core, screens): what cargo builds, and the WebAssembly made of them.
-target/
-core/pkg/
-screens/pkg/

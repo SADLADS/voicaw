@@ -7,7 +7,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   // DeepFilterNet's generated wasm-bindgen glue (scripts/build-deepfilternet.sh).
-  globalIgnores(['dist', 'src/voice/noise/deepfilter', 'core/pkg', 'screens/pkg', 'target']),
+  globalIgnores(['dist', 'src/voice/noise/deepfilter', 'core/pkg', 'core/target']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

@@ -53,12 +53,12 @@ jobs:
           fi
           echo "VOICAW_VERSION=$version" >> "$GITHUB_ENV"
       - run: npm ci
-      # The client's Rust (client/Cargo.toml, see Rust core in docs/client.md): rustup, already on
-      # the runners, installs client/rust-toolchain.toml's Rust on first use; wasm-bindgen's
+      # The client's Rust core (client/core, see Rust core in docs/client.md): rustup, already on
+      # the runners, installs client/core/rust-toolchain.toml's Rust on first use; wasm-bindgen's
       # CLI must be Cargo.lock's version.
-      - name: wasm-bindgen for the client's Rust
+      - name: wasm-bindgen for the Rust core
         shell: bash
-        run: cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p}' client/Cargo.lock)"
+        run: cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p}' client/core/Cargo.lock)"
       # The live API's public addresses (the host's client/.env.production, which isn't in git).
       - name: Client build settings
         shell: bash
@@ -132,12 +132,12 @@ jobs:
           fi
           echo "VOICAW_VERSION=$version" >> "$GITHUB_ENV"
       - run: npm ci
-      # The client's Rust (client/Cargo.toml, see Rust core in docs/client.md): rustup, already on
-      # the runners, installs client/rust-toolchain.toml's Rust on first use; wasm-bindgen's
+      # The client's Rust core (client/core, see Rust core in docs/client.md): rustup, already on
+      # the runners, installs client/core/rust-toolchain.toml's Rust on first use; wasm-bindgen's
       # CLI must be Cargo.lock's version.
-      - name: wasm-bindgen for the client's Rust
+      - name: wasm-bindgen for the Rust core
         shell: bash
-        run: cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p}' client/Cargo.lock)"
+        run: cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p}' client/core/Cargo.lock)"
       - name: Client build settings
         shell: bash
         run: |

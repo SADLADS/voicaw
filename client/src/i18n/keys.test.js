@@ -4,14 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { FALLBACK_LANGUAGE as LANGUAGE, LANGUAGES, resources, t } from './index.js';
 
 const SRC = join(import.meta.dirname, '..');
-// Screens written in Rust look keys up too: t("a.b"), t_with("a.b", ...).
-const RUST = join(SRC, '../screens/src');
 
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return ['deepfilter', 'i18n'].includes(name) ? [] : sourceFiles(path);
-    return /\.(jsx?|rs)$/.test(name) && !name.includes('.test.') ? [path] : [];
+    return /\.jsx?$/.test(name) && !name.includes('.test.') ? [path] : [];
   });
 }
 
@@ -19,8 +17,8 @@ function sourceFiles(dir) {
 // time (t(`permissions.${name}`)) can't be checked here.
 function usedKeys() {
   const keys = new Map();
-  const pattern = /(?:\bt(?:_with)?\(\s*|i18nKey=\{?\s*)(['"])([a-zA-Z0-9_.-]+)\1/g;
-  for (const file of [...sourceFiles(SRC), ...sourceFiles(RUST)]) {
+  const pattern = /(?:\bt\(\s*|i18nKey=\{?\s*)(['"])([a-zA-Z0-9_.-]+)\1/g;
+  for (const file of sourceFiles(SRC)) {
     for (const match of readFileSync(file, 'utf8').matchAll(pattern)) keys.set(match[2], file);
   }
   return keys;
@@ -32,7 +30,6 @@ function lookup(key) {
 
 describe('translations', () => {
   it('has every key the code uses', () => {
-    expect(usedKeys().has('settings.devices.logOutOthersMessage')).toBe(true);
     const missing = [];
     for (const [key, file] of usedKeys()) {
       // A plural (key_one, key_other) is looked up with a count.

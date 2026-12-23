@@ -81,10 +81,9 @@ Run from the repo root unless noted.
   JUnit tests) in Docker (`mobile/dist-android.sh`) into `dist-android/voicaw-debug.apk`
 
 Client-only (run inside `client/`):
-- `npm run build:rust` — build the client's Rust (`core/`: logic; `screens/`: Leptos screens) to
-  WebAssembly, into each one's `pkg/`; run on its own before `dev`, `test` and every build (Rust
-  core and Rust screens in `docs/client.md`). Also `cargo test`, `cargo clippy --all-targets --
-  -D warnings`, `cargo fmt`
+- `npm run build:core` — build the Rust core (`client/core`, WebAssembly, into `core/pkg/`);
+  run on its own before `dev`, `test` and every build (Rust core in `docs/client.md`). In
+  `client/core`: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt`
 - `npm run lint` — ESLint over `client/src`
 - `npm run build:electron` — Vite build with `ELECTRON=true` (outputs to `../build`, served by
   `electron/protocol.js`; uses `.env.production` unless there's a `.env.electron`)

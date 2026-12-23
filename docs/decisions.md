@@ -404,10 +404,13 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
 - **Rust core** (started 2026-11-23, picked up again 2026-12-23, branch `rust-client`, see Rust
   core in `docs/client.md`): the user asked for the frontend in Rust and chose incremental: logic
   moves module by module into `client/core` (WebAssembly), each JS module left as a wrapper with
-  the same exports; React keeps the UI until screens move, then with Leptos. Ported: the link cleaner,
+  the same exports. **Since 2026-12-23** Rust is only for the installed app (desktop, maybe mobile):
+  the same React screens everywhere, the browser all JavaScript, and Rust underneath the installed
+  app for keys, encryption, storage and search (`PARITY.md`). Dropped: screens in Rust. One was
+  built with Leptos (Settings → Devices) and put back to React the same day, as it looked and
+  worked the same for ~550 KB more to load. Ported: the link cleaner,
   message search, and ML-KEM and ML-DSA (2026-12-23). The rest of the encryption stays on WebCrypto,
-  whose keys no script can read out. First Leptos screen (2026-12-23, the user asked for one): Settings →
-  Devices, inside the React app (Rust screens in `docs/client.md`). It isn't a way to save desktop memory (measured, next entry).
+  whose keys no script can read out. It isn't a way to save desktop memory (measured, next entry).
 - **Desktop memory and start-up** (2026-11-24, see Memory and start-up in
   `docs/desktop-and-site.md`): the user wanted a lighter, faster desktop app. Rewriting the
   frontend in Rust was dropped for now (an empty Electron window is ~267 MB, ~70% of the

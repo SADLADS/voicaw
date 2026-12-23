@@ -151,7 +151,7 @@ the session exists, and only shown to the account itself.
   `session_revoked` before closing them (1008). No password is asked: someone with a stolen token
   could log the owner out, but the owner logs back in with the password and logs them out.
 - **The client** (`DeviceSettings.jsx`, Settings → Devices) lists them, names each from its user
-  agent (`client/screens/src/device_name.rs`: "Chrome on Windows", "Voicaw desktop app on Linux"), and logs
+  agent (`utils/deviceName.js`: "Chrome on Windows", "Voicaw desktop app on Linux"), and logs
   one, or every other one after a confirmation, out. `ws-client` calls `onLoggedOutElsewhere`
   listeners (App logs out) on `session_revoked`, `account_deleted`, or a socket closed with 1008
   (the token refused at identify, e.g. a device that was asleep when it was logged out); it
