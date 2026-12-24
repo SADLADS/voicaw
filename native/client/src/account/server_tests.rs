@@ -1,103 +1,14 @@
-//! Accounts, against a throwaway server of today's (`e2e/start-api.mjs`), with today's app as their other device.
-//! On Linux: GitHub's Windows builds don't have the server's packages.
-
-use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+//! Accounts, against a throwaway server, with today's app as their other device.
 
 use futures::executor::block_on;
 use serde_json::{Map, Value, json};
 
 use crate::account::{self, AuthenticatorSecret, LogIn, Session, SignUp, Trouble};
 use crate::encryption::RecoveryCode;
-use crate::server::{Kind, Login, NotFound, Place, Server};
+use crate::server::{Kind, Login, NotFound, Place};
+use crate::throwaway::Throwaway;
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const PASSWORD: &str = "correct horse Zoë 🐴";
-
-struct Throwaway {
-    process: Child,
-    port: u16,
-}
-
-impl Drop for Throwaway {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-
-impl Throwaway {
-    fn start() -> Self {
-        // Two at once, so they're different.
-        let free = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
-        let [port, files] = free.map(|taken| taken.local_addr().unwrap().port());
-        let process = Command::new("node")
-            .arg("e2e/start-api.mjs")
-            .current_dir(ROOT)
-            .env("NODE_NO_WARNINGS", "1")
-            .env("E2E_API_PORT", port.to_string())
-            .env("E2E_S3_PORT", files.to_string())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let started = Self { process, port };
-        let since = Instant::now();
-        while block_on(started.server().get("config").done()).is_err() {
-            assert!(since.elapsed() < Duration::from_secs(30), "the server doesn't start");
-            sleep(Duration::from_millis(50));
-        }
-        started
-    }
-
-    fn address(&self) -> String {
-        format!("http://127.0.0.1:{}", self.port)
-    }
-
-    /// A device where nobody's logged in.
-    fn server(&self) -> Server {
-        let api = format!("{}/api/", self.address());
-        let place = Place::new(&api, &format!("ws://127.0.0.1:{}/", self.port)).unwrap();
-        Server::new(place, None).unwrap()
-    }
-
-    fn terms(&self) -> String {
-        let config: Value = block_on(self.server().get("config").send()).unwrap();
-        config["termsVersion"].as_str().unwrap().to_owned()
-    }
-
-    fn today(&self, what: &str, input: Value) -> Value {
-        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/account/today.mjs");
-        let done = Command::new("node")
-            .args([script, &self.address(), what, &input.to_string()])
-            .env("NODE_NO_WARNINGS", "1")
-            .stderr(Stdio::inherit())
-            .output()
-            .unwrap();
-        // The last line: libraries write some of their own.
-        let said = String::from_utf8(done.stdout).unwrap();
-        serde_json::from_str(said.trim().lines().last().unwrap()).unwrap()
-    }
-
-    /// What today's app gets when it logs in: the keys, or null.
-    fn todays_keys(&self, username: &str, password: &str) -> Value {
-        let input = json!({ "username": username, "password": password });
-        self.today("login", input)["keys"]["public"].clone()
-    }
-
-    /// Logs in on a device of its own.
-    fn log_in(&self, username: &str, password: &str) -> Result<(Server, Session), Trouble> {
-        let server = self.server();
-        match block_on(account::log_in(&server, username, password))? {
-            LogIn::Done(session) => {
-                server.set_login(Some(session.login.clone()));
-                Ok((server, *session))
-            }
-            LogIn::TwoFactor(_) => panic!("it asks for a code"),
-        }
-    }
-}
 
 fn published(session: &Session) -> Value {
     let keys = session.keys.public().unwrap();

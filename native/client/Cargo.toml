@@ -10,6 +10,7 @@ build = "build/main.rs"
 aes-gcm.workspace = true
 argon2.workspace = true
 data-encoding.workspace = true
+futures.workspace = true
 getrandom.workspace = true
 hkdf.workspace = true
 icu_properties.workspace = true
@@ -24,6 +25,7 @@ serde_json.workspace = true
 sha2.workspace = true
 spellbook.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 unicode-bidi.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
@@ -31,7 +33,7 @@ voicaw-core.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
-futures.workspace = true
+tokio = { workspace = true, features = ["net"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # As GPUI has it.

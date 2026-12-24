@@ -167,10 +167,10 @@ only processes you started, by PID.
         ("No segmentation model"), so Thai that can wrap is drawn with `RichText`.
   - [x] Screen readers: GPUI has AccessKit, and the message box tells of itself (`app/src/message_box/spoken.rs`).
         Every control made from now on gets a role and a name (`.role`, `.aria_label`), and a message its text.
-  - [ ] The same on Windows (`windows/spoken.ps1`), on GitHub.
+  - [ ] The same on Windows (`app/examples/spoken.rs`), on GitHub.
   - [x] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused; unlocked
         it's another window over the whole screen (`app/src/overlay.rs`, `desktop/src/over.rs`, `compare/overlay.py`).
-  - [ ] The same on Windows (`windows/overlay.ps1`), on GitHub.
+  - [x] The same on Windows (`windows/overlay.ps1`), on GitHub.
   - [x] An input method on X11 that starts late, fails or restarts is used again (gpui#124), and its text can't crash
         the app (gpui#831): `patched/README.md`.
   - [x] On X11 it doesn't wake with nothing to draw (was 0.4-0.7% of a core, now 0.0%).
@@ -179,7 +179,7 @@ only processes you started, by PID.
 - [x] C1 Formats and encryption (PARITY phase 2), passing every vector.
 - [x] C2 Registering and logging in with OPAQUE, two-factor, the login kept safely.
 - [x] C3 Keys kept on this device (Answered, below).
-- [ ] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
+- [x] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
 - [ ] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
 - [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings
       (the theme chosen, and October's and December's switching themselves on, `utils/theme.js`).
@@ -243,6 +243,10 @@ only processes you started, by PID.
   knows `Electron/` as "Desktop app on ...". The native app says `VoicawDesktop/1.0 (Linux)`, honestly, so it's listed as
   just "Linux" or "Windows" until one line of `client/src/utils/deviceName.js` knows it too. Is that line all right in the
   release that brings the native app? (Holds nothing up.)
+
+- **Found in today's app:** a server that's too busy for another websocket (20 not yet logged in from one address), or
+  that didn't hear the login within 15 seconds, closes it with the same code as a login that's over, so today's app logs
+  the person out. The native app tries again instead. Worth fixing in today's too? (`ws-client.js` `onclose`, code 1008.)
 
 ## Answered
 
@@ -499,3 +503,12 @@ only processes you started, by PID.
   says so and offers trying again, or logging in afresh (`Device::start_again`); whoever starts the app keeps every
   renewed login (`Server::logins`). Making a connection takes 3 ms, for the system's certificates: not on the window's
   thread, nor before the first picture.
+- 2026-12-24: C4: `client/src/server/{live,reach}.rs`. The websocket is opened as the requests are (same certificates and
+  proxy), tried again every 3 s, and given up after 45 s without a word (the server says something every 30) or 5 s after
+  asking, which it also does by itself once the computer has slept: today's app only asks when its window comes back.
+  Tested with the throwaway server stopped and started, a login ended elsewhere and a server that only looks alive;
+  encrypted, by hand, with an untrusted certificate refused. Events go to the app as they come; what's playing
+  (`activity`) is sent from E6, which has it.
+- 2026-12-24: GitHub's Windows run 51684313189 (`abb9f9e6`): all but one part passes, the overlay's check too. The
+  screen reader's got through writing and words, then .NET's old client crashed itself reading the selection. It's in
+  Rust now (`app/examples/spoken.rs`), over the interface Narrator and NVDA use.

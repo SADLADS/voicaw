@@ -599,7 +599,7 @@ pub async fn log_out(server: &Server, login: Login) -> Result<()> {
 
 #[cfg(test)]
 #[cfg(target_os = "linux")]
-mod throwaway;
+mod server_tests;
 
 #[cfg(test)]
 mod tests {

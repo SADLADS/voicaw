@@ -91,6 +91,15 @@ impl Place {
         &self.socket
     }
 
+    /// A websocket is asked for as anything else is.
+    pub(super) fn socket_request(&self) -> Url {
+        let mut url = self.socket.clone();
+        let scheme = url.scheme().replacen("ws", "http", 1);
+        // Between these four it always can.
+        let _ = url.set_scheme(&scheme);
+        url
+    }
+
     pub fn is_ours(&self) -> bool {
         self.api.as_str() == OURS.0
     }

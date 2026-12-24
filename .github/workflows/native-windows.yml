@@ -83,8 +83,8 @@ jobs:
         run: ./windows/try.ps1 -Out try
       - name: Listen to it as a screen reader does
         run: |
-          cargo build --locked --release -p voicaw-app --features drive --example box
-          ./windows/spoken.ps1
+          cargo build --locked --release -p voicaw-app --features drive --example box --example spoken
+          target/release/examples/spoken.exe
       # Also when the last one failed: a build takes a quarter of an hour.
       - name: Put the overlay over something that fills the screen
         if: ${{ !cancelled() }}

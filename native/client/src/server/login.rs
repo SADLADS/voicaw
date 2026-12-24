@@ -5,6 +5,7 @@ use std::fmt;
 use data_encoding::BASE64URL_NOPAD;
 use reqwest::header::HeaderValue;
 use serde::Deserialize;
+use tokio_tungstenite::tungstenite::Message;
 use zeroize::Zeroizing;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -34,6 +35,11 @@ impl Login {
     /// To keep, encrypted.
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    /// What a websocket begins with.
+    pub(super) fn introduction(&self) -> Message {
+        serde_json::json!({ "type": "identify", "token": *self.token }).to_string().into()
     }
 
     pub(super) fn header(&self) -> HeaderValue {

@@ -2,13 +2,15 @@
 
 mod address;
 mod failure;
+mod live;
 mod login;
+mod reach;
 
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 
 use reqwest::header::{AUTHORIZATION, HeaderMap};
-use reqwest::{Client, Method, StatusCode, redirect};
+use reqwest::{Client, ClientBuilder, Method, StatusCode, redirect};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,7 +19,9 @@ use tokio::sync::watch;
 
 pub use address::{NotFound, Place};
 pub use failure::{Failure, Kind};
+pub use live::{Ended, Live, News, Presence};
 pub use login::Login;
+pub use reach::{Reach, Socket};
 
 /// How long to try to connect, and to wait for more of an answer that's stopped coming.
 const CONNECT: Duration = Duration::from_secs(10);
@@ -57,6 +61,15 @@ pub(crate) async fn heavy<T: Send + 'static>(work: impl FnOnce() -> T + Send + '
     })
 }
 
+fn client(place: &Place) -> ClientBuilder {
+    Client::builder()
+        .user_agent(NAME)
+        .https_only(place.is_encrypted())
+        // Ours never sends anybody elsewhere: that's a hotel's login page or the like.
+        .redirect(redirect::Policy::none())
+        .connect_timeout(CONNECT)
+}
+
 /// A server, and who's logged in to it on this device. Copies are the same one.
 #[derive(Clone)]
 pub struct Server(Arc<Inner>);
@@ -64,6 +77,9 @@ pub struct Server(Arc<Inner>);
 struct Inner {
     place: Place,
     client: Client,
+    /// For [`Live`]: made with the first.
+    upgrading: OnceLock<Option<Client>>,
+    reach: watch::Sender<Reach>,
     login: watch::Sender<Option<Login>>,
 }
 
@@ -80,16 +96,14 @@ pub struct Request {
 impl Server {
     /// Reads the system's certificates, which takes some milliseconds. None if there are none to use.
     pub fn new(place: Place, login: Option<Login>) -> Option<Self> {
-        let client = Client::builder()
-            .user_agent(NAME)
-            .https_only(place.is_encrypted())
-            // Ours never sends anybody elsewhere: that's a hotel's login page or the like.
-            .redirect(redirect::Policy::none())
-            .connect_timeout(CONNECT)
-            .read_timeout(SILENCE)
-            .build()
-            .ok()?;
-        Some(Self(Arc::new(Inner { place, client, login: watch::Sender::new(login) })))
+        let client = client(&place).read_timeout(SILENCE).build().ok()?;
+        Some(Self(Arc::new(Inner {
+            place,
+            client,
+            upgrading: OnceLock::new(),
+            reach: watch::Sender::default(),
+            login: watch::Sender::new(login),
+        })))
     }
 
     pub fn place(&self) -> &Place {
@@ -108,6 +122,21 @@ impl Server {
     /// Hears of every change of the login, renewals too: each has to be kept, as the one before runs out.
     pub fn logins(&self) -> watch::Receiver<Option<Login>> {
         self.0.login.subscribe()
+    }
+
+    /// Whether it can be reached, as far as anybody's tried.
+    pub fn reach(&self) -> watch::Receiver<Reach> {
+        self.0.reach.subscribe()
+    }
+
+    fn set_socket(&self, socket: Socket) {
+        self.0.reach.send_if_modified(|reach| reach.set_socket(socket));
+    }
+
+    /// One that doesn't put many requests on one connection, as a websocket needs its own.
+    fn upgrading(&self) -> Option<&Client> {
+        let make = || client(&self.0.place).http1_only().build().ok();
+        self.0.upgrading.get_or_init(make).as_ref()
     }
 
     /// `path`: after `/api/`.
@@ -164,6 +193,17 @@ impl Request {
     }
 
     async fn run(self) -> Result<Value, Failure> {
+        let reach = self.server.clone();
+        let answer = self.asked().await;
+        let kind = answer.as_ref().map_err(|failure| failure.kind);
+        if kind != Err(Kind::Timeout) {
+            let is_silent = kind == Err(Kind::Offline);
+            reach.0.reach.send_if_modified(|reach| reach.set_silent(is_silent));
+        }
+        answer
+    }
+
+    async fn asked(self) -> Result<Value, Failure> {
         let Self { server, method, path, body, login } = self;
         let url = server.place().api().join(&path).map_err(|_| Failure::of(Kind::Rejected))?;
         let mut request = server.0.client.request(method, url);

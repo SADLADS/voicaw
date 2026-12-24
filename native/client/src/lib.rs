@@ -12,5 +12,8 @@ pub mod segment;
 pub mod server;
 pub mod spelling;
 pub mod theme;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod throwaway;
 
 pub use voicaw_core::{link_cleaner, post_quantum, search};
