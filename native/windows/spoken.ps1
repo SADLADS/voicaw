@@ -28,6 +28,7 @@ try {
   $wanted = 'Hi @Ann Smith, one two'
   $null = Until 'the text' { $text.DocumentRange.GetText(-1).Trim() -ceq $wanted }
   Same 'the text' $text.DocumentRange.GetText(-1).Trim() $wanted
+  Same 'its value' $value.Current.Value.Trim() $wanted
   $range = $text.DocumentRange.FindText('one', $false, $false)
   $range.Select()
   $null = Until 'the selection' { $text.GetSelection()[0].GetText(-1) }

@@ -77,6 +77,8 @@ impl Spoken {
 
     pub fn tell(self, to: &mut A11ySubtreeBuilder) {
         let mut told = Vec::new();
+        // Windows only lets a program write into a box of several lines if all its text is told of as well.
+        let mut all = String::with_capacity(self.text.len());
         let (mut anchor, mut focus) = (None, None);
         for (index, line) in self.lines.iter().enumerate() {
             let mut objects = line.objects.iter();
@@ -88,6 +90,7 @@ impl Spoken {
                 let range = line.range.start + row.range.start..line.range.start + row.range.end;
                 let ends_line = number == last && index + 1 < self.lines.len();
                 let (node, starts) = self.row(&range, &row, ends_line, &mut objects);
+                all.push_str(node.value().unwrap_or_default());
                 let position = |at| TextPosition {
                     node: id,
                     character_index: starts.partition_point(|start| *start < at),
@@ -110,6 +113,7 @@ impl Spoken {
         if let (Some(anchor), Some(focus)) = (anchor, focus) {
             to.parent_node().set_text_selection(TextSelection { anchor, focus });
         }
+        to.parent_node().set_value(all);
         *self.rows.0.borrow_mut() = told;
     }
 
