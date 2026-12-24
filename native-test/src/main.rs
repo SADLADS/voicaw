@@ -2,7 +2,10 @@
 //! No account, no network: made-up messages only.
 //!   voicaw-native-test                 the window, to try by hand
 //!   VOICAW_BENCH=1 voicaw-native-test  times ten seconds of scrolling (xinput.py), prints timings and memory, quits
+//!   The "Scroll test" button does the same without xinput.py and shows the result.
 //!   VOICAW_MESSAGES=10000              how many messages
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod messages;
 
 use std::time::{Duration, Instant};
@@ -29,6 +32,9 @@ struct Chat {
     list: ListState,
     input: Entity<TextareaState>,
     bench: Option<Bench>,
+    /// Started by the button: scrolls by itself and doesn't quit.
+    button_test: bool,
+    result: SharedString,
     opened: Instant,
     drawn: bool,
     _input_events: Subscription,
@@ -68,6 +74,8 @@ impl Chat {
             list,
             input,
             bench: None,
+            button_test: false,
+            result: "".into(),
             opened,
             drawn: false,
             _input_events: events,
@@ -104,8 +112,25 @@ impl Chat {
                 self.list.logical_scroll_top().item_ix,
                 self.messages.len()
             );
-            cx.quit();
+            if self.button_test {
+                self.result = format!(
+                    "{} frames in 10 s, median {:.1} ms, slowest 1% {:.1} ms, worst {:.1} ms",
+                    frames.len(),
+                    ms(frames[frames.len() / 2]),
+                    ms(frames[frames.len() * 99 / 100]),
+                    ms(*frames.last().unwrap()),
+                )
+                .into();
+                self.bench = None;
+                self.button_test = false;
+                cx.notify();
+            } else {
+                cx.quit();
+            }
             return;
+        }
+        if self.button_test {
+            self.list.scroll_by(px(-40.));
         }
         cx.notify();
         cx.on_next_frame(window, |this, window, cx| this.bench_frame(window, cx));
@@ -114,6 +139,7 @@ impl Chat {
     fn row(&self, ix: usize) -> gpui::AnyElement {
         let m = &self.messages[ix];
         div()
+            .w_full()
             .flex()
             .gap_3()
             .px_4()
@@ -193,7 +219,31 @@ impl Render for Chat {
                                 .hover(|s| s.bg(rgb(0x404249)))
                                 .child(name)
                         }),
-                    ),
+                    )
+                    .child(
+                        div()
+                            .id("scroll-test")
+                            .mt_4()
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(0x5865f2))
+                            .child("Scroll test (10 s)")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if this.bench.is_some() {
+                                    return;
+                                }
+                                // Away from the very end, where scroll_by snaps back.
+                                this.list.scroll_to(gpui::ListOffset {
+                                    item_ix: this.messages.len().saturating_sub(40),
+                                    offset_in_item: px(0.),
+                                });
+                                this.button_test = true;
+                                this.result = "scrolling...".into();
+                                this.bench_frame(window, cx);
+                            })),
+                    )
+                    .child(div().p_3().text_sm().child(self.result.clone())),
             )
             .child(
                 div()
