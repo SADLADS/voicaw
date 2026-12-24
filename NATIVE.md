@@ -93,7 +93,7 @@ only processes you started, by PID.
 
 ## Speed and tidiness
 
-- A1 also makes `native/bench.sh`, and later steps add to it: start to first frame, start to a
+- A1 also makes `native/bench.py`, and later steps add to it: start to first frame, start to a
   usable chat, opening a chat, a key press to it showing, scrolling 10,000 messages, search, memory
   at rest and after an hour's use, processor use when idle (should be about none). Results go in
   `native/BENCH.md` with the commit.
@@ -110,7 +110,7 @@ only processes you started, by PID.
 ## Steps
 
 ### A. Ground
-- [ ] A1 `native/` workspace, the two crates, build profiles, a script that runs every check.
+- [x] A1 `native/` workspace, the two crates, build profiles, a script that runs every check.
 - [ ] A2 The Windows build of the empty app, without `native-test`'s hand-made pieces.
 - [ ] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
       Twemoji (emoji drawn as today's, not the system's).
@@ -129,6 +129,7 @@ only processes you started, by PID.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
 - [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
       overlay), each with a way round it or a question.
+      Also: on X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
 
 ### C. Without a window: `voicaw-client`
 - [ ] C1 Formats and encryption (PARITY phase 2), passing every vector.
@@ -173,3 +174,8 @@ None open.
 ## Log
 
 - 2026-12-24: plan written. Nothing of `native/` exists yet.
+- 2026-12-24: A1. Workspace, empty window, `check.sh` (format, clippy, tests, licences and known
+  vulnerabilities, no GPUI in `voicaw-client`), `bench.py`. All checks pass; `client/core`'s
+  browser half is now its own file, its 22 Rust and 40 JavaScript tests pass. Empty window: first
+  frame 185 ms, 121 MB (about 56 of it software drawing), 0.7% processor idle (see B7). A first
+  build takes about 15 minutes with the checks, later ones seconds to a few minutes.

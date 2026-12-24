@@ -1,0 +1,48 @@
+# The native desktop app: plan and rules in ../NATIVE.md.
+[workspace]
+resolver = "3"
+members = ["client", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+voicaw-client = { path = "client" }
+voicaw-core = { path = "../client/core" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+# Working on it: our code builds fast, the libraries run fast (drawing is unusable otherwise).
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# Measuring (bench.py) and trying it: close to `dist`, much quicker to link.
+[profile.release]
+lto = "off"
+codegen-units = 16
+strip = "debuginfo"
+
+# What people get.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

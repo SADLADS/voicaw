@@ -1,0 +1,12 @@
+[package]
+name = "voicaw-client"
+description = "Everything of the native app but its window: formats, encryption, storage, requests, state"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+voicaw-core.workspace = true
+
+[lints]
+workspace = true

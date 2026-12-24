@@ -1,0 +1,18 @@
+#!/bin/bash
+# Every check of the native app (../NATIVE.md, Checking). `check.sh quick` leaves out the licence
+# and vulnerability check, which needs the network.
+set -euo pipefail
+cd "$(dirname "$0")"
+source ./env.sh
+cargo fmt --all --check
+nice cargo clippy --workspace --all-targets --locked -- -D warnings
+nice cargo test --workspace --locked
+if [ "${1:-}" != quick ]; then
+  command -v cargo-deny > /dev/null || cargo install cargo-deny --locked --root target/tools
+  cargo deny --all-features --locked check
+fi
+if cargo tree -p voicaw-client --prefix none | grep -q '^gpui'; then
+  echo 'voicaw-client must not depend on GPUI' >&2
+  exit 1
+fi
+echo 'All checks passed.'

@@ -1,0 +1,17 @@
+[package]
+name = "voicaw-app"
+description = "The native app's window (GPUI)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "voicaw"
+path = "src/main.rs"
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+
+[lints]
+workspace = true
