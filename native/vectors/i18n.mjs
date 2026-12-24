@@ -29,4 +29,4 @@ for (const lng of languages) {
     ],
   };
 }
-writeFileSync(new URL('out/i18n.json', import.meta.url), `${JSON.stringify(out)}\n`);
+writeFileSync(new URL('data/i18n.json', import.meta.url), `${JSON.stringify(out)}\n`);

@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     /// Made by vectors/i18n.mjs with JavaScript's own plural rules and i18next.
-    const VECTORS: &str = include_str!("../../vectors/out/i18n.json");
+    const VECTORS: &str = include_str!("../../vectors/data/i18n.json");
 
     #[test]
     fn says_what_i18next_says() {
