@@ -1,0 +1,196 @@
+//! PulseAudio, and PipeWire which answers to it too: nearly every Linux desktop. It resamples for us,
+//! and moves what's playing when the default device changes or one is unplugged.
+
+use std::ffi::CString;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::{env, fs};
+
+use futures_executor::block_on;
+use pulseaudio::protocol::stream::{BufferAttr, StreamFlags};
+use pulseaudio::protocol::{
+    ChannelMap, ChannelPosition, PlaybackStreamParams, Prop, Props, PulseError, RecordStreamParams,
+    SampleFormat, SampleSpec,
+};
+use pulseaudio::{AsPlaybackSource, Client, ClientError};
+
+use crate::devices::{Device, Devices, Error, Hear, Host, Play, Stream};
+use crate::{FRAME, RATE};
+
+/// What the system's volume control calls us.
+const NAME: &str = "Voicaw";
+
+/// Bytes in a sample; for the speakers there are two at a time.
+const SAMPLE: usize = size_of::<f32>();
+const FRAME_BYTES: u32 = (FRAME * SAMPLE) as u32;
+
+pub(crate) struct Pulse(Client);
+
+impl From<ClientError> for Error {
+    fn from(error: ClientError) -> Self {
+        match error {
+            ClientError::ServerError(PulseError::NoEntity) => Self::NoDevice,
+            ClientError::ServerError(PulseError::AccessDenied) => Self::NotAllowed,
+            ClientError::ServerError(PulseError::Busy) => Self::Busy,
+            error => Self::Other(error.into()),
+        }
+    }
+}
+
+impl Pulse {
+    /// None if there isn't one.
+    pub(crate) fn connect() -> Option<Self> {
+        let socket = UnixStream::connect(pulseaudio::socket_path_from_env()?).ok()?;
+        Client::new_unix(CString::new(NAME).ok()?, socket, Some(cookie())).ok().map(Self)
+    }
+}
+
+/// What proves to PulseAudio that we're this user. Where it isn't found, zeros, as PulseAudio's own library
+/// does: it's not always looked at, but one of another length is always refused.
+fn cookie() -> Vec<u8> {
+    const LENGTH: usize = 256;
+    let configured =
+        env::var_os("XDG_CONFIG_HOME").map(|config| PathBuf::from(config).join("pulse/cookie"));
+    let read = |path: PathBuf| fs::read(path).ok().filter(|cookie| cookie.len() == LENGTH);
+    let theirs = || pulseaudio::cookie_path_from_env().and_then(read);
+    match env::var_os("PULSE_COOKIE") {
+        Some(_) => theirs(),
+        None => configured.and_then(read).or_else(theirs),
+    }
+    .unwrap_or_else(|| vec![0; LENGTH])
+}
+
+/// The chosen device, if it's still there.
+fn chosen<'a>(
+    device: Option<&str>,
+    mut there: impl Iterator<Item = &'a CString>,
+) -> Option<CString> {
+    let device = device?;
+    there.find(|name| name.as_bytes() == device.as_bytes()).cloned()
+}
+
+fn spec(channels: u8) -> SampleSpec {
+    SampleSpec { format: SampleFormat::Float32Le, sample_rate: RATE, channels }
+}
+
+fn properties() -> Props {
+    let mut properties = Props::new();
+    if let Ok(name) = CString::new(NAME) {
+        properties.set(Prop::MediaName, name);
+    }
+    properties
+}
+
+/// With this it sets the device itself up for the delay that's asked for.
+fn flags() -> StreamFlags {
+    StreamFlags { adjust_latency: true, ..Default::default() }
+}
+
+impl Host for Pulse {
+    fn devices(&self) -> Result<Devices, Error> {
+        let named = |name: &CString, description: Option<&CString>| Device {
+            id: name.to_string_lossy().into_owned(),
+            name: description.unwrap_or(name).to_string_lossy().into_owned(),
+        };
+        let (server, sources, sinks) = block_on(async {
+            Ok::<_, ClientError>((
+                self.0.server_info().await?,
+                self.0.list_sources().await?,
+                self.0.list_sinks().await?,
+            ))
+        })?;
+        // Every pair of speakers can also be listened to, which isn't a microphone.
+        let sources = sources.iter().filter(|source| source.monitor_of_sink_index.is_none());
+        let microphones: Vec<_> =
+            sources.map(|source| named(&source.name, source.description.as_ref())).collect();
+        let speakers: Vec<_> =
+            sinks.iter().map(|sink| named(&sink.name, sink.description.as_ref())).collect();
+        let default = |of: &[Device], name: Option<CString>| {
+            let name = name?;
+            of.iter()
+                .find(|device| device.id.as_bytes() == name.as_bytes())
+                .map(|device| device.name.clone())
+        };
+        Ok(Devices {
+            default_microphone: default(&microphones, server.default_source_name),
+            default_speakers: default(&speakers, server.default_sink_name),
+            microphones,
+            speakers,
+        })
+    }
+
+    fn hear(&self, device: Option<&str>, mut hear: Hear) -> Result<Stream, Error> {
+        let sources = block_on(self.0.list_sources())?;
+        let mut microphones =
+            sources.iter().filter(|source| source.monitor_of_sink_index.is_none()).peekable();
+        // Asked for a default one it doesn't have, the server gives what the speakers are playing.
+        microphones.peek().ok_or(Error::NoDevice)?;
+        let source_name = chosen(device, microphones.map(|source| &source.name));
+        let mut samples = Vec::new();
+        // On a connection of its own: PipeWire holds a microphone's sound back, for seconds at times, while
+        // anything else is waiting to be sent on the same one, as what the speakers ask for always is.
+        let connection = Self::connect().ok_or(Error::NoDevice)?;
+        let stream = block_on(connection.0.create_record_stream(
+            RecordStreamParams {
+                sample_spec: spec(1),
+                channel_map: ChannelMap::new([ChannelPosition::Mono]),
+                source_name,
+                buffer_attr: BufferAttr { fragment_size: FRAME_BYTES, ..Default::default() },
+                flags: flags(),
+                props: properties(),
+                ..Default::default()
+            },
+            move |bytes: &[u8]| {
+                samples.clear();
+                samples
+                    .extend(bytes.as_chunks().0.iter().map(|sample| f32::from_le_bytes(*sample)));
+                hear(&samples);
+            },
+        ))?;
+        Ok(Box::new(stream))
+    }
+
+    fn play(&self, device: Option<&str>, mut play: Play) -> Result<Stream, Error> {
+        let sinks = block_on(self.0.list_sinks())?;
+        let sink_name = chosen(device, sinks.iter().map(|sink| &sink.name));
+        let mut samples = Vec::new();
+        let source = move |bytes: &mut [u8]| {
+            let (wanted, _) = bytes.as_chunks_mut::<SAMPLE>();
+            samples.clear();
+            samples.resize(wanted.len() / 2, [0.; 2]);
+            play(&mut samples);
+            for (bytes, sample) in wanted.iter_mut().zip(samples.as_flattened()) {
+                *bytes = sample.to_le_bytes();
+            }
+            samples.len() * 2 * SAMPLE
+        };
+        let stream = block_on(self.0.create_playback_stream(
+            PlaybackStreamParams {
+                sample_spec: spec(2),
+                channel_map: ChannelMap::new([
+                    ChannelPosition::FrontLeft,
+                    ChannelPosition::FrontRight,
+                ]),
+                sink_name,
+                buffer_attr: BufferAttr {
+                    target_length: 2 * PLAYED_AHEAD * FRAME_BYTES,
+                    minimum_request_length: 2 * FRAME_BYTES,
+                    ..Default::default()
+                },
+                flags: flags(),
+                props: properties(),
+                ..Default::default()
+            },
+            source.as_playback_source(),
+        ))?;
+        Ok(Box::new(stream))
+    }
+
+    fn is_there(&self) -> bool {
+        block_on(self.0.server_info()).is_ok()
+    }
+}
+
+/// Frames given to the speakers before they're heard: fewer is a shorter delay, too few is gaps when the
+/// computer's busy.
+const PLAYED_AHEAD: u32 = 3;

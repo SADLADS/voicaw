@@ -132,10 +132,18 @@ only processes you started, by PID.
   - [x] Spellcheck underlines, and measured: a key press to it showing, in a long message.
 - [ ] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
       noise suppression.
+  - [x] The chain without devices (`native/sound`): gate, RNNoise, DeepFilterNet, echo cancelling, compared
+        with today's.
+  - [x] Microphone, speakers and choosing devices on PulseAudio and PipeWire (`compare/sound.py`).
+  - [ ] Left: `check.sh` and `check-windows.sh` in full with the new crate, PARITY.md's rows for
+        `voice/noise`, `docs/decisions.md` if needed, BENCH.md, ALSA without a sound server (closing a
+        stream seemed to hang once), and a last read of `sound/src`.
 - [ ] B3 Encrypted video files playing while they download.
 - [ ] B4 PDF pages drawn natively.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
+      `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
+      microphone to: that's still to do.
 - [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
       overlay), each with a way round it or a question.
       Also: GPUI leaves out where Thai words end (it logs "No segmentation model"), so Thai needs
@@ -268,3 +276,10 @@ None that hold anything up.
 - 2026-12-24: B1 measured, now in `bench.py`: 13 ms from a key press to seeing it, 17 at the end of a line of
   3,900 letters, on this server without a graphics card. That line first cost the window's thread 13.4 ms a key,
   nearly all shaping it again: lines are now shaped in stretches kept over edits, 7.0 ms. B1 done.
+- 2026-12-24: B2, most of it (`native/sound`). DeepFilterNet's sound is today's; RNNoise's (`nnnoiseless`)
+  differs by 55-80 dB below it, after halving what goes in: it hears twice as loud as RNNoise. `sonora`
+  (WebRTC's echo canceller in Rust) was within about 1 dB of WebRTC itself in six rooms, at half the time.
+  Device streams go to PulseAudio/PipeWire directly, not through cpal, which can't name the app. Found on
+  the way: PulseAudio records the speakers when the last microphone's unplugged (now "lost"), and PipeWire
+  holds a microphone back when it shares a connection with playback (now its own). 43 ms (94 with PipeWire's longest cycle) from playing to
+  hearing. Never tried on a real microphone.
