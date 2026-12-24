@@ -29,10 +29,19 @@ try {
   $null = Until 'the text' { $text.DocumentRange.GetText(-1).Trim() -ceq $wanted }
   Same 'the text' $text.DocumentRange.GetText(-1).Trim() $wanted
   Same 'its value' $value.Current.Value.Trim() $wanted
-  $range = $text.DocumentRange.FindText('one', $false, $false)
+  # A word at a time, as Narrator goes: AccessKit has no FindText.
+  $range = $text.DocumentRange.Clone()
+  $range.MoveEndpointByRange('End', $range, 'Start')
+  $range.ExpandToEnclosingUnit('Word')
+  $words = @($range.GetText(-1))
+  while ($words[-1].Trim() -cne 'one') {
+    if ($range.Move('Word', 1) -ne 1 -or $words.Count -gt 20) { throw "No 'one' in: $($words -join '|')" }
+    $words += $range.GetText(-1)
+  }
+  "ok: its words: $($words -join '|')"
   $range.Select()
   $null = Until 'the selection' { $text.GetSelection()[0].GetText(-1) }
-  Same 'the selection' $text.GetSelection()[0].GetText(-1) 'one'
+  Same 'the selection' $text.GetSelection()[0].GetText(-1).Trim() 'one'
   $place = $range.GetBoundingRectangles()
   if ($place.Count -ne 1 -or $place[0].Width -lt 10) { throw "Where a word is: $place" }
   'ok: where a word is'

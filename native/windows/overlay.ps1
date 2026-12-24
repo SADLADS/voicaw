@@ -68,9 +68,10 @@ function Click {
   [Overlay.Windows]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 # Done again until it's come: a window can take a moment to be ready.
-function GoesTo($one, $what, $do) {
-  $before = Count $one $what
-  Until "'$what'" { & $do; Start-Sleep -Milliseconds 200; (Count $one $what) -gt $before }
+# (A block sees the names of who calls it: `Until` has a `$what` of its own.)
+function GoesTo($one, $line, $do) {
+  $before = Count $one $line
+  Until "'$line'" { & $do; Start-Sleep -Milliseconds 200; (Count $one $line) -gt $before }
 }
 
 try {

@@ -2,12 +2,26 @@
 [graph]
 targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 
+# Both come with opaque-ke 3, which nothing newer can replace while the server's accounts are in its format
+# (../NATIVE.md, C1). To look at again whenever that or the Rust version changes, and in E8.
+[advisories]
+ignore = [
+  { id = "RUSTSEC-2026-0620", reason = "only in curve25519-dalek 4 built with nightly Rust; ours is stable (rust-toolchain.toml)" },
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 is only there through elliptic-curve 0.13, of which our Ristretto login uses the hashing alone, no arithmetic; our own keys have the fixed 0.7" },
+]
+
 [licenses]
 allow = ["MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "ISC", "Zlib", "CC0-1.0", "0BSD", "Unlicense", "Unicode-3.0", "MPL-2.0", "NCSA"]
 unused-allowed-license = "allow"
 private = { ignore = true }
 
 [bans]
+# So that the second one above can't hide it anywhere else.
+deny = [
+  { crate = "crypto-bigint:>=0.6, <0.7.9" },
+  { crate = "crypto-bigint:<0.6", wrappers = ["elliptic-curve"] },
+  { crate = "elliptic-curve:<0.14", wrappers = ["opaque-ke", "voprf"] },
+]
 multiple-versions = "allow"
 wildcards = "allow"
 
