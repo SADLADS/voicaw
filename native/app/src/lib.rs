@@ -2,4 +2,5 @@
 
 pub mod assets;
 pub mod bench;
+pub mod named;
 pub mod ui;

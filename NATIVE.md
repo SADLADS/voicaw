@@ -80,7 +80,7 @@ if anything of theirs changed.
   key cases, which must be refused.
 - **Server behaviour:** against the throwaway server (`e2e/serve.mjs`, ports in `e2e/README.md`),
   with today's app in Chrome as the other person.
-- **Screens:** the real window under Xvfb with real input (`native-test/xinput.py`), and **look at
+- **Screens:** the real window under Xvfb with real input (`native/compare/drive.mjs`), and **look at
   the picture**, beside today's app in the same state. All six themes for new parts.
 - **Speed:** time and memory for anything touching the chat list, search, pictures or start-up,
   written in the Log. A piece that makes it clearly worse isn't finished.
@@ -117,7 +117,7 @@ only processes you started, by PID.
   - [x] Translations: every string in the program, sorted at build time, nothing to load.
   - [x] Theme colours generated from `voicaw.css`, for all six themes.
   - [x] The app's font, the icons, and emoji as Twemoji.
-- [ ] A4 A way to drive and photograph the window, and today's app beside it.
+- [x] A4 A way to drive and photograph the window, and today's app beside it.
 - [ ] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
       `docs/group-dms.md` and `docs/post-quantum.md`.
 
@@ -201,3 +201,10 @@ None open.
   Twemoji draws it dark; the native app matches it for now. The window still opened with its title
   bar half off a small Windows screen (GPUI's bounds are the inside); it leaves room now, to be
   seen in GitHub's next picture.
+- 2026-12-24: A4, `native/compare/`. `drive.mjs` starts the app on a screen of its own, clicks, types and
+  scrolls with real input events, finds parts by the name given in Rust (`.named("...")`, only
+  with `--features drive`) and photographs it; `today.mjs` runs today's app from `e2e/` beside it
+  on ports 5287/3287; `sideBySide` puts both and what differs in one picture. `driven.mjs` checks
+  the driver, `window.mjs` is the comparison to copy for a new screen. Always look at the
+  pictures: the percentage alone hid a black one. Typing what no key types (emoji, Thai) comes
+  with B1.

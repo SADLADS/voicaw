@@ -1,9 +1,8 @@
-//! Fonts, emoji, icons and colours on one page, to compare with the React app's (e2e/gallery.mjs
-//! draws the same page in Chrome): cargo run --example gallery [theme]
+//! Fonts, emoji, icons and colours on one page, to compare with the React app's (compare/gallery.mjs
+//! puts them side by side): cargo run --example gallery [theme]
 
 use gpui::{
-    App, Bounds, Context, FontWeight, Render, Window, WindowBounds, WindowOptions, div, prelude::*,
-    px, size,
+    App, Context, FontWeight, Render, TitlebarOptions, Window, WindowOptions, div, prelude::*, px,
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
@@ -81,10 +80,10 @@ fn main() {
         .run(move |cx: &mut App| {
             assets::load_fonts(cx).expect("the fonts are part of the program");
             let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Default::default(),
-                    size: size(px(700.), px(560.)),
-                })),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Voicaw".into()),
+                    ..Default::default()
+                }),
                 ..Default::default()
             };
             cx.open_window(options, move |_, cx| cx.new(|_| Gallery(theme)))

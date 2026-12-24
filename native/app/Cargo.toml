@@ -9,6 +9,14 @@ publish.workspace = true
 name = "voicaw"
 path = "src/main.rs"
 
+[features]
+# For compare/drive.mjs: says where each named part of the window is.
+drive = []
+
+[[example]]
+name = "driven"
+required-features = ["drive"]
+
 [dependencies]
 anyhow.workspace = true
 gpui.workspace = true

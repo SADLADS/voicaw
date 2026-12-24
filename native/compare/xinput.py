@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""A real mouse and keyboard for the X display in DISPLAY (XTEST), for drive.mjs. Reads one command
+a line and answers "ok" or "error ...":
+
+  size W H          the app's window at the top left corner, this big, with the keyboard
+  move X Y | click X Y [BUTTON] | double X Y | wheel X Y NOTCHES (down is positive)
+  drag X1 Y1 X2 Y2 | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
+import ctypes
+import json
+import subprocess
+import sys
+import time
+
+x = ctypes.CDLL("libX11.so.6")
+xtst = ctypes.CDLL("libXtst.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XStringToKeysym.restype = x.XkbKeycodeToKeysym.restype = ctypes.c_ulong
+display = ctypes.c_void_p(x.XOpenDisplay(None))
+STEP = 0.02
+MODIFIERS = {"ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9}
+
+
+def press(code, down):
+    xtst.XTestFakeKeyEvent(display, code, int(down), 0)
+    x.XFlush(display)
+
+
+def code_of(keysym):
+    return x.XKeysymToKeycode(display, ctypes.c_ulong(keysym))
+
+
+def with_held(held, code):
+    codes = [code_of(MODIFIERS[name]) for name in held]
+    for c in codes:
+        press(c, True)
+    press(code, True)
+    press(code, False)
+    for c in reversed(codes):
+        press(c, False)
+    x.XSync(display, 0)
+    time.sleep(STEP)
+
+
+def key(name):
+    *held, last = name.split("+")
+    keysym = x.XStringToKeysym(last.encode())
+    if not keysym or not code_of(keysym):
+        raise ValueError(f"no key called {last}")
+    with_held(held, code_of(keysym))
+
+
+def type_text(text):
+    for c in text:
+        keysym = {"\n": 0xFF0D, "\t": 0xFF09}.get(c, ord(c))
+        code = code_of(keysym) if keysym < 0x100 or keysym >= 0xFF00 else 0
+        # A character this keyboard has no key for (an emoji, Thai) needs an input method: B1.
+        if not code:
+            raise ValueError(f"no key types {c!r}")
+        with_held([] if x.XkbKeycodeToKeysym(display, code, 0, 0) == keysym else ["shift"], code)
+
+
+def move(a, b):
+    xtst.XTestFakeMotionEvent(display, -1, round(float(a)), round(float(b)), 0)
+    x.XSync(display, 0)
+    time.sleep(STEP)
+
+
+def button(number, down):
+    xtst.XTestFakeButtonEvent(display, int(number), int(down), 0)
+    x.XSync(display, 0)
+
+
+def click(a, b, number=1, times=1):
+    move(a, b)
+    for _ in range(times):
+        button(number, True)
+        button(number, False)
+        time.sleep(STEP)
+
+
+def drag(a, b, c, d):
+    move(a, b)
+    button(1, True)
+    for i in range(1, 11):
+        move(float(a) + (float(c) - float(a)) * i / 10, float(b) + (float(d) - float(b)) * i / 10)
+    button(1, False)
+
+
+def wheel(a, b, notches):
+    move(a, b)
+    for _ in range(abs(int(notches))):
+        click(a, b, 5 if int(notches) > 0 else 4)
+
+
+def size(width, height):
+    tree = subprocess.run(["xwininfo", "-root", "-children"], capture_output=True, text=True, check=True).stdout
+    windows = [line.split()[0] for line in tree.splitlines() if '"Voicaw"' in line]
+    if len(windows) != 1:
+        raise ValueError(f"{len(windows)} windows called Voicaw")
+    window = ctypes.c_ulong(int(windows[0], 16))
+    x.XMoveResizeWindow(display, window, 0, 0, int(width), int(height))
+    # There's no window manager here to give it the keyboard.
+    x.XSetInputFocus(display, window, 1, 0)
+    x.XSync(display, 0)
+
+
+COMMANDS = {"size": size, "move": move, "click": click, "wheel": wheel, "drag": drag,
+            "double": lambda a, b: click(a, b, times=2)}
+for line in sys.stdin:
+    name, _, rest = line.strip().partition(" ")
+    try:
+        if name == "type":
+            type_text(json.loads(rest))
+        elif name == "key":
+            key(rest)
+        else:
+            COMMANDS[name](*rest.split())
+        print("ok", flush=True)
+    except Exception as error:
+        print("error", error, flush=True)

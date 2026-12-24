@@ -1,0 +1,50 @@
+// Today's app for the comparisons: e2e/serve.mjs (a throwaway API, web app and call server) on
+// ports of its own, and Chrome. After it starts, import '../../e2e/helpers.mjs' for signing up etc.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import { SIZE, until } from './drive.mjs';
+
+process.env.E2E_WEB_PORT ??= '5287';
+process.env.E2E_API_PORT ??= '3287';
+export const API = `http://localhost:${process.env.E2E_API_PORT}`;
+export const WEB = `http://localhost:${process.env.E2E_WEB_PORT}`;
+
+export async function startToday() {
+  const answers = async (url) => { try { await fetch(url); return true; } catch { return false; } };
+  if (await answers(WEB) || await answers(API)) throw new Error('Ports taken: set E2E_WEB_PORT and E2E_API_PORT');
+  let log = '';
+  const servers = spawn(process.execPath, [fileURLToPath(new URL('../../e2e/serve.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const stream of [servers.stdout, servers.stderr]) stream.on('data', (data) => { log += data; });
+  let browser;
+  const close = async () => {
+    await browser?.close();
+    if (servers.exitCode === null && servers.signalCode === null) {
+      servers.kill();
+      await once(servers, 'exit');
+    }
+  };
+  try {
+    await until("today's app to start", async () => {
+      if (servers.exitCode !== null) throw new Error(`serve.mjs ended:\n${log.slice(-1500)}`);
+      return await answers(WEB) && await answers(API);
+    }, 60000);
+    // Reads the ports when it's imported.
+    const { launchChrome } = await import('../../e2e/helpers.mjs');
+    browser = await launchChrome();
+    // A page of the size the native window has, in a theme that stays (the app picks Halloween's or
+    // Christmas's itself in their months).
+    const open = async (theme = 'dark', size = SIZE) => {
+      const context = await browser.newContext({ viewport: size });
+      await context.addInitScript((name) => {
+        localStorage.setItem('seasonalThemesOff', '1');
+        localStorage.setItem('theme', name);
+      }, theme);
+      return context.newPage();
+    };
+    return { browser, open, close, log: () => log };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

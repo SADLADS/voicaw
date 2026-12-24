@@ -1,0 +1,127 @@
+// Drives the native app as a person would (real mouse and keyboard events) and photographs it, and
+// photographs today's app at the same size beside it. Used by the scripts here; ../../NATIVE.md
+// says when. Needs the program built with its parts' places told: cargo build --features drive.
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const native = fileURLToPath(new URL('..', import.meta.url));
+export const SIZE = { width: 1100, height: 750 };
+
+/** Waits until `check` gives something, or says what it was waiting for. */
+export async function until(what, check, ms = 10000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > end) throw new Error(`Waited ${ms} ms for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
+ * Starts the app (or an example, `program: 'examples/gallery'`) on a screen of its own.
+ * Parts are named in Rust with `.named("...")`; `click` and the like take a name or [x, y].
+ */
+export async function startNative({ program = 'voicaw', args = [], env = {}, size = SIZE, display = process.env.DRIVE_DISPLAY ?? ':87' } = {}) {
+  const screen = spawn('Xvfb', [display, '-screen', '0', `${size.width}x${size.height + 200}x24`], { stdio: 'ignore' });
+  const own = { ...process.env, DISPLAY: display, WAYLAND_DISPLAY: '' };
+  const children = [screen];
+  const close = async () => {
+    for (const child of children.reverse()) {
+      if (child.exitCode !== null || child.signalCode !== null) continue;
+      child.kill();
+      await once(child, 'exit');
+    }
+  };
+  const places = new Map();
+  let log = '';
+  try {
+    await until('the screen', () => {
+      if (screen.exitCode !== null) throw new Error(`No screen ${display}: is another check using it? (DRIVE_DISPLAY)`);
+      try { execFileSync('xwininfo', ['-root'], { env: own, stdio: 'ignore' }); return true; } catch { return false; }
+    });
+    const app = spawn(join(native, 'target/debug', program), args, { env: { ...own, VOICAW_BENCH: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    children.push(app);
+    app.stderr.on('data', (data) => { log += data; });
+    app.on('error', (error) => { log += error.message; });
+    createInterface({ input: app.stdout }).on('line', (line) => {
+      const [kind, name, ...at] = line.split('\t');
+      if (kind === 'at') places.set(name, at.map(Number));
+      else if (kind === 'gone') places.delete(name);
+      else log += `${line}\n`;
+    });
+    const alive = () => {
+      if (app.exitCode !== null || app.signalCode !== null) throw new Error(`The app ended:\n${log}`);
+    };
+    const input = spawn('python3', [join(native, 'compare/xinput.py')], { env: own, stdio: ['pipe', 'pipe', 'inherit'] });
+    children.push(input);
+    const answers = createInterface({ input: input.stdout })[Symbol.asyncIterator]();
+    const send = async (command) => {
+      alive();
+      input.stdin.write(`${command}\n`);
+      const { value = 'no answer' } = await answers.next();
+      if (value !== 'ok') throw new Error(`${command}: ${value}`);
+    };
+    const place = (name) => until(`"${name}" to be on screen`, () => { alive(); return places.get(name); });
+    const middle = async (target) => {
+      if (Array.isArray(target)) return target.join(' ');
+      const [x, y, width, height] = await place(target);
+      return `${x + width / 2} ${y + height / 2}`;
+    };
+    const picture = async (path) => {
+      // Drawn (the screen behind is black, which no theme is) right to the far corner, and settled:
+      // two pictures the same.
+      let last;
+      await until('the window to settle', () => {
+        alive();
+        const now = execFileSync('import', ['-window', 'root', '-crop', `${size.width}x${size.height}+0+0`, '+repage', '-depth', '8', 'rgb:-'], { env: own, maxBuffer: 1 << 28 });
+        const same = last?.equals(now) && now.subarray(0, 3).some(Boolean) && now.subarray(-3).some(Boolean);
+        last = now;
+        return same;
+      });
+      execFileSync('convert', ['-size', `${size.width}x${size.height}`, '-depth', '8', 'rgb:-', path], { input: last });
+    };
+    await until('a window', () => { alive(); 
+      try { return execFileSync('xwininfo', ['-name', 'Voicaw'], { env: own, stdio: ['ignore', 'pipe', 'ignore'] }).includes('IsViewable'); } catch { return false; }
+    });
+    await send(`size ${size.width} ${size.height}`);
+    return {
+      close, picture, place,
+      gone: (name) => until(`"${name}" to go`, () => { alive(); return !places.has(name); }),
+      has: (name) => places.has(name),
+      log: () => log,
+      move: async (target) => send(`move ${await middle(target)}`),
+      click: async (target, button = 1) => send(`click ${await middle(target)} ${button}`),
+      doubleClick: async (target) => send(`double ${await middle(target)}`),
+      drag: async (from, to) => send(`drag ${await middle(from)} ${await middle(to)}`),
+      wheel: async (target, notches) => send(`wheel ${await middle(target)} ${notches}`),
+      type: (text) => send(`type ${JSON.stringify(text)}`),
+      key: (name) => send(`key ${name}`),
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+/**
+ * Puts two pictures (native left, today's right) and what differs between them in one, and says how
+ * much of the screen differs, in percent. Letters' edges always differ a little: look at it.
+ */
+export function sideBySide(nativePicture, todayPicture, out) {
+  const difference = `${out}.difference.png`;
+  let differing;
+  try {
+    differing = execFileSync('compare', ['-metric', 'AE', '-fuzz', '3%', nativePicture, todayPicture, difference], { stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (error) {
+    if (error.status !== 1) throw new Error(`compare: ${error.stderr}`);
+    differing = error.stderr;
+  }
+  const [width, height] = execFileSync('identify', ['-format', '%w %h', nativePicture]).toString().split(' ').map(Number);
+  execFileSync('convert', [nativePicture, todayPicture, difference, '+append', out]);
+  execFileSync('rm', [difference]);
+  return (100 * Number.parseFloat(differing.toString() || '0')) / (width * height);
+}

@@ -1,0 +1,84 @@
+//! Names for parts of the window, so compare/drive.mjs can find and click them. Only with the
+//! `drive` feature: without it, naming something does nothing at all.
+
+use gpui::{ParentElement, Styled};
+
+#[cfg(not(feature = "drive"))]
+pub trait Named: Sized {
+    fn named(self, _: &'static str) -> Self {
+        self
+    }
+}
+
+#[cfg(feature = "drive")]
+pub trait Named: ParentElement + Styled + Sized {
+    /// Tells the driver where this is, each time it moves. The element becomes `relative`.
+    fn named(self, name: &'static str) -> Self {
+        self.relative().child(places::Place(name))
+    }
+}
+
+impl<E: ParentElement + Styled> Named for E {}
+
+#[cfg(feature = "drive")]
+mod places {
+    use std::{cell::RefCell, collections::HashMap, io::Write, rc::Rc};
+
+    use gpui::{App, Bounds, Global, IntoElement, Pixels, RenderOnce, Window, canvas, prelude::*};
+
+    #[derive(IntoElement)]
+    pub struct Place(pub &'static str);
+
+    /// Where each name was drawn in the last frame and in this one.
+    #[derive(Default)]
+    struct Places {
+        told: HashMap<&'static str, Bounds<Pixels>>,
+        drawn: HashMap<&'static str, Bounds<Pixels>>,
+    }
+
+    #[derive(Default)]
+    struct Shared(Rc<RefCell<Places>>);
+    impl Global for Shared {}
+
+    impl RenderOnce for Place {
+        fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+            canvas(
+                move |bounds, window, cx| draw(self.0, bounds, window, cx),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        }
+    }
+
+    fn draw(name: &'static str, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let places = cx.default_global::<Shared>().0.clone();
+        let first = places.borrow().drawn.is_empty();
+        places.borrow_mut().drawn.insert(name, bounds);
+        if first {
+            // Once the whole frame is laid out.
+            window.defer(cx, move |_, _| places.borrow_mut().tell());
+        }
+    }
+
+    impl Places {
+        fn tell(&mut self) {
+            let mut out = std::io::stdout().lock();
+            for (name, at) in &self.drawn {
+                if self.told.get(name) != Some(at) {
+                    let (x, y) = (f32::from(at.origin.x), f32::from(at.origin.y));
+                    let (w, h) = (f32::from(at.size.width), f32::from(at.size.height));
+                    let _ = writeln!(out, "at\t{name}\t{x}\t{y}\t{w}\t{h}");
+                }
+            }
+            for name in self
+                .told
+                .keys()
+                .filter(|name| !self.drawn.contains_key(*name))
+            {
+                let _ = writeln!(out, "gone\t{name}");
+            }
+            self.told = std::mem::take(&mut self.drawn);
+        }
+    }
+}
