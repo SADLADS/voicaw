@@ -694,9 +694,13 @@ impl RtcSession {
         };
 
         // Forward events received inside the signaling thread to our rtc channel
-        rtc_events::forward_pc_events(&mut publisher_pc, rtc_emitter.clone());
+        rtc_events::forward_pc_events(
+            &mut publisher_pc,
+            rtc_emitter.clone(),
+            e2ee_manager.clone(),
+        );
         if let Some(ref mut sub_pc) = subscriber_pc {
-            rtc_events::forward_pc_events(sub_pc, rtc_emitter.clone());
+            rtc_events::forward_pc_events(sub_pc, rtc_emitter.clone(), e2ee_manager.clone());
         }
         rtc_events::forward_dc_events(&mut lossy_dc, DataPacketKind::Lossy, rtc_emitter.clone());
         rtc_events::forward_dc_events(&mut reliable_dc, DataPacketKind::Reliable, rtc_emitter);

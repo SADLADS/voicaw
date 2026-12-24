@@ -6,12 +6,9 @@
 
 use std::borrow::Cow;
 use std::fmt;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::{FutureExt, StreamExt};
 use livekit::e2ee::key_provider::{KeyDerivationAlgorithm, KeyProvider, KeyProviderOptions};
-use livekit::e2ee::manager::E2eeManager;
 use livekit::e2ee::{E2eeOptions, EncryptionType};
 use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoding};
 use livekit::track::{LocalAudioTrack, LocalTrack, LocalVideoTrack, RemoteTrack, TrackSource};
@@ -57,7 +54,7 @@ pub struct Call {
 pub struct Events {
     events: UnboundedReceiver<RoomEvent>,
     /// If there's a key: everyone else has to have it too.
-    encryption: Option<E2eeManager>,
+    encrypted: bool,
 }
 
 pub enum Event {
@@ -92,8 +89,7 @@ impl Call {
         let mut options = RoomOptions::default();
         options.encryption = encryption;
         let (room, events) = Room::connect(address, token, options).await?;
-        let encryption = key.map(|_| room.e2ee_manager().clone());
-        Ok((Self { room }, Events { events, encryption }))
+        Ok((Self { room }, Events { events, encrypted: key.is_some() }))
     }
 
     /// Starts sending a voice.
@@ -148,20 +144,13 @@ impl Events {
             match self.events.recv().await {
                 Some(RoomEvent::TrackSubscribed { track, publication, participant }) => {
                     let from = participant.identity().to_string();
-                    if self.encryption.is_some()
-                        && publication.encryption_type() == EncryptionType::None
-                    {
+                    if self.encrypted && publication.encryption_type() == EncryptionType::None {
                         return Event::NotEncrypted { from };
                     }
                     return match track {
                         RemoteTrack::Audio(track) => {
                             let sound = NativeAudioStream::new(track.rtc_track(), RATE as i32, 2);
-                            let who = participant.identity();
-                            let decrypted = self.encryption.as_ref().map(|encryption| {
-                                // Always there. If it wasn't, silence is what's safe.
-                                encryption.decrypted(who, publication.sid()).unwrap_or_default()
-                            });
-                            Event::Sound { from, sound: Sound { sound, decrypted, early: EARLY } }
+                            Event::Sound { from, sound: Sound(sound) }
                         }
                         RemoteTrack::Video(track) => {
                             let pictures = NativeVideoStream::new(track.rtc_track());
@@ -226,32 +215,12 @@ fn copy((from, from_row): (&[u8], usize), (to, to_row): (&mut [u8], usize), widt
 }
 
 /// Someone's sound.
-pub struct Sound {
-    sound: NativeAudioStream,
-    /// In a call, whether any of it was decrypted yet. Packets that come before the decryption is ready are played as
-    /// noise, and so is all that's sent with another key.
-    decrypted: Option<Arc<AtomicBool>>,
-    /// Frames still to be left out once some of it was.
-    early: u32,
-}
-
-/// As long as such packets can wait to be played, before the first that was decrypted.
-const EARLY: u32 = 20;
+pub struct Sound(NativeAudioStream);
 
 impl Sound {
-    /// The next 10 ms, left and right by turns. None when it's over.
+    /// The next 10 ms, left and right by turns. None when it's over. Silent if it's sent with another key.
     pub async fn next(&mut self) -> Option<Cow<'static, [i16]>> {
-        while let Some(decrypted) = &self.decrypted {
-            if decrypted.load(Ordering::Acquire) {
-                if self.early == 0 {
-                    self.decrypted = None;
-                    break;
-                }
-                self.early -= 1;
-            }
-            self.sound.next().await?;
-        }
-        Some(self.sound.next().await?.data)
+        Some(self.0.next().await?.data)
     }
 }
 

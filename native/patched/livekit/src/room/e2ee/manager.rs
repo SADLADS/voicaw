@@ -12,13 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::{
-    collections::HashMap,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-};
+use std::{collections::HashMap, sync::Arc};
 
 use libwebrtc::{
     native::{
@@ -62,8 +56,8 @@ struct ManagerInner {
     enabled: bool,                // Used to enable/disable e2ee
     dc_encryption_enabled: bool,
     frame_cryptors: HashMap<(ParticipantIdentity, TrackSid), FrameCryptor>,
-    /// Voicaw: whether anything of a track was decrypted yet.
-    decrypted: HashMap<(ParticipantIdentity, TrackSid), Arc<AtomicBool>>,
+    /// Voicaw: those of tracks that aren't announced yet, by the track's id.
+    early: HashMap<String, FrameCryptor>,
     data_packet_cryptor: Option<DataPacketCryptor>,
 }
 
@@ -89,7 +83,7 @@ impl E2eeManager {
                 dc_encryption_enabled: options.is_some() && with_dc_encryption,
                 options,
                 frame_cryptors: HashMap::new(),
-                decrypted: HashMap::new(),
+                early: HashMap::new(),
                 data_packet_cryptor,
             })),
             state_changed: Default::default(),
@@ -102,7 +96,7 @@ impl E2eeManager {
             cryptor.set_enabled(false);
         }
         inner.frame_cryptors.clear();
-        inner.decrypted.clear();
+        inner.early.clear();
     }
 
     /// Register to e2ee state changes
@@ -160,17 +154,13 @@ impl E2eeManager {
             return;
         }
 
-        let frame_cryptor = self.setup_rtp_receiver(&identity, receiver);
+        let early = receiver.track().and_then(|track| self.inner.lock().early.remove(&track.id()));
+        let frame_cryptor =
+            early.unwrap_or_else(|| self.setup_rtp_receiver(&identity, receiver));
         if let Some(handler) = packet_trailer_handler.as_ref() {
             frame_cryptor.set_packet_trailer_handler(handler);
         }
-        // Voicaw: told of the first frame that's decrypted, and enabled only now, so that it isn't missed.
-        let decrypted = Arc::new(AtomicBool::new(false));
-        self.setup_cryptor(&frame_cryptor, Some(decrypted.clone()));
-
         let mut inner = self.inner.lock();
-        frame_cryptor.set_enabled(inner.enabled);
-        inner.decrypted.insert((identity.clone(), publication.sid()), decrypted);
         inner.frame_cryptors.insert((identity, publication.sid()), frame_cryptor.clone());
     }
 
@@ -213,27 +203,26 @@ impl E2eeManager {
         if let Some(handler) = packet_trailer_handler.as_ref() {
             frame_cryptor.set_packet_trailer_handler(handler);
         }
-        self.setup_cryptor(&frame_cryptor, None);
+        self.setup_cryptor(&frame_cryptor);
 
         let mut inner = self.inner.lock();
         inner.frame_cryptors.insert((identity, publication.sid()), frame_cryptor.clone());
     }
 
-    /// Voicaw: whether anything of this track was decrypted yet: what's played before isn't sound, but noise.
-    pub fn decrypted(
-        &self,
-        identity: ParticipantIdentity,
-        track: TrackSid,
-    ) -> Option<Arc<AtomicBool>> {
-        self.inner.lock().decrypted.get(&(identity, track)).cloned()
+    /// Voicaw: called as soon as there's a receiver, before anything can come. Attached only when the track is
+    /// announced, as it was, the first packets were decoded while still encrypted: a burst of noise, and then
+    /// the wrong loudness, as the decoder goes by what came before. Only for a key that everyone shares: whose
+    /// track it is isn't known yet, so its state isn't told either.
+    pub(crate) fn on_receiver(&self, receiver: RtpReceiver) {
+        let Some(track) = receiver.track().filter(|_| self.initialized()) else { return };
+        let nobody = ParticipantIdentity(String::new());
+        let cryptor = self.setup_rtp_receiver(&nobody, receiver);
+        self.inner.lock().early.insert(track.id(), cryptor);
     }
 
-    fn setup_cryptor(&self, frame_cryptor: &FrameCryptor, decrypted: Option<Arc<AtomicBool>>) {
+    fn setup_cryptor(&self, frame_cryptor: &FrameCryptor) {
         let state_changed = self.state_changed.clone();
         frame_cryptor.on_state_change(Some(Box::new(move |participant_identity, state| {
-            if let (Some(decrypted), EncryptionState::Ok) = (&decrypted, &state) {
-                decrypted.store(true, Ordering::Release);
-            }
             if let Some(state_changed) = state_changed.lock().as_ref() {
                 state_changed(participant_identity.into(), state);
             }
@@ -329,6 +318,7 @@ impl E2eeManager {
             options.key_provider.handle.clone(),
             receiver,
         );
+        frame_cryptor.set_enabled(inner.enabled);
         frame_cryptor
     }
 
@@ -336,7 +326,6 @@ impl E2eeManager {
         log::debug!("removing frame cryptor for {}", participant_identity);
 
         let mut inner = self.inner.lock();
-        inner.decrypted.remove(&(participant_identity.clone(), track_sid.clone()));
         inner.frame_cryptors.remove(&(participant_identity, track_sid));
     }
 
