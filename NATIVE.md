@@ -54,6 +54,7 @@ it changed to `PARITY.md`.
 ## How it's built
 
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
+  `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
   `voicaw-client` (no interface: formats, encryption, storage,
   requests, websocket, state) and `voicaw-app` (the window, GPUI). `client/core` stays the shared
   crate, used natively here and as WebAssembly by the browser. Nothing in `voicaw-client` may
@@ -142,6 +143,10 @@ only processes you started, by PID.
   - [ ] blocked (Questions, FFmpeg): taking the file apart, decoding, with the graphics card where it can.
   - [ ] blocked (the same): playing in the window: sound and picture together, seeking, pausing, two sizes.
 - [ ] B4 PDF pages drawn natively.
+  - [x] Pages drawn (`native/pdf`, `hayro`) in a process of their own, with the computer's fonts, passwords,
+        and limits on time and memory.
+  - [ ] What's on a page besides its picture: its text and where it is (selecting, finding), links, contents.
+  - [ ] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
       `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
@@ -302,3 +307,9 @@ only processes you started, by PID.
 - 2026-12-24: B3, first part: `attachment`, checked against the 15 cases of `vectors/crypto.mjs` for whole
   files and ranges (damaged, cut short, said to be bigger: refused). Reads 617 MB/s. LiveKit's library
   already has decoders for VP8, VP9, AV1 and Opus in it. The rest waits for the FFmpeg question.
+- 2026-12-24: B4, first part: `native/pdf`. `hayro` (Rust) against PDFium (C++, only run in a sandbox by Chrome)
+  on Mozilla's 1,133 test PDFs, Poppler deciding: each wrong on its own about 20 times, the same speed, and
+  hayro never crashed or hung. So hayro, no library file to bring along. Drawn in a second process, as nothing
+  else can stop a PDF that never finishes: it's ended after 20 seconds or 2 GB. Most open in 2 ms (with the
+  process starting) and draw page 1 in 12 ms, 95 in 100 within 102 ms. `compare/pdf.py` does this again.
+  Known: forms' missing appearances and shapes without one aren't drawn, layers hidden by an expression show.

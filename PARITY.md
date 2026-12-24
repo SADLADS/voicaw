@@ -2503,7 +2503,9 @@ Verify: `npx vitest run src/services/epub/epubCover.test.js`
 
 ### `services/pdf/pdfjs.js`
 
-**missing** · 86 lines · The one place Mozilla's PDF.js is set up (PDF reader in docs/uploads.md).
+**done** · 86 lines · The one place Mozilla's PDF.js is set up (PDF reader in docs/uploads.md).
+
+Native: `native/pdf` (`pdf/tests/pdf.rs`, `compare/pdf.py`).
 
 Needs: `utils/pdf.js`
 
@@ -2511,12 +2513,14 @@ Verify: no test of its own; through `src/components/PdfReader.test.jsx`, `src/se
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Thrown when a PDF needs a password nobody gave ('code' 'password'). | missing | line 31 |
-| Opens a PDF from its bytes (an ArrayBuffer or Uint8Array; PDF.js takes it over). | missing | line 39 |
+| Thrown when a PDF needs a password nobody gave ('code' 'password'). | done | line 31 |
+| Opens a PDF from its bytes (an ArrayBuffer or Uint8Array; PDF.js takes it over). | done | line 39 |
 
 ### `services/pdf/pdfPreview.js`
 
-**missing** · 53 lines · A PDF's first page and its number of pages, worked out on the sender's device when the PDF is attached (useAttachmentDrafts -> readMediaDimensions) and sent beside it: the page as the attachment's thumbnail ('p=', encrypted with the file's key), the count as 'pg=' in its URL.
+**partial** · 53 lines · A PDF's first page and its number of pages, worked out on the sender's device when the PDF is attached (useAttachmentDrafts -> readMediaDimensions) and sent beside it: the page as the attachment's thumbnail ('p=', encrypted with the file's key), the count as 'pg=' in its URL.
+
+Native: `native/pdf` opens and draws; the preview itself comes with attaching files.
 
 Needs: `services/pdf/pdfjs.js`
 
@@ -2527,9 +2531,9 @@ Verify: `npx vitest run src/services/pdf/pdfPreview.test.js`
 | readPdfPreview > gives a PDF's number of pages and its first page, at most 280×400 | missing | unit |
 | readPdfPreview > still counts the pages when the first one cannot be drawn | missing | unit |
 | readPdfPreview > says nothing about a locked, broken or fake PDF | missing | unit |
-| readPdfPreview > opens a hostile PDF like any other, without running anything in it | missing | unit |
-| openPdf > asks for the password, says when it was wrong, and opens with the right one | missing | unit |
-| openPdf > gives up when no password is given | missing | unit |
+| readPdfPreview > opens a hostile PDF like any other, without running anything in it | done | unit |
+| openPdf > asks for the password, says when it was wrong, and opens with the right one | done | unit |
+| openPdf > gives up when no password is given | done | unit |
 
 ### `utils/mediaDimensions.js`
 
@@ -3192,18 +3196,20 @@ Verify: no test of its own; through `src/hooks/useChannel.test.jsx`; on screen t
 
 ### `services/pdf/pdfjsData.js`
 
-**missing** · 48 lines · PDF.js's data files (/pdfjs/&lt;folder>/&lt;file>, vite.config.js 'pdfjsAssets': character maps, standard fonts, colour profiles, image decoders) kept for offline use (PDF reader in docs/uploads.md).
+**n/a** · 48 lines · PDF.js's data files (/pdfjs/&lt;folder>/&lt;file>, vite.config.js 'pdfjsAssets': character maps, standard fonts, colour profiles, image decoders) kept for offline use (PDF reader in docs/uploads.md).
+
+Native: everything needed is in the program.
 
 Verify: `npx vitest run src/services/pdf/pdfjsData.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| isPdfjsDataPath > knows PDF.js's data files and their list, nothing else | missing | unit |
-| keepPdfDataOffline > does nothing without a service worker (the desktop and Android apps have the files) | missing | unit |
-| keepPdfDataOffline > fetches only the files this device has not kept yet, in its version's cache | missing | unit |
-| keepPdfDataOffline > never throws when offline | missing | unit |
-| Fetches every data file this device doesn't have yet, one at a time (they're small), through the service worker, which keeps them. | missing | line 21 |
-| Offline or the like: they're kept as PDFs need them instead, and tried again next time. | missing | line 41 |
+| isPdfjsDataPath > knows PDF.js's data files and their list, nothing else | n/a | unit |
+| keepPdfDataOffline > does nothing without a service worker (the desktop and Android apps have the files) | n/a | unit |
+| keepPdfDataOffline > fetches only the files this device has not kept yet, in its version's cache | n/a | unit |
+| keepPdfDataOffline > never throws when offline | n/a | unit |
+| Fetches every data file this device doesn't have yet, one at a time (they're small), through the service worker, which keeps them. | n/a | line 21 |
+| Offline or the like: they're kept as PDFs need them instead, and tried again next time. | n/a | line 41 |
 
 ### `services/loginCookie.js`
 
