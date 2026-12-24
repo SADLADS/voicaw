@@ -91,6 +91,22 @@ The host has 4 cores and 16 GB shared with other work: `-j 3`, `nice`, one build
 build profile while working (no LTO), and clear out old `target/` folders of this project. Stop
 only processes you started, by PID.
 
+## Speed and tidiness
+
+- A1 also makes `native/bench.sh`, and later steps add to it: start to first frame, start to a
+  usable chat, opening a chat, a key press to it showing, scrolling 10,000 messages, search, memory
+  at rest and after an hour's use, processor use when idle (should be about none). Results go in
+  `native/BENCH.md` with the commit.
+- Run it at the end of every step. **More than 10% worse than the best so far: find out why and fix
+  it before the next step**, or write in the Log why it's worth it.
+- Measure before making something complicated for speed; take the simplest design that's fast.
+- No shortcuts left behind: no `TODO`, stand-in, copied code, dead code or switched-off test in a
+  ticked step. If something has to wait, it's an unticked line under Steps.
+- **At the end of each section (A to E), a review step** before the next one: reread the section's
+  code as a whole, simplify it, remove what's unused (crates too), fix weak structure while it's
+  still cheap, check every test and measurement again, and write what was found in the Log.
+- After D5 and at the end of E, the user runs it on their PC: the server can't show real smoothness.
+
 ## Steps
 
 ### A. Ground
