@@ -43,6 +43,12 @@ fn network() -> &'static Runtime {
     &NETWORK
 }
 
+/// Holds this thread up until it's done: one that may be.
+#[cfg(target_os = "linux")]
+pub(crate) fn wait_for<T>(work: impl Future<Output = T>) -> T {
+    network().block_on(work)
+}
+
 /// Runs what would hold a thread up on one of its own.
 pub(crate) async fn heavy<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     network().spawn_blocking(work).await.unwrap_or_else(|stopped| {

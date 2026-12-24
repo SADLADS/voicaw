@@ -30,11 +30,18 @@ url.workspace = true
 voicaw-core.workspace = true
 zeroize.workspace = true
 
-[build-dependencies]
-serde_json.workspace = true
-
 [dev-dependencies]
 futures.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# As GPUI has it.
+oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[build-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

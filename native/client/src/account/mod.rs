@@ -17,7 +17,7 @@ use crate::server::{Failure, Login, Server, heavy};
 pub const SHORTEST_PASSWORD: usize = 10;
 
 /// Somebody who's logged in.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Account {
     pub id: i64,
     pub username: String,

@@ -8785,6 +8785,7 @@ dependencies = [
  "icu_properties",
  "icu_provider",
  "icu_segmenter",
+ "oo7",
  "opaque-ke",
  "p256",
  "regex",
@@ -8798,6 +8799,7 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "voicaw-core",
+ "windows 0.62.2",
  "zeroize",
 ]
 

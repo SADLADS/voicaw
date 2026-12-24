@@ -296,7 +296,9 @@ fn post_quantum(made: &mut Made, ann: &Person, bob: &Person) {
     });
     let mut keys = whole(&ann.backup);
     keys["private"]["pq"] = json.clone();
-    let secrets = PostQuantumSecrets::of(&Backup::of(keys.to_string()).unwrap()).unwrap().unwrap();
+    let secrets = PostQuantumSecrets::of(&Backup::from_json(keys.to_string().into()).unwrap())
+        .unwrap()
+        .unwrap();
     let public = secrets.public().unwrap();
     let input = json!({
         "identityKey": ann.keys.identity, "kemKey": public.kem, "sigKeyHash": public.signing_hash,

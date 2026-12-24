@@ -107,7 +107,7 @@ impl EncryptionKey {
 
 /// An account's keys as they're kept in its backups. Whatever else a newer app put in is kept with them.
 #[derive(Clone)]
-pub struct Backup(pub(super) Zeroizing<String>);
+pub struct Backup(Zeroizing<String>);
 
 impl Backup {
     /// Keys for a new account.
@@ -187,11 +187,16 @@ impl Backup {
         let mut sealed = super::decode_exact::<12>(backup.text("iv")?)?.to_vec();
         sealed.append(&mut decode(backup.text("ct")?)?);
         let json = String::from_utf8(key.open(purpose, sealed)?).map_err(|_| Refused)?;
-        Self::of(json)
+        Self::from_json(Zeroizing::new(json))
     }
 
-    pub(super) fn of(json: String) -> Result<Self> {
-        let backup = Self(Zeroizing::new(json));
+    /// To keep, encrypted: all of it.
+    pub(crate) fn json(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn from_json(json: Zeroizing<String>) -> Result<Self> {
+        let backup = Self(json);
         backup.read()?;
         Ok(backup)
     }

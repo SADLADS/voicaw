@@ -60,7 +60,7 @@ impl<'a> Input<'a> {
 }
 
 pub(super) fn whole(backup: &Backup) -> Value {
-    serde_json::from_str(&backup.0).unwrap()
+    serde_json::from_str(backup.json()).unwrap()
 }
 
 /// `signed`, `verified`, as today's app has it.
@@ -86,7 +86,7 @@ fn secrets(name: &str, given: &str) -> Result<PostQuantumSecrets> {
 }
 
 fn secrets_in(keys: &Value) -> Result<Option<PostQuantumSecrets>> {
-    PostQuantumSecrets::of(&Backup::of(keys.to_string())?)
+    PostQuantumSecrets::of(&Backup::from_json(keys.to_string().into())?)
 }
 
 /// What this app answers to a case. None: those of attachments' pieces, which `attachment/tests.rs` answers.

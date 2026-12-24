@@ -177,8 +177,8 @@ only processes you started, by PID.
 
 ### C. Without a window: `voicaw-client`
 - [x] C1 Formats and encryption (PARITY phase 2), passing every vector.
-- [ ] C2 Registering and logging in with OPAQUE, two-factor, the login kept safely.
-- [ ] C3 Keys kept on this device (Answered, below).
+- [x] C2 Registering and logging in with OPAQUE, two-factor, the login kept safely.
+- [x] C3 Keys kept on this device (Answered, below).
 - [ ] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
 - [ ] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
 - [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings
@@ -238,6 +238,11 @@ only processes you started, by PID.
 - Found in today's app: `™` (and maybe other plain signs Twemoji draws in dark ink) is nearly
   invisible on the dark themes, because the emoji font draws it. Should both apps show it as
   ordinary text? The native app does as today's until then.
+
+- **How Settings → Devices names the native app.** Today's app takes the name from what a device says it is, and only
+  knows `Electron/` as "Desktop app on ...". The native app says `VoicawDesktop/1.0 (Linux)`, honestly, so it's listed as
+  just "Linux" or "Windows" until one line of `client/src/utils/deviceName.js` knows it too. Is that line all right in the
+  release that brings the native app? (Holds nothing up.)
 
 ## Answered
 
@@ -485,3 +490,12 @@ only processes you started, by PID.
   `windows/overlay.ps1` failed,
   by mistakes in the checks: the overlay's counted another text (the game had got its clicks), the other used `FindText`,
   which AccessKit hasn't; it goes by words now, as Narrator does. Writing into the box works on Windows.
+- 2026-12-24: C2 and C3: `client/src/server/` (which server, requests on one network thread with `reqwest`, renewed
+  logins, failures in today's words), `client/src/account/` (login, two-factor, sign-up, recovery, new password and code,
+  deletion, logging out) and `client/src/device/` (the login and the keys in one encrypted file, whose key Windows or the
+  Linux keyring holds, else a file only the person can read). Tested against a throwaway server with today's app as the
+  other device, and with GNOME's keyring on a bus of its own; KDE's and KeePassXC's weren't tried. A keyring that's never
+  answered holds nobody up for more than 10 s, once. One that's locked later isn't taken for lost: for D2, the login page
+  says so and offers trying again, or logging in afresh (`Device::start_again`); whoever starts the app keeps every
+  renewed login (`Server::logins`). Making a connection takes 3 ms, for the system's certificates: not on the window's
+  thread, nor before the first picture.
