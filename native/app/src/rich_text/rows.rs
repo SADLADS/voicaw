@@ -1,0 +1,340 @@
+//! A paragraph's rows for one width, and where what's in reading order is seen on them.
+
+use std::{ops::Range, rc::Rc};
+
+use gpui::{
+    App, Bounds, Hsla, Pixels, Point, ShapedLine, Size, StrikethroughStyle, UnderlineStyle, Window,
+    point, px, size,
+};
+
+use voicaw_client::segment::wrap;
+
+use super::{
+    Backdrop, Baseline, Letters, Paragraph, Spot,
+    shape::{Piece, Shape, Stretch, is_space},
+};
+
+/// The rows, for one width.
+pub struct Layout {
+    width: f32,
+    pub size: Size<Pixels>,
+    pub rows: Vec<Row>,
+}
+
+pub struct Row {
+    pub range: Range<usize>,
+    pub top: Pixels,
+    pub height: Pixels,
+    /// How far down the baseline is.
+    pub above: Pixels,
+    /// Where each character starts, and the end of the row, in reading order.
+    pub stops: Vec<(usize, Pixels)>,
+    /// Where that's seen: its parts, in reading order.
+    pub seen: Vec<Run>,
+    pub backdrops: Vec<(Bounds<Pixels>, Hsla, Pixels)>,
+    pub texts: Vec<(Point<Pixels>, ShapedLine)>,
+    /// Lines under and through text that goes back, which GPUI would draw beside it.
+    pub lines: Vec<(Point<Pixels>, Pixels, UnderlineStyle)>,
+    pub objects: Vec<(usize, Point<Pixels>)>,
+}
+
+/// A part of a row that's seen in one piece.
+pub struct Run {
+    /// In reading order, from the row's start.
+    from: Pixels,
+    to: Pixels,
+    /// Where its left side is seen.
+    left: Pixels,
+    pub goes_back: bool,
+}
+
+impl Run {
+    /// Where `x`, which is in it, is seen; or the other way.
+    fn turn(&self, x: Pixels, from: Pixels, to: Pixels) -> Pixels {
+        if self.goes_back { to + self.to - self.from - (x - from) } else { to + x - from }
+    }
+
+    fn seen(&self, x: Pixels) -> Pixels {
+        self.turn(x, self.from, self.left)
+    }
+
+    pub fn read(&self, x: Pixels) -> Pixels {
+        self.turn(x, self.left, self.from)
+    }
+}
+
+impl Paragraph {
+    /// Where the parts of `row` are seen. `left`: where it starts on the endless row.
+    fn seen(&self, row: &Range<usize>, left: f32, right: f32, shape: &Shape) -> Vec<Run> {
+        let whole = Run { from: px(0.), to: px(right - left), left: px(0.), goes_back: false };
+        let Some(directions) = &self.directions else { return vec![whole] };
+        let words = row.start + self.text[row.clone()].trim_end_matches(is_space).len();
+        let pieces = shape.pieces.iter().map(|(range, _)| range);
+        let pieces = pieces.filter(|range| range.start < row.end && range.end > row.start);
+        let starts: Vec<usize> = pieces.map(|range| range.start.max(row.start)).collect();
+        let x_at = |at: usize| {
+            px(shape.x_at(at) - f32::from(self.padding_at(at, |range| range.start)) - left)
+        };
+        let mut runs: Vec<Run> = (0..starts.len())
+            .map(|i| Run {
+                from: x_at(starts[i]),
+                to: starts.get(i + 1).map_or(whole.to, |next| x_at(*next)),
+                left: px(0.),
+                goes_back: starts[i] < words && directions.goes_back(starts[i]),
+            })
+            .collect();
+        let levels: Vec<_> = starts.iter().map(|at| (*at < words).then_some(*at)).collect();
+        let mut left = px(0.);
+        for i in directions.seen(&levels) {
+            runs[i].left = left;
+            left += runs[i].to - runs[i].from;
+        }
+        runs
+    }
+
+    pub fn lay_out(
+        &self,
+        shape: &Shape,
+        width: Option<Pixels>,
+        window: &Window,
+        cx: &App,
+    ) -> Rc<Layout> {
+        // Whatever is wider than the text comes to the same.
+        let width = width.map_or(shape.end, |width| f32::from(width).min(shape.end));
+        if let Some(layout) = &self.worked.borrow().layout
+            && (layout.width - width).abs() < f32::EPSILON
+        {
+            return layout.clone();
+        }
+        let mut starts = vec![0];
+        starts.extend(wrap(&shape.places, shape.end, &self.breaks, width));
+        starts.push(self.text.len());
+        let base = Baseline::new(&self.main, self.line_height, cx);
+        let mut rows = Vec::with_capacity(starts.len() - 1);
+        let mut pieces = shape.pieces.iter().peekable();
+        // The rest of a text that goes on over several rows.
+        let mut cursor = None;
+        let mut top = px(0.);
+        for ends in starts.windows(2) {
+            let (start, end) = (ends[0], ends[1]);
+            let left = shape.x_at(start) - f32::from(self.padding_at(start, |range| range.start));
+            let right = shape.x_at(end);
+            let seen = self.seen(&(start..end), left, right, shape);
+            let mut baseline = base;
+            let mut texts = Vec::new();
+            // Which of them go back, and what they were shaped from.
+            let mut backwards = Vec::new();
+            let mut objects = Vec::new();
+            while let Some((range, piece)) = pieces.peek() {
+                if range.start >= end && !range.is_empty() {
+                    break;
+                }
+                let on_row = range.start.max(start)..range.end.min(end);
+                let x = px(shape.x_at(on_row.start) - left);
+                match piece {
+                    Piece::Object(index) => {
+                        if let Some(object) = shape.objects.get(*index) {
+                            let above = object.size.height - object.below;
+                            baseline.above = baseline.above.max(above);
+                            baseline.below = baseline.below.max(object.below);
+                            let x = left_of(&seen, x, object.size.width);
+                            objects.push((*index, point(x, px(0.) - above)));
+                        }
+                    }
+                    Piece::Text(stretch) if stretch.goes_back => {
+                        let whole = on_row == *range;
+                        // Or it's a word that's wider than a row.
+                        let part = (!whole).then(|| {
+                            let (size, runs) = self.runs(on_row.clone(), cx);
+                            Rc::new(Stretch::new(&self.text[on_row], true, size, runs, window))
+                        });
+                        let part = part.as_ref().unwrap_or(stretch);
+                        let x = left_of(&seen, x, part.line.width());
+                        backwards.push((texts.len(), part.clone()));
+                        texts.push((point(x, px(0.)), part.line.clone()));
+                    }
+                    Piece::Text(stretch) => {
+                        let cursor = cursor.get_or_insert_with(|| stretch.line.cursor());
+                        let line = cursor.take_until(on_row.end - range.start);
+                        texts.push((point(left_of(&seen, x, line.width()), px(0.)), line));
+                    }
+                }
+                if range.end > end {
+                    break;
+                }
+                cursor = None;
+                pieces.next();
+            }
+            let height = baseline.above + baseline.below;
+            for (at, line) in &mut texts {
+                // `paint` puts each font in the middle of the row; they share a baseline.
+                at.y = top + baseline.above - (height + line.ascent - line.descent) / 2.;
+            }
+            let lines = backwards.iter().flat_map(|(index, stretch)| {
+                let (at, line) = &texts[*index];
+                lines_of(stretch, height)
+                    .map(|(down, style)| (point(at.x, at.y + down), line.width(), style))
+            });
+            let lines = lines.collect();
+            for (_, at) in &mut objects {
+                at.y += top + baseline.above;
+            }
+            let row = start..end;
+            let backdrops = self.backdrops.iter().flat_map(|one| {
+                let there = self.backdrop_in(one, &row, shape, cx);
+                let there = there.into_iter().flat_map(|(from, to, up, down)| {
+                    let (from, to) = (px(from - left), px(to.min(right) - left));
+                    let (up, down) = (top + baseline.above - up, top + baseline.above + down);
+                    spans(&seen, from, to).into_iter().map(move |(left, right)| {
+                        Bounds::from_corners(point(left, up), point(right, down))
+                    })
+                });
+                there.map(|bounds| (bounds, one.colour, one.radius))
+            });
+            let backdrops = backdrops.collect();
+            let places = shape.places.iter().filter(|place| row.contains(&place.at));
+            let stops = places.map(|place| (place.at, px(place.x - left)));
+            let stops = stops.chain([(end, px(right - left))]).collect();
+            let above = baseline.above;
+            rows.push(Row {
+                range: row,
+                top,
+                height,
+                above,
+                stops,
+                seen,
+                backdrops,
+                texts,
+                lines,
+                objects,
+            });
+            top += height;
+        }
+        // A pixel more than it may be, so that rounding never makes it wrap.
+        let size = size(px(width).ceil(), top);
+        let layout = Rc::new(Layout { width, size, rows });
+        self.worked.borrow_mut().layout = Some(layout.clone());
+        layout
+    }
+
+    /// Where it's on this row: left, right (on the endless row), and up and down from the baseline.
+    fn backdrop_in(
+        &self,
+        backdrop: &Backdrop,
+        row: &Range<usize>,
+        shape: &Shape,
+        cx: &App,
+    ) -> Option<(f32, f32, Pixels, Pixels)> {
+        let start = backdrop.range.start.max(row.start);
+        let end = backdrop.range.end.min(row.end);
+        if start >= end {
+            return None;
+        }
+        let starts_here = start == backdrop.range.start;
+        let padding = if starts_here { backdrop.padding.width } else { px(0.) };
+        let letters = Letters::new(self.look_at(start), cx);
+        let up = letters.ascent + backdrop.padding.height;
+        let down = letters.descent + backdrop.padding.height;
+        // Its padding at the end is already in where the next character is.
+        Some((shape.x_at(start) - f32::from(padding), shape.x_at(end), up, down))
+    }
+}
+
+impl Layout {
+    pub fn row_of(&self, spot: Spot) -> usize {
+        let row = self.rows.iter().rposition(|row| row.range.start <= spot.at).unwrap_or(0);
+        if spot.at_row_end && row > 0 && self.rows[row].range.start == spot.at {
+            row - 1
+        } else {
+            row
+        }
+    }
+
+    pub fn row_end(&self, row: usize) -> Option<Spot> {
+        let end = self.rows.get(row)?.range.end;
+        Some(Spot { at: end, at_row_end: row + 1 < self.rows.len() })
+    }
+
+    pub(super) fn cursor(&self, spot: Spot, letters: Letters) -> Option<Bounds<Pixels>> {
+        let row = &self.rows[self.row_of(spot)];
+        // Inside the row, however far its spaces stick out.
+        let x = row.seen(row.x_at(spot.at)?).min(px(self.width));
+        let top = row.top + row.above - letters.ascent;
+        Some(Bounds::new(point(x, top), size(px(1.), letters.ascent + letters.descent)))
+    }
+}
+
+impl Row {
+    /// Where a place that's `x` along the row in reading order is seen.
+    fn seen(&self, x: Pixels) -> Pixels {
+        let run = self.seen.iter().find(|run| x < run.to).or(self.seen.last());
+        run.map_or(x, |run| run.seen(x))
+    }
+
+    /// How far along the row in reading order what's seen at `x` is.
+    pub fn read(&self, x: Pixels) -> Pixels {
+        let right = |run: &Run| run.left + run.to - run.from;
+        let on = self.seen.iter().find(|run| run.left <= x && x < right(run));
+        match on {
+            Some(run) => run.read(x),
+            None if x < px(0.) => px(0.),
+            // Past everything is the row's end.
+            None => self.stops.last().map_or(x, |(_, end)| x.max(*end)),
+        }
+    }
+
+    /// In reading order.
+    pub fn x_at(&self, at: usize) -> Option<Pixels> {
+        let found = self.stops.partition_point(|(stop, _)| *stop < at);
+        self.stops.get(found).map(|(_, x)| *x)
+    }
+}
+
+/// The lines under and through a stretch, and how far down each is in a row of `height`: where GPUI has them.
+fn lines_of(
+    stretch: &Stretch,
+    height: Pixels,
+) -> impl Iterator<Item = (Pixels, UnderlineStyle)> + use<> {
+    let (ascent, descent) = (stretch.line.ascent, stretch.line.descent);
+    let baseline = (height - ascent - descent) / 2. + ascent;
+    // It's all of one look.
+    let run = stretch.runs.first();
+    let under = run.and_then(|run| run.underline);
+    let through = run.and_then(|run| run.strikethrough);
+    let under = under.map(|style| (gpui::underline_y_offset(height, ascent, descent), style));
+    let through = through.map(|StrikethroughStyle { thickness, color }| {
+        ((ascent * 0.5 + baseline) * 0.5, UnderlineStyle { thickness, color, wavy: false })
+    });
+    under.into_iter().chain(through)
+}
+
+/// The left side of something `width` wide that starts at `x` in reading order.
+fn left_of(seen: &[Run], x: Pixels, width: Pixels) -> Pixels {
+    // Rounding may put it a little before its run.
+    const SLACK: Pixels = px(0.01);
+    let run = seen.iter().find(|run| x + SLACK < run.to).or(seen.last());
+    // A part of a word can be wider than its share of the whole: then it goes on to the right.
+    run.map_or(
+        x,
+        |run| {
+            if run.goes_back { (run.seen(x) - width).max(run.left) } else { run.seen(x) }
+        },
+    )
+}
+
+/// Where what's between two places in reading order is seen: from left to right, as few as it can be.
+pub fn spans(seen: &[Run], from: Pixels, to: Pixels) -> Vec<(Pixels, Pixels)> {
+    const SLACK: Pixels = px(0.01);
+    let parts = seen.iter().filter(|run| from.max(run.from) < to.min(run.to));
+    let ends = parts.map(|run| (run.seen(from.max(run.from)), run.seen(to.min(run.to))));
+    let mut spans: Vec<_> = ends.map(|(a, b)| (a.min(b), a.max(b))).collect();
+    spans.sort_by(|a, b| f32::from(a.0).total_cmp(&b.0.into()));
+    spans.dedup_by(|next, last| {
+        let touch = next.0 <= last.1 + SLACK;
+        if touch {
+            last.1 = last.1.max(next.1);
+        }
+        touch
+    });
+    spans
+}

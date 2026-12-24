@@ -466,3 +466,10 @@ only processes you started, by PID.
   again). GPUI's timer ran at the screen's rate for as long as a window showed; now only while a frame's wanted, and
   the first after a pause comes at once. The polling also hid that a graphics driver's threads can take our events
   from the shared connection: it has its own now. `bench.py`: 0.0% idle.
+- 2026-12-24: review of B. Reread it all. `rich_text.rs` had grown to 1,100 lines doing three things: it's now
+  `rich_text/` (the paragraph, `shape`, `rows`, `drawing`), nothing else changed. A format written twice and a needless
+  `Rc` gone; no crate unused, no switched-off test. Idle, one thread of 40 still wakes: D-Bus's (`blocking`), twice a
+  second for 0.1 ms, which only our own copy of that crate could change: not worth one. Pictures of a PDF that aren't
+  shown any more leave the graphics card by GPUI's own limit (64 MB). Every check again: `check.sh`, Windows build,
+  `box.mjs`, `spoken.mjs`, `driven.mjs`, `texts.mjs`, `video.mjs`, `desktop.py`. Only GitHub's Windows run of the
+  message box's screen reader check and of the overlay is still to come.

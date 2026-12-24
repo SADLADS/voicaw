@@ -39,6 +39,7 @@ enum Said {
 /// One that's being shown to us, one that's waiting for its turn, and one to spare: without room, Windows
 /// leaves changes out, and the last one has to be seen.
 const WAITING: i32 = 3;
+const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
 /// A picture that doesn't change is given again this often, for those who've just started watching.
 const AGAIN: Duration = Duration::from_secs(1);
 /// How long the end may take.
@@ -111,9 +112,8 @@ impl Watch {
         let device: IDirect3DDevice =
             unsafe { CreateDirect3D11DeviceFromDXGIDevice(&shared) }?.cast()?;
         let size = item.Size()?;
-        let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
         let frames =
-            Direct3D11CaptureFramePool::CreateFreeThreaded(&device, format, WAITING, size)?;
+            Direct3D11CaptureFramePool::CreateFreeThreaded(&device, FORMAT, WAITING, size)?;
         frames.FrameArrived(&TypedEventHandler::new(move |_, _| {
             let _ = says.send(Said::Changed);
             Ok(())
@@ -189,8 +189,7 @@ impl Watch {
         let size = SizeInt32 { Width: size.Width.max(1), Height: size.Height.max(1) };
         if size != self.size {
             self.size = size;
-            let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
-            self.frames.Recreate(&self.device, format, WAITING, size)?;
+            self.frames.Recreate(&self.device, FORMAT, WAITING, size)?;
         }
         Ok(())
     }

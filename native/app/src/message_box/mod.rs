@@ -66,12 +66,11 @@ struct ShownLine {
 }
 
 /// What dragging the mouse selects by, and what was selected first.
-#[derive(Clone)]
 struct Selecting {
     by: Unit,
     first: Range<usize>,
     mouse: Point<Pixels>,
-    _scrolling: Rc<Task<()>>,
+    _scrolling: Task<()>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -574,12 +573,8 @@ impl MessageBox {
                 }
             }
         });
-        let selecting = Selecting {
-            by,
-            first: first.clone(),
-            mouse: event.position,
-            _scrolling: Rc::new(scrolling),
-        };
+        let selecting =
+            Selecting { by, first: first.clone(), mouse: event.position, _scrolling: scrolling };
         self.selecting = Some(selecting);
         self.editor.stop_composing();
         self.editor
