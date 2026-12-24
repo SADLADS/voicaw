@@ -1,9 +1,10 @@
 #!/bin/bash
 # Does the Windows code compile, and is clippy happy with it? Quick, in Docker, nothing that can be
 # run: the real .exe is built, tested and started by GitHub (.github/workflows/native-windows.yml).
+# Without voicaw-call, whose library is only made for Microsoft's compiler: GitHub's too.
 #   check-windows.sh [other cargo command, such as: build --release -p voicaw-sound --example room]
 set -euo pipefail
-[ $# -gt 0 ] || set -- clippy --workspace --locked -- -D warnings
+[ $# -gt 0 ] || set -- clippy --workspace --exclude voicaw-call --locked -- -D warnings
 # The target goes before what's for clippy itself.
 command=$1
 shift

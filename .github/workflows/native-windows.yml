@@ -68,6 +68,14 @@ jobs:
       - name: Install a pretend sound card
         timeout-minutes: 5
         run: ./windows/sound-card.ps1
+      # For call/tests, on this machine only.
+      - name: Get a LiveKit server
+        run: |
+          $file = "$env:RUNNER_TEMP\livekit.zip"
+          Invoke-WebRequest https://github.com/livekit/livekit/releases/download/v1.13.7/livekit_1.13.7_windows_amd64.zip -OutFile $file
+          if ((Get-FileHash $file).Hash -ne 'e539e7d2f75807b9c9202cd2a0bf2cb3d52fc4c52978a6953e0f47bc339fe77f') { throw 'Another file' }
+          Expand-Archive $file "$env:RUNNER_TEMP\livekit"
+          "VOICAW_LIVEKIT=$env:RUNNER_TEMP\livekit\livekit-server.exe" >> $env:GITHUB_ENV
       # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
       - run: cargo test --workspace --locked --release
       - run: cargo build --workspace --locked --release

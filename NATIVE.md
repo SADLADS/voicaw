@@ -203,6 +203,10 @@ only processes you started, by PID.
       over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
       all around it (bar, contents, password, the place it was left).
 - [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
+      `native/call` joins, sends and receives, and says `NotEncrypted` when someone in a call sends without its key: the
+      call is to be left then, as `onUnencrypted` does in `voiceClient.js`. Once the app itself uses it,
+      `check-windows.sh` can't compile the app any more (LiveKit's library is only for Microsoft's compiler): it needs
+      another way by then. Still to do in it: cameras, muting, who's speaking, which size of a picture to receive.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
 - [ ] E4 Guilds: events, lists, documents (phase 11).
 - [ ] E5 Settings, admin and developer pages (phase 13).
@@ -415,3 +419,16 @@ only processes you started, by PID.
   smaller and into the colours a call sends, so that a 4K screen shared as 1080p costs 3 MB a picture to fetch, not
   33 (WebRTC's own capturer fetches it whole and does the rest on the processor). A picture that doesn't change
   comes once a second. On Windows 10 a shared screen has Windows' yellow line round it, which only the sharer sees.
+- 2026-12-24: B6, third part: `native/call`, LiveKit's library (0.15) in one program with GPUI
+  (`app/tests/one_program.rs`). It needs Clang 21 on Linux, which `call/clang/fetch.sh` puts in `target/`; on Windows the whole
+  program has the C library inside it (`.cargo/config.toml`). The library **trusted the server about encryption**: one
+  that answers "your voice isn't encrypted" got it unencrypted, and one that says so of others could play its own
+  sound to everyone. Tried with a server that lies (`call/tests/call.rs`): it heard the whole voice, and with our changed copy
+  (`patched/README.md`) only noise. Today's app isn't affected: LiveKit's JavaScript library doesn't ask the server
+  about what's sent, and `voiceClient.js` refuses what comes unencrypted. Encrypted packets that come before their
+  decryption is ready were played as a short burst of noise, now and then a loud one, so nobody's heard until some of
+  theirs was decrypted, and 0.2 seconds more (22 joins of a voice that just began: clear noise in three before, none
+  after). With a wrong key that's never.
+  On GitHub the screen part ran for the first time: pictures and sizes were right, but it wasn't told that a window
+  was closed (Windows' event needs a thread with windows' messages), so it now looks for itself, only when no
+  picture comes.

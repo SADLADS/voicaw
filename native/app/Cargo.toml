@@ -36,6 +36,8 @@ voicaw-sound.workspace = true
 voicaw-video.workspace = true
 
 [dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
+voicaw-call = { path = "../call" }
 serde_json.workspace = true
 
 [build-dependencies]

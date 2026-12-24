@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{
-    Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
+    Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureSession,
 };
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
@@ -33,8 +33,6 @@ pub struct Sharing {
 
 enum Said {
     Changed,
-    /// The window was closed, or the screen's gone.
-    Closed,
     Stop,
 }
 
@@ -85,13 +83,12 @@ impl Drop for Sharing {
 }
 
 struct Watch {
+    what: Id,
     drawing: Drawing,
     device: IDirect3DDevice,
     quality: Quality,
     frames: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
-    /// Being told ends with it.
-    _item: GraphicsCaptureItem,
     /// Of the textures.
     size: SizeInt32,
 }
@@ -117,11 +114,6 @@ impl Watch {
         let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
         let frames =
             Direct3D11CaptureFramePool::CreateFreeThreaded(&device, format, WAITING, size)?;
-        let closed = says.clone();
-        item.Closed(&TypedEventHandler::new(move |_, _| {
-            let _ = closed.send(Said::Closed);
-            Ok(())
-        }))?;
         frames.FrameArrived(&TypedEventHandler::new(move |_, _| {
             let _ = says.send(Said::Changed);
             Ok(())
@@ -130,7 +122,7 @@ impl Watch {
         // The yellow line round it, which older ones than Windows 11 always have.
         let _ = session.SetIsBorderRequired(false);
         session.StartCapture()?;
-        Ok(Self { drawing, device, quality, frames, session, _item: item, size })
+        Ok(Self { what, drawing, device, quality, frames, session, size })
     }
 
     fn run(
@@ -152,7 +144,11 @@ impl Watch {
                         newest = Some(frame);
                     }
                 }
-                Ok(Said::Closed | Said::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                Ok(Said::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                    return Ok(());
+                }
+                // Windows has an event for this too, but not for a thread that doesn't hear windows' messages.
+                Err(RecvTimeoutError::Timeout) if newest.is_none() && !self.what.is_there() => {
                     return Ok(());
                 }
                 Err(RecvTimeoutError::Timeout) => {}

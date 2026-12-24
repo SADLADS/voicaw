@@ -2,7 +2,7 @@
 [workspace]
 exclude = ["patched"]
 resolver = "3"
-members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "decoder", "app"]
+members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "call", "decoder", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -89,4 +89,5 @@ strip = "symbols"
 # Our own copies, for what isn't fixed there yet: see patched/README.md.
 [patch.crates-io]
 gpui_platform_linux = { path = "patched/gpui_platform_linux" }
+livekit = { path = "patched/livekit" }
 pulseaudio = { path = "patched/pulseaudio" }

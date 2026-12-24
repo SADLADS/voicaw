@@ -1,0 +1,20 @@
+[package]
+name = "voicaw-call"
+description = "Calls: joining one through LiveKit, end-to-end encrypted, sending and receiving sound and pictures"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+livekit = { version = "0.15", default-features = false, features = ["native", "rustls-tls-native-roots"] }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+base64 = "0.23"
+hmac = "0.13"
+sha2.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,4 @@
+# LiveKit's library is made for the C library that's put into the program, so all of it has to be. Nobody needs
+# Microsoft's "Visual C++ Redistributable" installed, then.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

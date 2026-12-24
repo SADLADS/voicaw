@@ -12,7 +12,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, MONITORINFOF_PRIMARY, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, MONITORINFOF_PRIMARY,
+    WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, factory};
 
@@ -97,6 +98,16 @@ fn window(window: HWND) -> Option<Source> {
 }
 
 impl Id {
+    pub(crate) fn is_there(self) -> bool {
+        let mut about =
+            MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        match self {
+            Self::Screen(id) => unsafe { GetMonitorInfoW(HMONITOR(id as *mut _), &mut about) },
+            Self::Window(id) => unsafe { IsWindow(Some(HWND(id as *mut _))) },
+        }
+        .as_bool()
+    }
+
     pub(crate) fn item(self) -> Result<GraphicsCaptureItem, Error> {
         let make = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         let item = match self {
