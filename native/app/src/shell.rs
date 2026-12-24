@@ -202,7 +202,7 @@ fn first_place(cx: &App) -> Bounds<gpui::Pixels> {
     Bounds::centered(None, wanted.min(&room), cx)
 }
 
-fn system_window(window: &Window) -> Option<SystemWindow> {
+pub(crate) fn system_window(window: &Window) -> Option<SystemWindow> {
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
         #[cfg(target_os = "linux")]
         RawWindowHandle::Xcb(window) => Some(SystemWindow::X11(window.window.get())),

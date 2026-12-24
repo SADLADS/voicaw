@@ -168,8 +168,9 @@ only processes you started, by PID.
   - [x] Screen readers: GPUI has AccessKit, and the message box tells of itself (`app/src/message_box/spoken.rs`).
         Every control made from now on gets a role and a name (`.role`, `.aria_label`), and a message its text.
   - [ ] The same on Windows (`windows/spoken.ps1`), on GitHub.
-  - [ ] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused (`PopUp`
-        windows are above others; GPUI has no `set_input_region` on X11 or Windows).
+  - [x] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused; unlocked
+        it's another window over the whole screen (`app/src/overlay.rs`, `desktop/src/over.rs`, `compare/overlay.py`).
+  - [ ] The same on Windows (`windows/overlay.ps1`), on GitHub.
   - [ ] An input method on X11 that fails or restarts later is never used again (gpui#124), and GPUI's reader of its
         text can crash (gpui#831).
   - [ ] On X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
@@ -454,3 +455,9 @@ only processes you started, by PID.
   cursor, select, write) is done. Nothing of it is worked out while no screen reader is there. Checked over the
   accessibility bus as Orca does (`compare/spoken.mjs`), not with Orca speaking. Rows with right-to-left text don't tell
   where each letter is, only the text and the cursor.
+- 2026-12-24: B7, the overlay's windows. Checked on Xfce (X11) and Sway (Wayland, the first time the app ran on it)
+  over a window that fills the screen. A window is only shown once clicks go through it, and the keyboard goes back to
+  the game before the unlocked one is closed: otherwise a click came to us now and then, and Xfce left nobody with the
+  keyboard. On Wayland it needs layer-shell, which GNOME hasn't: no overlay there. For E6: on X11 GPUI's display is
+  all the screens together, so the game's own screen has to be looked up. Found on the way: on X11 a window that was
+  maximised or full-screen didn't open so again (fixed in the patched copy, checked by `compare/desktop.py`).

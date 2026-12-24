@@ -230,6 +230,13 @@ def shell():
     time.sleep(.5)
     if app.poll() is not None or place() != there:
         sys.exit(f'FAIL it was at {there}, and is at {place()}')
+    maximised = lambda: 'MAXIMIZED_VERT' in ask('xprop', '-id', window() or 'none', '_NET_WM_STATE')
+    ask('xdotool', 'key', 'alt+F10')
+    until("it's maximised", maximised)
+    ask('xdotool', 'key', 'alt+F4')
+    until('closes so', lambda: not window())
+    icon('1')
+    until('and opens so', lambda: window() and maximised())
     icon('3')
     time.sleep(1)
     ask('xdotool', 'mousemove', '45', '642', 'click', '1')

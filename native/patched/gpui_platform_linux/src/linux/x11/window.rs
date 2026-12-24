@@ -292,6 +292,8 @@ pub struct X11WindowState {
     pub handle: AnyWindowHandle,
     last_insets: [u32; 4],
     accesskit_adapter: Option<accesskit_unix::Adapter>,
+    /// Voicaw: whether `map_window` was called.
+    mapped: bool,
 }
 
 impl X11WindowState {
@@ -869,6 +871,7 @@ impl X11WindowState {
                 last_insets: [0, 0, 0, 0],
                 edge_constraints: None,
                 accesskit_adapter: None,
+                mapped: false,
                 counter_id: sync_request_counter,
                 placed_at,
                 last_sync_counter: None,
@@ -988,6 +991,24 @@ impl X11Window {
         prop2: u32,
     ) -> anyhow::Result<()> {
         let state = self.0.state.borrow();
+        // Voicaw: the window manager is only asked about windows that are shown. One that isn't yet says itself
+        // how it's to be, or it opened neither maximised nor full-screen.
+        if !state.mapped {
+            let atoms = [prop1, prop2];
+            let none = u32::from(xproto::AtomEnum::NONE);
+            let count = if prop2 == none { 1 } else { 2 };
+            check_reply(
+                failure_context,
+                self.0.xcb.change_property32(
+                    xproto::PropMode::APPEND,
+                    self.0.x_window,
+                    state.atoms._NET_WM_STATE,
+                    xproto::AtomEnum::ATOM,
+                    &atoms[..count],
+                ),
+            )?;
+            return Ok(());
+        }
         let message = ClientMessageEvent::new(
             32,
             self.0.x_window,
@@ -1659,6 +1680,7 @@ impl PlatformWindow for X11Window {
             || "X11 MapWindow failed.",
             self.0.xcb.map_window(self.0.x_window),
         )?;
+        self.0.state.borrow_mut().mapped = true;
         // Voicaw: said once more, as Xfce's window manager puts a new one 2 pixels beside where it's asked to be,
         // and an app that opens its window where it was would see it wander.
         if let Some((x, y)) = self.0.state.borrow().placed_at {
