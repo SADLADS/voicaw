@@ -1,5 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use std::{env, process::ExitCode};
+
 use gpui::{
     App, Bounds, Context, Render, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
     prelude::*, px, size,
@@ -41,7 +43,11 @@ fn open_window(cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
-fn main() {
+fn main() -> ExitCode {
+    // Before anything else: that process is only for drawing (voicaw_pdf says why).
+    if env::args().nth(1).as_deref() == Some(voicaw_pdf::ARGUMENT) {
+        return voicaw_pdf::serve();
+    }
     gpui_platform::application().with_assets(Assets).run(|cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         cx.on_window_closed(|cx, _| {
@@ -53,4 +59,5 @@ fn main() {
         open_window(cx);
         cx.activate(true);
     });
+    ExitCode::SUCCESS
 }

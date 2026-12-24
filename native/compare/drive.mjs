@@ -103,7 +103,8 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       doubleClick: async (target) => send(`double ${await middle(target)}`),
       tripleClick: async (target) => send(`triple ${await middle(target)}`),
       drag: async (from, to) => send(`drag ${await middle(from)} ${await middle(to)}`),
-      wheel: async (target, notches) => send(`wheel ${await middle(target)} ${notches}`),
+      wheel: async (target, notches, held = '') => send(`wheel ${await middle(target)} ${notches} ${held}`),
+      resize: ({ width, height }) => send(`size ${width} ${height}`),
       type: (text) => send(`type ${JSON.stringify(text)}`),
       key: (name) => send(`key ${name}`),
     };

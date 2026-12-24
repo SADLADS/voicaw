@@ -6561,7 +6561,7 @@ Verify: `npx vitest run src/utils/pdfPosition.test.js`
 
 **partial** · 599 lines · What Find's state numbers mean (PDF.js's FindState).
 
-Native: `native/pdf` has the text, selecting, finding, links and contents (`pdf/src/{text,links}.rs`, `compare/pdfText.mjs`); nothing on screen yet.
+Native: `native/pdf` has the text, selecting, finding, links and contents (`pdf/src/{text,links}.rs`, `compare/pdfText.mjs`); `app/src/pdf` shows, scrolls and zooms the pages (`compare/pdf.mjs`); nothing around them yet.
 
 Needs: `i18n/index.js`, `utils/saveFile.js`, `services/pdf/pdfjs.js`, `components/Icon.jsx`, `components/ErrorState.jsx`, `services/pdf/pdfjsData.js`, `utils/pdfPosition.js`
 

@@ -142,11 +142,11 @@ only processes you started, by PID.
   - [x] Reading an encrypted file while it downloads, only the parts asked for (`voicaw-client`, `attachment`).
   - [ ] blocked (Questions, FFmpeg): taking the file apart, decoding, with the graphics card where it can.
   - [ ] blocked (the same): playing in the window: sound and picture together, seeking, pausing, two sizes.
-- [ ] B4 PDF pages drawn natively.
+- [x] B4 PDF pages drawn natively.
   - [x] Pages drawn (`native/pdf`, `hayro`) in a process of their own, with the computer's fonts, passwords,
         and limits on time and memory.
   - [x] What's on a page besides its picture: its text and where it is (selecting, finding), links, contents.
-  - [ ] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
+  - [x] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
       `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
@@ -171,7 +171,8 @@ only processes you started, by PID.
 ### D. The first usable app
 - [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
       With the first text on screen: a check that every key the code asks for exists.
-      One scrollbar for every list, and for the message box, which scrolls without one so far.
+      One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
+      whether a wheel's notch should glide everywhere, as in Chrome (it jumps now).
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
@@ -183,6 +184,9 @@ only processes you started, by PID.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
+      PDFs: `app/src/pdf` shows and zooms the pages; still to do there: selecting, copying, finding and links
+      over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
+      all around it (bar, contents, password, the place it was left).
 - [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
 - [ ] E4 Guilds: events, lists, documents (phase 11).
@@ -321,3 +325,12 @@ only processes you started, by PID.
   layers or cut off the page isn't there. Known: Chinese PDFs whose old fonts have two glyphs to a letter
   (`XiaoBiaoSong`, `SimFang-variant`) give nonsense, which PDF.js gets right. Find ignores accents, capitals
   and hyphens at a line's end, as today's does.
+- 2026-12-24: B4 finished: `app/src/pdf`. Our own layout in the screen's whole pixels (GPUI's scrolling is too
+  coarse far down a long PDF), pages drawn in parts of up to 2048x1024 by a thread that always takes the
+  nearest to the screen, half a screen ahead; zooming stretches the old picture until the new one's there.
+  A page that never finishes doesn't hold up the others: once nobody waits for it, its process is ended and
+  another started. Checked by `compare/pdf.mjs` (real wheel and keys) and the layout's tests, and looked at;
+  not beside today's reader yet (E1, when it has its bar), sizes and gaps are PDF.js's. A 300-page PDF:
+  first page after 244 ms, the program's start included, a page far away after 52 ms, 46 MB more memory
+  and 20 MB for the drawing process. The program is 10 MB bigger, all `hayro`'s code; starting isn't slower
+  (169 ms with it, 168 without, 20 times each). Smoothness on a real graphics card: at D5, by the user.

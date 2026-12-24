@@ -23,10 +23,13 @@ required-features = ["drive"]
 
 [dependencies]
 anyhow.workspace = true
+futures.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+image.workspace = true
 unicode-segmentation.workspace = true
 voicaw-client.workspace = true
+voicaw-pdf.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

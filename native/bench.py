@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measures the native app under Xvfb (../NATIVE.md, Speed and tidiness).
 
-  source env.sh && cargo build --release && cargo build --release --features drive --example box && ./bench.py            print the numbers
+  source env.sh && cargo build --release && cargo build --release --features drive --example box --example pdf && ./bench.py            print the numbers
   ./bench.py --save "A1: an empty window"                         also add them to BENCH.md
 
 The server has no graphics card, so numbers only compare with earlier ones from here. Each start
@@ -13,6 +13,7 @@ from statistics import median
 HERE = Path(__file__).resolve().parent
 APP = HERE / "target/release/voicaw"
 BOX = HERE / "target/release/examples/box"
+PDF = HERE / "target/release/examples/pdf"
 DISPLAY = os.environ.get("BENCH_DISPLAY", ":86")
 STARTS = 7
 # The longest there is, all in one line, some of it misspelled.
@@ -73,6 +74,67 @@ def typing(env, text):
             stop(box)
 
 
+def long_pdf(pages=300, lines=60):
+    """A book: pages full of text in a font every PDF reader has."""
+    text = lambda page: "\n".join(f"(Page {page}, line {line}: {LONG[line:line + 85]}) Tj T*" for line in range(lines))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>",
+               f"<< /Type /Pages /Count {pages} /Kids [{' '.join(f'{4 + 2 * page} 0 R' for page in range(pages))}] >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>"]
+    for page in range(pages):
+        drawn = f"BT /F1 11 Tf 12 TL 72 780 Td\n{text(page + 1)}\nET"
+        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {5 + 2 * page} 0 R "
+                    "/Resources << /Font << /F1 3 0 R >> >> >>",
+                    f"<< /Length {len(drawn)} >>\nstream\n{drawn}\nendstream"]
+    out, places = "%PDF-1.7\n", []
+    for number, content in enumerate(objects, 1):
+        places.append(len(out))
+        out += f"{number} 0 obj\n{content}\nendobj\n"
+    table = "".join(f"{place:010} 00000 n \n" for place in places)
+    size = len(objects) + 1
+    return (f"{out}xref\n0 {size}\n0000000000 65535 f \n{table}trailer\n<< /Size {size} /Root 1 0 R >>\n"
+            f"startxref\n{len(out)}\n%%EOF\n").encode()
+
+
+def children(pid):
+    return [int(child) for child in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+
+
+def reading(env):
+    """A long PDF: ms from starting to its first page being sharp, ms from a key to a page far
+    away being sharp, and the memory after it all, with the process that draws."""
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as file:
+        file.write(long_pdf())
+        file.flush()
+        began = time.monotonic()
+        app = subprocess.Popen([PDF, file.name], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        keys = subprocess.Popen([sys.executable, HERE / "compare/xinput.py"], env=env, text=True,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+        def sharp():
+            for line in app.stdout:
+                if line.strip() == "bench pdf-sharp":
+                    return time.monotonic()
+            raise SystemExit("the PDF's window ended")
+
+        def jump(key):
+            began = time.monotonic()
+            print(f"key {key}", file=keys.stdin, flush=True)
+            took = (sharp() - began) * 1000
+            keys.stdout.readline()
+            time.sleep(0.3)
+            return took
+
+        try:
+            opened = (sharp() - began) * 1000
+            time.sleep(1)
+            far = [jump(key) for _ in range(15) for key in ("End", "Home")]
+            return opened, far, memory_mb(app.pid), sum(map(memory_mb, children(app.pid)))
+        finally:
+            keys.stdin.close()
+            keys.wait()
+            stop(app)
+
+
 def measure(env):
     starts = []
     for _ in range(STARTS):
@@ -87,12 +149,16 @@ def measure(env):
     memory = memory_mb(app.pid)
     stop(app)
     short, long = sorted(typing(env, "Hello ")), sorted(typing(env, LONG))
+    opened, far, pdf_memory, drawing_memory = reading(env)
     return {
         "first frame (ms)": round(median(starts)),
         "memory at rest (MB)": round(memory),
         "processor when idle (%)": round(idle, 1),
         "a key to it showing (ms)": f"{median(short):.0f}, slowest {short[-1]:.0f}",
         "the same, 3,900 letters in (ms)": f"{median(long):.0f}, slowest {long[-1]:.0f}",
+        "a 300-page PDF, from starting to its first page (ms)": round(opened),
+        "to a page far away in it (ms)": f"{median(far):.0f}, slowest {max(far):.0f}",
+        "memory with it open (MB)": f"{pdf_memory:.0f}, and {drawing_memory:.0f} for drawing",
         "program (MB)": round(APP.stat().st_size / 1e6, 1),
     }
 

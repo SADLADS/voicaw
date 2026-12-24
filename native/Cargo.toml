@@ -14,18 +14,21 @@ aes-gcm = { version = "0.11", features = ["zeroize"] }
 anyhow = "1"
 deep_filter = { path = "patched/deep_filter" }
 voicaw-client = { path = "client" }
+voicaw-pdf = { path = "pdf" }
 voicaw-core = { path = "../client/core" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
 cpal = "0.18.2"
 data-encoding = "2"
 fontdb = "0.24"
+futures = "0.3"
 hayro = "=0.10.0"
 icu_normalizer = "2"
 icu_properties = "2"
 icu_provider = "2"
 skrifa = "0.50"
 url = "2"
+image = { version = "0.25", default-features = false }
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 nnnoiseless = { version = "=0.5.2", default-features = false }
 postcard = { version = "1", features = ["use-std"] }

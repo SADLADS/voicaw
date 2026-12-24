@@ -4,6 +4,7 @@ pub mod assets;
 pub mod bench;
 pub mod message_box;
 pub mod named;
+pub mod pdf;
 pub mod rich_text;
 pub mod spelling;
 pub mod ui;

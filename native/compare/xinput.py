@@ -3,7 +3,7 @@
 a line and answers "ok", with what it asks for, or "error ...":
 
   size W H          the app's window at the top left corner, this big, with the keyboard
-  move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES (down is positive)
+  move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES [ctrl|shift|alt] (down is positive)
   time X Y W H N    the ms from pressing a letter to that part of the screen changing, N times
   drag X1 Y1 X2 Y2 | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
@@ -92,10 +92,10 @@ def drag(a, b, c, d):
     button(1, False)
 
 
-def wheel(a, b, notches):
+def wheel(a, b, notches, held=None):
     move(a, b)
     for _ in range(abs(int(notches))):
-        click(a, b, 5 if int(notches) > 0 else 4)
+        click(a, b, 5 if int(notches) > 0 else 4, held)
 
 
 def size(width, height):

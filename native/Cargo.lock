@@ -6821,11 +6821,14 @@ name = "voicaw-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
  "gpui",
  "gpui_platform",
+ "image",
  "serde_json",
  "unicode-segmentation",
  "voicaw-client",
+ "voicaw-pdf",
 ]
 
 [[package]]

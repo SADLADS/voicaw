@@ -15,6 +15,7 @@ mod text;
 use std::io::{self, BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::{env, fmt};
 
 use serde::de::DeserializeOwned;
@@ -89,12 +90,28 @@ pub struct Document {
 }
 
 /// Ended with the `Document`, whatever it's doing.
-struct Process(Child);
+struct Process(Stopper);
 
 impl Drop for Process {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        self.0.stop();
+        let _ = self.0.child().wait();
+    }
+}
+
+/// Ends a [`Document`] from another thread, even while that one waits for it: it gets
+/// [`Error::Stopped`].
+#[derive(Clone)]
+pub struct Stopper(Arc<Mutex<Child>>);
+
+impl Stopper {
+    fn child(&self) -> MutexGuard<'_, Child> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn stop(&self) {
+        // Already over is as good.
+        let _ = self.child().kill();
     }
 }
 
@@ -110,14 +127,15 @@ impl Document {
 
     /// With another program to do the drawing.
     pub fn open_with(program: &Path, pdf: &[u8], password: &str) -> Result<Self, Error> {
-        let mut process = Command::new(program)
+        let mut child = Command::new(program)
             .arg(ARGUMENT)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .spawn()
-            .map(Process)?;
-        let (Some(to), Some(from)) = (process.0.stdin.take(), process.0.stdout.take()) else {
+            .spawn()?;
+        let (to, from) = (child.stdin.take(), child.stdout.take());
+        let process = Process(Stopper(Arc::new(Mutex::new(child))));
+        let (Some(to), Some(from)) = (to, from) else {
             return Err(io::Error::other("no pipes").into());
         };
         let (mut to, mut from) = (BufWriter::new(to), BufReader::new(from));
@@ -163,7 +181,11 @@ impl Document {
 
     /// The process drawing it.
     pub fn process(&self) -> u32 {
-        self.process.0.id()
+        self.process.0.child().id()
+    }
+
+    pub fn stopper(&self) -> Stopper {
+        self.process.0.clone()
     }
 }
 
