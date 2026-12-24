@@ -411,6 +411,12 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   worked the same for ~550 KB more to load. Ported: the link cleaner,
   message search, and ML-KEM and ML-DSA (2026-12-23). The rest of the encryption stays on WebCrypto,
   whose keys no script can read out. It isn't a way to save desktop memory (measured, next entry).
+- **Native desktop app** (2026-12-24, plan in `NATIVE.md`, checklist in `PARITY.md`): the user chose
+  a fully native Rust app for Windows and Linux, replacing the plan of Rust underneath Electron from
+  the day before. A test app (`native-test/`) used 161 MB against Electron's 408 with the same
+  chat, scrolled at 144 frames a second on the user's PC, and made an encrypted call with today's
+  JavaScript client. The cost, accepted: every screen is built and kept up twice, since the browser
+  and Android stay as they are. Electron stays the released app until the user says otherwise.
 - **Desktop memory and start-up** (2026-11-24, see Memory and start-up in
   `docs/desktop-and-site.md`): the user wanted a lighter, faster desktop app. Rewriting the
   frontend in Rust was dropped for now (an empty Electron window is ~267 MB, ~70% of the

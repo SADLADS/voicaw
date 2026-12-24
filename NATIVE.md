@@ -1,0 +1,145 @@
+# The native app: plan and rules
+
+A Voicaw desktop app written fully in Rust, without Electron, for Windows and Linux (decided
+2026-12-24, `docs/decisions.md`). The browser and the Android app stay as they are. The Electron
+app stays the released one until the user says the native one replaces it. What every feature must
+do is in `PARITY.md` (900 KB: search it, never read it whole). The first tests and measurements
+are in `native-test/README.md`.
+
+Goals, in order: **safe, the same as today's app to use, fast, light.** Targets on the user's PC:
+no skipped refreshes while scrolling a long chat; under half of Electron's memory with the same
+chat open; the window in under a second. On the server (no graphics card) compare only with
+earlier runs of the native app.
+
+## Each turn of the loop
+
+1. `git branch --show-current` must be `native-app`, in `/home/otto/git/voicaw-rust-client`. If
+   there are uncommitted changes, they're the last turn's: finish or fix them first.
+2. Read this file. Take the **first unticked step** below that isn't marked `blocked`.
+3. Read the `PARITY.md` sections, `docs/` file and `docs/decisions.md` entries for it, then the
+   JavaScript source. The source decides what's right, not the list.
+4. Do one piece small enough to finish and check: one module or one screen part, not a whole
+   step if it's big. Split a big step into lines under it here first.
+5. Check it (below), update the `PARITY.md` rows and tick the step only when all of it is done.
+6. Commit on `native-app`. Add a line to the Log below: what, how it was checked, numbers.
+7. Go on with the next piece. Between pieces, use a short wake-up.
+
+**Stop and leave a question** (under Questions, then take another step that doesn't depend on
+it) for: anything that changes how keys, logins or encryption work or are stored; changing the
+server or a message format; dropping or changing something people see; a paid or non-permissive
+licence; a new outside service. Don't guess on these.
+
+**Stop the loop** when only blocked steps are left, when the same piece has failed three
+different ways, when the disk has under 40 GB free, or when something looks wrong with the host.
+Say why.
+
+**Never**: push, merge into or move `master`; touch production, pm2, nginx, the real database or
+`/home/otto/git/voicaw`; log in to the real server or a real account; change today's app to make
+the port easier (a bug found in it goes under Questions); weaken a check to make it pass; log keys,
+tokens or message text; name Discord in text people see.
+
+If `master` has moved on, merge it **into** `native-app` before starting a new step, and add what
+it changed to `PARITY.md`.
+
+## How it's built
+
+- `native/`: one Cargo workspace. `voicaw-client` (no interface: formats, encryption, storage,
+  requests, websocket, state) and `voicaw-app` (the window, GPUI). `client/core` stays the shared
+  crate, used natively here and as WebAssembly by the browser. Nothing in `voicaw-client` may
+  depend on GPUI, so it can be tested without a window.
+- One background runtime for network, disk and encryption. **Nothing slow on the window's
+  thread.** Lists draw only what's on screen; pictures and video are decoded at the size shown,
+  with a limit on the memory they keep.
+- Cryptography from maintained libraries (RustCrypto, `opaque-ke`), never our own. Keys are wiped
+  from memory after use (`zeroize`), never in `Debug` output. No `unsafe` in our code outside
+  small, commented system calls.
+- Reuse, don't copy by hand: the English, Russian, Japanese and Thai JSON files, the theme colours
+  (generated from `voicaw.css`), Twemoji, sounds and icons all come from where they are today.
+- Permissive licences only (MIT, Apache, BSD, ISC, MPL as a library). GPL ones not.
+- Versions pinned in `Cargo.lock`; `cargo audit` or `cargo deny` clean.
+- Errors are handled: no `unwrap` on anything from outside the program.
+
+## Checking
+
+Every piece: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`
+for the crates touched. At the end of a step: every native test, plus the client or server suites
+if anything of theirs changed.
+
+- **Formats and encryption:** test vectors both ways. A script runs today's JavaScript to make
+  files that Rust must read, and JavaScript must read what Rust makes. Include damaged and wrong
+  key cases, which must be refused.
+- **Server behaviour:** against the throwaway server (`e2e/serve.mjs`, ports in `e2e/README.md`),
+  with today's app in Chrome as the other person.
+- **Screens:** the real window under Xvfb with real input (`native-test/xinput.py`), and **look at
+  the picture**, beside today's app in the same state. All six themes for new parts.
+- **Speed:** time and memory for anything touching the chat list, search, pictures or start-up,
+  written in the Log. A piece that makes it clearly worse isn't finished.
+- **Windows:** the .exe must still build (`native-test/build-windows.sh` shows how). It can't be
+  run here, so say "built, not run".
+
+The host has 4 cores and 16 GB shared with other work: `-j 3`, `nice`, one build at a time, a fast
+build profile while working (no LTO), and clear out old `target/` folders of this project. Stop
+only processes you started, by PID.
+
+## Steps
+
+### A. Ground
+- [ ] A1 `native/` workspace, the two crates, build profiles, a script that runs every check.
+- [ ] A2 The Windows build of the empty app, without `native-test`'s hand-made pieces.
+- [ ] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
+      Twemoji (emoji drawn as today's, not the system's).
+- [ ] A4 A way to drive and photograph the window, and today's app beside it.
+- [ ] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
+      `docs/group-dms.md` and `docs/post-quantum.md`.
+
+### B. The parts that could sink it: small trials, before building on them
+- [ ] B1 The message box: emoji and mention pills inside the text, bold and the like while typing,
+      undo, paste, spellcheck underlines, an input method (Japanese, Thai).
+- [ ] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
+      noise suppression.
+- [ ] B3 Encrypted video files playing while they download.
+- [ ] B4 PDF pages drawn natively.
+- [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
+- [ ] B6 blocked (Q1): sound, noise suppression and screen sharing on Windows.
+- [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
+      overlay), each with a way round it or a question.
+
+### C. Without a window: `voicaw-client`
+- [ ] C1 Formats and encryption (PARITY phase 2), passing every vector.
+- [ ] C2 Registering and logging in with OPAQUE, two-factor, the login kept safely.
+- [ ] C3 blocked (Q2): keys kept on this device. Until answered, keep them in memory only.
+- [ ] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
+- [ ] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
+- [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings.
+
+### D. The first usable app
+- [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
+- [ ] D2 Login, sign-up and the pages before the app (phase 6).
+- [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
+- [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
+- [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+
+### E. Everything else
+- [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
+- [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
+- [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
+- [ ] E4 Guilds: events, lists, documents (phase 11).
+- [ ] E5 Settings, admin and developer pages (phase 13).
+- [ ] E6 What `electron/` does: updates, notifications, tray, push to talk, overlay, game
+      capture and activity, start with the computer.
+- [ ] E7 Every row in `PARITY.md` done or n/a; the app around it all (phases 1 and 14).
+- [ ] E8 Security review of keys, storage, links, files and updates; measurements against
+      Electron; installers. **Then the user decides on releasing.**
+
+## Questions for the user
+
+- **Q1. How may the Windows call parts be built?** LiveKit's Windows files need Microsoft's build
+  tools. Either GitHub builds them (needs a branch pushed each time), or this server downloads
+  Microsoft's SDK, which means accepting its licence. Suggested: GitHub, as releases are now.
+- **Q2. Where are the keys kept?** Suggested: in files locked with a key held by Windows or the
+  Linux keyring. On Linux without a keyring: ask for the password at every start instead of
+  saving them unprotected. The native app logs in as a new device; nothing is moved from Electron.
+
+## Log
+
+- 2026-12-24: plan written. Nothing of `native/` exists yet.

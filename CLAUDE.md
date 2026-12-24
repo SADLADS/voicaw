@@ -165,6 +165,8 @@ elsewhere ("see Guilds", "see Polls"...) are headings in these files.
   voicaw.com.
 - `docs/decisions.md`: why things are the way they are, one dated entry per feature (what the
   user chose and what was dropped), and the known issues. Read the entries for your area first.
+- `NATIVE.md`: the native desktop app in Rust (branch `native-app`): plan, rules, progress; its
+  checklist of everything today's app does is `PARITY.md` (900 KB: search it, never read it whole).
 - `docs/post-quantum.md`: post-quantum encryption: the plan, which steps are built, and how existing
   accounts and devices move over.
 - `docs/bots.md`: bots: applications and bot users, the developer portal, adding bots to guilds,

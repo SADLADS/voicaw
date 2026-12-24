@@ -3,10 +3,8 @@
 ## Client structure
 
 - **Rust core** (`client/core`, crate `voicaw-core`; branch `rust-client`, started 2026-11-23):
-  logic in Rust, for the installed app. The screens stay React everywhere and the browser stays
-  JavaScript; Rust is to run underneath the installed app, doing the work with keys, encryption,
-  storage and search (decided 2026-12-23; what moves, in which order and how far it is:
-  `PARITY.md`). So far it's compiled to WebAssembly and called from the React app on every
+  logic in Rust. It's to be shared with the native desktop app (decided 2026-12-24: `NATIVE.md`,
+  checklist in `PARITY.md`); the browser's screens stay React. So far it's compiled to WebAssembly and called from the React app on every
   platform. Done so far (`core/src/`):
     `link_cleaner.rs` (`utils/linkCleaner.js`), `search.rs` with `json.rs` (`utils/messageSearch.js`
     and the search box's language in `utils/searchQuery.js`) and `post_quantum.rs` (ML-KEM and ML-DSA
