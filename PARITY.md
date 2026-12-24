@@ -1628,7 +1628,9 @@ Verify: `npx vitest run src/utils/appUpdate.test.js`
 
 ### `utils/theme.js`
 
-**missing** · 205 lines · The theme, per device (localStorage 'theme': 'light', 'familiar' (Ol' Familiar, Discord's Ash colours), 'halloween', 'christmas', 'slack' (Slack's colours), 'system', or nothing for dark, the default).
+**partial** · 205 lines · The theme, per device (localStorage 'theme': 'light', 'familiar' (Ol' Familiar, Discord's Ash colours), 'halloween', 'christmas', 'slack' (Slack's colours), 'system', or nothing for dark, the default).
+
+Native: `client/src/theme.rs` has every theme's colours and sizes and which one a choice means; saving the choice, following the system live and the seasonal switch aren't there yet.
 
 Needs: `utils/android.js`
 
@@ -4005,7 +4007,9 @@ Icons, dialogs, menus, avatars, profile cards, pickers, gestures: what every scr
 
 ### `components/Icon.jsx`
 
-**missing** · 32 lines · A Font Awesome icon (an icon object from @fortawesome/free-solid-svg-icons), drawn as the same &lt;svg> as their FontAwesomeIcon, whose CSS (svg-inline--fa, fa-fw, fa-spin...) main.jsx loads.
+**partial** · 32 lines · A Font Awesome icon (an icon object from @fortawesome/free-solid-svg-icons), drawn as the same &lt;svg> as their FontAwesomeIcon, whose CSS (svg-inline--fa, fa-fw, fa-spin...) main.jsx loads.
+
+Native: `app/src/ui.rs` `icon`, compared by eye with `native/compare/gallery.mjs`; spinning isn't there yet.
 
 
 Verify: `npx vitest run src/components/Icon.test.jsx`

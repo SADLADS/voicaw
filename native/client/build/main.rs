@@ -3,11 +3,13 @@
 // How a build script talks to Cargo.
 #![allow(clippy::print_stdout)]
 
+mod emoji;
 mod strings;
 mod themes;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=build");
+    emoji::generate()?;
     strings::generate()?;
     themes::generate()
 }

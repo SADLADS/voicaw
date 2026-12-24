@@ -112,11 +112,11 @@ only processes you started, by PID.
 ### A. Ground
 - [x] A1 `native/` workspace, the two crates, build profiles, a script that runs every check.
 - [x] A2 The Windows build of the empty app, without `native-test`'s hand-made pieces.
-- [ ] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
+- [x] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
       Twemoji (emoji drawn as today's, not the system's).
   - [x] Translations: every string in the program, sorted at build time, nothing to load.
   - [x] Theme colours generated from `voicaw.css`, for all six themes.
-  - [ ] The app's font, the icons, and emoji as Twemoji.
+  - [x] The app's font, the icons, and emoji as Twemoji.
 - [ ] A4 A way to drive and photograph the window, and today's app beside it.
 - [ ] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
       `docs/group-dms.md` and `docs/post-quantum.md`.
@@ -132,6 +132,8 @@ only processes you started, by PID.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
 - [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
       overlay), each with a way round it or a question.
+      Also: GPUI leaves out where Thai words end (it logs "No segmentation model"), so Thai needs
+      its own line breaking.
       Also: on X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
 
 ### C. Without a window: `voicaw-client`
@@ -192,3 +194,10 @@ None open.
   .exe on each push of `native/`, runs the tests, starts it and photographs it (3.5 minutes). Empty
   window there: first frame 127 ms, 15 MB. The picture showed the window bigger than a small
   screen, title bar out of reach: now it's never bigger than the screen.
+- 2026-12-24: A3, fonts, icons, emoji (`native/assets/`, `ui.rs`). `examples/gallery.rs` and
+  `compare/gallery.mjs` draw one page in GPUI and in Chrome: Figtree in five weights and slanted,
+  icons and Twemoji match by eye; Japanese and Thai come from whichever system font each picks.
+  First frame 164 ms, 121 MB. Found in today's app: ™ is nearly invisible on dark themes, as
+  Twemoji draws it dark; the native app matches it for now. The window still opened with its title
+  bar half off a small Windows screen (GPUI's bounds are the inside); it leaves room now, to be
+  seen in GitHub's next picture.

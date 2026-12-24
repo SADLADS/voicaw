@@ -10,8 +10,13 @@ name = "voicaw"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+voicaw-client.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

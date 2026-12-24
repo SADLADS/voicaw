@@ -1,27 +1,35 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-//! The native desktop app's window. Everything that isn't drawing lives in `voicaw-client`.
-
-mod bench;
 
 use gpui::{
     App, Bounds, Context, Render, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, rgb, size,
+    prelude::*, px, size,
 };
+use voicaw_app::{
+    assets::{self, Assets},
+    bench,
+    ui::colour,
+};
+use voicaw_client::theme::Theme;
 
 struct Root;
 
 impl Render for Root {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(rgb(0x31_33_38))
+        div()
+            .size_full()
+            .bg(colour(Theme::default().colours().bg_base))
     }
 }
 
 fn open_window(cx: &mut App) {
-    // Never bigger than the screen, or the title bar ends up above its top.
+    // Never bigger than the screen, or the title bar ends up above its top. The bounds are the
+    // inside of the window: its title bar goes above them, so there's room for one at each end.
+    const TITLE_BAR: f32 = 40.;
     let wanted = size(px(1280.), px(800.));
-    let room = cx
-        .primary_display()
-        .map_or(wanted, |display| display.visible_bounds().size);
+    let room = cx.primary_display().map_or(wanted, |display| {
+        let screen = display.visible_bounds().size;
+        size(screen.width, screen.height - px(2. * TITLE_BAR))
+    });
     let bounds = Bounds::centered(None, wanted.min(&room), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -39,14 +47,17 @@ fn open_window(cx: &mut App) {
 }
 
 fn main() {
-    gpui_platform::application().run(|cx: &mut App| {
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        open_window(cx);
-        cx.activate(true);
-    });
+    gpui_platform::application()
+        .with_assets(Assets)
+        .run(|cx: &mut App| {
+            assets::load_fonts(cx).expect("the fonts are part of the program");
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+            open_window(cx);
+            cx.activate(true);
+        });
 }
