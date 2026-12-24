@@ -24,6 +24,12 @@ $app.Refresh()
 if ($app.HasExited) { Get-Content "$Out/errors.txt"; throw "It ended with code $($app.ExitCode)" }
 "Memory: $([math]::Round($app.PrivateMemorySize64 / 1MB)) MB"
 
+# Sharing the screen, then only the app's window. This machine has no graphics card, so it's all the processor.
+& target/release/examples/share.exe "$Out/shared-screen.ppm" 1080 60
+if ($LASTEXITCODE -ne 0) { throw 'The screen could not be shared' }
+& target/release/examples/share.exe "$Out/shared-window.ppm" 720 30 Voicaw
+if ($LASTEXITCODE -ne 0) { throw 'The window could not be shared' }
+
 # Closed, it goes on in the tray, and starting it again opens it again.
 Add-Type -Namespace Try -Name Windows -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string name);

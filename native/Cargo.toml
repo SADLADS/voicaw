@@ -2,7 +2,7 @@
 [workspace]
 exclude = ["patched"]
 resolver = "3"
-members = ["client", "desktop", "sound", "helper", "pdf", "video", "decoder", "app"]
+members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "decoder", "app"]
 
 [workspace.package]
 version = "0.1.0"

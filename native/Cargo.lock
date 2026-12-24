@@ -7150,6 +7150,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "voicaw-screen"
+version = "0.1.0"
+dependencies = [
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "voicaw-sound"
 version = "0.1.0"
 dependencies = [

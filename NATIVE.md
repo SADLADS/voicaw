@@ -54,7 +54,7 @@ it changed to `PARITY.md`.
 ## How it's built
 
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
-  `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
+  `voicaw-screen` (pictures of a shared screen or window), `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
   `voicaw-video` (the app's side of videos: opening them, and `Player`, which keeps sound and picture together) and `voicaw-decoder` (a program of its own beside the app: the
   only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-desktop` (what the app does outside its window: notifications, the tray, one app at a time), `voicaw-helper` (what PDFs and videos have in common:
   starting such a process, talking to it, its limits),
@@ -159,7 +159,8 @@ only processes you started, by PID.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
   - [ ] Microphone, speakers and choosing devices (`sound/src/wasapi.rs`), and what one program or all but ours
         play, for sharing (`shared.rs`); on real Windows too (`sound/tests/others.rs`).
-  - [ ] The pictures of a screen or a window, without slowing it, and how long each takes.
+  - [ ] The pictures of a screen or a window (`native/screen`), without slowing it, and how long each takes.
+  - [ ] LiveKit's library built into the program on Windows, sending such a picture and sound to a call.
 - [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
       overlay), each with a way round it or a question.
       Also: GPUI leaves out where Thai words end (it logs "No segmentation model"), so Thai needs
@@ -410,3 +411,7 @@ only processes you started, by PID.
   itself. No helper program any more for a share's sound (`stream-sound.cpp` today). Under Wine, in the same pretend room
   as Linux (`compare/sound.py wine`): no gaps, echo cancelled by 38 dB, 86 ms from playing to hearing (30 the room's).
   On GitHub: a pretend sound card (Scream) is installed first. No real microphone tried.
+- 2026-12-24: B6, second part: `native/screen`. Windows.Graphics.Capture, then the graphics card makes the picture
+  smaller and into the colours a call sends, so that a 4K screen shared as 1080p costs 3 MB a picture to fetch, not
+  33 (WebRTC's own capturer fetches it whole and does the rest on the processor). A picture that doesn't change
+  comes once a second. On Windows 10 a shared screen has Windows' yellow line round it, which only the sharer sees.
