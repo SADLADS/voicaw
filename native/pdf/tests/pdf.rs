@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::{fs, thread, time};
 
-use voicaw_pdf::{Document, Error, Part, Size};
+use voicaw_pdf::{Document, Error, Findable, Part, Size, Target, Wanted};
 
 fn open(pdf: &[u8], password: &str) -> Result<Document, Error> {
     Document::open_with(Path::new(env!("CARGO_BIN_EXE_voicaw-pdf")), pdf, password)
@@ -111,4 +111,43 @@ fn an_endless_one_is_stopped() {
     let drawing = thread::spawn(move || pdf.draw(whole(0, 1.)).map(|_| ()));
     assert!(matches!(drawing.join().unwrap(), Err(Error::Stopped(_))));
     assert!(started.elapsed().as_secs() < 30);
+}
+
+#[test]
+fn reads_text_and_contents() {
+    let mut pdf = open(&read("pages"), "").unwrap();
+    let (text, links) = pdf.read(1).unwrap();
+    let lines: Vec<_> = text.lines.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(lines, ["Page 2", "The quick brown fox jumps over the lazy dog."]);
+    assert_eq!(links, []);
+    // 28 high at 72, 770 from the bottom.
+    let [(left, top), _, (right, bottom), _] = text.lines[0].quad(0..6).unwrap();
+    assert!((left - 72.).abs() < 0.1 && (150. ..170.).contains(&right), "{left} to {right}");
+    assert!((top - 48.2).abs() < 0.1 && (bottom - 79.).abs() < 0.1, "{top} to {bottom}");
+    let fox = Findable::new(&text).find(&Wanted::new("FOX").unwrap());
+    assert_eq!(fox.len(), 1);
+    assert_eq!(text.copy(fox[0].clone()), "fox");
+
+    let contents = pdf.contents().unwrap();
+    assert_eq!(contents.len(), 12);
+    assert_eq!(contents[2].title, "Chapter 3");
+    assert_eq!(contents[2].target, Some(Target::Page { page: 2, top: Some(0.) }));
+}
+
+/// As `client/src/services/pdf/testPdfs.js` says: only what opens a web address is a link.
+#[test]
+fn a_hostile_ones_links_are_only_addresses() {
+    let mut pdf = open(&read("hostile"), "").unwrap();
+    let (_, links) = pdf.read(0).unwrap();
+    let web = |address: &str| Target::Web(address.into());
+    let targets: Vec<_> = links.into_iter().map(|link| link.target).collect();
+    assert_eq!(
+        targets,
+        [
+            web("https://evil.test/js"),
+            web("https://evil.test/remote.pdf"),
+            web("https://example.com/fine")
+        ]
+    );
+    assert_eq!(pdf.contents().unwrap(), []);
 }

@@ -145,7 +145,7 @@ only processes you started, by PID.
 - [ ] B4 PDF pages drawn natively.
   - [x] Pages drawn (`native/pdf`, `hayro`) in a process of their own, with the computer's fonts, passwords,
         and limits on time and memory.
-  - [ ] What's on a page besides its picture: its text and where it is (selecting, finding), links, contents.
+  - [x] What's on a page besides its picture: its text and where it is (selecting, finding), links, contents.
   - [ ] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
@@ -313,3 +313,11 @@ only processes you started, by PID.
   else can stop a PDF that never finishes: it's ended after 20 seconds or 2 GB. Most open in 2 ms (with the
   process starting) and draw page 1 in 12 ms, 95 in 100 within 102 ms. `compare/pdf.py` does this again.
   Known: forms' missing appearances and shapes without one aren't drawn, layers hidden by an expression show.
+- 2026-12-24: B4, second part: a page's text, links and contents, checked against PDF.js on the same 1,133 PDFs
+  (`compare/pdfText.mjs`, a minute): 1,032 of 1,108 the same letters, the links of all 45 that have some, the
+  contents of 148 of 153 (the other five differ only in a `/` or a control character). The files
+  that differ most have no letters given for their glyphs: we use the font's own table, then the glyph's
+  number, where PDF.js mostly gives nonsense. Better than today's: words with Arabic vowel marks, text on hidden
+  layers or cut off the page isn't there. Known: Chinese PDFs whose old fonts have two glyphs to a letter
+  (`XiaoBiaoSong`, `SimFang-variant`) give nonsense, which PDF.js gets right. Find ignores accents, capitals
+  and hyphens at a line's end, as today's does.

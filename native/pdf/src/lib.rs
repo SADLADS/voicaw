@@ -8,16 +8,22 @@
 mod drawing;
 mod fonts;
 mod limits;
+mod links;
 mod talk;
+mod text;
 
 use std::io::{self, BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::{env, fmt};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use talk::Request;
 
 pub use drawing::serve;
+pub use links::{Heading, Link, Target};
+pub use text::{Findable, Line, Place, Point, Quad, Text, Wanted};
 
 /// Given to this program, it's to call [`serve`] and nothing else.
 pub const ARGUMENT: &str = "--draw-pdf";
@@ -133,9 +139,26 @@ impl Document {
 
     /// Its pixels, on white: rows from the top, each blue, green, red and 255.
     pub fn draw(&mut self, part: Part) -> Result<Vec<u8>, Error> {
-        talk::say(&mut self.to, &part, &[])?;
-        let ((), pixels) = talk::hear(&mut self.from)?;
+        let ((), pixels) = self.ask(&Request::Draw(part))?;
         Ok(pixels)
+    }
+
+    /// The text on a page, and its links.
+    pub fn read(&mut self, page: usize) -> Result<(Text, Vec<Link>), Error> {
+        Ok(self.ask(&Request::Read(page))?.0)
+    }
+
+    /// The PDF's list of its own parts. Empty if it hasn't got one.
+    pub fn contents(&mut self) -> Result<Vec<Heading>, Error> {
+        Ok(self.ask(&Request::Contents)?.0)
+    }
+
+    fn ask<Answer: DeserializeOwned>(
+        &mut self,
+        request: &Request,
+    ) -> Result<(Answer, Vec<u8>), Error> {
+        talk::say(&mut self.to, request, &[])?;
+        Ok(talk::hear(&mut self.from)?)
     }
 
     /// The process drawing it.

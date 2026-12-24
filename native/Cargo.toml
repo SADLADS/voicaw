@@ -21,8 +21,11 @@ cpal = "0.18.2"
 data-encoding = "2"
 fontdb = "0.24"
 hayro = "=0.10.0"
+icu_normalizer = "2"
 icu_properties = "2"
 icu_provider = "2"
+skrifa = "0.50"
+url = "2"
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 nnnoiseless = { version = "=0.5.2", default-features = false }
 postcard = { version = "1", features = ["use-std"] }

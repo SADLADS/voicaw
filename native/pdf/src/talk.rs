@@ -5,9 +5,9 @@ use std::io::{self, Read, Write};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::Size;
+use crate::{Part, Size};
 
-/// The first thing said, with the PDF. After it, a [`crate::Part`] at a time, answered with its pixels.
+/// The first thing said, with the PDF. After it, a [`Request`] at a time.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Open {
     pub password: String,
@@ -19,6 +19,16 @@ pub(crate) enum Opened {
     NeedsPassword,
     Unreadable,
     TooManyPages,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) enum Request {
+    /// Answered with the pixels.
+    Draw(Part),
+    /// Answered with a page's `(Text, Vec<Link>)`.
+    Read(usize),
+    /// Answered with a `Vec<Heading>`.
+    Contents,
 }
 
 /// A message, and bytes too many to be part of it.

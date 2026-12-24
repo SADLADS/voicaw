@@ -6559,7 +6559,9 @@ Verify: `npx vitest run src/utils/pdfPosition.test.js`
 
 ### `components/PdfReader.jsx`
 
-**missing** · 599 lines · What Find's state numbers mean (PDF.js's FindState).
+**partial** · 599 lines · What Find's state numbers mean (PDF.js's FindState).
+
+Native: `native/pdf` has the text, selecting, finding, links and contents (`pdf/src/{text,links}.rs`, `compare/pdfText.mjs`); nothing on screen yet.
 
 Needs: `i18n/index.js`, `utils/saveFile.js`, `services/pdf/pdfjs.js`, `components/Icon.jsx`, `components/ErrorState.jsx`, `services/pdf/pdfjsData.js`, `utils/pdfPosition.js`
 
