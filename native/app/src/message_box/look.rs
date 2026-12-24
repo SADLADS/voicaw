@@ -113,25 +113,38 @@ pub fn line(text: RichText, block: Option<Block>, colours: &Colours) -> Div {
     }
 }
 
+/// What an object is in words: what its pill says.
+pub fn called(object: &Kind, around: &dyn Around) -> String {
+    match object {
+        Kind::Attachment { name, .. } | Kind::SentAttachment { name, .. } => {
+            format!("📎 {}", if name.is_empty() { "attachment" } else { name })
+        }
+        Kind::CustomEmoji { name, .. } => format!(":{name}:"),
+        Kind::Person { name, .. } | Kind::Role { name, .. } => format!("@{name}"),
+        Kind::Channel { name, .. } => format!("#{name}"),
+        Kind::Time { unix, style } => around.time(unix, *style),
+    }
+}
+
 pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -> Object {
     let accent = (colour(colours.accent_text), colour(colours.accent_soft));
-    let (label, (words, behind), weight) = match object {
-        Kind::Attachment { name, .. } | Kind::SentAttachment { name, .. } => {
-            return attachment(name, colours, cx);
+    let label = called(object, around);
+    let ((words, behind), weight) = match object {
+        Kind::Attachment { .. } | Kind::SentAttachment { .. } => {
+            return attachment(label, colours, cx);
         }
         Kind::CustomEmoji { id, .. } => {
             let image = img(around.emoji(id)).size(FONT_SIZE * 1.375).mx(FONT_SIZE * 0.05);
             return Object { element: image.into_any_element(), below: FONT_SIZE * 0.3 };
         }
-        Kind::Person { name, .. } => (format!("@{name}"), accent, FontWeight::MEDIUM),
-        Kind::Channel { name, .. } => (format!("#{name}"), accent, FontWeight::MEDIUM),
-        Kind::Role { name, colour: role, .. } => {
+        Kind::Person { .. } | Kind::Channel { .. } => (accent, FontWeight::MEDIUM),
+        Kind::Role { colour: role, .. } => {
             let role = role.map(|role| (colour(role), colour(role).opacity(0.18)));
-            (format!("@{name}"), role.unwrap_or(accent), FontWeight::MEDIUM)
+            (role.unwrap_or(accent), FontWeight::MEDIUM)
         }
-        Kind::Time { unix, style } => {
+        Kind::Time { .. } => {
             let words = colour(colours.fg);
-            (around.time(unix, *style), (words, words.opacity(0.1)), FontWeight::NORMAL)
+            ((words, words.opacity(0.1)), FontWeight::NORMAL)
         }
     };
     let height = FONT_SIZE * 1.4;
@@ -147,8 +160,7 @@ pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -
     Object { element: pill.into_any_element(), below: below(height, cx) }
 }
 
-fn attachment(name: &str, colours: &Colours, cx: &App) -> Object {
-    let name = if name.is_empty() { "attachment" } else { name };
+fn attachment(label: String, colours: &Colours, cx: &App) -> Object {
     let size = FONT_SIZE * SMALL;
     let pill = div()
         .max_w(size * 16.)
@@ -160,7 +172,7 @@ fn attachment(name: &str, colours: &Colours, cx: &App) -> Object {
         .text_size(size)
         .line_height(size * 1.5)
         .truncate()
-        .child(text(format!("📎 {name}")));
+        .child(text(label));
     // At the bottom of the row.
     Object { element: pill.into_any_element(), below: below(LINE_HEIGHT, cx) }
 }

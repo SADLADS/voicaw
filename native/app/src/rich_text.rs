@@ -103,6 +103,14 @@ struct ObjectSize {
     below: Pixels,
 }
 
+/// A row as it's drawn.
+pub struct RowPlace {
+    pub range: Range<usize>,
+    pub bounds: Bounds<Pixels>,
+    /// Where each character starts and the last one ends, from the row's left; not if any go from right to left.
+    pub stops: Option<Vec<Pixels>>,
+}
+
 /// Where the cursor is in a paragraph. Between two rows it can be at the end of the first or the
 /// start of the second.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -632,6 +640,24 @@ impl Paragraph {
     pub fn row_end(&self, row: usize) -> Spot {
         let end = self.drawn(|layout, _| layout.row_end(row)).flatten();
         end.unwrap_or(Spot { at: self.text.len(), at_row_end: false })
+    }
+
+    /// Where the rows are on the window, if it's drawn.
+    pub fn row_places(&self) -> Vec<RowPlace> {
+        let places = self.drawn(|layout, bounds| {
+            let rows = layout.rows.iter().map(|row| {
+                let right = row.stops.last().map_or(px(0.), |(_, right)| *right);
+                let in_order = !row.seen.iter().any(|run| run.goes_back);
+                RowPlace {
+                    range: row.range.clone(),
+                    bounds: Bounds::new(point(px(0.), row.top), size(right, row.height))
+                        + bounds.origin,
+                    stops: in_order.then(|| row.stops.iter().map(|(_, x)| *x).collect()),
+                }
+            });
+            rows.collect()
+        });
+        places.unwrap_or_default()
     }
 
     /// The place in `row` nearest to `x` on the window.

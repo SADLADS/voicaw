@@ -8,8 +8,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, Entity, Focusable, ImageSource, KeyDownEvent, Render, TitlebarOptions, Window,
-    WindowOptions, div, prelude::*, px,
+    App, Context, Entity, Focusable, ImageSource, KeyDownEvent, Render, SharedString,
+    TitlebarOptions, Window, WindowOptions, div, prelude::*, px,
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
@@ -39,6 +39,9 @@ impl Names for Someone {
 }
 
 impl Around for Someone {
+    fn label(&self) -> SharedString {
+        "Message".into()
+    }
     fn time(&self, _: &str, _: Option<char>) -> String {
         "in 3 hours".into()
     }

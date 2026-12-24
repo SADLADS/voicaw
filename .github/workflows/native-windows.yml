@@ -81,6 +81,10 @@ jobs:
       - run: cargo build --workspace --locked --release
       - name: Start it and take a picture
         run: ./windows/try.ps1 -Out try
+      - name: Listen to it as a screen reader does
+        run: |
+          cargo build --locked --release -p voicaw-app --features drive --example box
+          ./windows/spoken.ps1
       - name: Put FFmpeg beside the program
         run: Copy-Item target/ffmpeg/windows/lib/*.dll target/release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

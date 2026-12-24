@@ -4,9 +4,10 @@
 use std::{ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
-    App, Bounds, ClipboardEntry, ClipboardItem, Context, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, ImageSource, KeyDownEvent, MouseDownEvent, Pixels, Point, Render,
-    SharedString, Subscription, Task, UTF16Selection, Window, div, point, prelude::*, px,
+    AccessibleAction, App, Bounds, ClipboardEntry, ClipboardItem, Context, Entity,
+    EntityInputHandler, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent,
+    MouseDownEvent, Pixels, Point, Render, Role, SharedString, Subscription, Task, UTF16Selection,
+    Window, accesskit::ActionData, div, point, prelude::*, px,
 };
 use voicaw_client::{
     editor::{
@@ -27,6 +28,7 @@ use crate::{
 
 mod area;
 pub mod look;
+mod spoken;
 
 const MAX_HEIGHT: Pixels = px(200.);
 /// How many rows Page Up and Page Down go: as many as fit.
@@ -37,6 +39,8 @@ const CHECK_AFTER: Duration = Duration::from_millis(250);
 
 /// What the box can't know by itself, from the chat it's in.
 pub trait Around: Names {
+    /// What a screen reader calls the box.
+    fn label(&self) -> SharedString;
     fn time(&self, unix: &str, style: Option<char>) -> String;
     fn emoji(&self, id: &str) -> ImageSource;
     /// Pasted text, without tracking in its links if that's wanted.
@@ -96,6 +100,7 @@ pub struct MessageBox {
     blinking: Option<Task<()>>,
     misspelled: Misspelled,
     checking: Option<Task<()>>,
+    rows: spoken::Rows,
     _subscriptions: [Subscription; 4],
 }
 
@@ -141,6 +146,7 @@ impl MessageBox {
             blinking: None,
             misspelled: Misspelled::default(),
             checking: None,
+            rows: spoken::Rows::default(),
             _subscriptions: subscriptions,
         };
         this.show_lines();
@@ -656,13 +662,54 @@ impl Render for MessageBox {
                 .child(text(self.placeholder.clone()))
                 .into_any_element()
         });
+        let this = cx.entity();
+        let spoken =
+            window.is_a11y_active().then(|| spoken::Spoken::new(self, window.scale_factor()));
         div()
+            .id("message-box")
             .track_focus(&self.focus)
+            .when_some(spoken, |it, spoken| {
+                it.role(Role::MultilineTextInput)
+                    .aria_label(self.around.label())
+                    .aria_placeholder(self.placeholder.clone())
+                    .a11y_synthetic_children(|to| spoken.tell(to))
+                    .on_a11y_action(AccessibleAction::SetTextSelection, asked(&this, false))
+                    .on_a11y_action(AccessibleAction::ReplaceSelectedText, asked(&this, false))
+                    .on_a11y_action(AccessibleAction::SetValue, asked(&this, true))
+            })
             .on_key_down(cx.listener(Self::key_down))
             .text_size(look::FONT_SIZE)
             .line_height(look::LINE_HEIGHT)
             .text_color(colour(colours.fg))
             .child(area::Area { message_box: cx.entity(), lines, placeholder })
+    }
+}
+
+/// Does what a screen reader or a program that listens to speech asks of `message_box`. `of_all`: what's to be put in goes in
+/// place of all of it, not of what's selected.
+fn asked(
+    message_box: &Entity<MessageBox>,
+    of_all: bool,
+) -> impl FnMut(Option<&ActionData>, &mut Window, &mut App) + 'static {
+    let message_box = message_box.clone();
+    move |data, window, cx| {
+        message_box.update(cx, |this, cx| match data {
+            Some(ActionData::SetTextSelection(wanted)) => {
+                if let Some(selection) = this.rows.selection(wanted) {
+                    this.editor.stop_composing();
+                    this.editor.select(selection);
+                    this.changed(false, window, cx);
+                }
+            }
+            Some(ActionData::Value(text)) => {
+                if of_all {
+                    this.editor.select_all();
+                }
+                this.editor.paste(text, text, &*this.around);
+                this.changed(true, window, cx);
+            }
+            _ => {}
+        });
     }
 }
 

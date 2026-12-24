@@ -165,8 +165,9 @@ only processes you started, by PID.
   - [x] Right-to-left text, on several rows and mixed with other text (`app/src/rich_text.rs`, `Directions` in
         `client/src/segment`). Thai's line breaks: ours there too; GPUI's own text (names, buttons) still has none
         ("No segmentation model"), so Thai that can wrap is drawn with `RichText`.
-  - [ ] Screen readers: GPUI has AccessKit; what's said of our own elements (`RichText`, the message box), heard with
-        a real one's eyes (AT-SPI here, UI Automation on GitHub).
+  - [x] Screen readers: GPUI has AccessKit, and the message box tells of itself (`app/src/message_box/spoken.rs`).
+        Every control made from now on gets a role and a name (`.role`, `.aria_label`), and a message its text.
+  - [ ] The same on Windows (`windows/spoken.ps1`), on GitHub.
   - [ ] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused (`PopUp`
         windows are above others; GPUI has no `set_input_region` on X11 or Windows).
   - [ ] An input method on X11 that fails or restarts later is never used again (gpui#124), and GPUI's reader of its
@@ -448,3 +449,8 @@ only processes you started, by PID.
   Left and Right go in reading order, as today's do. Signs that force a direction (U+202D, U+202E) don't turn
   letters round, unlike today, so a file can't be made to look like another kind by them. Lines start at the left
   whatever language they're in, as today.
+- 2026-12-24: B7, screen readers. The box is a text field with a row for each of its rows; the cursor, the selection
+  and where every letter is are told of, a mention is one character that reads as its name, and what's asked (move the
+  cursor, select, write) is done. Nothing of it is worked out while no screen reader is there. Checked over the
+  accessibility bus as Orca does (`compare/spoken.mjs`), not with Orca speaking. Rows with right-to-left text don't tell
+  where each letter is, only the text and the cursor.
