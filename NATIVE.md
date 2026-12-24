@@ -150,11 +150,12 @@ only processes you started, by PID.
         and limits on time and memory.
   - [x] What's on a page besides its picture: its text and where it is (selecting, finding), links, contents.
   - [x] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
-- [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
+- [x] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
   - [x] Notifications with a picture, one about each chat, taken down when it's read (`native/desktop`).
   - [x] The tray, what's unread on it and the taskbar, closing the window to it and opening it again, starting
         hidden, and one app at a time (`desktop/src/tray.rs`, `only.rs`, `app/src/shell.rs`).
-  - [ ] Shortcuts while another app is used, and holding a key for push to talk.
+  - [x] Shortcuts while another app is used, and holding a key for push to talk (`desktop/src/keyboard.rs`,
+        `keys.rs`).
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
       `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
       microphone to: that's still to do.
@@ -209,6 +210,10 @@ only processes you started, by PID.
       settings (close to the tray or not, and where the window was, kept between starts), bringing the
       window forward on Wayland with the token a click gives (`Asked::Open`), its words in the four languages
       (today's are English only), and seeing whether today's app also shows in the old kind of tray (i3's bar).
+      Shortcuts and push to talk are there (`Keyboard`), used by nothing yet: the app is to have one, `hold` only
+      during a call with push to talk on, and to let go of the shortcuts while a new one is recorded. On Wayland the
+      person may choose other keys than those asked for (the portal's `trigger_description`), so the settings should
+      show those; and the portal wants the app's id to be that of its `.desktop` file (E8's installers).
 - [ ] E7 Every row in `PARITY.md` done or n/a; the app around it all (phases 1 and 14).
 - [ ] E8 Security review of keys, storage, links, files and updates; measurements against
       Electron; installers (with `voicaw-decoder`, FFmpeg's libraries and both licences; Linux needs libva);
@@ -390,3 +395,12 @@ only processes you started, by PID.
   (`compare/desktop.py`, looked at): the dot, a click, the menu, minimised, closed and opened four times without
   moving, started hidden, started twice. On Windows: GitHub does the same (`windows/try.ps1`). Starting is as fast as
   before (166 and 168 ms, 20 times each, by turns); the program is 3 MB bigger, mostly D-Bus.
+- 2026-12-24: B5 finished: keys while another app is used. A thread that waits for the system and is never woken
+  otherwise (`global-hotkey`, the usual library, asks X11 20 times a second). X11: its own key grabs, and XInput's raw
+  events for the held key. Windows: `RegisterHotKey`, and Raw Input for the held key, not a hook as today, which every
+  key of every app has to wait for. Wayland: shortcuts from the GlobalShortcuts portal; the held key only in our window
+  and X11 apps, as today, since the portal would keep it from everything else during a call. Checked: the list of keys
+  against today's and Linux's; on real Xfce with real presses (`compare/desktop.py`: Caps Lock, another app's keys, a
+  Russian layout, mouse buttons); the portal with a stand-in (`desktop/tests/shortcuts.rs`), not a real Wayland
+  desktop; Windows by a test on GitHub that presses keys. `bench.py` not run: the app doesn't use this yet. For the
+  review of B: D-Bus's `blocking` thread wakes twice a second (0.1 ms of processor time each second).

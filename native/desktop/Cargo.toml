@@ -6,17 +6,21 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+futures.workspace = true
 png.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-futures.workspace = true
 ksni = { version = "0.3.9", default-features = false, features = ["async-io", "blocking"] }
-x11rb = "0.13"
+x11rb = { version = "0.13", features = ["xinput", "xkb"] }
 zbus.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-registry = "0.6"
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { workspace = true, features = ["blocking-api"] }

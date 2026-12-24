@@ -27,7 +27,8 @@ def until(what, there, within=10):
     while not there():
         if time.monotonic() > end:
             look('wrong')
-            sys.exit(f'FAIL {what}')
+            said = Path('/tmp/said')
+            sys.exit(f'FAIL {what}. The app said:\n{said.read_text() if said.exists() else None}')
         time.sleep(.1)
     print(f'  ok   {what}', flush=True)
 
@@ -68,15 +69,15 @@ def colours(name, left, top, width, height):
 
 
 class App:
-    def __init__(self):
-        self.said = open('/tmp/said', 'w+')
-        self.process = subprocess.Popen(['/desktop'], stdin=subprocess.PIPE, stdout=self.said, text=True)
+    def __init__(self, said='/tmp/said'):
+        self.said = Path(said)
+        self.process = subprocess.Popen(['/desktop'], stdin=subprocess.PIPE, stdout=self.said.open('w'), text=True)
 
     def tell(self, line):
         print(line, file=self.process.stdin, flush=True)
 
     def has_said(self, line):
-        return line in Path('/tmp/said').read_text().splitlines()
+        return line in self.said.read_text().splitlines()
 
 
 def notifications(app):
@@ -116,6 +117,71 @@ def tray(app):
     look('menu')
     ask('xdotool', 'mousemove', '45', '642', 'click', '1')
     until('and Quit in its menu quits', lambda: app.has_said('asked Quit'))
+
+
+def keys(app):
+    said = lambda: Path('/tmp/said').read_text().splitlines()
+    heard = lambda: [line[6:] for line in said() if line.startswith('heard ')]
+    key = lambda what, *names: ask('xdotool', what, *names)
+    app.tell('shortcuts mute=Control+Shift+M deafen=F9 workspace=Control+F5 free?=Alt+Shift+F9')
+    until('says which Xfce has', lambda: 'missing ["workspace"]' in said())
+    key('key', 'ctrl+shift+m')
+    until('hears a shortcut', lambda: heard() == ['Shortcut("mute")'])
+    key('key', 'Caps_Lock', 'Num_Lock', 'ctrl+shift+m', 'Caps_Lock', 'Num_Lock')
+    until('with Caps Lock and Num Lock too', lambda: len(heard()) == 2)
+    for others in ('m', 'ctrl+m', 'ctrl+shift+alt+m', 'alt+shift+F9'):
+        key('key', others)
+    key('keydown', 'F9')
+    # Longer than keys take to repeat.
+    time.sleep(1)
+    key('keyup', 'F9')
+    key('key', 'F9')
+    until('once for each press, and no others', lambda: heard()[2:] == ['Shortcut("deafen")'] * 2)
+    other = App('/tmp/said2')
+    other.tell('shortcuts mute=Control+Shift+M free=Alt+Shift+F9')
+    until('another of ours has what it only tried', lambda: other.has_said('missing ["mute"]'))
+    app.tell('shortcuts ')
+    until('and gives them back', lambda: 'missing []' in said())
+    other.tell('shortcuts mute=Control+Shift+M')
+    until('for another app', lambda: other.has_said('missing []'))
+    other.tell('')
+    other.process.wait(5)
+
+    count = len(heard())
+    app.tell('hold KeyV')
+    until('listens for a key', lambda: 'holds KeyV true' in said())
+    key('key', 'b')
+    key('keydown', 'v')
+    until('hears it go down', lambda: heard()[count:] == ['Held(true)'])
+    time.sleep(1)
+    key('keyup', 'v')
+    until('and up', lambda: heard()[count:] == ['Held(true)', 'Held(false)'])
+    # Another layout: the same key, whatever's on it now.
+    subprocess.run(['setxkbmap', 'ru'], check=True)
+    key('key', 'Cyrillic_em')
+    until('on a Russian keyboard too', lambda: len(heard()) == count + 4)
+    subprocess.run(['setxkbmap', 'us'], check=True)
+    for name, pressed in {'ControlRight': 'Control_R', 'Backquote': 'grave', 'PrintScreen': 'Print', 'ArrowUp': 'Up',
+                          'MetaLeft': 'Super_L', 'NumpadDivide': 'KP_Divide', 'Delete': 'Delete', 'F12': 'F12'}.items():
+        count = len(heard())
+        app.tell(f'hold {name}')
+        until(f'listens for {name}', lambda: f'holds {name} true' in said())
+        key('key', pressed)
+        until('and hears it', lambda: heard()[count:] == ['Held(true)', 'Held(false)'])
+    count = len(heard())
+    app.tell('hold Mouse4')
+    until('listens for a button', lambda: 'holds Mouse4 true' in said())
+    key('click', '8')
+    key('click', '9')
+    until('and hears it', lambda: heard()[count:] == ['Held(true)', 'Held(false)'])
+    key('mousedown', '8')
+    until('down', lambda: len(heard()) == count + 3)
+    app.tell('hold ')
+    until('which ends when nobody listens any more', lambda: heard()[-1] == 'Held(false)')
+    key('mouseup', '8')
+    time.sleep(.3)
+    if len(heard()) != count + 4:
+        sys.exit('FAIL it heard more')
 
 
 def window():
@@ -195,6 +261,7 @@ def inside():
     app = App()
     tray(app)
     notifications(app)
+    keys(app)
     app.tell('')
     app.process.wait(5)
     shell()

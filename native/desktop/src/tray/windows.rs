@@ -12,25 +12,23 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
     ITaskbarList3, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
     NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
     TaskbarList,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIcon, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon,
-    DestroyMenu, DestroyWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, HICON, HMENU,
-    KillTimer, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer,
-    TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP,
-    WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
+    AppendMenuW, CreateIcon, CreatePopupMenu, DefWindowProcW, DestroyIcon, DestroyMenu,
+    DestroyWindow, GetSystemMetrics, HICON, HMENU, KillTimer, MF_SEPARATOR, MF_STRING,
+    PostMessageW, PostQuitMessage, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow,
+    SetMenuDefaultItem, SetTimer, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx,
+    WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_TIMER,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::{Asked, Command, OnAsked, SystemWindow, Unread, Words};
 use crate::icon::{dot, icon};
-use crate::{App, Picture};
+use crate::{App, Picture, message_window};
 
 /// There's a command.
 const COMMAND: u32 = WM_APP;
@@ -84,11 +82,7 @@ pub(super) fn start(app: App, words: Words, asked: OnAsked) -> io::Result<Comman
         if !there {
             return;
         }
-        let mut message = MSG::default();
-        // Until PostQuitMessage.
-        while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
-            unsafe { DispatchMessageW(&message) };
-        }
+        message_window::hear();
     })?;
     let window = window.recv().map_err(io::Error::other)?.map_err(io::Error::other)?;
     Ok(Commands { commands, window, thread: Some(thread) })
@@ -116,32 +110,7 @@ thread_local! {
 fn make(app: App, words: Words, commands: Receiver<Command>, asked: OnAsked) -> Result<HWND> {
     // Fails only where it's been done.
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let program = unsafe { GetModuleHandleW(None) }?;
-    let class = w!("voicaw.tray");
-    let about = WNDCLASSW {
-        lpfnWndProc: Some(received),
-        hInstance: program.into(),
-        lpszClassName: class,
-        ..Default::default()
-    };
-    unsafe { RegisterClassW(&about) };
-    // Not a message-only one: those aren't told when the taskbar starts again.
-    let window = unsafe {
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            class,
-            &HSTRING::from(&app.name),
-            WS_OVERLAPPED,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(program.into()),
-            None,
-        )
-    }?;
+    let window = message_window::open(w!("voicaw.tray"), &app.name, received)?;
     let taskbar: Option<ITaskbarList3> =
         unsafe { CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER) }.ok();
     let tray = Tray {

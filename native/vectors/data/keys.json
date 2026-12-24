@@ -1,0 +1,442 @@
+{
+ "hold": {
+  "KeyA": 30,
+  "KeyB": 48,
+  "KeyC": 46,
+  "KeyD": 32,
+  "KeyE": 18,
+  "KeyF": 33,
+  "KeyG": 34,
+  "KeyH": 35,
+  "KeyI": 23,
+  "KeyJ": 36,
+  "KeyK": 37,
+  "KeyL": 38,
+  "KeyM": 50,
+  "KeyN": 49,
+  "KeyO": 24,
+  "KeyP": 25,
+  "KeyQ": 16,
+  "KeyR": 19,
+  "KeyS": 31,
+  "KeyT": 20,
+  "KeyU": 22,
+  "KeyV": 47,
+  "KeyW": 17,
+  "KeyX": 45,
+  "KeyY": 21,
+  "KeyZ": 44,
+  "Digit0": 11,
+  "Digit1": 2,
+  "Digit2": 3,
+  "Digit3": 4,
+  "Digit4": 5,
+  "Digit5": 6,
+  "Digit6": 7,
+  "Digit7": 8,
+  "Digit8": 9,
+  "Digit9": 10,
+  "F1": 59,
+  "F2": 60,
+  "F3": 61,
+  "F4": 62,
+  "F5": 63,
+  "F6": 64,
+  "F7": 65,
+  "F8": 66,
+  "F9": 67,
+  "F10": 68,
+  "F11": 87,
+  "F12": 88,
+  "F13": 91,
+  "F14": 92,
+  "F15": 93,
+  "F16": 99,
+  "F17": 100,
+  "F18": 101,
+  "F19": 102,
+  "F20": 103,
+  "F21": 104,
+  "F22": 105,
+  "F23": 106,
+  "F24": 107,
+  "Numpad0": 82,
+  "Numpad1": 79,
+  "Numpad2": 80,
+  "Numpad3": 81,
+  "Numpad4": 75,
+  "Numpad5": 76,
+  "Numpad6": 77,
+  "Numpad7": 71,
+  "Numpad8": 72,
+  "Numpad9": 73,
+  "NumpadMultiply": 55,
+  "NumpadAdd": 78,
+  "NumpadSubtract": 74,
+  "NumpadDecimal": 83,
+  "NumpadDivide": 57397,
+  "Backquote": 41,
+  "Minus": 12,
+  "Equal": 13,
+  "BracketLeft": 26,
+  "BracketRight": 27,
+  "Backslash": 43,
+  "Semicolon": 39,
+  "Quote": 40,
+  "Comma": 51,
+  "Period": 52,
+  "Slash": 53,
+  "ControlLeft": 29,
+  "ControlRight": 57373,
+  "AltLeft": 56,
+  "AltRight": 57400,
+  "ShiftLeft": 42,
+  "ShiftRight": 54,
+  "MetaLeft": 57435,
+  "MetaRight": 57436,
+  "CapsLock": 58,
+  "Space": 57,
+  "Insert": 57426,
+  "Delete": 57427,
+  "Home": 57415,
+  "End": 57423,
+  "PageUp": 57417,
+  "PageDown": 57425,
+  "ArrowUp": 57416,
+  "ArrowDown": 57424,
+  "ArrowLeft": 57419,
+  "ArrowRight": 57421,
+  "NumLock": 69,
+  "ScrollLock": 70,
+  "PrintScreen": 57399,
+  "Mouse3": null,
+  "Mouse4": null,
+  "Mouse5": null
+ },
+ "shortcuts": [
+  [
+   "KeyA",
+   "Control+Shift+A"
+  ],
+  [
+   "KeyB",
+   "Control+B"
+  ],
+  [
+   "KeyC",
+   "Control+Shift+C"
+  ],
+  [
+   "KeyD",
+   "Control+D"
+  ],
+  [
+   "KeyE",
+   "Control+Shift+E"
+  ],
+  [
+   "KeyF",
+   "Control+F"
+  ],
+  [
+   "KeyG",
+   "Control+Shift+G"
+  ],
+  [
+   "KeyH",
+   "Control+H"
+  ],
+  [
+   "KeyI",
+   "Control+Shift+I"
+  ],
+  [
+   "KeyJ",
+   "Control+J"
+  ],
+  [
+   "KeyK",
+   "Control+Shift+K"
+  ],
+  [
+   "KeyL",
+   "Control+L"
+  ],
+  [
+   "KeyM",
+   "Control+Shift+M"
+  ],
+  [
+   "KeyN",
+   "Control+N"
+  ],
+  [
+   "KeyO",
+   "Control+Shift+O"
+  ],
+  [
+   "KeyP",
+   "Control+P"
+  ],
+  [
+   "KeyQ",
+   "Control+Shift+Q"
+  ],
+  [
+   "KeyR",
+   "Control+R"
+  ],
+  [
+   "KeyS",
+   "Control+Shift+S"
+  ],
+  [
+   "KeyT",
+   "Control+T"
+  ],
+  [
+   "KeyU",
+   "Control+Shift+U"
+  ],
+  [
+   "KeyV",
+   "Control+V"
+  ],
+  [
+   "KeyW",
+   "Control+Shift+W"
+  ],
+  [
+   "KeyX",
+   "Control+X"
+  ],
+  [
+   "KeyY",
+   "Control+Shift+Y"
+  ],
+  [
+   "KeyZ",
+   "Control+Z"
+  ],
+  [
+   "Digit0",
+   "Control+Shift+0"
+  ],
+  [
+   "Digit1",
+   "Control+1"
+  ],
+  [
+   "Digit2",
+   "Control+Shift+2"
+  ],
+  [
+   "Digit3",
+   "Control+3"
+  ],
+  [
+   "Digit4",
+   "Control+Shift+4"
+  ],
+  [
+   "Digit5",
+   "Control+5"
+  ],
+  [
+   "Digit6",
+   "Control+Shift+6"
+  ],
+  [
+   "Digit7",
+   "Control+7"
+  ],
+  [
+   "Digit8",
+   "Control+Shift+8"
+  ],
+  [
+   "Digit9",
+   "Control+9"
+  ],
+  [
+   "F1",
+   "Control+Shift+F1"
+  ],
+  [
+   "F2",
+   "Control+F2"
+  ],
+  [
+   "F3",
+   "Control+Shift+F3"
+  ],
+  [
+   "F4",
+   "Control+F4"
+  ],
+  [
+   "F5",
+   "Control+Shift+F5"
+  ],
+  [
+   "F6",
+   "Control+F6"
+  ],
+  [
+   "F7",
+   "Control+Shift+F7"
+  ],
+  [
+   "F8",
+   "Control+F8"
+  ],
+  [
+   "F9",
+   "Control+Shift+F9"
+  ],
+  [
+   "F10",
+   "Control+F10"
+  ],
+  [
+   "F11",
+   "Control+Shift+F11"
+  ],
+  [
+   "F12",
+   "Control+F12"
+  ],
+  [
+   "F13",
+   "Control+Shift+F13"
+  ],
+  [
+   "F14",
+   "Control+F14"
+  ],
+  [
+   "F15",
+   "Control+Shift+F15"
+  ],
+  [
+   "F16",
+   "Control+F16"
+  ],
+  [
+   "F17",
+   "Control+Shift+F17"
+  ],
+  [
+   "F18",
+   "Control+F18"
+  ],
+  [
+   "F19",
+   "Control+Shift+F19"
+  ],
+  [
+   "F20",
+   "Control+F20"
+  ],
+  [
+   "F21",
+   "Control+Shift+F21"
+  ],
+  [
+   "F22",
+   "Control+F22"
+  ],
+  [
+   "F23",
+   "Control+Shift+F23"
+  ],
+  [
+   "F24",
+   "Control+F24"
+  ],
+  [
+   "Numpad0",
+   "Control+Shift+num0"
+  ],
+  [
+   "Numpad1",
+   "Control+num1"
+  ],
+  [
+   "Numpad2",
+   "Control+Shift+num2"
+  ],
+  [
+   "Numpad3",
+   "Control+num3"
+  ],
+  [
+   "Numpad4",
+   "Control+Shift+num4"
+  ],
+  [
+   "Numpad5",
+   "Control+num5"
+  ],
+  [
+   "Numpad6",
+   "Control+Shift+num6"
+  ],
+  [
+   "Numpad7",
+   "Control+num7"
+  ],
+  [
+   "Numpad8",
+   "Control+Shift+num8"
+  ],
+  [
+   "Numpad9",
+   "Control+num9"
+  ],
+  [
+   "Space",
+   "Control+Shift+Space"
+  ],
+  [
+   "ArrowUp",
+   "Control+Up"
+  ],
+  [
+   "PageDown",
+   "Control+Shift+PageDown"
+  ],
+  [
+   "Enter",
+   "Control+Enter"
+  ],
+  [
+   "Tab",
+   "Control+Shift+Tab"
+  ],
+  [
+   "Escape",
+   "Control+Escape"
+  ],
+  [
+   "Delete",
+   "Control+Shift+Delete"
+  ],
+  [
+   "Insert",
+   "Control+Insert"
+  ],
+  [
+   "Backspace",
+   "Control+Shift+Backspace"
+  ],
+  [
+   "Home",
+   "Control+Home"
+  ],
+  [
+   "End",
+   "Control+Shift+End"
+  ]
+ ]
+}

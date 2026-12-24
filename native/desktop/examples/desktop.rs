@@ -1,4 +1,4 @@
-//! Uses the real desktop, for compare/desktop.py: notifications and the tray, as it's told on standard
+//! Uses the real desktop, for compare/desktop.py: notifications, the tray and keys, as it's told on standard
 //! input, and says what's clicked.
 
 // What it reads.
@@ -6,6 +6,9 @@
 
 use std::io;
 
+use futures::executor::block_on;
+use voicaw_desktop::keyboard::{Keyboard, Wanted};
+use voicaw_desktop::keys::Hold;
 use voicaw_desktop::notifications::{Notification, Notifications};
 #[cfg(target_os = "linux")]
 use voicaw_desktop::tray::SystemWindow;
@@ -18,7 +21,8 @@ fn main() -> io::Result<()> {
         println!("clicked {}", clicked.opens)
     })?;
     let words = Words { open: "Open_Voicaw".into(), quit: "Quit".into() };
-    let tray = Tray::new(app, words, |asked| println!("asked {asked:?}"))?;
+    let tray = Tray::new(app.clone(), words, |asked| println!("asked {asked:?}"))?;
+    let mut keyboard = Keyboard::new(app, Place::Desktop, |heard| println!("heard {heard:?}"));
     for line in io::stdin().lines() {
         let line = line?;
         match line.split_once(' ') {
@@ -38,6 +42,23 @@ fn main() -> io::Result<()> {
             }
             #[cfg(target_os = "linux")]
             Some(("window", id)) => tray.set_window(id.parse().ok().map(SystemWindow::X11)),
+            // "mute=Control+Shift+M free?=Control+F5"
+            Some(("shortcuts", all)) => {
+                let wanted = all.split_whitespace().filter_map(|one| {
+                    let (name, shortcut) = one.split_once('=')?;
+                    let shortcut = shortcut.parse().ok()?;
+                    Some(Wanted {
+                        name: name.into(),
+                        about: String::new(),
+                        shortcut,
+                        only_try: name.ends_with('?'),
+                    })
+                });
+                println!("missing {:?}", block_on(keyboard.set_shortcuts(wanted.collect())));
+            }
+            Some(("hold", key)) => {
+                println!("holds {key} {}", block_on(keyboard.hold(Hold::named(key))));
+            }
             _ => return Ok(()),
         }
     }
