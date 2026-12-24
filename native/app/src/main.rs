@@ -17,7 +17,12 @@ impl Render for Root {
 }
 
 fn open_window(cx: &mut App) {
-    let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+    // Never bigger than the screen, or the title bar ends up above its top.
+    let wanted = size(px(1280.), px(800.));
+    let room = cx
+        .primary_display()
+        .map_or(wanted, |display| display.visible_bounds().size);
+    let bounds = Bounds::centered(None, wanted.min(&room), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {

@@ -111,7 +111,7 @@ only processes you started, by PID.
 
 ### A. Ground
 - [x] A1 `native/` workspace, the two crates, build profiles, a script that runs every check.
-- [ ] A2 The Windows build of the empty app, without `native-test`'s hand-made pieces.
+- [x] A2 The Windows build of the empty app, without `native-test`'s hand-made pieces.
 - [ ] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
       Twemoji (emoji drawn as today's, not the system's).
   - [x] Translations: every string in the program, sorted at build time, nothing to load.
@@ -188,3 +188,7 @@ None open.
   (Back closes menus on phones) on GitHub, which `master` there didn't have yet.
 - 2026-12-24: A3, theme colours and sizes (`theme.rs`), made from `voicaw.css` when building. All 53
   colours of the six themes and Slack's side are the ones Chrome works out.
+- 2026-12-24: A2. `check-windows.sh` compiles the Windows code here in Docker; GitHub builds the real
+  .exe on each push of `native/`, runs the tests, starts it and photographs it (3.5 minutes). Empty
+  window there: first frame 127 ms, 15 MB. The picture showed the window bigger than a small
+  screen, title bar out of reach: now it's never bigger than the screen.
