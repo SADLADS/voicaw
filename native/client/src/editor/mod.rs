@@ -112,6 +112,13 @@ impl Editor {
         Self { max_length, ..Self::default() }
     }
 
+    /// With a message in it already (a draft, or one being edited), the cursor at its end.
+    pub fn with(message: &str, max_length: Option<usize>, names: &dyn Names) -> Self {
+        let content = Content::parse(message, names);
+        let selection = Selection::at(content.text().len());
+        Self { content, selection, max_length, ..Self::default() }
+    }
+
     pub fn content(&self) -> &Content {
         &self.content
     }

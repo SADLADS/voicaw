@@ -17,12 +17,19 @@ drive = []
 name = "driven"
 required-features = ["drive"]
 
+[[example]]
+name = "box"
+required-features = ["drive"]
+
 [dependencies]
 anyhow.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 unicode-segmentation.workspace = true
 voicaw-client.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [build-dependencies]
 serde_json.workspace = true

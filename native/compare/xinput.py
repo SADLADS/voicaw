@@ -3,7 +3,7 @@
 a line and answers "ok" or "error ...":
 
   size W H          the app's window at the top left corner, this big, with the keyboard
-  move X Y | click X Y [BUTTON] | double X Y | wheel X Y NOTCHES (down is positive)
+  move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES (down is positive)
   drag X1 Y1 X2 Y2 | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
 import json
@@ -52,8 +52,9 @@ def key(name):
 def type_text(text):
     for c in text:
         keysym = {"\n": 0xFF0D, "\t": 0xFF09}.get(c, ord(c))
-        code = code_of(keysym) if keysym < 0x100 or keysym >= 0xFF00 else 0
-        # A character this keyboard has no key for (an emoji, Thai) needs an input method: B1.
+        if "\u0e00" < c < "\u0e60":  # Thai, on a Thai keyboard (setxkbmap th).
+            keysym = ord(c) - 0xE00 + 0xDA0
+        code = code_of(keysym) if keysym < 0x100 or 0xDA0 < keysym < 0xE00 or keysym >= 0xFF00 else 0
         if not code:
             raise ValueError(f"no key types {c!r}")
         with_held([] if x.XkbKeycodeToKeysym(display, code, 0, 0) == keysym else ["shift"], code)
@@ -70,12 +71,16 @@ def button(number, down):
     x.XSync(display, 0)
 
 
-def click(a, b, number=1, times=1):
+def click(a, b, number=1, held=None, times=1):
     move(a, b)
+    if held:
+        press(code_of(MODIFIERS[held]), True)
     for _ in range(times):
         button(number, True)
         button(number, False)
         time.sleep(STEP)
+    if held:
+        press(code_of(MODIFIERS[held]), False)
 
 
 def drag(a, b, c, d):
@@ -105,7 +110,7 @@ def size(width, height):
 
 
 COMMANDS = {"size": size, "move": move, "click": click, "wheel": wheel, "drag": drag,
-            "double": lambda a, b: click(a, b, times=2)}
+            "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")
     try:

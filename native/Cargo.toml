@@ -1,5 +1,6 @@
 # The native desktop app: plan and rules in ../NATIVE.md.
 [workspace]
+exclude = ["patched"]
 resolver = "3"
 members = ["client", "app"]
 
@@ -53,3 +54,7 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+# Our own copies, for what GPUI hasn't fixed yet: see patched/README.md.
+[patch.crates-io]
+gpui_platform_linux = { path = "patched/gpui_platform_linux" }

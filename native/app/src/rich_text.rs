@@ -100,10 +100,20 @@ struct ObjectSize {
     below: Pixels,
 }
 
+/// Where the cursor is in a paragraph. Between two rows it can be at the end of the first or the
+/// start of the second.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot {
+    pub at: usize,
+    pub at_row_end: bool,
+}
+
 #[derive(Default)]
 struct Worked {
     shape: Option<(Vec<ObjectSize>, Rc<Shape>)>,
     layout: Option<Rc<Layout>>,
+    /// Where it was drawn last.
+    drawn: Option<Bounds<Pixels>>,
 }
 
 pub struct Paragraph {
@@ -139,8 +149,13 @@ pub struct Layout {
 }
 
 struct Row {
+    range: Range<usize>,
     top: Pixels,
     height: Pixels,
+    /// How far down the baseline is.
+    above: Pixels,
+    /// Where each character starts, and the end of the row.
+    stops: Vec<(usize, Pixels)>,
     backdrops: Vec<(Bounds<Pixels>, Hsla, Pixels)>,
     texts: Vec<(Point<Pixels>, ShapedLine)>,
     objects: Vec<(usize, Point<Pixels>)>,
@@ -340,7 +355,11 @@ impl Paragraph {
                 Some((bounds, one.colour, one.radius))
             });
             let backdrops = backdrops.collect();
-            rows.push(Row { top, height, backdrops, texts, objects });
+            let places = shape.places.iter().filter(|place| row.contains(&place.at));
+            let stops = places.map(|place| (place.at, px(place.x - left)));
+            let stops = stops.chain([(end, px(right - left))]).collect();
+            let above = baseline.above;
+            rows.push(Row { range: row, top, height, above, stops, backdrops, texts, objects });
             top += height;
         }
         // A pixel more than it may be, so that rounding never makes it wrap.
@@ -373,6 +392,121 @@ impl Paragraph {
     }
 }
 
+impl Paragraph {
+    /// Where it was drawn last.
+    pub fn bounds(&self) -> Option<Bounds<Pixels>> {
+        self.worked.borrow().drawn
+    }
+
+    pub fn rows(&self) -> usize {
+        self.worked.borrow().layout.as_ref().map_or(1, |layout| layout.rows.len())
+    }
+
+    /// What `of` says about the layout and where it's drawn, if it has been.
+    fn drawn<T>(&self, of: impl FnOnce(&Layout, Bounds<Pixels>) -> T) -> Option<T> {
+        let worked = self.worked.borrow();
+        Some(of(worked.layout.as_ref()?, worked.drawn?))
+    }
+
+    pub fn row_of(&self, spot: Spot) -> usize {
+        self.drawn(|layout, _| layout.row_of(spot)).unwrap_or(0)
+    }
+
+    pub fn row_start(&self, row: usize) -> Spot {
+        let start = self.drawn(|layout, _| layout.rows.get(row).map_or(0, |row| row.range.start));
+        Spot { at: start.unwrap_or(0), at_row_end: false }
+    }
+
+    pub fn row_end(&self, row: usize) -> Spot {
+        let end = self.drawn(|layout, _| layout.row_end(row)).flatten();
+        end.unwrap_or(Spot { at: self.text.len(), at_row_end: false })
+    }
+
+    /// The place in `row` nearest to `x` on the window.
+    pub fn nearest(&self, row: usize, x: Pixels) -> Spot {
+        let nearest = self.drawn(|layout, bounds| {
+            let stops = &layout.rows.get(row)?.stops;
+            let x = x - bounds.left();
+            let next = stops.partition_point(|(_, stop)| *stop <= x);
+            let near = match (next.checked_sub(1), stops.get(next)) {
+                (Some(before), Some(after)) if x - stops[before].1 <= after.1 - x => before,
+                (Some(before), None) => before,
+                _ => next,
+            };
+            let end = layout.row_end(row)?;
+            let at = stops.get(near)?.0;
+            Some(if at == end.at { end } else { Spot { at, at_row_end: false } })
+        });
+        nearest.flatten().unwrap_or(Spot { at: 0, at_row_end: false })
+    }
+
+    /// The character that `position` on the window is on.
+    pub fn character_under(&self, position: Point<Pixels>) -> Option<usize> {
+        let under = self.drawn(|layout, bounds| {
+            let at = position - bounds.origin;
+            let row = layout.rows.iter().find(|row| at.y < row.top + row.height)?;
+            let next = row.stops.partition_point(|(_, stop)| *stop <= at.x);
+            // After the last one is the end of the row.
+            if next == row.stops.len() {
+                return None;
+            }
+            Some(row.stops.get(next.checked_sub(1)?)?.0)
+        });
+        under.flatten()
+    }
+
+    /// The place nearest to `position` on the window.
+    pub fn spot_at(&self, position: Point<Pixels>) -> Spot {
+        let row = self.drawn(|layout, bounds| {
+            let y = position.y - bounds.top();
+            layout.rows.iter().rposition(|row| row.top <= y).unwrap_or(0)
+        });
+        self.nearest(row.unwrap_or(0), position.x)
+    }
+
+    /// Where the cursor is on the window: as high as the letters.
+    pub fn cursor(&self, spot: Spot, cx: &App) -> Option<Bounds<Pixels>> {
+        Some(self.cursor_inside(spot, cx)? + self.bounds()?.origin)
+    }
+
+    /// The same from the paragraph's own corner, which is known before it's drawn.
+    pub fn cursor_inside(&self, spot: Spot, cx: &App) -> Option<Bounds<Pixels>> {
+        let letters = Letters::new(&self.main, cx);
+        self.worked.borrow().layout.as_ref()?.cursor(spot, letters)
+    }
+}
+
+impl Layout {
+    fn row_of(&self, spot: Spot) -> usize {
+        let row = self.rows.iter().rposition(|row| row.range.start <= spot.at).unwrap_or(0);
+        if spot.at_row_end && row > 0 && self.rows[row].range.start == spot.at {
+            row - 1
+        } else {
+            row
+        }
+    }
+
+    fn row_end(&self, row: usize) -> Option<Spot> {
+        let end = self.rows.get(row)?.range.end;
+        Some(Spot { at: end, at_row_end: row + 1 < self.rows.len() })
+    }
+
+    fn cursor(&self, spot: Spot, letters: Letters) -> Option<Bounds<Pixels>> {
+        let row = &self.rows[self.row_of(spot)];
+        // Inside the row, however far its spaces stick out.
+        let x = row.x_at(spot.at)?.min(px(self.width));
+        let top = row.top + row.above - letters.ascent;
+        Some(Bounds::new(point(x, top), size(px(1.), letters.ascent + letters.descent)))
+    }
+}
+
+impl Row {
+    fn x_at(&self, at: usize) -> Option<Pixels> {
+        let found = self.stops.partition_point(|(stop, _)| *stop < at);
+        self.stops.get(found).map(|(_, x)| *x)
+    }
+}
+
 impl Shape {
     fn x_at(&self, at: usize) -> f32 {
         let found = self.places.partition_point(|place| place.at < at);
@@ -398,16 +532,59 @@ fn add_places(shape: &mut Shape, start: usize, text: &str, line: &ShapedLine) {
     }
 }
 
+pub struct Selected {
+    pub range: Range<usize>,
+    /// The end of the line is selected too.
+    pub goes_on: bool,
+    pub colour: Hsla,
+}
+
+pub struct Cursor {
+    pub spot: Spot,
+    /// None while it blinks.
+    pub colour: Option<Hsla>,
+}
+
 /// Draws a paragraph.
 pub struct RichText {
     paragraph: Rc<Paragraph>,
     objects: Vec<Object>,
+    selected: Option<Selected>,
+    cursor: Option<Cursor>,
+}
+
+impl RichText {
+    fn paint_selected(&self, row: &Row, origin: Point<Pixels>, window: &mut Window) {
+        // How much of the end of a line shows as selected.
+        const LINE_END: Pixels = px(4.);
+        let Some(selected) = &self.selected else { return };
+        let start = selected.range.start.max(row.range.start);
+        let end = selected.range.end.min(row.range.end);
+        let to_end = selected.goes_on && row.range.end == self.paragraph.text.len();
+        if start > end || (start == end && !to_end) {
+            return;
+        }
+        let (Some(left), Some(right)) = (row.x_at(start), row.x_at(end)) else { return };
+        let right = if to_end { right + LINE_END } else { right };
+        let bounds = Bounds::from_corners(point(left, row.top), point(right, row.top + row.height));
+        window.paint_quad(fill(bounds + origin, selected.colour));
+    }
 }
 
 impl RichText {
     /// `objects`: one for each `OBJECT` in the paragraph.
     pub fn new(paragraph: Rc<Paragraph>, objects: Vec<Object>) -> Self {
-        Self { paragraph, objects }
+        Self { paragraph, objects, selected: None, cursor: None }
+    }
+
+    pub fn selected(mut self, selected: Option<Selected>) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn cursor(mut self, cursor: Option<Cursor>) -> Self {
+        self.cursor = cursor;
+        self
     }
 }
 
@@ -459,6 +636,7 @@ impl Element for RichText {
         cx: &mut App,
     ) -> Rc<Layout> {
         let layout = self.paragraph.lay_out(shape, Some(bounds.size.width), cx);
+        self.paragraph.worked.borrow_mut().drawn = Some(bounds);
         for (index, at) in layout.rows.iter().flat_map(|row| &row.objects) {
             if let Some(object) = self.objects.get_mut(*index) {
                 object.element.prepaint_at(bounds.origin + *at, window, cx);
@@ -486,6 +664,7 @@ impl Element for RichText {
             for (at, colour, radius) in &row.backdrops {
                 window.paint_quad(fill(*at + bounds.origin, *colour).corner_radii(*radius));
             }
+            self.paint_selected(row, bounds.origin, window);
             for (at, line) in &row.texts {
                 // It only fails for a glyph that can't be drawn, which then isn't there.
                 let _ =
@@ -496,6 +675,11 @@ impl Element for RichText {
                     object.element.paint(window, cx);
                 }
             }
+        }
+        if let Some(Cursor { spot, colour: Some(colour), .. }) = &self.cursor
+            && let Some(bounds) = self.paragraph.cursor(*spot, cx)
+        {
+            window.paint_quad(fill(bounds, *colour));
         }
     }
 }

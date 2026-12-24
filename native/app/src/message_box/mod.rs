@@ -1,0 +1,724 @@
+//! The message box: typing, the cursor, selecting, the clipboard and input methods, on
+//! `voicaw_client::editor` (client/src/editor/MessageEditor.jsx).
+
+use std::{ops::Range, rc::Rc, time::Duration};
+
+use gpui::{
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, EntityInputHandler, EventEmitter,
+    FocusHandle, Focusable, ImageSource, KeyDownEvent, MouseDownEvent, Pixels, Point, Render,
+    SharedString, Subscription, Task, UTF16Selection, Window, div, point, prelude::*, px,
+};
+use voicaw_client::{
+    editor::{
+        By, Direction, Editor, Names, OBJECT, Object, Selection, from_utf16,
+        preview::{Line, preview},
+        to_utf16,
+        words::word_at,
+    },
+    theme::Theme,
+};
+
+use crate::{
+    rich_text::{Cursor, Paragraph, RichText, Selected, Spot},
+    ui::{colour, text},
+};
+
+mod area;
+pub mod look;
+
+const MAX_HEIGHT: Pixels = px(200.);
+/// How many rows Page Up and Page Down go: as many as fit.
+const PAGE: isize = 8;
+const BLINK: Duration = Duration::from_millis(500);
+
+/// What the box can't know by itself, from the chat it's in.
+pub trait Around: Names {
+    fn time(&self, unix: &str, style: Option<char>) -> String;
+    fn emoji(&self, id: &str) -> ImageSource;
+    /// Pasted text, without tracking in its links if that's wanted.
+    fn clean_links(&self, text: &str) -> String;
+}
+
+pub enum BoxEvent {
+    /// The text (`edited`) or only the cursor changed.
+    Changed {
+        edited: bool,
+    },
+    Submitted,
+    /// Files or a picture were pasted.
+    Files(ClipboardItem),
+}
+
+struct ShownLine {
+    range: Range<usize>,
+    text: SharedString,
+    line: Line,
+    composing: Option<Range<usize>>,
+    paragraph: Rc<Paragraph>,
+}
+
+/// What dragging the mouse selects by, and what was selected first.
+#[derive(Clone)]
+struct Selecting {
+    by: Unit,
+    first: Range<usize>,
+    mouse: Point<Pixels>,
+    _scrolling: Rc<Task<()>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Unit {
+    Character,
+    Word,
+    Line,
+}
+
+pub struct MessageBox {
+    editor: Editor,
+    around: Rc<dyn Around>,
+    theme: Theme,
+    placeholder: SharedString,
+    lines: Vec<ShownLine>,
+    focus: FocusHandle,
+    /// Where between two rows the cursor is.
+    at_row_end: bool,
+    /// Where up and down aim for, while only they're pressed.
+    aim: Option<Pixels>,
+    scrolled: Pixels,
+    /// The cursor should be scrolled to.
+    reveal: bool,
+    selecting: Option<Selecting>,
+    cursor_shows: bool,
+    blinking: Option<Task<()>>,
+    _subscriptions: [Subscription; 3],
+}
+
+impl EventEmitter<BoxEvent> for MessageBox {}
+
+impl Focusable for MessageBox {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl MessageBox {
+    pub fn new(
+        message: &str,
+        max_length: Option<usize>,
+        placeholder: SharedString,
+        around: Rc<dyn Around>,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        let subscriptions = [
+            cx.on_focus(&focus, window, |this, window, cx| this.blink(window, cx)),
+            cx.on_blur(&focus, window, |this, window, cx| this.blink(window, cx)),
+            cx.observe_window_activation(window, |this, window, cx| this.blink(window, cx)),
+        ];
+        let mut this = Self {
+            editor: Editor::with(message, max_length, &*around),
+            around,
+            theme,
+            placeholder,
+            lines: Vec::new(),
+            focus,
+            at_row_end: false,
+            aim: None,
+            scrolled: px(0.),
+            reveal: true,
+            selecting: None,
+            cursor_shows: false,
+            blinking: None,
+            _subscriptions: subscriptions,
+        };
+        this.show_lines();
+        this
+    }
+
+    pub fn editor(&self) -> &Editor {
+        &self.editor
+    }
+
+    /// Changes it from outside: a picked emoji, a draft, a sent message leaving it empty.
+    pub fn edit(&mut self, window: &Window, cx: &mut Context<Self>, how: impl FnOnce(&mut Editor)) {
+        how(&mut self.editor);
+        self.changed(true, window, cx);
+    }
+
+    pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+        self.theme = theme;
+        self.lines.clear();
+        self.show_lines();
+        cx.notify();
+    }
+
+    // ---- showing it
+
+    /// Works out what the lines look like, keeping the ones that are as they were.
+    fn show_lines(&mut self) {
+        let content = self.editor.content();
+        let composing = self.editor.composing();
+        let shown = preview(content.text());
+        let mut old: Vec<_> = std::mem::take(&mut self.lines).into_iter().map(Some).collect();
+        // Lines that came or went moved the ones after them.
+        let moved = old.len().cast_signed() - shown.len().cast_signed();
+        let mut start = 0;
+        for (index, (text, line)) in content.text().split('\n').zip(shown).enumerate() {
+            let range = start..start + text.len();
+            start = range.end + 1;
+            let composing = composing
+                .as_ref()
+                .filter(|part| part.start >= range.start && part.end <= range.end)
+                .map(|part| part.start - range.start..part.end - range.start);
+            let same = |one: &mut ShownLine| {
+                *one.text == *text && one.line == line && one.composing == composing
+            };
+            // Each only once: a paragraph knows where it's drawn.
+            let kept = [Some(index), index.checked_add_signed(moved)]
+                .into_iter()
+                .flatten()
+                .find_map(|at| old.get_mut(at)?.take_if(same));
+            self.lines.push(match kept {
+                Some(kept) => ShownLine { range, ..kept },
+                None => {
+                    let colours = self.theme.colours();
+                    let part = composing.clone();
+                    let paragraph = look::paragraph(content, range.clone(), &line, part, colours);
+                    let (text, paragraph) = (text.to_owned().into(), Rc::new(paragraph));
+                    ShownLine { range, text, line, composing, paragraph }
+                }
+            });
+        }
+    }
+
+    /// After every edit and move of the cursor.
+    fn changed(&mut self, edited: bool, window: &Window, cx: &mut Context<Self>) {
+        self.at_row_end = false;
+        self.aim = None;
+        self.reveal = true;
+        if edited {
+            self.show_lines();
+        }
+        self.blink(window, cx);
+        window.invalidate_character_coordinates();
+        cx.emit(BoxEvent::Changed { edited });
+    }
+
+    /// Shows the cursor, and starts it blinking; or stops it when typing goes elsewhere.
+    fn blink(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.cursor_shows = self.focus.is_focused(window) && window.is_window_active();
+        self.blinking = self.cursor_shows.then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(BLINK).await;
+                    let blinked = this.update(cx, |this, cx| {
+                        this.cursor_shows = !this.cursor_shows;
+                        cx.notify();
+                    });
+                    if blinked.is_err() {
+                        return;
+                    }
+                }
+            })
+        });
+        cx.notify();
+    }
+
+    // ---- places
+
+    fn line_of(&self, at: usize) -> usize {
+        self.lines.partition_point(|line| line.range.end < at).min(self.lines.len() - 1)
+    }
+
+    fn cursor_spot(&self) -> (usize, Spot) {
+        let at = self.editor.selection().head;
+        let line = self.line_of(at);
+        let at = at - self.lines[line].range.start;
+        (line, Spot { at, at_row_end: self.at_row_end })
+    }
+
+    /// The cursor's line, and where it is in that line's element.
+    fn cursor_in_line(&self, cx: &App) -> Option<(usize, Bounds<Pixels>)> {
+        let (line, spot) = self.cursor_spot();
+        let ShownLine { line: Line { block, .. }, paragraph, .. } = &self.lines[line];
+        let cursor = paragraph.cursor_inside(spot, cx)?;
+        Some((line, cursor + point(px(0.), look::room_above(*block))))
+    }
+
+    /// The character that `position` is on.
+    fn character_under(&self, position: Point<Pixels>) -> Option<usize> {
+        self.lines.iter().find_map(|line| {
+            let under = line.paragraph.bounds()?.contains(&position);
+            let at = under.then(|| line.paragraph.character_under(position))??;
+            Some(line.range.start + at)
+        })
+    }
+
+    /// The place nearest to `position`; above all the text its start, and below it its end.
+    fn place_at(&self, position: Point<Pixels>) -> (usize, bool) {
+        let ends = self.lines.last().and_then(|line| line.paragraph.bounds());
+        if ends.is_some_and(|bounds| position.y >= bounds.bottom()) {
+            return (self.editor.text().len(), false);
+        }
+        let starts = self.lines.first().and_then(|line| line.paragraph.bounds());
+        if starts.is_some_and(|bounds| position.y < bounds.top()) {
+            return (0, false);
+        }
+        let starts_above = |line: &ShownLine| {
+            line.paragraph.bounds().is_some_and(|bounds| bounds.top() <= position.y)
+        };
+        let line = &self.lines[self.lines.iter().rposition(starts_above).unwrap_or(0)];
+        let spot = line.paragraph.spot_at(position);
+        (line.range.start + spot.at, spot.at_row_end)
+    }
+
+    // ---- moving the cursor
+
+    fn move_to(
+        &mut self,
+        place: (usize, bool),
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.editor.stop_composing();
+        self.editor.move_to(place.0, extend);
+        self.changed(false, window, cx);
+        self.at_row_end = place.1;
+        self.keep_selected(cx);
+    }
+
+    /// Up or down by rows, over the lines.
+    fn move_rows(
+        &mut self,
+        mut rows: isize,
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (mut line, spot) = self.cursor_spot();
+        let mut row = self.lines[line].paragraph.row_of(spot);
+        let cursor = self.lines[line].paragraph.cursor(spot, cx);
+        let aim = self.aim.or(cursor.map(|bounds| bounds.left())).unwrap_or_default();
+        while rows != 0 {
+            let down = rows > 0;
+            if down && row + 1 < self.lines[line].paragraph.rows() {
+                row += 1;
+            } else if down && line + 1 < self.lines.len() {
+                line += 1;
+                row = 0;
+            } else if !down && row > 0 {
+                row -= 1;
+            } else if !down && line > 0 {
+                line -= 1;
+                row = self.lines[line].paragraph.rows() - 1;
+            } else {
+                // Past the first or the last row: to the start or the end.
+                let end = if down { self.editor.text().len() } else { 0 };
+                self.move_to((end, false), extend, window, cx);
+                return;
+            }
+            rows -= rows.signum();
+        }
+        let shown = &self.lines[line];
+        let spot = shown.paragraph.nearest(row, aim);
+        self.move_to((shown.range.start + spot.at, spot.at_row_end), extend, window, cx);
+        self.aim = Some(aim);
+    }
+
+    fn move_to_row_edge(
+        &mut self,
+        end: bool,
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (line, spot) = self.cursor_spot();
+        let shown = &self.lines[line];
+        let row = shown.paragraph.row_of(spot);
+        let spot = if end { shown.paragraph.row_end(row) } else { shown.paragraph.row_start(row) };
+        self.move_to((shown.range.start + spot.at, spot.at_row_end), extend, window, cx);
+    }
+
+    /// Ctrl and an arrow up or down: to the line above or below, in the same column.
+    fn move_lines(&mut self, down: bool, extend: bool, window: &Window, cx: &mut Context<Self>) {
+        let (line, spot) = self.cursor_spot();
+        let paragraph = &self.lines[line].paragraph;
+        let row = paragraph.row_of(spot);
+        let rows = if down { paragraph.rows() - row } else { row + 1 };
+        let rows = isize::try_from(rows).unwrap_or(isize::MAX);
+        self.move_rows(if down { rows } else { -rows }, extend, window, cx);
+    }
+
+    // ---- keys
+
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        let held = key.modifiers;
+        if held.alt || held.platform || held.function {
+            return;
+        }
+        let by = if held.control { By::Word } else { By::Character };
+        match (key.key.as_str(), held.control, held.shift) {
+            ("left", _, extend) => self.step(Direction::Back, by, extend, window, cx),
+            ("right", _, extend) => self.step(Direction::Forward, by, extend, window, cx),
+            ("up", false, extend) => self.move_rows(-1, extend, window, cx),
+            ("down", false, extend) => self.move_rows(1, extend, window, cx),
+            ("up", true, extend) => self.move_lines(false, extend, window, cx),
+            ("down", true, extend) => self.move_lines(true, extend, window, cx),
+            ("home", false, extend) => self.move_to_row_edge(false, extend, window, cx),
+            ("end", false, extend) => self.move_to_row_edge(true, extend, window, cx),
+            ("home", true, extend) => self.move_to((0, false), extend, window, cx),
+            ("end", true, extend) => {
+                self.move_to((self.editor.text().len(), false), extend, window, cx);
+            }
+            ("pageup", false, extend) => self.move_rows(-PAGE, extend, window, cx),
+            ("pagedown", false, extend) => self.move_rows(PAGE, extend, window, cx),
+            ("delete", false, true) | ("x", true, false) => self.cut(window, cx),
+            ("insert", true, false) | ("c", true, false) => self.copy(cx),
+            ("insert", false, true) | ("v", true, _) => {
+                if let Some(item) = cx.read_from_clipboard() {
+                    self.paste_item(&item, window, cx);
+                }
+            }
+            ("backspace", _, _) => {
+                self.editor.delete(Direction::Back, by);
+                self.changed(true, window, cx);
+            }
+            ("delete", _, _) => {
+                self.editor.delete(Direction::Forward, by);
+                self.changed(true, window, cx);
+            }
+            ("a", true, false) => {
+                self.editor.select_all();
+                self.changed(false, window, cx);
+                // The whole of it is selected: nothing to scroll to.
+                self.reveal = false;
+                self.keep_selected(cx);
+            }
+            ("z", true, false) => {
+                self.editor.undo();
+                self.changed(true, window, cx);
+            }
+            ("z", true, true) | ("y", true, false) => {
+                self.editor.redo();
+                self.changed(true, window, cx);
+            }
+            ("enter", false, false) => cx.emit(BoxEvent::Submitted),
+            ("enter", false, true) => {
+                self.editor.type_text("\n");
+                self.changed(true, window, cx);
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn object_at(&self, at: usize) -> Option<Range<usize>> {
+        self.editor.text()[at..].starts_with(OBJECT).then(|| at..at + OBJECT.len_utf8())
+    }
+
+    fn object_ending_at(&self, at: usize) -> Option<Range<usize>> {
+        self.editor.text()[..at].ends_with(OBJECT).then(|| at - OBJECT.len_utf8()..at)
+    }
+
+    fn step(
+        &mut self,
+        to: Direction,
+        by: By,
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let selection = self.editor.selection();
+        let beside = match to {
+            Direction::Back => self.object_ending_at(selection.head),
+            Direction::Forward => self.object_at(selection.head),
+        };
+        match beside {
+            // Onto a mention or the like: it's selected, and the next press goes past it.
+            Some(object) if by == By::Character && !extend && selection.is_empty() => {
+                self.editor.select(Selection { anchor: object.start, head: object.end });
+            }
+            _ => self.editor.move_by(to, by, extend),
+        }
+        self.changed(false, window, cx);
+        self.keep_selected(cx);
+    }
+
+    // ---- the clipboard
+
+    fn copy(&self, cx: &App) {
+        if let Some(text) = self.editor.copy() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn cut(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.editor.cut() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            self.changed(true, window, cx);
+        }
+    }
+
+    fn paste_item(&mut self, item: &ClipboardItem, window: &Window, cx: &mut Context<Self>) {
+        let is_file = |entry: &ClipboardEntry| !matches!(entry, ClipboardEntry::String(_));
+        if item.entries().iter().any(is_file) {
+            cx.emit(BoxEvent::Files(item.clone()));
+        } else if let Some(text) = item.text() {
+            self.editor.paste(&text, &self.around.clean_links(&text), &*self.around);
+            self.changed(true, window, cx);
+        }
+    }
+
+    /// Linux keeps what was last selected for the middle mouse button.
+    #[cfg(target_os = "linux")]
+    fn keep_selected(&self, cx: &App) {
+        if let Some(text) = self.editor.copy() {
+            cx.write_to_primary(ClipboardItem::new_string(text));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn paste_selected(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let item = cx.read_from_primary();
+        window.focus(&self.focus, cx);
+        self.move_to(self.place_at(at), false, window, cx);
+        if let Some(item) = item {
+            self.paste_item(&item, window, cx);
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn keep_selected(&self, _: &App) {}
+
+    #[cfg(not(target_os = "linux"))]
+    fn paste_selected(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) {}
+
+    // ---- the mouse
+
+    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        window.prevent_default();
+        let (at, at_row_end) = self.place_at(event.position);
+        let by = match event.click_count {
+            2 => Unit::Word,
+            count if count > 2 => Unit::Line,
+            _ => Unit::Character,
+        };
+        let extend = by == Unit::Character && event.modifiers.shift;
+        let first = if extend {
+            let anchor = self.editor.selection().anchor;
+            anchor..anchor
+        } else {
+            // A click on a mention or the like selects it.
+            let on = self.character_under(event.position).and_then(|at| self.object_at(at));
+            on.unwrap_or_else(|| self.unit_at(at, by))
+        };
+        // While the mouse is held past an edge, it keeps scrolling that way.
+        let scrolling = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(50)).await;
+                let again = this.update_in(cx, |this, window, cx| {
+                    if let Some(selecting) = &this.selecting {
+                        this.mouse_dragged(selecting.mouse, window, cx);
+                    }
+                });
+                if again.is_err() {
+                    return;
+                }
+            }
+        });
+        let selecting = Selecting {
+            by,
+            first: first.clone(),
+            mouse: event.position,
+            _scrolling: Rc::new(scrolling),
+        };
+        self.selecting = Some(selecting);
+        self.editor.stop_composing();
+        self.editor
+            .select(Selection { anchor: first.start, head: if extend { at } else { first.end } });
+        self.changed(false, window, cx);
+        self.at_row_end = at_row_end && by == Unit::Character;
+        self.keep_selected(cx);
+    }
+
+    fn unit_at(&self, at: usize, by: Unit) -> Range<usize> {
+        let line = self.editor.line_at(at);
+        match by {
+            Unit::Character => at..at,
+            Unit::Word => {
+                let word = word_at(&self.editor.text()[line.clone()], at - line.start);
+                line.start + word.start..line.start + word.end
+            }
+            Unit::Line => line,
+        }
+    }
+
+    fn mouse_dragged(&mut self, mouse: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        let Some(selecting) = &mut self.selecting else { return };
+        selecting.mouse = mouse;
+        let (by, first) = (selecting.by, selecting.first.clone());
+        let (at, at_row_end) = self.place_at(mouse);
+        let unit = self.unit_at(at, by);
+        let selection = if unit.start < first.start {
+            Selection { anchor: first.end, head: unit.start }
+        } else {
+            Selection { anchor: first.start, head: unit.end.max(first.end) }
+        };
+        if selection != self.editor.selection() {
+            self.editor.select(selection);
+            self.changed(false, window, cx);
+            self.at_row_end = at_row_end && by == Unit::Character;
+            self.keep_selected(cx);
+        }
+    }
+}
+
+impl Render for MessageBox {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colours = self.theme.colours();
+        let selection = self.editor.selection().range();
+        let (cursor_line, spot) = self.cursor_spot();
+        let is_active = self.focus.is_focused(window) && window.is_window_active();
+        let lines = self.lines.iter().enumerate().map(|(index, shown)| {
+            let ShownLine { range, line, paragraph, .. } = shown;
+            let objects = self.editor.content().objects(range.clone()).iter();
+            let objects = objects.map(|one: &Object| look::object(one, colours, &*self.around, cx));
+            let selected = (!selection.is_empty()
+                && selection.start <= range.end
+                && selection.end >= range.start)
+                .then(|| Selected {
+                    range: selection.start.max(range.start) - range.start
+                        ..selection.end.min(range.end) - range.start,
+                    goes_on: selection.end > range.end,
+                    colour: colour(colours.accent_soft),
+                });
+            let shows = is_active && self.cursor_shows && selection.is_empty();
+            let cursor = (index == cursor_line)
+                .then(|| Cursor { spot, colour: shows.then(|| colour(colours.accent_text)) });
+            let text = RichText::new(paragraph.clone(), objects.collect());
+            let line = look::line(text.selected(selected).cursor(cursor), line.block, colours);
+            line.into_any_element()
+        });
+        let lines = lines.collect();
+        let placeholder = self.editor.text().is_empty().then(|| {
+            let line = div().absolute().left(px(8.)).right(px(8.)).top(px(8.)).truncate();
+            line.text_color(colour(colours.fg_muted))
+                .child(text(self.placeholder.clone()))
+                .into_any_element()
+        });
+        div()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
+            .text_size(look::FONT_SIZE)
+            .line_height(look::LINE_HEIGHT)
+            .text_color(colour(colours.fg))
+            .child(area::Area { message_box: cx.entity(), lines, placeholder })
+    }
+}
+
+/// Typing, and what an input method composes. Places come and go in UTF-16 units.
+impl EntityInputHandler for MessageBox {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let range = self.places(&range);
+        *adjusted = Some(self.units(&range));
+        Some(self.editor.text()[range].to_owned())
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let selection = self.editor.selection();
+        let reversed = selection.head < selection.anchor;
+        Some(UTF16Selection { range: self.units(&selection.range()), reversed })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.editor.composing().map(|range| self.units(&range))
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.stop_composing();
+        self.changed(true, window, cx);
+    }
+
+    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_item(&item, window, cx);
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let range = range.map(|range| self.places(&range));
+        self.editor.commit(range, text);
+        self.changed(true, window, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selected: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let range = range.map(|range| self.places(&range));
+        let selected = selected.map(|one| from_utf16(text, one.start)..from_utf16(text, one.end));
+        self.editor.compose(range, text, selected);
+        self.changed(true, window, cx);
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        range: Range<usize>,
+        _: Bounds<Pixels>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let range = self.places(&range);
+        let shown = &self.lines[self.line_of(range.start)];
+        let spot = |at: usize| Spot { at: at - shown.range.start, at_row_end: false };
+        let start = shown.paragraph.cursor(spot(range.start), cx)?;
+        let end = shown.paragraph.cursor(spot(range.end.min(shown.range.end)), cx)?;
+        // On more than one row: only where it starts.
+        if end.top() > start.top() { Some(start) } else { Some(start.union(&end)) }
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        position: Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(to_utf16(self.editor.text(), self.place_at(position).0))
+    }
+}
+
+impl MessageBox {
+    fn places(&self, range: &Range<usize>) -> Range<usize> {
+        let text = self.editor.text();
+        from_utf16(text, range.start)..from_utf16(text, range.end)
+    }
+
+    fn units(&self, range: &Range<usize>) -> Range<usize> {
+        let text = self.editor.text();
+        to_utf16(text, range.start)..to_utf16(text, range.end)
+    }
+}

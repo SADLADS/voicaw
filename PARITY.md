@@ -6925,38 +6925,40 @@ Verify: no test of its own; through `src/editor/MessageEditor.test.jsx`; on scre
 
 ### `editor/MessageEditor.jsx`
 
-**missing** · 421 lines · Deleting a word: Ctrl on Windows, Linux and Android, Alt (Option) on macOS and iOS.
+**partial** · 421 lines · Deleting a word: Ctrl on Windows, Linux and Android, Alt (Option) on macOS and iOS.
 
 Needs: `contexts.js`, `utils/locale.js`, `utils/timestamps.js`, `editor/messageDoc.js`, `editor/markdownPreview.js`, `editor/editorRegistry.js`, `spellcheck/spellcheckPlugin.js`, `services/linkRules.js`
 
 Verify: `npx vitest run src/editor/MessageEditor.test.jsx`
 
+Native: `app/src/message_box/`, checked against today's box by `native/compare/box.mjs` (keys, mouse, clipboard) and `native/compare/ime.mjs` (input methods), looks by `native/compare/texts.mjs`. Not there: completing, its name for screen readers, attachments, pasted files, cleaning links (it's given the cleaned text), counting times.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageEditor > is a labelled textbox showing its placeholder while empty | missing | unit |
+| MessageEditor > is a labelled textbox showing its placeholder while empty | partial | unit |
 | MessageEditor > completes a custom emoji, and shows &lt;:name:id> from text as its image | missing | unit |
 | MessageEditor > shows timestamps as they will read, typed, pasted as text or inserted | missing | unit |
 | MessageEditor > keeps a relative timestamp counting | missing | unit |
 | MessageEditor > completes a mention, and shows &lt;@id> of people it knows as @name | missing | unit |
-| MessageEditor > shows markdown as it will look, keeping the text exactly as typed | missing | unit |
+| MessageEditor > shows markdown as it will look, keeping the text exactly as typed | done | unit |
 | MessageEditor > reports text and the line up to the cursor | missing | unit |
-| MessageEditor > sends on Enter when asked to, and makes a new line with Shift+Enter | missing | unit |
+| MessageEditor > sends on Enter when asked to, and makes a new line with Shift+Enter | done | unit |
 | MessageEditor > makes a new line on Enter otherwise (mobile) | missing | unit |
 | MessageEditor > lets onKeyDown take a key first | missing | unit |
 | MessageEditor > holds attachments as chips, and removes them by id | missing | unit |
-| MessageEditor > shows custom emoji as images | missing | unit |
-| MessageEditor > refuses edits past maxLength, but not attachments | missing | unit |
-| MessageEditor > pastes files to onPasteFiles and everything else as plain text | missing | unit |
+| MessageEditor > shows custom emoji as images | partial | unit |
+| MessageEditor > refuses edits past maxLength, but not attachments | partial | unit |
+| MessageEditor > pastes files to onPasteFiles and everything else as plain text | partial | unit |
 | MessageEditor > takes tracking out of pasted links when asked to, and undo puts it back | missing | unit |
 | MessageEditor > takes tracking out of a link a keyboard puts in whole (no paste event), as its own undo step | missing | unit |
-| MessageEditor > copies custom emoji and mentions as message text, so pasting gives them back | missing | unit |
-| MessageEditor > sets and clears its text | missing | unit |
-| The message box: a small ProseMirror editor whose value is message text (see messageDoc), with draft attachments as chips, custom emoji as images and mentions as '@name' inline. | missing | line 23 |
+| MessageEditor > copies custom emoji and mentions as message text, so pasting gives them back | done | unit |
+| MessageEditor > sets and clears its text | done | unit |
+| The message box: a small ProseMirror editor whose value is message text (see messageDoc), with draft attachments as chips, custom emoji as images and mentions as '@name' inline. | partial | line 23 |
 | A keyboard's link waiting to be cleaned (handleTextInput): swapped only if the text is still where it went in. | missing | line 169 |
 | Links without their tracking (Settings → Privacy, off by default): swapped in as an undo step of its own, so Ctrl+Z gives the link back as it was pasted. | missing | line 220 |
 | Text a keyboard puts in whole (Android keyboards' clipboard suggestion, which fires no paste event; also a word committed at once): links in it lose their tracking too, as its own… | missing | line 231 |
 | After ProseMirror has read the composition's last change. | missing | line 251 |
-| Mid-composition (IME, some phone keyboards): the text isn't final yet. | missing | line 311 |
+| Mid-composition (IME, some phone keyboards): the text isn't final yet. | done | line 311 |
 | Replaces the 'count' characters before the cursor (a ":blob" or ":blob:" being completed) with a custom emoji ({ id, name, url }) and a space. | missing | line 340 |
 | Replaces the 'count' characters before the cursor (an "@na" being completed) with a mention ({ id, name }) and a space. | missing | line 350 |
 | Replaces the 'count' characters before the cursor (an "@time tomorrow 8pm") with a timestamp ({ unix, style }) and a space. | missing | line 385 |

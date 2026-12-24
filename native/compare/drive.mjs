@@ -2,6 +2,7 @@
 // photographs today's app at the same size beside it. Used by the scripts here; ../../NATIVE.md
 // says when. Needs the program built with its parts' places told: cargo build --features drive.
 import { spawn, execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -23,10 +24,13 @@ export async function until(what, check, ms = 10000) {
 
 /**
  * Starts the app (or an example, `program: 'examples/gallery'`) on a screen of its own.
+ * `first(display)` runs before it, once there's a screen.
  * Parts are named in Rust with `.named("...")`; `click` and the like take a name or [x, y].
  */
-export async function startNative({ program = 'voicaw', args = [], env = {}, size = SIZE, display = process.env.DRIVE_DISPLAY ?? ':87' } = {}) {
-  const screen = spawn('Xvfb', [display, '-screen', '0', `${size.width}x${size.height + 200}x24`], { stdio: 'ignore' });
+export async function startNative({ program = 'voicaw', args = [], env = {}, size = SIZE, first, display = process.env.DRIVE_DISPLAY ?? ':87' } = {}) {
+  // One that a check left running would be shared without a word.
+  if (existsSync(`/tmp/.X11-unix/X${display.slice(1)}`)) throw new Error(`Screen ${display} is in use: is another check running, or left over? (DRIVE_DISPLAY)`);
+  const screen = spawn('Xvfb', [display, '-noreset', '-screen', '0', `${size.width}x${size.height + 200}x24`], { stdio: 'ignore' });
   const own = { ...process.env, DISPLAY: display, WAYLAND_DISPLAY: '' };
   const children = [screen];
   const close = async () => {
@@ -40,9 +44,10 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
   let log = '';
   try {
     await until('the screen', () => {
-      if (screen.exitCode !== null) throw new Error(`No screen ${display}: is another check using it? (DRIVE_DISPLAY)`);
+      if (screen.exitCode !== null) throw new Error(`No screen ${display}`);
       try { execFileSync('xwininfo', ['-root'], { env: own, stdio: 'ignore' }); return true; } catch { return false; }
     });
+    await first?.(display);
     const app = spawn(join(native, 'target/debug', program), args, { env: { ...own, VOICAW_BENCH: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(app);
     app.stderr.on('data', (data) => { log += data; });
@@ -54,7 +59,7 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       else log += `${line}\n`;
     });
     const alive = () => {
-      if (app.exitCode !== null || app.signalCode !== null) throw new Error(`The app ended:\n${log}`);
+      if (app.exitCode !== null || app.signalCode !== null) throw new Error(`The app ended:\n${log.slice(-1500)}`);
     };
     const input = spawn('python3', [join(native, 'compare/xinput.py')], { env: own, stdio: ['pipe', 'pipe', 'inherit'] });
     children.push(input);
@@ -94,8 +99,9 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       has: (name) => places.has(name),
       log: () => log,
       move: async (target) => send(`move ${await middle(target)}`),
-      click: async (target, button = 1) => send(`click ${await middle(target)} ${button}`),
+      click: async (target, button = 1, held = '') => send(`click ${await middle(target)} ${button} ${held}`),
       doubleClick: async (target) => send(`double ${await middle(target)}`),
+      tripleClick: async (target) => send(`triple ${await middle(target)}`),
       drag: async (from, to) => send(`drag ${await middle(from)} ${await middle(to)}`),
       wheel: async (target, notches) => send(`wheel ${await middle(target)} ${notches}`),
       type: (text) => send(`type ${JSON.stringify(text)}`),

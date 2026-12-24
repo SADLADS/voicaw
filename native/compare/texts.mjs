@@ -9,7 +9,7 @@ import { launchChrome } from '../../e2e/helpers.mjs';
 import { load } from '../vectors/app.mjs';
 import { sideBySide, startNative } from './drive.mjs';
 
-const size = { width: 620, height: 700 };
+const size = { width: 620, height: 760 };
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -61,7 +61,7 @@ const fonts = read('client/src/assets/css/twemoji-font.css').replaceAll('../font
   + read('node_modules/@fontsource-variable/figtree/index.css').replaceAll('./files/', `file://${root}/node_modules/@fontsource-variable/figtree/files/`);
 const html = (theme) => `<!doctype html><html lang="en" data-theme="${theme}"><style>${fonts}${read('client/src/assets/css/voicaw.css')}${read('client/src/assets/css/dms.css')}
   * { box-sizing: border-box; } body { margin: 0; background: var(--vc-bg-elevated); font-family: var(--bs-body-font-family); font-size: 15px; }
-  .message-editor { max-height: none; white-space: pre-wrap; }</style><div class="message-editor">${lines.join('')}</div>`;
+  .message-editor { max-height: none; white-space: pre-wrap; font-size: 16px; }</style><div class="message-editor">${lines.join('')}</div>`;
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-texts-'));
 const browser = await launchChrome();
 try {

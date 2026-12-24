@@ -79,16 +79,30 @@ pub fn word_at(line: &str, at: usize) -> Range<usize> {
     start..starts.get(next).copied().unwrap_or(line.len())
 }
 
-/// Ctrl+Left in one line: the start of the word before `at`.
-pub fn previous_word(line: &str, at: usize) -> usize {
-    let end = line[..at].trim_end_matches(is_space).len();
-    words(line).into_iter().rfind(|start| *start < end).unwrap_or(0)
+/// What isn't a space or part of a word: signs, emoji and objects.
+fn is_sign(c: char) -> bool {
+    !is_space(c) && !is_word(c)
 }
 
-/// Ctrl+Right in one line: the end of the word after `at`, or on Windows the start of the next.
+/// Ctrl+Left in one line: over spaces, then to the start of a word or of a run of signs.
+pub fn previous_word(line: &str, at: usize) -> usize {
+    let before = line[..at].trim_end_matches(is_space);
+    if before.ends_with(is_sign) {
+        return before.trim_end_matches(is_sign).len();
+    }
+    words(line).into_iter().rfind(|start| *start < before.len()).unwrap_or(0)
+}
+
+/// Ctrl+Right in one line: over spaces, then to the end of a word or of a run of signs; on Windows
+/// also over the spaces after it.
 pub fn next_word(line: &str, at: usize) -> usize {
-    let spaces = |at: usize| line[at..].len() - line[at..].trim_start_matches(is_space).len();
-    let start = at + spaces(at);
-    let end = words(line).into_iter().find(|end| *end > start).unwrap_or(line.len());
-    if cfg!(windows) { end + spaces(end) } else { end }
+    let skip =
+        |at: usize, what: fn(char) -> bool| line.len() - line[at..].trim_start_matches(what).len();
+    let start = skip(at, is_space);
+    let end = if line[start..].starts_with(is_sign) {
+        skip(start, is_sign)
+    } else {
+        words(line).into_iter().find(|end| *end > start).unwrap_or(line.len())
+    };
+    if cfg!(windows) { skip(end, is_space) } else { end }
 }

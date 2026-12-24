@@ -128,7 +128,7 @@ only processes you started, by PID.
         pasting, deleting by word, the preview of markdown (`voicaw-client`, `editor`).
   - [x] Text on screen: our own layout over GPUI's shaping (lines broken by ICU, Thai too; mention
         pills and custom emoji inside the line; backgrounds, spoilers), which the message list uses too.
-  - [ ] The box itself: cursor, selection, mouse, keys, clipboard, input method (tried with a real one).
+  - [x] The box itself: cursor, selection, mouse, keys, clipboard, input method (tried with a real one).
   - [ ] Spellcheck underlines, and measured: a key press to it showing, in a long message.
 - [ ] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
       noise suppression.
@@ -140,6 +140,8 @@ only processes you started, by PID.
       overlay), each with a way round it or a question.
       Also: GPUI leaves out where Thai words end (it logs "No segmentation model"), so Thai needs
       its own line breaking.
+      Also: an input method on X11 that fails or restarts later is never used again (gpui#124), and GPUI's
+      reader of its text can crash (gpui#831).
       Also: on X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
 
 ### C. Without a window: `voicaw-client`
@@ -154,10 +156,13 @@ only processes you started, by PID.
 ### D. The first usable app
 - [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
       With the first text on screen: a check that every key the code asks for exists.
+      One scrollbar for every list, and for the message box, which scrolls without one so far.
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
-      `message_box.rs` `Shown` is given how times are written (`utils/dateFormat.js`) and emoji pictures.
+      `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
+      cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
+      redraws it), dragging selected text to move it, files that are pasted.
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
 
 ### E. Everything else
@@ -243,3 +248,14 @@ None that hold anything up.
   themes, the same by eye; lines are up to 1 px higher (GPUI rounds heights up), and Thai and Japanese
   letters come from another system font. Differs on purpose: a comma after a mention never starts a
   row. 4,240 characters: 0.85 ms to lay out, nothing on the frames after.
+- 2026-12-24: B1, the box itself (`native/app/src/message_box/`, `rich_text.rs`). `compare/box.mjs` does the
+  same keys and mouse in today's box and this one (295 cases: arrows, words, lines, Home and End, selecting,
+  deleting, clipboard, undo, clicks, dragging, scrolling) and compares where the cursor ends up. `compare/
+  ime.mjs`: a Thai keyboard, dead keys, and Japanese through fcitx5 (in a container), composed in the box and
+  in fcitx5's own window, which opens at the cursor. Not tried: ibus, Wayland, and Windows' own input
+  methods and keys (Ctrl+Right also goes over spaces there): for D5, on the user's PC. Differs on purpose:
+  Shift+Right on a selected mention makes the selection longer, today's app loses it. Found by it: the
+  box's text is 16 px, not the 15 px of messages; a click quicker than a frame went on selecting.
+  GPUI lost the input method for good in about one start in four (window focused before the input method
+  had answered; open upstream): fixed in our own copy of that one crate, `native/patched/` (its README says
+  what and why); 15 starts of 15 keep it.

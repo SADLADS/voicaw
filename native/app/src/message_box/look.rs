@@ -1,37 +1,35 @@
-//! How the message box shows what's typed: markdown as it will look, and what isn't text.
+//! What a line in the message box looks like: markdown as it will show, and what isn't text.
 
-use std::{ops::Range, rc::Rc};
+use std::ops::Range;
 
-use gpui::{App, Div, FontWeight, ImageSource, Pixels, div, img, prelude::*, px, size};
+use gpui::{App, Div, FontWeight, Pixels, div, img, prelude::*, px, size};
 use voicaw_client::{
     editor::{
         Content, Object as Kind,
         preview::{Block, Line, Style},
     },
-    theme::{Colours, TEXT_BODY},
+    theme::Colours,
 };
 
 use crate::{
+    message_box::Around,
     rich_text::{Backdrop, Baseline, Look, Object, Paragraph, RichText},
     ui::{colour, text},
 };
 
-const FONT_SIZE: Pixels = px(TEXT_BODY);
-const LINE_HEIGHT: Pixels = px(TEXT_BODY * 1.5);
+/// A little bigger than messages.
+pub const FONT_SIZE: Pixels = px(16.);
+pub const LINE_HEIGHT: Pixels = px(24.);
 /// Code and attachments are a little smaller.
 const SMALL: f32 = 0.9;
 
-/// What the box can't know by itself.
-pub trait Shown {
-    fn time(&self, unix: &str, style: Option<char>) -> String;
-    fn emoji(&self, id: &str) -> ImageSource;
-}
-
-/// The text of one line (`range` of the content), with its markdown.
+/// The text of one line (`range` of the content), with its markdown. `composing`: the part of it an
+/// input method hasn't finished, underlined.
 pub fn paragraph(
     content: &Content,
     range: Range<usize>,
     line: &Line,
+    composing: Option<Range<usize>>,
     colours: &Colours,
 ) -> Paragraph {
     let text = &content.text()[range];
@@ -43,6 +41,7 @@ pub fn paragraph(
     }
     let mut cuts = vec![0, text.len()];
     cuts.extend(line.spans.iter().flat_map(|(range, _)| [range.start, range.end]));
+    cuts.extend(composing.iter().flat_map(|range| [range.start, range.end]));
     cuts.sort_unstable();
     cuts.dedup();
     let mut looks = Vec::with_capacity(cuts.len());
@@ -68,6 +67,7 @@ pub fn paragraph(
                 ..look
             };
         }
+        look.underline |= composing.as_ref().is_some_and(|range| range.contains(&cut[0]));
         looks.push((cut[1], look));
     }
     let backdrops = line.spans.iter().filter_map(|(range, style)| {
@@ -83,17 +83,20 @@ pub fn paragraph(
     Paragraph::new(text.to_owned().into(), plain, looks, backdrops, line_height)
 }
 
-/// One line of the box: its paragraph, in its code block or quote.
-pub fn line(
-    paragraph: Rc<Paragraph>,
-    objects: &[Kind],
-    block: Option<Block>,
-    colours: &Colours,
-    shown: &dyn Shown,
-    cx: &App,
-) -> Div {
-    let objects = objects.iter().map(|one| object(one, colours, shown, cx)).collect();
-    let line = div().child(RichText::new(paragraph, objects));
+/// Room at the top and bottom of a code block.
+const CODE_EDGE: Pixels = px(2.);
+
+/// How far down in its line the text is: a code block's first line has an edge above it.
+pub fn room_above(block: Option<Block>) -> Pixels {
+    match block {
+        Some(Block::Code { starts: true, .. }) => CODE_EDGE + px(1.),
+        _ => px(0.),
+    }
+}
+
+/// One line of the box: its text, in its code block or quote.
+pub fn line(text: RichText, block: Option<Block>, colours: &Colours) -> Div {
+    let line = div().child(text);
     let edge = px(4.);
     match block {
         None => line,
@@ -105,19 +108,19 @@ pub fn line(
             .bg(colour(colours.bg_subtle))
             .border_x_1()
             .border_color(colour(colours.border_dark))
-            .when(starts, |line| line.pt(px(2.)).border_t_1().rounded_t(edge))
-            .when(ends, |line| line.pb(px(2.)).border_b_1().rounded_b(edge)),
+            .when(starts, |line| line.pt(CODE_EDGE).border_t_1().rounded_t(edge))
+            .when(ends, |line| line.pb(CODE_EDGE).border_b_1().rounded_b(edge)),
     }
 }
 
-fn object(object: &Kind, colours: &Colours, shown: &dyn Shown, cx: &App) -> Object {
+pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -> Object {
     let accent = (colour(colours.accent_text), colour(colours.accent_soft));
     let (label, (words, behind), weight) = match object {
         Kind::Attachment { name, .. } | Kind::SentAttachment { name, .. } => {
             return attachment(name, colours, cx);
         }
         Kind::CustomEmoji { id, .. } => {
-            let image = img(shown.emoji(id)).size(FONT_SIZE * 1.375).mx(FONT_SIZE * 0.05);
+            let image = img(around.emoji(id)).size(FONT_SIZE * 1.375).mx(FONT_SIZE * 0.05);
             return Object { element: image.into_any_element(), below: FONT_SIZE * 0.3 };
         }
         Kind::Person { name, .. } => (format!("@{name}"), accent, FontWeight::MEDIUM),
@@ -128,7 +131,7 @@ fn object(object: &Kind, colours: &Colours, shown: &dyn Shown, cx: &App) -> Obje
         }
         Kind::Time { unix, style } => {
             let words = colour(colours.fg);
-            (shown.time(unix, *style), (words, words.opacity(0.1)), FontWeight::NORMAL)
+            (around.time(unix, *style), (words, words.opacity(0.1)), FontWeight::NORMAL)
         }
     };
     let height = FONT_SIZE * 1.4;

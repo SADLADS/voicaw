@@ -8,13 +8,16 @@ use gpui::{
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
-    message_box::{Shown, line, paragraph},
-    rich_text::Paragraph,
+    message_box::{
+        Around,
+        look::{line, object, paragraph},
+    },
+    rich_text::{Paragraph, RichText},
     ui::colour,
 };
 use voicaw_client::{
     editor::{Content, Names, preview::preview},
-    theme::{Colour, TEXT_BODY, Theme},
+    theme::{Colour, Theme},
 };
 
 /// compare/texts.mjs reads it too.
@@ -34,12 +37,15 @@ impl Names for Someone {
     }
 }
 
-impl Shown for Someone {
+impl Around for Someone {
     fn time(&self, _: &str, _: Option<char>) -> String {
         "in 3 hours".into()
     }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
+    }
+    fn clean_links(&self, text: &str) -> String {
+        text.to_owned()
     }
 }
 
@@ -57,7 +63,7 @@ impl Texts {
         let lines = lines.map(|(text, shown)| {
             let range = start..start + text.len();
             start = range.end + 1;
-            let made = paragraph(&content, range.clone(), &shown, theme.colours());
+            let made = paragraph(&content, range.clone(), &shown, None, theme.colours());
             (range, shown, Rc::new(made))
         });
         let lines = lines.collect();
@@ -69,8 +75,9 @@ impl Render for Texts {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = self.theme.colours();
         let lines = self.lines.iter().map(|(range, shown, paragraph)| {
-            let objects = self.content.objects(range.clone());
-            line(paragraph.clone(), objects, shown.block, colours, &Someone, cx)
+            let objects = self.content.objects(range.clone()).iter();
+            let objects = objects.map(|one| object(one, colours, &Someone, cx)).collect();
+            line(RichText::new(paragraph.clone(), objects), shown.block, colours)
         });
         div()
             .size_full()
@@ -78,7 +85,6 @@ impl Render for Texts {
             .bg(colour(colours.bg_elevated))
             .text_color(colour(colours.fg))
             .font_family(FONT)
-            .text_size(px(TEXT_BODY))
             .children(lines)
     }
 }
