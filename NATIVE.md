@@ -67,7 +67,7 @@ it changed to `PARITY.md`.
   small, commented system calls.
 - Reuse, don't copy by hand: the English, Russian, Japanese and Thai JSON files, the theme colours
   (generated from `voicaw.css`), Twemoji, sounds and icons all come from where they are today.
-- Permissive licences only (MIT, Apache, BSD, ISC, MPL as a library). GPL ones not.
+- Permissive licences only (MIT, Apache, BSD, ISC, MPL as a library), and FFmpeg (LGPL, Answered). GPL ones not.
 - Versions pinned in `Cargo.lock`; `cargo audit` or `cargo deny` clean.
 - Errors are handled: no `unwrap` on anything from outside the program.
 
@@ -140,8 +140,8 @@ only processes you started, by PID.
   - [x] Closing on ALSA can't hang, the whole of `check.sh` and `check-windows.sh`, PARITY.md.
 - [ ] B3 Encrypted video files playing while they download.
   - [x] Reading an encrypted file while it downloads, only the parts asked for (`voicaw-client`, `attachment`).
-  - [ ] blocked (Questions, FFmpeg): taking the file apart, decoding, with the graphics card where it can.
-  - [ ] blocked (the same): playing in the window: sound and picture together, seeking, pausing, two sizes.
+  - [ ] Taking the file apart, decoding, with the graphics card where it can.
+  - [ ] Playing in the window: sound and picture together, seeking, pausing, two sizes.
 - [x] B4 PDF pages drawn natively.
   - [x] Pages drawn (`native/pdf`, `hayro`) in a process of their own, with the computer's fonts, passwords,
         and limits on time and memory.
@@ -199,17 +199,7 @@ only processes you started, by PID.
 
 ## Questions for the user
 
-- **FFmpeg for videos?** (2026-12-24, holds up the rest of B3 and videos in E1.) It's LGPL, which the
-  rules here leave to the user. Today's app already comes with it (Electron's `libffmpeg`). As a separate
-  library file beside the program, with a line in the licences, it may be used by an app of any licence.
-  - With it: everything today's app plays, on several processor cores or the graphics card, the same on
-    Windows and Linux; probably iPhone's HEVC videos too, which today's often can't.
-  - Without: the only H.264 decoder found with a permissive licence (OpenH264) is too slow. Measured here:
-    4K at 14 pictures a second (FFmpeg 28 on one core, 60 on four), 1080p at 68 (134 and 310). So
-    Windows' own decoders there, and on Linux the graphics card's, with big videos stuttering where that
-    can't be used: two ways to build and look after.
-  - Recommended: FFmpeg, built with only the decoders we need and nothing under the GPL.
-- Nothing else holds anything up.
+- Nothing holds anything up.
 
 - Found in today's app: `™` (and maybe other plain signs Twemoji draws in dark ink) is nearly
   invisible on the dark themes, because the emoji font draws it. Should both apps show it as
@@ -223,6 +213,10 @@ only processes you started, by PID.
   keyring. **Never ask for the password at every start** ("unacceptable"). On Linux without a
   keyring: files only the user's account can read, as today's app keeps its data, and say so in
   Settings. The native app logs in as a new device; nothing is moved from Electron.
+- **FFmpeg for videos** (2026-12-24): yes, although it's LGPL. A separate library file beside the program,
+  with a line in the licences, built with only the decoders we need and nothing under the GPL. Why: today's
+  app has it too (Electron's), and the only H.264 decoder with a permissive licence (OpenH264) is too slow:
+  4K at 14 pictures a second here (FFmpeg 28 on one core, 60 on four).
 
 ## Log
 

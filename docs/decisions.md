@@ -419,6 +419,8 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   and Android stay as they are. Electron stays the released app until the user says otherwise.
   Keys are kept in files locked by Windows or the Linux keyring; the user ruled out asking for the
   password at every start, so without a keyring they're in files only that account can read.
+  Videos (2026-12-24): FFmpeg may come with it, although it's LGPL: as a separate library file, without
+  its GPL parts. The permissive decoder (OpenH264) was too slow for 4K.
 - **Desktop memory and start-up** (2026-11-24, see Memory and start-up in
   `docs/desktop-and-site.md`): the user wanted a lighter, faster desktop app. Rewriting the
   frontend in Rust was dropped for now (an empty Electron window is ~267 MB, ~70% of the
