@@ -3,10 +3,10 @@
 use std::ops::Range;
 
 use icu_properties::{CodePointMapData, props::GeneralCategory, props::GeneralCategoryGroup};
-use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
+use unicode_segmentation::GraphemeCursor;
 
 use super::content::OBJECT;
-use crate::emoji::is_emoji;
+use crate::{emoji::is_emoji, segment::words};
 
 fn is_in(c: char, group: GeneralCategoryGroup) -> bool {
     group.contains(CodePointMapData::<GeneralCategory>::new().get(c))
@@ -71,33 +71,24 @@ pub fn word_length(text: impl Iterator<Item = char>) -> usize {
     length
 }
 
-/// The word (or the spaces, or the sign) at `at`, for a double click.
-pub fn word_at(text: &str, at: usize) -> Range<usize> {
-    text.split_word_bound_indices()
-        .map(|(start, word)| start..start + word.len())
-        .find(|word| at < word.end)
-        .unwrap_or(text.len()..text.len())
+/// The word (or the spaces, or the sign) at `at` in one line, for a double click.
+pub fn word_at(line: &str, at: usize) -> Range<usize> {
+    let starts = words(line);
+    let next = starts.partition_point(|start| *start <= at);
+    let start = next.checked_sub(1).map_or(0, |before| starts[before]);
+    start..starts.get(next).copied().unwrap_or(line.len())
 }
 
-/// Ctrl+Left: the start of the word before `at`.
-pub fn previous_word(text: &str, at: usize) -> usize {
-    text[..at]
-        .split_word_bound_indices()
-        .rfind(|(_, word)| !word.chars().all(is_space))
-        .map_or(0, |(start, _)| start)
+/// Ctrl+Left in one line: the start of the word before `at`.
+pub fn previous_word(line: &str, at: usize) -> usize {
+    let end = line[..at].trim_end_matches(is_space).len();
+    words(line).into_iter().rfind(|start| *start < end).unwrap_or(0)
 }
 
-/// Ctrl+Right: the end of the word after `at`, or on Windows the start of the next one.
-pub fn next_word(text: &str, at: usize) -> usize {
-    let mut words = text[at..].split_word_bound_indices();
-    let Some((start, word)) = words.find(|(_, word)| !word.chars().all(is_space)) else {
-        return text.len();
-    };
-    let end = at + start + word.len();
-    if cfg!(windows) {
-        let spaces = text[end..].find(|c| !is_space(c) || c == '\n');
-        spaces.map_or(text.len(), |spaces| end + spaces)
-    } else {
-        end
-    }
+/// Ctrl+Right in one line: the end of the word after `at`, or on Windows the start of the next.
+pub fn next_word(line: &str, at: usize) -> usize {
+    let spaces = |at: usize| line[at..].len() - line[at..].trim_start_matches(is_space).len();
+    let start = at + spaces(at);
+    let end = words(line).into_iter().find(|end| *end > start).unwrap_or(line.len());
+    if cfg!(windows) { end + spaces(end) } else { end }
 }

@@ -126,7 +126,7 @@ only processes you started, by PID.
       undo, paste, spellcheck underlines, an input method (Japanese, Thai).
   - [x] What it holds and how it's edited, without a window: objects in the text, undo, composing,
         pasting, deleting by word, the preview of markdown (`voicaw-client`, `editor`).
-  - [ ] Text on screen: our own layout over GPUI's shaping (lines broken by ICU, Thai too; mention
+  - [x] Text on screen: our own layout over GPUI's shaping (lines broken by ICU, Thai too; mention
         pills and custom emoji inside the line; backgrounds, spoilers), which the message list uses too.
   - [ ] The box itself: cursor, selection, mouse, keys, clipboard, input method (tried with a real one).
   - [ ] Spellcheck underlines, and measured: a key press to it showing, in a long message.
@@ -157,6 +157,7 @@ only processes you started, by PID.
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
+      `message_box.rs` `Shown` is given how times are written (`utils/dateFormat.js`) and emoji pictures.
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
 
 ### E. Everything else
@@ -234,3 +235,11 @@ None that hold anything up.
   every sample of `vectors/editor.mjs`: 26 messages with objects read and written, every place in 13
   texts for deleting words, 3,000 texts (most random) for the markdown preview. Differs on purpose:
   a letter outside the basic plane (𝐀) counts as one letter, today's app splits it.
+- 2026-12-24: B1, text on screen (`native/client/src/segment`, `native/app/src/{rich_text,message_box}.rs`).
+  Lines and words are cut where Chrome cuts them on all 20 samples of `vectors/breaks.mjs` (Thai,
+  Japanese, Chinese, Korean, Russian, addresses, emoji): ICU's rules, its dictionaries read by the
+  cheapest way through (ICU4X's own way splits common Thai words), Chrome's own rules for ASCII. The
+  dictionaries add about 3 MB to the program once it uses them. `compare/texts.mjs`: beside today's box in all six
+  themes, the same by eye; lines are up to 1 px higher (GPUI rounds heights up), and Thai and Japanese
+  letters come from another system font. Differs on purpose: a comma after a mention never starts a
+  row. 4,240 characters: 0.85 ms to lay out, nothing on the frames after.

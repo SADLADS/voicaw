@@ -5366,6 +5366,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "serde_json",
+ "unicode-segmentation",
  "voicaw-client",
 ]
 
@@ -5374,6 +5375,8 @@ name = "voicaw-client"
 version = "0.1.0"
 dependencies = [
  "icu_properties",
+ "icu_provider",
+ "icu_segmenter",
  "regex",
  "serde_json",
  "unicode-segmentation",

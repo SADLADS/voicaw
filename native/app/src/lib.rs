@@ -2,5 +2,7 @@
 
 pub mod assets;
 pub mod bench;
+pub mod message_box;
 pub mod named;
+pub mod rich_text;
 pub mod ui;

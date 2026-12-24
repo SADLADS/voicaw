@@ -215,8 +215,18 @@ fn moves_by_characters_and_words() {
     editor.move_to(0, false);
     editor.move_by(Direction::Forward, By::Word, false);
     assert_eq!(editor.selection(), Selection::at(if cfg!(windows) { 4 } else { 3 }));
+    let thai = "ไปกินข้าว กัน";
+    assert_eq!(&thai[words::word_at(thai, 7)], "กิน");
+    let mut editor = typed(&format!("{thai}\nx"));
+    editor.move_by(Direction::Back, By::Word, false);
+    editor.move_by(Direction::Back, By::Word, false);
+    editor.move_by(Direction::Back, By::Word, true);
+    assert_eq!(editor.copy().unwrap(), "กัน");
+    let mut editor = typed("one 👨‍👩‍👧 two");
+    editor.move_to(0, false);
     assert_eq!(words::word_at(editor.text(), 1), 0..3);
-    assert_eq!(words::word_at(editor.text(), editor.text().len()), 26..26);
+    // Past the end of the line: its last word.
+    assert_eq!(words::word_at(editor.text(), editor.text().len()), 23..26);
 }
 
 #[test]

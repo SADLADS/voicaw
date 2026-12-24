@@ -1,0 +1,12 @@
+**Bold**, *slanted*, ***both***, __under__, ~~gone~~, __~~all~~ of it__, ||a **secret**|| and `some code()` in a line 🎉👨‍👩‍👧‍👦.
+Hi <@7>, are you in <#5>? <@&3> said <t:1766534400:R>, (<@7>) <@7><@7>! The rest of this goes on to another line, with <@7>.
+Look: ![holiday photo.png](attachment:1) and ![a very long name that does not fit in there at all.pdf](attachment:2) <:bell:1><:bell:1> ok
+สวัสดีครับ วันนี้อากาศดีมาก ไปกินข้าวกันไหม ภาษาไทยไม่มีการเว้นวรรคระหว่างคำทำให้การตัดบรรทัดเป็นเรื่องยาก แต่ตอนนี้ดีแล้ว
+今日はとても寒いですね。明日は「雪」が降るかもしれません。ちょっとコーヒーを飲みましょう!楽しみにしていますよ。
+Привет! Как дела? `код на две строки, который не помещается в одну строку целиком` и ещё https://example.com/some/long-path/file_name.html?query=one&other=two
+
+> A quote with **bold** in it, long enough to go on to a second line of the box, as quotes often do when somebody means it
+```js
+let answer = 42; // code *isn't* markdown, and this line is long enough to have to go on below
+```
+```on one line``` 

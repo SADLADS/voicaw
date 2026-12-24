@@ -6869,7 +6869,7 @@ Verify: `npx vitest run src/components/guild/JoinLogNotice.test.jsx`; `node e2e/
 
 **partial** · 269 lines · What the message editor holds, and its conversion to and from message text (the markdown the rest of the app sends and stores).
 
-Native: `native/client/src/editor/content.rs` and `words.rs`, tested against `native/vectors/editor.mjs`; nothing shows it yet.
+Native: `native/client/src/editor/content.rs` and `words.rs`, tested against `native/vectors/editor.mjs`; drawn by `native/app/src/message_box.rs` (`compare/texts.mjs`), not in the app yet.
 
 Needs: `utils/attachmentMarkup.js`, `emoji/customEmoji.js`, `utils/timestamps.js`
 
@@ -6898,7 +6898,7 @@ Verify: `npx vitest run src/editor/messageDoc.test.js`
 
 **partial** · 166 lines · Markdown as you type (like Discord's message box): the text stays exactly as typed, markers included, but is shown the way the message will look: \*\*bold\*\*, \_\_underline\_\_, \*italic\* (also \_italic\_), ~~strikethrough~~, \|\|spoilers\|\|, 'code', ''' code blocks ''' and > quotes (like Discord, # headings aren't previewed, though messages show them).
 
-Native: `native/client/src/editor/preview.rs`, the same on every sample; nothing shows it yet.
+Native: `native/client/src/editor/preview.rs`, the same on every sample; drawn by `native/app/src/message_box.rs` (`compare/texts.mjs`), not in the app yet.
 
 Verify: `npx vitest run src/editor/markdownPreview.test.js`
 

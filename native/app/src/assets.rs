@@ -1,6 +1,6 @@
 //! What's built into the program to draw with: fonts and icons (made by native/assets/).
 
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::OnceLock};
 
 use anyhow::Result;
 use gpui::{App, AssetSource, SharedString};
@@ -9,6 +9,28 @@ include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 pub const FONT: &str = "Figtree";
 pub const EMOJI_FONT: &str = "Voicaw Twemoji";
+
+/// The system's font for code: the ones today's app asks for by name, then what Linux systems
+/// usually have.
+pub fn code_font(cx: &App) -> SharedString {
+    const WANTED: [&str; 8] = [
+        "Menlo",
+        "Consolas",
+        "DejaVu Sans Mono",
+        "Noto Sans Mono",
+        "Adwaita Mono",
+        "Ubuntu Mono",
+        "Ubuntu Sans Mono",
+        "Liberation Mono",
+    ];
+    static FOUND: OnceLock<SharedString> = OnceLock::new();
+    let find = || {
+        let there = cx.text_system().all_font_names();
+        let found = WANTED.into_iter().find(|name| there.iter().any(|one| one == name));
+        found.unwrap_or(FONT).into()
+    };
+    FOUND.get_or_init(find).clone()
+}
 
 macro_rules! fonts {
     ($($file:literal),* $(,)?) => {

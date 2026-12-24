@@ -21,6 +21,7 @@ required-features = ["drive"]
 anyhow.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+unicode-segmentation.workspace = true
 voicaw-client.workspace = true
 
 [build-dependencies]

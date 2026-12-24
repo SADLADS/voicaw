@@ -1,0 +1,97 @@
+//! Lines as the message box shows them, to compare with today's app (compare/texts.mjs puts them
+//! side by side): cargo run --example texts [theme]
+
+use std::rc::Rc;
+
+use gpui::{
+    App, Context, ImageSource, Render, TitlebarOptions, Window, WindowOptions, div, prelude::*, px,
+};
+use voicaw_app::{
+    assets::{self, Assets, FONT, icon},
+    message_box::{Shown, line, paragraph},
+    rich_text::Paragraph,
+    ui::colour,
+};
+use voicaw_client::{
+    editor::{Content, Names, preview::preview},
+    theme::{Colour, TEXT_BODY, Theme},
+};
+
+/// compare/texts.mjs reads it too.
+const MESSAGE: &str = include_str!("texts.txt");
+
+struct Someone;
+
+impl Names for Someone {
+    fn person(&self, id: &str) -> Option<String> {
+        (id == "7").then(|| "Ann Smith".into())
+    }
+    fn role(&self, id: &str) -> Option<(String, Option<Colour>)> {
+        (id == "3").then(|| ("Admins".into(), Some(Colour(0xe67e_22ff))))
+    }
+    fn channel(&self, id: &str) -> Option<String> {
+        (id == "5").then(|| "general".into())
+    }
+}
+
+impl Shown for Someone {
+    fn time(&self, _: &str, _: Option<char>) -> String {
+        "in 3 hours".into()
+    }
+    fn emoji(&self, _: &str) -> ImageSource {
+        icon::BELL.into()
+    }
+}
+
+struct Texts {
+    theme: Theme,
+    content: Content,
+    lines: Vec<(std::ops::Range<usize>, voicaw_client::editor::preview::Line, Rc<Paragraph>)>,
+}
+
+impl Texts {
+    fn new(theme: Theme) -> Self {
+        let content = Content::parse(MESSAGE.trim_end(), &Someone);
+        let mut start = 0;
+        let lines = content.text().split('\n').zip(preview(content.text()));
+        let lines = lines.map(|(text, shown)| {
+            let range = start..start + text.len();
+            start = range.end + 1;
+            let made = paragraph(&content, range.clone(), &shown, theme.colours());
+            (range, shown, Rc::new(made))
+        });
+        let lines = lines.collect();
+        Self { theme, content, lines }
+    }
+}
+
+impl Render for Texts {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colours = self.theme.colours();
+        let lines = self.lines.iter().map(|(range, shown, paragraph)| {
+            let objects = self.content.objects(range.clone());
+            line(paragraph.clone(), objects, shown.block, colours, &Someone, cx)
+        });
+        div()
+            .size_full()
+            .p(px(8.))
+            .bg(colour(colours.bg_elevated))
+            .text_color(colour(colours.fg))
+            .font_family(FONT)
+            .text_size(px(TEXT_BODY))
+            .children(lines)
+    }
+}
+
+fn main() {
+    let wanted = std::env::args().nth(1).unwrap_or_default();
+    let theme = Theme::ALL.into_iter().find(|t| t.name() == wanted).unwrap_or_default();
+    gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
+        assets::load_fonts(cx).expect("the fonts are part of the program");
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
+            ..Default::default()
+        };
+        cx.open_window(options, move |_, cx| cx.new(|_| Texts::new(theme))).detach_and_log_err(cx);
+    });
+}

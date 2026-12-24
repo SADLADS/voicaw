@@ -402,8 +402,23 @@ impl Editor {
             }
             (Direction::Back, By::Character) => words::previous_character(self.text(), head),
             (Direction::Forward, By::Character) => words::next_character(self.text(), head),
-            (Direction::Back, By::Word) => words::previous_word(self.text(), head),
-            (Direction::Forward, By::Word) => words::next_word(self.text(), head),
+            (Direction::Back, By::Word) => {
+                let line = self.line_at(head);
+                if head == line.start {
+                    // Over the end of the line before.
+                    head.saturating_sub(1)
+                } else {
+                    line.start + words::previous_word(&self.text()[line.clone()], head - line.start)
+                }
+            }
+            (Direction::Forward, By::Word) => {
+                let line = self.line_at(head);
+                if head == line.end {
+                    (head + 1).min(self.text().len())
+                } else {
+                    line.start + words::next_word(&self.text()[line.clone()], head - line.start)
+                }
+            }
         };
         self.move_to(place, extend);
     }
