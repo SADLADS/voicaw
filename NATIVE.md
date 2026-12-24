@@ -114,6 +114,9 @@ only processes you started, by PID.
 - [ ] A2 The Windows build of the empty app, without `native-test`'s hand-made pieces.
 - [ ] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
       Twemoji (emoji drawn as today's, not the system's).
+  - [x] Translations: every string in the program, sorted at build time, nothing to load.
+  - [ ] Theme colours generated from `voicaw.css`, for all six themes.
+  - [ ] The app's font, the icons, and emoji as Twemoji.
 - [ ] A4 A way to drive and photograph the window, and today's app beside it.
 - [ ] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
       `docs/group-dms.md` and `docs/post-quantum.md`.
@@ -179,3 +182,6 @@ None open.
   browser half is now its own file, its 22 Rust and 40 JavaScript tests pass. Empty window: first
   frame 185 ms, 121 MB (about 56 of it software drawing), 0.7% processor idle (see B7). A first
   build takes about 15 minutes with the checks, later ones seconds to a few minutes.
+- 2026-12-24: A3, translations (`i18n.rs`). Same text as i18next in all four languages, for a sample of
+  strings and plurals and every count to 129. The first push of `native-app` also put `10dfd980`
+  (Back closes menus on phones) on GitHub, which `master` there didn't have yet.

@@ -1,4 +1,6 @@
 //! Everything of the native app but its window: formats, encryption, storage, requests, state.
 //! Nothing here may depend on GPUI, so all of it can be tested without a window.
 
+pub mod i18n;
+
 pub use voicaw_core::{link_cleaner, post_quantum, search};

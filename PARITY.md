@@ -790,37 +790,41 @@ Verify: `npx vitest run src/utils/locale.test.js`
 
 ### `i18n/core.js`
 
-**missing** · 67 lines · What the page's i18n (index.js) and the service worker's (worker.js) share: the languages, which one this device uses, and setting up i18next.
+**partial** · 67 lines · What the page's i18n (index.js) and the service worker's (worker.js) share: the languages, which one this device uses, and setting up i18next.
 
 Verify: no test of its own; through `src/i18n/keys.test.js`, `src/i18n/worker.test.js`; on screen through `node e2e/logoutoffline.mjs`
+
+Native: `voicaw-client` `i18n.rs` has the languages, picking the system's and all lookups. Not there: asking the system, keeping a choice, redrawing when it changes.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | The browser's (on a computer, the system's) language if we have it, else British English. | missing | line 30 |
 | Changing language reloads the app, so everything (module-level labels too) is redrawn in it. | missing | line 42 |
-| Private mode: only this page load changes, which the reload undoes. | missing | line 49 |
+| Private mode: only this page load changes, which the reload undoes. | n/a (no private mode) | line 49 |
 
 ### `i18n/index.js`
 
-**missing** · 39 lines · The app's text. Each language is a folder (en-GB/, ru/, ja/, th/) with one file per area of the app ({ "settings": { ... } } in settings.json), and keys start with the area: t('settings.privacy.title').
+**partial** · 39 lines · The app's text. Each language is a folder (en-GB/, ru/, ja/, th/) with one file per area of the app ({ "settings": { ... } } in settings.json), and keys start with the area: t('settings.privacy.title').
 
 Needs: `i18n/core.js`
 
 Verify: `npx vitest run src/i18n/keys.test.js src/i18n/loading.test.js src/i18n/runtimeKeys.test.js`
 
+Native: `i18n.rs`, checked against i18next by `native/vectors/i18n.mjs`.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | translations > has every key the code uses | missing | unit |
-| translations > keeps each area in its own file, in every language | missing | unit |
-| translations > looks strings up synchronously | missing | unit |
-| loading translations > loads only the chosen language beside British English, before anything can look a string up | missing | unit |
-| loading translations > keeps to British English alone when that is the language | missing | unit |
+| translations > keeps each area in its own file, in every language | n/a (the same files) | unit |
+| translations > looks strings up synchronously | done | unit |
+| loading translations > loads only the chosen language beside British English, before anything can look a string up | n/a (nothing is loaded) | unit |
+| loading translations > keeps to British English alone when that is the language | n/a (nothing is loaded) | unit |
 | translations built at run time > names and describes every permission, in a group | missing | unit |
 | translations built at run time > labels every channel override, for every channel type | missing | unit |
 | translations built at run time > has a sentence for each kind of channel | missing | unit |
 | translations built at run time > describes every audit log action | missing | unit |
-| The loaded languages' strings: British English, and LANGUAGE if it's another one (if it can't be loaded, the app is in British English this time). | missing | line 18 |
-| Translate a key: t('settings.privacy.title'), t('guilds.members', { count }). | missing | line 34 |
+| The loaded languages' strings: British English, and LANGUAGE if it's another one (if it can't be loaded, the app is in British English this time). | n/a (nothing is loaded) | line 18 |
+| Translate a key: t('settings.privacy.title'), t('guilds.members', { count }). | done | line 34 |
 
 ### `utils/dateFormat.js`
 

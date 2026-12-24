@@ -5370,6 +5370,7 @@ dependencies = [
 name = "voicaw-client"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "voicaw-core",
 ]
 

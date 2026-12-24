@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source ./env.sh
 cargo fmt --all --check
+# What today's JavaScript says, for the tests to compare with.
+for script in vectors/*.mjs; do node "$script"; done
 nice cargo clippy --workspace --all-targets --locked -- -D warnings
 nice cargo test --workspace --locked
 if [ "${1:-}" != quick ]; then
