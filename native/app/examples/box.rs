@@ -1,5 +1,5 @@
 //! The message box alone, for compare/box.mjs to press keys in. F5 puts the next text of the JSON
-//! list in the file named first into it (the second argument is a theme); F6 says what's in it; Enter says that it was
+//! list in the file named first into it (the second argument is a theme); F6 says what's in it and F7 what's underlined; Enter says that it was
 //! sent. Every edit says what's in it now: an input method keeps F6 for itself.
 
 // What box.mjs reads.
@@ -15,10 +15,12 @@ use voicaw_app::{
     assets::{self, Assets, FONT, icon},
     message_box::{Around, BoxEvent, MessageBox},
     named::Named,
+    spelling::Spelling,
     ui::colour,
 };
 use voicaw_client::{
     editor::Names,
+    spelling::Language,
     theme::{Colour, Theme},
 };
 
@@ -67,6 +69,11 @@ impl Page {
                 let message = self.message_box.read(cx).editor().message();
                 println!("text {}", serde_json::Value::from(message));
             }
+            "f7" => {
+                let this = self.message_box.read(cx);
+                let words = this.misspelled().map(|range| &this.editor().text()[range.clone()]);
+                println!("wrong {}", serde_json::Value::from_iter(words));
+            }
             _ => {}
         }
     }
@@ -93,6 +100,8 @@ fn main() {
     let theme = theme.unwrap_or_default();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
+        let spelling = Spelling::shared(cx);
+        spelling.update(cx, |it, cx| it.set_language(Some(Language::British), cx));
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
             ..Default::default()

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """A real mouse and keyboard for the X display in DISPLAY (XTEST), for drive.mjs. Reads one command
-a line and answers "ok" or "error ...":
+a line and answers "ok", with what it asks for, or "error ...":
 
   size W H          the app's window at the top left corner, this big, with the keyboard
   move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES (down is positive)
+  time X Y W H N    the ms from pressing a letter to that part of the screen changing, N times
   drag X1 Y1 X2 Y2 | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
 import json
@@ -109,17 +110,54 @@ def size(width, height):
     x.XSync(display, 0)
 
 
-COMMANDS = {"size": size, "move": move, "click": click, "wheel": wheel, "drag": drag,
+class Image(ctypes.Structure):
+    """The start of Xlib's XImage."""
+    _fields_ = [("width", ctypes.c_int), ("height", ctypes.c_int), ("xoffset", ctypes.c_int),
+                ("format", ctypes.c_int), ("data", ctypes.c_void_p)]
+
+
+x.XGetImage.restype = ctypes.POINTER(Image)
+x.XDefaultRootWindow.restype = ctypes.c_ulong
+
+
+def look(a, b, width, height):
+    root = ctypes.c_ulong(x.XDefaultRootWindow(display))
+    image = x.XGetImage(display, root, a, b, width, height, ctypes.c_ulong(0xFFFFFFFF), 2)
+    seen = ctypes.string_at(image.contents.data, width * height * 4)
+    x.XDestroyImage(image)
+    return seen
+
+
+def time_typing(a, b, width, height, times):
+    area = int(a), int(b), int(width), int(height)
+    took = []
+    for n in range(int(times)):
+        # Not always the same moment between two of the screen's refreshes.
+        time.sleep(0.1 + 0.0037 * (n % 5))
+        before = look(*area)
+        began = time.perf_counter()
+        code = code_of(ord("etaoins"[n % 7]))
+        press(code, True)
+        press(code, False)
+        while look(*area) == before:
+            if time.perf_counter() - began > 2:
+                raise ValueError("nothing changed")
+        took.append(round((time.perf_counter() - began) * 1000, 1))
+    return json.dumps(took)
+
+
+COMMANDS = {"size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
             "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")
+    said = None
     try:
         if name == "type":
             type_text(json.loads(rest))
         elif name == "key":
             key(rest)
         else:
-            COMMANDS[name](*rest.split())
-        print("ok", flush=True)
+            said = COMMANDS[name](*rest.split())
+        print("ok" if said is None else f"ok {said}", flush=True)
     except Exception as error:
         print("error", error, flush=True)

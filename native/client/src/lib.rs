@@ -5,6 +5,7 @@ pub mod editor;
 pub mod emoji;
 pub mod i18n;
 pub mod segment;
+pub mod spelling;
 pub mod theme;
 
 pub use voicaw_core::{link_cleaner, post_quantum, search};

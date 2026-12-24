@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """Measures the native app under Xvfb (../NATIVE.md, Speed and tidiness).
 
-  source env.sh && cargo build --release && ./bench.py            print the numbers
+  source env.sh && cargo build --release && cargo build --release --features drive --example box && ./bench.py            print the numbers
   ./bench.py --save "A1: an empty window"                         also add them to BENCH.md
 
 The server has no graphics card, so numbers only compare with earlier ones from here. Each start
 is repeated and the middle one taken. BENCH_DISPLAY: default :86."""
-import os, subprocess, sys, time
+import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 from statistics import median
 
 HERE = Path(__file__).resolve().parent
 APP = HERE / "target/release/voicaw"
+BOX = HERE / "target/release/examples/box"
 DISPLAY = os.environ.get("BENCH_DISPLAY", ":86")
 STARTS = 7
+# The longest there is, all in one line, some of it misspelled.
+LONG = ("The quick brown fox jumps ovre the lazy dog, then goes home. " * 70)[:3900]
 
 
 def start(env):
@@ -41,6 +44,35 @@ def stop(app):
     app.wait(timeout=10)
 
 
+def typing(env, text):
+    """ms from pressing a key to seeing it, at the end of `text` in the message box, each of 60 times."""
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as texts:
+        json.dump([text], texts)
+        texts.flush()
+        box = subprocess.Popen([BOX, texts.name], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        keys = subprocess.Popen([sys.executable, HERE / "compare/xinput.py"], env=env, text=True,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+        def ask(command):
+            print(command, file=keys.stdin, flush=True)
+            answer = keys.stdout.readline().strip()
+            if not answer.startswith("ok"):
+                raise SystemExit(f"{command}: {answer}")
+            return answer[3:]
+
+        try:
+            time.sleep(2)
+            ask("size 629 300")
+            for key in ("F5", "ctrl+End"):
+                ask(f"key {key}")
+            time.sleep(1)
+            return json.loads(ask("time 20 20 589 200 60"))
+        finally:
+            keys.stdin.close()
+            keys.wait()
+            stop(box)
+
+
 def measure(env):
     starts = []
     for _ in range(STARTS):
@@ -54,10 +86,13 @@ def measure(env):
     idle = (cpu_seconds(app.pid) - before) / 10 * 100
     memory = memory_mb(app.pid)
     stop(app)
+    short, long = sorted(typing(env, "Hello ")), sorted(typing(env, LONG))
     return {
         "first frame (ms)": round(median(starts)),
         "memory at rest (MB)": round(memory),
         "processor when idle (%)": round(idle, 1),
+        "a key to it showing (ms)": f"{median(short):.0f}, slowest {short[-1]:.0f}",
+        "the same, 3,900 letters in (ms)": f"{median(long):.0f}, slowest {long[-1]:.0f}",
         "program (MB)": round(APP.stat().st_size / 1e6, 1),
     }
 

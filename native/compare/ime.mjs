@@ -10,8 +10,7 @@ import { startNative, until } from './drive.mjs';
 const out = process.argv[2] ?? '.';
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-ime-'));
 writeFileSync(join(folder, 'texts.json'), '[]');
-const container = `voicaw-ime-${process.pid}`;
-const docker = (...args) => execFileSync('docker', args, { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+const docker = (...args) => execFileSync('docker', args, { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** Runs `check` with the box on a screen, and the text it says it has. */
@@ -65,6 +64,8 @@ try {
   // Two ways: composing in the box, or in the input method's own window (fcitx5's own default for
   // X), which gives the box only the finished text.
   for (const inBox of [true, false]) {
+    // Each its own name: the last one may still be on its way out.
+    const container = `voicaw-ime-${process.pid}-${inBox}`;
     const first = async (display) => {
       const settings = `mkdir -p ~/.config/fcitx5/conf && echo UseOnTheSpot=${inBox ? 'True' : 'False'} > ~/.config/fcitx5/conf/xim.conf`;
       docker('run', '-d', '--rm', '--name', container, '--network', 'none', '-e', `DISPLAY=${display}`, '-v', '/tmp/.X11-unix:/tmp/.X11-unix', 'voicaw-native-ime', 'sh', '-c', `${settings} && exec dbus-run-session fcitx5 --disable=wayland,waylandim,notificationitem,kimpanel`);

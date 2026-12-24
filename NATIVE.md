@@ -122,14 +122,14 @@ only processes you started, by PID.
       `docs/group-dms.md` and `docs/post-quantum.md`.
 
 ### B. The parts that could sink it: small trials, before building on them
-- [ ] B1 The message box: emoji and mention pills inside the text, bold and the like while typing,
+- [x] B1 The message box: emoji and mention pills inside the text, bold and the like while typing,
       undo, paste, spellcheck underlines, an input method (Japanese, Thai).
   - [x] What it holds and how it's edited, without a window: objects in the text, undo, composing,
         pasting, deleting by word, the preview of markdown (`voicaw-client`, `editor`).
   - [x] Text on screen: our own layout over GPUI's shaping (lines broken by ICU, Thai too; mention
         pills and custom emoji inside the line; backgrounds, spoilers), which the message list uses too.
   - [x] The box itself: cursor, selection, mouse, keys, clipboard, input method (tried with a real one).
-  - [ ] Spellcheck underlines, and measured: a key press to it showing, in a long message.
+  - [x] Spellcheck underlines, and measured: a key press to it showing, in a long message.
 - [ ] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
       noise suppression.
 - [ ] B3 Encrypted video files playing while they download.
@@ -162,7 +162,8 @@ only processes you started, by PID.
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
-      redraws it), dragging selected text to move it, files that are pasted.
+      redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
+      chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
 
 ### E. Everything else
@@ -259,3 +260,11 @@ None that hold anything up.
   GPUI lost the input method for good in about one start in four (window focused before the input method
   had answered; open upstream): fixed in our own copy of that one crate, `native/patched/` (its README says
   what and why); 15 starts of 15 keep it.
+- 2026-12-24: B1, spellcheck (`native/client/src/spelling.rs`, `native/app/src/spelling.rs`), with `spellbook`
+  (Hunspell in Rust, MPL) and today's two dictionaries, copied to `native/assets/dictionaries` and checked to be
+  today's by `vectors/spelling.mjs`. The same words looked at in 1,500 texts, the same 12,000 words right or
+  wrong as nspell says; `compare/spelling.mjs`: the same underlined after the same typing, 27 of 27, and the wave as
+  Chrome draws it. Reading a dictionary: 8 ms, not on the window's thread (140 for nspell); a word: 0.7 µs.
+- 2026-12-24: B1 measured, now in `bench.py`: 13 ms from a key press to seeing it, 17 at the end of a line of
+  3,900 letters, on this server without a graphics card. That line first cost the window's thread 13.4 ms a key,
+  nearly all shaping it again: lines are now shaped in stretches kept over edits, 7.0 ms. B1 done.

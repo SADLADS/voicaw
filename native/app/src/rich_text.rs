@@ -4,13 +4,13 @@
 //!
 //! A `Paragraph` is made once and kept: what's worked out for it (shapes, rows) stays with it.
 
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, Font, FontStyle, FontWeight,
-    GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, Point, ShapedLine, SharedString,
-    Size, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill, font, point,
-    px, size,
+    AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, Font, FontStyle,
+    FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels, Point,
+    ShapedLine, SharedString, Size, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle,
+    Window, fill, font, point, px, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::{
@@ -112,6 +112,8 @@ pub struct Spot {
 struct Worked {
     shape: Option<(Vec<ObjectSize>, Rc<Shape>)>,
     layout: Option<Rc<Layout>>,
+    /// What it was before an edit: most of its shapes are the same.
+    before: Option<Rc<Paragraph>>,
     /// Where it was drawn last.
     drawn: Option<Bounds<Pixels>>,
 }
@@ -137,8 +139,16 @@ pub struct Shape {
 }
 
 enum Piece {
-    Text(Box<ShapedLine>),
+    Text(Rc<Stretch>),
     Object(usize),
+}
+
+/// Text shaped in one go, and what it was shaped from.
+struct Stretch {
+    text: SharedString,
+    size: Pixels,
+    runs: Vec<TextRun>,
+    line: ShapedLine,
 }
 
 /// The rows, for one width.
@@ -175,6 +185,18 @@ impl Paragraph {
         Self { text, main, looks, backdrops, breaks, line_height, worked }
     }
 
+    /// `before`: the same line before an edit, if there was one. Its shapes are used again.
+    pub fn edited_from(self, before: Option<Rc<Self>>) -> Self {
+        if let Some(before) = &before {
+            // Two edits before it's drawn: the shapes are the first one's.
+            let mut worked = before.worked.borrow_mut();
+            let older = worked.before.take().filter(|_| worked.shape.is_none());
+            drop(worked);
+            self.worked.borrow_mut().before = older.or(Some(before.clone()));
+        }
+        self
+    }
+
     fn look_at(&self, at: usize) -> &Look {
         let found = self.looks.partition_point(|(end, _)| *end <= at);
         self.looks.get(found).map_or(&self.main, |(_, look)| look)
@@ -183,6 +205,7 @@ impl Paragraph {
     /// Where the text is cut into pieces that are shaped apart.
     fn cuts(&self) -> Vec<usize> {
         let mut cuts = vec![0, self.text.len()];
+        self.cut_stretches(&mut cuts);
         for (at, object) in self.text.match_indices(OBJECT) {
             cuts.extend([at, at + object.len()]);
         }
@@ -197,6 +220,34 @@ impl Paragraph {
         cuts.sort_unstable();
         cuts.dedup();
         cuts
+    }
+
+    /// Cuts long text after spaces and between words, where it looks the same shaped apart. An edit
+    /// then only changes the stretch it's in: where the others are cut is up to their own text.
+    fn cut_stretches(&self, cuts: &mut Vec<usize>) {
+        const SHORTEST: usize = 32;
+        const LONGEST: usize = 512;
+        let is_right_to_left = |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fefc}' | '\u{10800}'..='\u{10fff}');
+        // Which is put in order as a whole.
+        if self.text.len() < SHORTEST * 2 || self.text.contains(is_right_to_left) {
+            return;
+        }
+        let mut last = 0;
+        for &at in &self.breaks {
+            let before = &self.text.as_bytes()[last..at];
+            let is_apart = before.ends_with(b" ")
+                || self.text[..at].chars().next_back().is_some_and(|c| c >= '\u{e00}');
+            if before.len() < SHORTEST || !is_apart {
+                continue;
+            }
+            let ends = before[before.len() - 8..].iter();
+            let ends =
+                ends.fold(0_u32, |sum, byte| sum.wrapping_mul(31).wrapping_add((*byte).into()));
+            if ends.is_multiple_of(8) || before.len() >= LONGEST {
+                cuts.push(at);
+                last = at;
+            }
+        }
     }
 
     /// The room that backdrops starting or ending at `at` want beside them there.
@@ -217,6 +268,15 @@ impl Paragraph {
             end: 0.,
             objects: objects.to_vec(),
         };
+        let before = self.worked.borrow_mut().before.take();
+        let before = before.as_ref().map(|before| before.worked.borrow());
+        let before = before.as_ref().and_then(|before| before.shape.as_ref());
+        let before = before.iter().flat_map(|(_, shape)| &shape.pieces);
+        let before = before.filter_map(|(_, piece)| match piece {
+            Piece::Text(stretch) => Some((&*stretch.text, stretch)),
+            Piece::Object(_) => None,
+        });
+        let before: HashMap<_, _> = before.collect();
         let mut object = 0;
         for cut in self.cuts().windows(2) {
             let range = cut[0]..cut[1];
@@ -228,10 +288,17 @@ impl Paragraph {
                 shape.pieces.push((range.clone(), Piece::Object(object)));
                 object += 1;
             } else {
-                let line = self.shape_text(range.clone(), window, cx);
-                add_places(&mut shape, range.start, text, &line);
-                shape.end += f32::from(line.width());
-                shape.pieces.push((range.clone(), Piece::Text(line.into())));
+                let (size, runs) = self.runs(range.clone(), cx);
+                let same = |one: &&&Rc<Stretch>| one.size == size && one.runs == runs;
+                let stretch = before.get(text).filter(same).map(|one| (*one).clone());
+                let stretch = stretch.unwrap_or_else(|| {
+                    let text = SharedString::from(text.to_owned());
+                    let line = window.text_system().shape_line(text.clone(), size, &runs, None);
+                    Rc::new(Stretch { text, size, runs, line })
+                });
+                add_places(&mut shape, range.start, text, &stretch.line);
+                shape.end += f32::from(stretch.line.width());
+                shape.pieces.push((range.clone(), Piece::Text(stretch)));
             }
             shape.end += f32::from(self.padding_at(range.end, |range| range.end));
         }
@@ -242,8 +309,8 @@ impl Paragraph {
         shape
     }
 
-    /// `range`: all of one size, without objects.
-    fn shape_text(&self, range: Range<usize>, window: &Window, cx: &App) -> ShapedLine {
+    /// How `range`, all of one size and without objects, looks.
+    fn runs(&self, range: Range<usize>, cx: &App) -> (Pixels, Vec<TextRun>) {
         let text = &self.text[range.clone()];
         let mut runs = Vec::new();
         let mut font_size = self.main.size;
@@ -282,7 +349,7 @@ impl Paragraph {
                 start = next;
             }
         }
-        window.text_system().shape_line(SharedString::from(text.to_owned()), font_size, &runs, None)
+        (font_size, runs)
     }
 
     fn lay_out(&self, shape: &Shape, width: Option<Pixels>, cx: &App) -> Rc<Layout> {
@@ -322,8 +389,8 @@ impl Paragraph {
                             objects.push((*index, point(x, px(0.) - above)));
                         }
                     }
-                    Piece::Text(line) => {
-                        let cursor = cursor.get_or_insert_with(|| line.cursor());
+                    Piece::Text(stretch) => {
+                        let cursor = cursor.get_or_insert_with(|| stretch.line.cursor());
                         texts.push((
                             point(x, px(0.)),
                             cursor.take_until(range.end.min(end) - range.start),
@@ -549,11 +616,42 @@ pub struct Cursor {
 pub struct RichText {
     paragraph: Rc<Paragraph>,
     objects: Vec<Object>,
+    misspelled: (Vec<Range<usize>>, Hsla),
     selected: Option<Selected>,
     cursor: Option<Cursor>,
 }
 
 impl RichText {
+    /// As wavy as Chrome's line.
+    fn paint_misspelled(&self, row: &Row, origin: Point<Pixels>, window: &mut Window) {
+        const BELOW: Pixels = px(5.);
+        const STEP: Pixels = px(3.5);
+        const BEND: Pixels = px(4.5);
+        let (ranges, colour) = &self.misspelled;
+        for range in ranges {
+            let (start, end) = (range.start.max(row.range.start), range.end.min(row.range.end));
+            if start >= end {
+                continue;
+            }
+            let (Some(left), Some(right)) = (row.x_at(start), row.x_at(end)) else { continue };
+            let mut at = origin + point(left, row.top + row.above + BELOW);
+            let bounds = Bounds::new(at - point(px(0.), BEND), size(right - left, BEND * 2.));
+            let mut wave = PathBuilder::stroke(px(1.));
+            wave.move_to(at);
+            while at.x < bounds.right() {
+                let (middle, next) = (at.x + STEP, at.x + STEP * 2.);
+                let bends = (point(middle, at.y + BEND), point(middle, at.y - BEND));
+                at.x = next;
+                wave.cubic_bezier_to(at, bends.0, bends.1);
+            }
+            // A line with places is always drawn.
+            let Ok(wave) = wave.build() else { continue };
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                window.paint_path(wave, *colour);
+            });
+        }
+    }
+
     fn paint_selected(&self, row: &Row, origin: Point<Pixels>, window: &mut Window) {
         // How much of the end of a line shows as selected.
         const LINE_END: Pixels = px(4.);
@@ -574,7 +672,14 @@ impl RichText {
 impl RichText {
     /// `objects`: one for each `OBJECT` in the paragraph.
     pub fn new(paragraph: Rc<Paragraph>, objects: Vec<Object>) -> Self {
-        Self { paragraph, objects, selected: None, cursor: None }
+        let misspelled = (Vec::new(), Hsla::default());
+        Self { paragraph, objects, misspelled, selected: None, cursor: None }
+    }
+
+    /// Where to draw a wavy line, and its colour.
+    pub fn misspelled(mut self, misspelled: (Vec<Range<usize>>, Hsla)) -> Self {
+        self.misspelled = misspelled;
+        self
     }
 
     pub fn selected(mut self, selected: Option<Selected>) -> Self {
@@ -665,6 +770,7 @@ impl Element for RichText {
                 window.paint_quad(fill(*at + bounds.origin, *colour).corner_radii(*radius));
             }
             self.paint_selected(row, bounds.origin, window);
+            self.paint_misspelled(row, bounds.origin, window);
             for (at, line) in &row.texts {
                 // It only fails for a glyph that can't be drawn, which then isn't there.
                 let _ =

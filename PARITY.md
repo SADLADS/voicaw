@@ -3856,56 +3856,65 @@ Verify: `npx vitest run src/spellcheck/personalDictionary.test.js`
 
 ### `spellcheck/dictionaries.js`
 
-**missing** · 14 lines · The Hunspell dictionaries the checker can use (wooorm's dictionary-\* packages, MIT and BSD), self-hosted with the app: fetched by the spellcheck worker the first time an editor needs one, never from a third party.
+**done** · 14 lines · The Hunspell dictionaries the checker can use (wooorm's dictionary-\* packages, MIT and BSD), self-hosted with the app: fetched by the spellcheck worker the first time an editor needs one, never from a third party.
 
 Verify: no test of its own; through `src/spellcheck/checker.test.js`
 
+
+Native: the same files in `native/assets/dictionaries`, part of the program.
+
 ### `spellcheck/checker.js`
 
-**missing** · 143 lines · Our spellchecker, as the page sees it: 'misspelled(word)' answers at once from what's known (true / false), or undefined while the worker (spellWorker.js) is asked; listeners hear when answers come in, the language changes or the personal dictionary does, so the editors (spellcheckPlugin.js) draw their underlines again.
+**partial** · 143 lines · Our spellchecker, as the page sees it: 'misspelled(word)' answers at once from what's known (true / false), or undefined while the worker (spellWorker.js) is asked; listeners hear when answers come in, the language changes or the personal dictionary does, so the editors (spellcheckPlugin.js) draw their underlines again.
 
 Needs: `utils/spellcheck.js`, `spellcheck/personalDictionary.js`, `spellcheck/dictionaries.js`
 
 Verify: `npx vitest run src/spellcheck/checker.test.js`
 
+Native: `app/src/spelling.rs`. Checking is quick enough to do at once, so nothing is batched or remembered. Not there: your dictionary, corrections, choosing the language.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | the spellchecker > answers once the engine has checked, in one batch, and tells listeners | missing | unit |
 | the spellchecker > never flags a word in your dictionary, and suggests corrections | missing | unit |
-| the spellchecker > flags nothing when spellcheck is off | missing | unit |
+| the spellchecker > flags nothing when spellcheck is off | done | unit |
 | Without a dictionary (offline the first time...) nothing is underlined. | missing | line 66 |
 | Whether 'word' is misspelled: true / false, or undefined until the checker knows (listeners are told then). | missing | line 89 |
 
 ### `spellcheck/words.js`
 
-**missing** · 43 lines · Which words in a piece of text are spellchecked, with where they are.
+**partial** · 43 lines · Which words in a piece of text are spellchecked, with where they are.
 
 Verify: `npx vitest run src/spellcheck/words.test.js`
 
+Native: `client/src/spelling.rs` `words`, checked by `native/vectors/spelling.mjs`. Not there: the word at a place, for the right-click menu.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| spellchecked words > finds words and where they are, apostrophes and accents included | missing | unit |
-| spellchecked words > leaves out links, mentions, emoji codes, digits, acronyms and mixed case | missing | unit |
+| spellchecked words > finds words and where they are, apostrophes and accents included | done | unit |
+| spellchecked words > leaves out links, mentions, emoji codes, digits, acronyms and mixed case | done | unit |
 | spellchecked words > finds the word at an offset | missing | unit |
-| Letters (with accents), joined by apostrophes: don't, o’clock. | missing | line 6 |
+| Letters (with accents), joined by apostrophes: don't, o’clock. | done | line 6 |
 | The word at 'offset' in 'text' (inside it or just after it), or null: what a right-click in a plain text box is on. | missing | line 38 |
 
 ### `spellcheck/spellcheckPlugin.js`
 
-**missing** · 130 lines · Our spellcheck's red underlines in a ProseMirror editor (the message box and the document editor): every paragraph's words (spellcheck/words.js) are asked of the checker a moment after a change, and the misspelled ones decorated.
+**partial** · 130 lines · Our spellcheck's red underlines in a ProseMirror editor (the message box and the document editor): every paragraph's words (spellcheck/words.js) are asked of the checker a moment after a change, and the misspelled ones decorated.
 
 Needs: `utils/spellcheck.js`, `spellcheck/checker.js`, `spellcheck/words.js`
 
 Verify: `npx vitest run src/spellcheck/spellcheckPlugin.test.js`
 
+Native: `client/src/spelling.rs` `Misspelled`, checked against today's box by `native/compare/spelling.mjs`. Not there: replacing a word from the right-click menu.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| spellcheck underlines in an editor > finds the words of every paragraph, leaving out code and links | missing | unit |
-| spellcheck underlines in an editor > underlines misspelled words, and turns off the browser checker | missing | unit |
+| spellcheck underlines in an editor > finds the words of every paragraph, leaving out code and links | done | unit |
+| spellcheck underlines in an editor > underlines misspelled words, and turns off the browser checker | done | unit |
 | spellcheck underlines in an editor > leaves the browser's checker on when ours isn't the one checking | missing | unit |
-| spellcheck underlines in an editor > waits for a word being typed to be finished | missing | unit |
+| spellcheck underlines in an editor > waits for a word being typed to be finished | done | unit |
 | spellcheck underlines in an editor > finds the word right-clicked, and replaces it with a suggestion | missing | unit |
-| Still being typed: not until it's finished (unless it was already underlined). | missing | line 55 |
+| Still being typed: not until it's finished (unless it was already underlined). | done | line 55 |
 
 ### `emoji/emojiAutocomplete.js`
 
@@ -3995,11 +4004,13 @@ Verify: `npx vitest run src/spellcheck/rankSuggestions.test.js`
 
 ### `spellcheck/spellWorker.js`
 
-**missing** · 34 lines · The spellchecker itself (nspell: Hunspell in JavaScript), off the main thread: reading a dictionary takes a moment.
+**partial** · 34 lines · The spellchecker itself (nspell: Hunspell in JavaScript), off the main thread: reading a dictionary takes a moment.
 
 Needs: `spellcheck/rankSuggestions.js`
 
 Verify: by hand: nothing automatic covers it
+
+Native: `Speller`, with the `spellbook` crate; no corrections yet.
 
 ## Phase 5: Shared pieces of interface
 

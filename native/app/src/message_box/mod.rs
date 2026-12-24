@@ -15,11 +15,13 @@ use voicaw_client::{
         to_utf16,
         words::word_at,
     },
+    spelling::Misspelled,
     theme::Theme,
 };
 
 use crate::{
     rich_text::{Cursor, Paragraph, RichText, Selected, Spot},
+    spelling::Spelling,
     ui::{colour, text},
 };
 
@@ -30,6 +32,8 @@ const MAX_HEIGHT: Pixels = px(200.);
 /// How many rows Page Up and Page Down go: as many as fit.
 const PAGE: isize = 8;
 const BLINK: Duration = Duration::from_millis(500);
+/// How long after typing the spelling is checked.
+const CHECK_AFTER: Duration = Duration::from_millis(250);
 
 /// What the box can't know by itself, from the chat it's in.
 pub trait Around: Names {
@@ -90,7 +94,9 @@ pub struct MessageBox {
     selecting: Option<Selecting>,
     cursor_shows: bool,
     blinking: Option<Task<()>>,
-    _subscriptions: [Subscription; 3],
+    misspelled: Misspelled,
+    checking: Option<Task<()>>,
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<BoxEvent> for MessageBox {}
@@ -112,7 +118,9 @@ impl MessageBox {
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
+        let spelling = Spelling::shared(cx);
         let subscriptions = [
+            cx.observe(&spelling, |this, _, cx| this.check_spelling(cx)),
             cx.on_focus(&focus, window, |this, window, cx| this.blink(window, cx)),
             cx.on_blur(&focus, window, |this, window, cx| this.blink(window, cx)),
             cx.observe_window_activation(window, |this, window, cx| this.blink(window, cx)),
@@ -131,9 +139,12 @@ impl MessageBox {
             selecting: None,
             cursor_shows: false,
             blinking: None,
+            misspelled: Misspelled::default(),
+            checking: None,
             _subscriptions: subscriptions,
         };
         this.show_lines();
+        this.check_spelling(cx);
         this
     }
 
@@ -159,6 +170,7 @@ impl MessageBox {
     /// Works out what the lines look like, keeping the ones that are as they were.
     fn show_lines(&mut self) {
         let content = self.editor.content();
+        self.misspelled.follow(content.text());
         let composing = self.editor.composing();
         let shown = preview(content.text());
         let mut old: Vec<_> = std::mem::take(&mut self.lines).into_iter().map(Some).collect();
@@ -175,6 +187,8 @@ impl MessageBox {
             let same = |one: &mut ShownLine| {
                 *one.text == *text && one.line == line && one.composing == composing
             };
+            // As it was before this edit.
+            let before = old.get(index).and_then(Option::as_ref).map(|one| one.paragraph.clone());
             // Each only once: a paragraph knows where it's drawn.
             let kept = [Some(index), index.checked_add_signed(moved)]
                 .into_iter()
@@ -186,7 +200,8 @@ impl MessageBox {
                     let colours = self.theme.colours();
                     let part = composing.clone();
                     let paragraph = look::paragraph(content, range.clone(), &line, part, colours);
-                    let (text, paragraph) = (text.to_owned().into(), Rc::new(paragraph));
+                    let (text, paragraph) =
+                        (text.to_owned().into(), Rc::new(paragraph.edited_from(before)));
                     ShownLine { range, text, line, composing, paragraph }
                 }
             });
@@ -201,9 +216,30 @@ impl MessageBox {
         if edited {
             self.show_lines();
         }
+        self.checking = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(CHECK_AFTER).await;
+            // It fails only when the box is gone.
+            let _ = this.update(cx, |this, cx| this.check_spelling(cx));
+        }));
         self.blink(window, cx);
         window.invalidate_character_coordinates();
         cx.emit(BoxEvent::Changed { edited });
+    }
+
+    fn check_spelling(&mut self, cx: &mut Context<Self>) {
+        self.checking = None;
+        let speller = Spelling::shared(cx).update(cx, |spelling, cx| spelling.speller(cx));
+        let selection = self.editor.selection();
+        let cursor = selection.is_empty().then_some(selection.head);
+        let lines = self.lines.iter().map(|shown| &shown.line);
+        if self.misspelled.check(lines, cursor, speller.as_deref()) {
+            cx.notify();
+        }
+    }
+
+    /// Places in the text that are underlined.
+    pub fn misspelled(&self) -> impl Iterator<Item = &Range<usize>> {
+        self.misspelled.ranges()
     }
 
     /// Shows the cursor, and starts it blinking; or stops it when typing goes elsewhere.
@@ -597,11 +633,19 @@ impl Render for MessageBox {
                     goes_on: selection.end > range.end,
                     colour: colour(colours.accent_soft),
                 });
+            let inside =
+                |place: &&Range<usize>| place.start >= range.start && place.end <= range.end;
+            let misspelled = self.misspelled.ranges().filter(inside);
+            let misspelled = misspelled.map(|one| one.start - range.start..one.end - range.start);
+            let misspelled = (misspelled.collect(), colour(colours.danger));
             let shows = is_active && self.cursor_shows && selection.is_empty();
             let cursor = (index == cursor_line)
                 .then(|| Cursor { spot, colour: shows.then(|| colour(colours.accent_text)) });
             let text = RichText::new(paragraph.clone(), objects.collect());
-            let line = look::line(text.selected(selected).cursor(cursor), line.block, colours);
+            let line = {
+                let text = text.misspelled(misspelled).selected(selected).cursor(cursor);
+                look::line(text, line.block, colours)
+            };
             line.into_any_element()
         });
         let lines = lines.collect();
