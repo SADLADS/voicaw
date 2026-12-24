@@ -32,7 +32,7 @@ use std::{
     cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
 };
 
-use super::{X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES};
+use super::{Frames, X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES};
 
 x11rb::atom_manager! {
     pub XcbAtoms: AtomsCookie {
@@ -272,6 +272,8 @@ pub struct X11WindowState {
     /// Taken when the window is dropped. Its GPU objects use the X connection, so they mustn't
     /// outlive the window, which a display mode switch relies on.
     renderer: Option<WgpuRenderer>,
+    /// Voicaw: what the renderer draws through. After it, as it's to be there until that's gone.
+    graphics_connection: Rc<XCBConnection>,
     display: Rc<dyn PlatformDisplay>,
     input_handler: Option<PlatformInputHandler>,
     appearance: WindowAppearance,
@@ -320,6 +322,7 @@ pub(crate) struct X11WindowStatePtr {
     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
     xcb: Rc<XCBConnection>,
     pub(crate) x_window: xproto::Window,
+    pub(crate) frames: Rc<Frames>,
 }
 
 impl rwh::HasWindowHandle for RawWindow {
@@ -471,6 +474,7 @@ impl X11WindowState {
         compositor_gpu: Option<CompositorGpuHint>,
         params: WindowParams,
         xcb: &Rc<XCBConnection>,
+        graphics_connection: &Rc<XCBConnection>,
         client_side_decorations_supported: bool,
         x_main_screen_index: usize,
         x_window: xproto::Window,
@@ -766,7 +770,7 @@ impl X11WindowState {
             let mut renderer = {
                 let raw_window = RawWindow {
                     connection: as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(
-                        xcb,
+                        graphics_connection.as_ref(),
                     ) as *mut _,
                     screen_id: x_screen_index,
                     window_id: x_window,
@@ -852,6 +856,7 @@ impl X11WindowState {
                 bounds: bounds.to_pixels(scale_factor),
                 scale_factor,
                 renderer: Some(renderer),
+                graphics_connection: graphics_connection.clone(),
                 atoms: *atoms,
                 input_handler: None,
                 active: false,
@@ -943,6 +948,8 @@ impl X11Window {
         compositor_gpu: Option<CompositorGpuHint>,
         params: WindowParams,
         xcb: &Rc<XCBConnection>,
+        graphics_connection: &Rc<XCBConnection>,
+        frames: Rc<Frames>,
         client_side_decorations_supported: bool,
         x_main_screen_index: usize,
         x_window: xproto::Window,
@@ -962,6 +969,7 @@ impl X11Window {
                 compositor_gpu,
                 params,
                 xcb,
+                graphics_connection,
                 client_side_decorations_supported,
                 x_main_screen_index,
                 x_window,
@@ -975,6 +983,7 @@ impl X11Window {
             callbacks: Rc::new(RefCell::new(Callbacks::default())),
             xcb: xcb.clone(),
             x_window,
+            frames,
         };
 
         let state = ptr.state.borrow_mut();
@@ -1768,6 +1777,15 @@ impl PlatformWindow for X11Window {
         self.0.state.borrow().fullscreen
     }
 
+    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+        let frames = self.0.frames.clone();
+        Some(Rc::new(move || frames.want()))
+    }
+
+    fn schedule_frame(&self) {
+        self.0.frames.want();
+    }
+
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
         self.0.callbacks.borrow_mut().request_frame = Some(callback);
     }
@@ -1829,7 +1847,7 @@ impl PlatformWindow for X11Window {
         if renderer.device_lost() {
             let raw_window = RawWindow {
                 connection: as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(
-                    &*self.0.xcb,
+                    &*inner.graphics_connection,
                 ) as *mut _,
                 screen_id: inner.x_screen_index,
                 window_id: self.0.x_window,
@@ -1843,6 +1861,7 @@ impl PlatformWindow for X11Window {
             }
 
             inner.force_render_after_recovery = true;
+            self.0.frames.want();
             return;
         }
 
@@ -1850,6 +1869,7 @@ impl PlatformWindow for X11Window {
 
         if renderer.needs_redraw() {
             inner.force_render_after_recovery = true;
+            self.0.frames.want();
         }
     }
 

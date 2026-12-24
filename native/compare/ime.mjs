@@ -107,6 +107,39 @@ try {
     }
     console.log(`Japanese input method, composing ${inBox ? 'in the box' : 'in its own window'}: fine`);
   }
+
+  // One that starts after the app, ends while composing, and starts again.
+  const container = `voicaw-ime-${process.pid}-again`;
+  const start = async (display) => {
+    const settings = 'mkdir -p ~/.config/fcitx5/conf && echo UseOnTheSpot=True > ~/.config/fcitx5/conf/xim.conf';
+    docker('run', '-d', '--rm', '--name', container, '--network', 'none', '-e', `DISPLAY=${display}`, '-v', '/tmp/.X11-unix:/tmp/.X11-unix', 'voicaw-native-ime', 'sh', '-c', `${settings} && exec dbus-run-session fcitx5 --disable=wayland,waylandim,notificationitem,kimpanel`);
+    await until('Japanese', () => execFileSync('sh', ['-c', `docker logs ${container} 2>&1`]).includes('Loaded addon anthy'), 20000);
+    await pause(500);
+  };
+  let display;
+  try {
+    await withBox({ first: (it) => { display = it; }, env: { XMODIFIERS: '@im=fcitx' } }, async (app, has) => {
+      await app.type('a ');
+      await has('a ');
+      await start(display);
+      await app.type('ka');
+      await has('a か');
+      docker('rm', '-f', container);
+      await pause(300);
+      await app.type('b');
+      await has('a かb');
+      await start(display);
+      await app.type('ki');
+      await has('a かbき');
+      await app.key('Return');
+      await app.type('ku');
+      await app.key('Return');
+      await has('a かbきく');
+    });
+  } finally {
+    docker('rm', '-f', container);
+  }
+  console.log('An input method that starts later, and again: fine');
 } finally {
   rmSync(folder, { recursive: true });
 }

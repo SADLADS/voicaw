@@ -92,3 +92,5 @@ strip = "symbols"
 gpui_platform_linux = { path = "patched/gpui_platform_linux" }
 livekit = { path = "patched/livekit" }
 pulseaudio = { path = "patched/pulseaudio" }
+zed-xim = { path = "patched/zed-xim" }
+zed-xim-ctext = { path = "patched/zed-xim-ctext" }

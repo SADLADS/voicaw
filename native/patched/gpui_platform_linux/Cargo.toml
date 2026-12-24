@@ -234,6 +234,7 @@ features = [
     "allow-unsafe-code",
     "xkb",
     "randr",
+    "xfixes",
     "xinput",
     "cursor",
     "resource_manager",

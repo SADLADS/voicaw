@@ -171,9 +171,9 @@ only processes you started, by PID.
   - [x] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused; unlocked
         it's another window over the whole screen (`app/src/overlay.rs`, `desktop/src/over.rs`, `compare/overlay.py`).
   - [ ] The same on Windows (`windows/overlay.ps1`), on GitHub.
-  - [ ] An input method on X11 that fails or restarts later is never used again (gpui#124), and GPUI's reader of its
-        text can crash (gpui#831).
-  - [ ] On X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
+  - [x] An input method on X11 that starts late, fails or restarts is used again (gpui#124), and its text can't crash
+        the app (gpui#831): `patched/README.md`.
+  - [x] On X11 it doesn't wake with nothing to draw (was 0.4-0.7% of a core, now 0.0%).
 
 ### C. Without a window: `voicaw-client`
 - [ ] C1 Formats and encryption (PARITY phase 2), passing every vector.
@@ -461,3 +461,8 @@ only processes you started, by PID.
   keyboard. On Wayland it needs layer-shell, which GNOME hasn't: no overlay there. For E6: on X11 GPUI's display is
   all the screens together, so the game's own screen has to be looked up. Found on the way: on X11 a window that was
   maximised or full-screen didn't open so again (fixed in the patched copy, checked by `compare/desktop.py`).
+- 2026-12-24: B7, X11's input methods and idling. The input method is watched by its selection, so one that starts
+  after the app or again is connected to (`compare/ime.mjs` starts it late, stops it while composing, starts it
+  again). GPUI's timer ran at the screen's rate for as long as a window showed; now only while a frame's wanted, and
+  the first after a pause comes at once. The polling also hid that a graphics driver's threads can take our events
+  from the shared connection: it has its own now. `bench.py`: 0.0% idle.

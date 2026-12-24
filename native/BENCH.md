@@ -62,3 +62,17 @@ Made by `bench.py` on the server (no graphics card), newest last. The commit is 
 - to a page far away in it (ms): 52, slowest 56
 - memory with it open (MB): 165, and 20 for drawing
 - program (MB): 61.7
+
+## 2026-12-24 · B7: polish of the base (after 31890954)
+
+- first frame (ms): 166
+- memory at rest (MB): 121
+- memory in the tray (MB): 17
+- opened from the tray (ms): 179
+- processor when idle (%): 0.0
+- a key to it showing (ms): 8, slowest 11
+- the same, 3,900 letters in (ms): 13, slowest 21
+- a 300-page PDF, from starting to its first page (ms): 269
+- to a page far away in it (ms): 49, slowest 52
+- memory with it open (MB): 164, and 20 for drawing
+- program (MB): 61.8
