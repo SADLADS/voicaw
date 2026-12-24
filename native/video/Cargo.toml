@@ -1,0 +1,13 @@
+[package]
+name = "voicaw-video"
+description = "Videos and sounds decoded, by voicaw-decoder in a process of its own"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+voicaw-helper.workspace = true
+
+[lints]
+workspace = true

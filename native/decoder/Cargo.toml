@@ -1,0 +1,15 @@
+[package]
+name = "voicaw-decoder"
+description = "Decodes videos and sounds with FFmpeg, for voicaw-video"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rsmpeg.workspace = true
+serde.workspace = true
+voicaw-helper.workspace = true
+voicaw-video.workspace = true
+
+[lints]
+workspace = true

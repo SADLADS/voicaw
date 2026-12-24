@@ -5,6 +5,7 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
@@ -19,15 +20,20 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{PixmapMut, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{RenderCache, RenderSettings, render_into};
 use skrifa::{FontRef, MetadataProvider};
+use voicaw_helper::{Watch, hear, limit_memory, say};
 
-use crate::limits::{Watch, limit_memory};
 use crate::links::Links;
-use crate::talk::{Open, Opened, Request, hear, say};
+use crate::talk::{Open, Opened, Request};
 use crate::text::{Letter, Writing};
 use crate::{MOST_PAGES, Part, Size, Text, fonts};
 
 /// Deep enough for PDFs that put things in things in things.
 const STACK: usize = 64 << 20;
+
+/// What a PDF may take. A page's biggest pictures need a few hundred MB.
+const MEMORY: usize = 2 << 30;
+/// For opening it, or drawing one part of a page.
+const TIME: Duration = Duration::from_secs(20);
 
 /// `hayro` keeps every letter and picture it's drawn: forgotten after this many parts.
 const REMEMBERED: usize = 64;
@@ -35,7 +41,7 @@ const REMEMBERED: usize = 64;
 /// Draws for the program that started this one, until it's done.
 pub fn serve() -> ExitCode {
     let drawing = thread::Builder::new().name("drawing".into()).stack_size(STACK).spawn(|| {
-        limit_memory()?;
+        limit_memory(MEMORY)?;
         run(&mut BufReader::new(io::stdin()), &mut BufWriter::new(io::stdout()))
     });
     match drawing.map(|drawing| drawing.join()) {
@@ -53,7 +59,7 @@ fn size(page: &Page) -> Size {
 }
 
 fn run(from: &mut impl Read, to: &mut impl Write) -> io::Result<()> {
-    let watch = Watch::new()?;
+    let watch = Watch::new(TIME)?;
     let (Open { password }, bytes) = hear(from)?;
     let pdf = match watch.timed(|| Pdf::new_with_password(bytes, &password)) {
         Ok(pdf) => pdf,

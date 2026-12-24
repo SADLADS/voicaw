@@ -2,7 +2,7 @@
 [workspace]
 exclude = ["patched"]
 resolver = "3"
-members = ["client", "sound", "pdf", "app"]
+members = ["client", "sound", "helper", "pdf", "video", "decoder", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,7 +14,9 @@ aes-gcm = { version = "0.11", features = ["zeroize"] }
 anyhow = "1"
 deep_filter = { path = "patched/deep_filter" }
 voicaw-client = { path = "client" }
+voicaw-helper = { path = "helper" }
 voicaw-pdf = { path = "pdf" }
+voicaw-video = { path = "video" }
 voicaw-core = { path = "../client/core" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
@@ -34,8 +36,9 @@ nnnoiseless = { version = "=0.5.2", default-features = false }
 postcard = { version = "1", features = ["use-std"] }
 pulseaudio = "=0.3.2"
 regex = "1"
+rsmpeg = { version = "=0.18.0", default-features = false, features = ["ffmpeg8"] }
 rtrb = "0.3"
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["pipe", "process"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 sonora = "0.3"

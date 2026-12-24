@@ -3,9 +3,11 @@
 # run: the real .exe is built, tested and started by GitHub (.github/workflows/native-windows.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+native/ffmpeg/build.sh windows
 docker build -q -t voicaw-native-windows-check native/windows > /dev/null
 exec docker run --rm -u "$(id -u):$(id -g)" --cpus 3 --memory 6g -e HOME=/tmp \
   -e CARGO_HOME="$HOME/.cargo" -e RUSTUP_HOME="$HOME/.rustup" -e CARGO_BUILD_JOBS=3 \
   -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup:ro" -v "$PWD:$PWD" -w "$PWD/native" \
+  -e FFMPEG_INCLUDE_DIR="$PWD/native/target/ffmpeg/windows/include" -e FFMPEG_DLL_PATH="$PWD/native/target/ffmpeg/windows/lib" \
   -e CARGO_TARGET_DIR="$PWD/native/target/windows" voicaw-native-windows-check \
   "$HOME/.cargo/bin/cargo" clippy --workspace --locked --target x86_64-pc-windows-gnu -- -D warnings

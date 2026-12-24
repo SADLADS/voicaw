@@ -7,20 +7,19 @@
 
 mod drawing;
 mod fonts;
-mod limits;
 mod links;
 mod talk;
 mod text;
 
-use std::io::{self, BufReader, BufWriter};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::{env, fmt};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use talk::Request;
+use voicaw_helper::Helper;
+pub use voicaw_helper::Stopper;
 
 pub use drawing::serve;
 pub use links::{Heading, Link, Target};
@@ -83,36 +82,8 @@ impl From<io::Error> for Error {
 
 /// An open PDF. Everything here waits for the other process, so not on the window's thread.
 pub struct Document {
-    process: Process,
-    to: BufWriter<ChildStdin>,
-    from: BufReader<ChildStdout>,
+    helper: Helper,
     pages: Vec<Size>,
-}
-
-/// Ended with the `Document`, whatever it's doing.
-struct Process(Stopper);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        self.0.stop();
-        let _ = self.0.child().wait();
-    }
-}
-
-/// Ends a [`Document`] from another thread, even while that one waits for it: it gets
-/// [`Error::Stopped`].
-#[derive(Clone)]
-pub struct Stopper(Arc<Mutex<Child>>);
-
-impl Stopper {
-    fn child(&self) -> MutexGuard<'_, Child> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn stop(&self) {
-        // Already over is as good.
-        let _ = self.child().kill();
-    }
 }
 
 /// This program, even once an update has put another in its place.
@@ -127,27 +98,16 @@ impl Document {
 
     /// With another program to do the drawing.
     pub fn open_with(program: &Path, pdf: &[u8], password: &str) -> Result<Self, Error> {
-        let mut child = Command::new(program)
-            .arg(ARGUMENT)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        let (to, from) = (child.stdin.take(), child.stdout.take());
-        let process = Process(Stopper(Arc::new(Mutex::new(child))));
-        let (Some(to), Some(from)) = (to, from) else {
-            return Err(io::Error::other("no pipes").into());
-        };
-        let (mut to, mut from) = (BufWriter::new(to), BufReader::new(from));
-        talk::say(&mut to, &talk::Open { password: password.into() }, pdf)?;
-        let (opened, _): (talk::Opened, _) = talk::hear(&mut from)?;
+        let mut helper = Helper::start(program.as_ref(), &[ARGUMENT])?;
+        helper.say(&talk::Open { password: password.into() }, pdf)?;
+        let (opened, _) = helper.hear::<talk::Opened>()?;
         let pages = match opened {
             talk::Opened::Pages(pages) => pages,
             talk::Opened::NeedsPassword => return Err(Error::Password),
             talk::Opened::Unreadable => return Err(Error::Unreadable),
             talk::Opened::TooManyPages => return Err(Error::TooManyPages),
         };
-        Ok(Self { process, to, from, pages })
+        Ok(Self { helper, pages })
     }
 
     /// Never empty.
@@ -175,17 +135,18 @@ impl Document {
         &mut self,
         request: &Request,
     ) -> Result<(Answer, Vec<u8>), Error> {
-        talk::say(&mut self.to, request, &[])?;
-        Ok(talk::hear(&mut self.from)?)
+        self.helper.say(request, &[])?;
+        Ok(self.helper.hear()?)
     }
 
     /// The process drawing it.
     pub fn process(&self) -> u32 {
-        self.process.0.child().id()
+        self.helper.id()
     }
 
+    /// What's waiting for it then gets [`Error::Stopped`].
     pub fn stopper(&self) -> Stopper {
-        self.process.0.clone()
+        self.helper.stopper()
     }
 }
 

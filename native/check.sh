@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./env.sh
+./ffmpeg/build.sh linux
 cargo fmt --all --check
 # What today's JavaScript says, for the tests to compare with.
 for script in vectors/*.mjs; do node "$script"; done

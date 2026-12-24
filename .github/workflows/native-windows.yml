@@ -22,27 +22,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # For the videos, from its source, as native/ffmpeg/build.sh makes it on Linux.
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Made again only when something about it changes.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: native/target/ffmpeg/windows
+          key: ffmpeg-windows-${{ hashFiles('native/ffmpeg/**') }}
+      - run: native/ffmpeg/build.sh windows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ffmpeg-windows
+          path: native/target/ffmpeg/windows
+          retention-days: 5
+
   build:
+    needs: ffmpeg
     runs-on: windows-2022
     timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
         working-directory: native
+    env:
+      FFMPEG_INCLUDE_DIR: ${{ github.workspace }}\native\target\ffmpeg\windows\include
+      FFMPEG_DLL_PATH: ${{ github.workspace }}\native\target\ffmpeg\windows\lib
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ffmpeg-windows
+          path: native/target/ffmpeg/windows
+      - name: Let programs find FFmpeg
+        run: $env:FFMPEG_DLL_PATH >> $env:GITHUB_PATH
       # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
       - run: cargo test --workspace --locked --release
       - run: cargo build --workspace --locked --release
       - name: Start it and take a picture
         run: ./windows/try.ps1 -Out try
+      - name: Put FFmpeg beside the program
+        run: Copy-Item target/ffmpeg/windows/lib/*.dll target/release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: voicaw-native-windows
           path: |
             native/target/release/voicaw.exe
+            native/target/release/voicaw-decoder.exe
+            native/target/release/*.dll
             native/try
           retention-days: 5

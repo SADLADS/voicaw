@@ -1,28 +1,25 @@
-//! What one PDF may take: past it, the process ends.
+//! What a helper may take: past it, it ends.
 
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 use std::{process, thread};
 
-/// All of the process's memory. A page's biggest pictures need a few hundred MB.
-const MEMORY: usize = 2 << 30;
-/// For opening it, or drawing one part of a page.
-const TIME: Duration = Duration::from_secs(20);
-
+/// All of this process's memory, in bytes.
 #[cfg(unix)]
-pub(crate) fn limit_memory() -> std::io::Result<()> {
+pub fn limit_memory(bytes: usize) -> std::io::Result<()> {
     use rustix::process::{Resource, Rlimit, setrlimit};
-    let most = Some(MEMORY as u64);
+    let most = Some(bytes as u64);
     Ok(setrlimit(Resource::As, Rlimit { current: most, maximum: most })?)
 }
 
+/// All of this process's memory, in bytes.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-pub(crate) fn limit_memory() -> std::io::Result<()> {
+pub fn limit_memory(bytes: usize) -> std::io::Result<()> {
     use windows::Win32::System::JobObjects::*;
     use windows::Win32::System::Threading::GetCurrentProcess;
     let mut limits =
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION { ProcessMemoryLimit: MEMORY, ..Default::default() };
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION { ProcessMemoryLimit: bytes, ..Default::default() };
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY;
     // SAFETY: the job is a handle we were just given, kept for as long as the process lasts, and the
     // limits are read during the call only, at the size we say.
@@ -40,15 +37,15 @@ pub(crate) fn limit_memory() -> std::io::Result<()> {
 }
 
 /// Ends the process if one piece of work takes too long.
-pub(crate) struct Watch(Sender<()>);
+pub struct Watch(Sender<()>);
 
 impl Watch {
-    pub(crate) fn new() -> std::io::Result<Self> {
+    pub fn new(most: Duration) -> std::io::Result<Self> {
         let (turn, turns) = channel();
         thread::Builder::new().name("watch".into()).spawn(move || {
             // Told when work starts, then when it's done.
             while turns.recv().is_ok() {
-                if turns.recv_timeout(TIME) == Err(RecvTimeoutError::Timeout) {
+                if turns.recv_timeout(most) == Err(RecvTimeoutError::Timeout) {
                     process::exit(1);
                 }
             }
@@ -56,9 +53,17 @@ impl Watch {
         Ok(Self(turn))
     }
 
-    pub(crate) fn timed<Done>(&self, work: impl FnOnce() -> Done) -> Done {
+    pub fn timed<Done>(&self, work: impl FnOnce() -> Done) -> Done {
         let _ = self.0.send(());
         let done = work();
+        let _ = self.0.send(());
+        done
+    }
+
+    /// Inside `timed`: waiting for somebody else doesn't count.
+    pub fn resting<Done>(&self, wait: impl FnOnce() -> Done) -> Done {
+        let _ = self.0.send(());
+        let done = wait();
         let _ = self.0.send(());
         done
     }

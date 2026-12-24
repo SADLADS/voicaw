@@ -55,6 +55,9 @@ it changed to `PARITY.md`.
 
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
   `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
+  `voicaw-video` (the app's side of videos) and `voicaw-decoder` (a program of its own beside the app: the
+  only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-helper` (what both have in common:
+  starting such a process, talking to it, its limits),
   `voicaw-client` (no interface: formats, encryption, storage,
   requests, websocket, state) and `voicaw-app` (the window, GPUI). `client/core` stays the shared
   crate, used natively here and as WebAssembly by the browser. Nothing in `voicaw-client` may
@@ -140,7 +143,7 @@ only processes you started, by PID.
   - [x] Closing on ALSA can't hang, the whole of `check.sh` and `check-windows.sh`, PARITY.md.
 - [ ] B3 Encrypted video files playing while they download.
   - [x] Reading an encrypted file while it downloads, only the parts asked for (`voicaw-client`, `attachment`).
-  - [ ] Taking the file apart, decoding, with the graphics card where it can.
+  - [x] Taking the file apart, decoding, with the graphics card where it can (`native/video`, `native/decoder`).
   - [ ] Playing in the window: sound and picture together, seeking, pausing, two sizes.
 - [x] B4 PDF pages drawn natively.
   - [x] Pages drawn (`native/pdf`, `hayro`) in a process of their own, with the computer's fonts, passwords,
@@ -181,6 +184,8 @@ only processes you started, by PID.
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
       chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+      Ask them to try a 4K video at full size too: on Windows the picture is copied from the graphics card whole
+      (FFmpeg's own scaling there also takes in rows below the picture), which can't be measured here.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
@@ -195,7 +200,8 @@ only processes you started, by PID.
       capture and activity, start with the computer.
 - [ ] E7 Every row in `PARITY.md` done or n/a; the app around it all (phases 1 and 14).
 - [ ] E8 Security review of keys, storage, links, files and updates; measurements against
-      Electron; installers. **Then the user decides on releasing.**
+      Electron; installers (with `voicaw-decoder`, FFmpeg's libraries and both licences; Linux needs libva);
+      the PDF and video processes shut off from files and the network. **Then the user decides on releasing.**
 
 ## Questions for the user
 
@@ -328,3 +334,22 @@ only processes you started, by PID.
   first page after 244 ms, the program's start included, a page far away after 52 ms, 46 MB more memory
   and 20 MB for the drawing process. The program is 10 MB bigger, all `hayro`'s code; starting isn't slower
   (169 ms with it, 168 without, 20 times each). Smoothness on a real graphics card: at D5, by the user.
+- 2026-12-24: B3, second part: `native/video` and `native/decoder`. FFmpeg 8.1.4 and dav1d 1.5.5 from their own
+  source, 10 MB, only what today's app plays. In a process of its own, which has neither keys nor files: it asks the
+  app for the bytes it needs, so only what's played is downloaded. Checked with small files that say in
+  each picture which one it is (`decoder/tests`): H.264, HEVC, VP8, VP9, AV1, five kinds of sound, turned by a
+  phone, pixels that aren't square, HDR, exact seeking, damaged files, failed downloads, with and without the
+  graphics card, and losing it halfway (tried once by hand). Ours goes to the exact picture where FFmpeg's own
+  tool can land after it. On this server (4 small cores, a small Intel graphics chip), shown 1,280 wide:
+
+  | | first picture | pictures a second | processor time |
+  |---|---|---|---|
+  | 1080p60, 6 s, without the card | 67 ms | 146 | 8.5 s |
+  | with it | 36 ms | 157 | 2.1 s |
+  | 4K30, 4 s, without the card | 442 ms | 44 | 13.8 s |
+  | with it | 71 ms | 78 | 1.0 s |
+
+  (Processor time includes going to 3 s once more.) What made the difference: the card also makes the picture
+  smaller before it's copied out, MP4 and WebM are opened without decoding the first picture twice, and HDR has its own
+  small conversion (4 ms to start, FFmpeg's took 4.5 s). 4K at full size only reaches 22-28 a second here: copying it
+  from the card, and to the app. Direct3D has never been tried: GitHub's Windows has no graphics card.
