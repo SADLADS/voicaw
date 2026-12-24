@@ -151,3 +151,10 @@ impl Chain {
         }
     }
 }
+
+#[test]
+fn loudness_as_todays() {
+    assert_eq!(loudness(&[0.; FRAME]), -100.);
+    assert!(loudness(&[1.; FRAME]).abs() < 0.01);
+    assert!((loudness(&[0.01; FRAME]) + 40.).abs() < 0.01);
+}

@@ -82,3 +82,58 @@ impl Gate {
         }
     }
 }
+
+/// Today's app's tests (`client/src/voice/noise/noise.test.js`).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How open it was for each frame sent (0 to 1), given how likely each is speech.
+    fn opened(gate: &mut Gate, opens: Opens, db: f64, frames: &[f64]) -> Vec<f32> {
+        let one = |speech: &f64| {
+            let mut frame = [1.; FRAME];
+            gate.process(&mut frame, opens, *speech, db);
+            frame.iter().sum::<f32>() / FRAME as f32
+        };
+        frames.iter().map(one).collect()
+    }
+
+    fn for_speech(frames: &[f64]) -> Vec<f32> {
+        opened(&mut Gate::new(), Opens::ForSpeech, -20., frames)
+    }
+
+    #[test]
+    fn opens_a_frame_before_speech() {
+        let gains = for_speech(&[0., 0., 0., 0.9, 0.9, 0.9, 0.9]);
+        assert_eq!(gains[..4], [0.; 4]);
+        assert!(gains[4] > 0.5);
+        assert_eq!(gains[5], 1.);
+    }
+
+    #[test]
+    fn one_frame_like_speech_is_a_key_click() {
+        let clicks: Vec<_> = (0..60).map(|i| if i % 10 == 5 { 0.95 } else { 0.1 }).collect();
+        assert_eq!(for_speech(&clicks), [0.; 60]);
+    }
+
+    #[test]
+    fn holds_on_after_speech_then_fades() {
+        let gains = for_speech(&[&[0.9; 2][..], &[0.; 60]].concat());
+        assert_eq!((gains[20], gains[50]), (1., 0.));
+    }
+
+    #[test]
+    fn weaker_speech_keeps_it_open_but_does_not_open_it() {
+        assert_eq!(for_speech(&[0.4; 40]), [0.; 40]);
+        assert_eq!(for_speech(&[&[0.9; 2][..], &[0.4; 80]].concat()).last(), Some(&1.));
+    }
+
+    #[test]
+    fn opens_on_loudness_or_never_shuts() {
+        let mut gate = Gate::new();
+        assert_eq!(opened(&mut gate, Opens::From(-40.), -60., &[1.; 10]), [0.; 10]);
+        assert_eq!(opened(&mut gate, Opens::From(-40.), -30., &[0.; 10]).last(), Some(&1.));
+        let always = Opens::From(ALWAYS_OPEN_DB);
+        assert_eq!(opened(&mut gate, always, -100., &[0.; 60]).last(), Some(&1.));
+    }
+}

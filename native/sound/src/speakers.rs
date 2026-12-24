@@ -57,7 +57,7 @@ pub struct Speakers {
 impl Speakers {
     /// `fill` is given silence to put the next sound in (left and right, 48,000 a second). It's called on
     /// a thread that mustn't wait: no locks others hold for long, no files. It's dropped if the speakers
-    /// go away for good.
+    /// stop, by being unplugged or by an error: open them again, on another device if there is one.
     pub fn open(
         sound: &Sound,
         device: Option<&str>,

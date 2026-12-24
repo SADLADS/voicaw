@@ -53,7 +53,8 @@ it changed to `PARITY.md`.
 
 ## How it's built
 
-- `native/`: one Cargo workspace. `voicaw-client` (no interface: formats, encryption, storage,
+- `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
+  `voicaw-client` (no interface: formats, encryption, storage,
   requests, websocket, state) and `voicaw-app` (the window, GPUI). `client/core` stays the shared
   crate, used natively here and as WebAssembly by the browser. Nothing in `voicaw-client` may
   depend on GPUI, so it can be tested without a window.
@@ -130,14 +131,12 @@ only processes you started, by PID.
         pills and custom emoji inside the line; backgrounds, spoilers), which the message list uses too.
   - [x] The box itself: cursor, selection, mouse, keys, clipboard, input method (tried with a real one).
   - [x] Spellcheck underlines, and measured: a key press to it showing, in a long message.
-- [ ] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
+- [x] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
       noise suppression.
   - [x] The chain without devices (`native/sound`): gate, RNNoise, DeepFilterNet, echo cancelling, compared
         with today's.
   - [x] Microphone, speakers and choosing devices on PulseAudio and PipeWire (`compare/sound.py`).
-  - [ ] Left: `check.sh` and `check-windows.sh` in full with the new crate, PARITY.md's rows for
-        `voice/noise`, `docs/decisions.md` if needed, BENCH.md, ALSA without a sound server (closing a
-        stream seemed to hang once), and a last read of `sound/src`.
+  - [x] Closing on ALSA can't hang, the whole of `check.sh` and `check-windows.sh`, PARITY.md.
 - [ ] B3 Encrypted video files playing while they download.
 - [ ] B4 PDF pages drawn natively.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
@@ -283,3 +282,7 @@ None that hold anything up.
   the way: PulseAudio records the speakers when the last microphone's unplugged (now "lost"), and PipeWire
   holds a microphone back when it shares a connection with playback (now its own). 43 ms (94 with PipeWire's longest cycle) from playing to
   hearing. Never tried on a real microphone.
+- 2026-12-24: B2 done. Without a sound server, cpal's playing thread can go round for ever once ALSA stops
+  taking sound, and closing waited for it: now the sound's cut off at once and closing waits half a second
+  at most. Speakers that stop (`fill` dropped) are to be opened again, like a lost microphone. ALSA was only
+  tried through its PulseAudio plugin, with the server killed in the middle, not on a sound card.

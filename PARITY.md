@@ -1822,15 +1822,17 @@ Verify: `npx vitest run src/utils/api.test.js`
 
 ### `voice/noise/gate.js`
 
-**missing** · 74 lines · The microphone's gate (Settings → Voice & video, Input sensitivity), like Discord's: silence between words, so typing, clicks and breathing while you aren't talking aren't sent.
+**done** · 74 lines · The microphone's gate (Settings → Voice & video, Input sensitivity), like Discord's: silence between words, so typing, clicks and breathing while you aren't talking aren't sent.
+
+Native: `sound/src/gate.rs` (its tests, and `vectors/sound.mjs`).
 
 Verify: no test of its own; through `src/voice/audioSettings.test.js`; on screen through `node e2e/voicesettings.mjs`, `node e2e/noise.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The frames still to go out, oldest first, and whether each opens the gate. | missing | line 25 |
-| Takes this frame (with its speech probability, 0–1, and loudness in dB) and returns the one from LOOKAHEAD\_FRAMES before it, gated. | missing | line 47 |
-| A frame of speech opens the gate for itself and the frame before it (the one going out now, when it opens on its second frame of speech). | missing | line 52 |
+| The frames still to go out, oldest first, and whether each opens the gate. | done | line 25 |
+| Takes this frame (with its speech probability, 0–1, and loudness in dB) and returns the one from LOOKAHEAD\_FRAMES before it, gated. | done | line 47 |
+| A frame of speech opens the gate for itself and the frame before it (the one going out now, when it opens on its second frame of speech). | done | line 52 |
 
 ### `voice/deviceStreamSound.js`
 
@@ -1848,7 +1850,9 @@ Verify: `npx vitest run src/voice/deviceStreamSound.test.js`
 
 ### `voice/audioSettings.js`
 
-**missing** · 204 lines · Voice settings on this device (Settings → Voice & video, localStorage 'audioSettings'): which microphone and speakers, their volumes, what's done to the microphone (echo cancellation and automatic gain by the browser; noise suppression; the gate's input sensitivity, see noise/gate.js; or push to talk instead, see pushToTalk.js), and whether and how loud soundboard and join sounds play. voiceClient.js applies them to…
+**partial** · 204 lines · Voice settings on this device (Settings → Voice & video, localStorage 'audioSettings'): which microphone and speakers, their volumes, what's done to the microphone (echo cancellation and automatic gain by the browser; noise suppression; the gate's input sensitivity, see noise/gate.js; or push to talk instead, see pushToTalk.js), and whether and how loud soundboard and join sounds play. voiceClient.js applies them to…
+
+Native: `Settings`, `Sound::devices` in `native/sound`; nothing saved or shown yet.
 
 Needs: `i18n/index.js`, `utils/presence.js`, `voice/noise/gate.js`, `voice/pushToTalkKeys.js`, `voice/deviceStreamSound.js`
 
@@ -1869,14 +1873,14 @@ Verify: `npx vitest run src/voice/audioSettings.test.js`
 | voice settings (audioSettings.js) > gives the gate's options | missing | unit |
 | voice settings (audioSettings.js) > saves, tells listeners what changed, and moves live gains | missing | unit |
 | voice settings (audioSettings.js) > knows when the microphone has to be captured again | missing | unit |
-| devices (audioSettings.js) > lists the devices, leaving the default entry out but keeping its name | missing | unit |
-| devices (audioSettings.js) > leaves out the placeholders browsers list before the microphone is allowed | missing | unit |
-| devices (audioSettings.js) > always uses the default microphone on a phone, even one chosen before | missing | unit |
+| devices (audioSettings.js) > lists the devices, leaving the default entry out but keeping its name | done | unit |
+| devices (audioSettings.js) > leaves out the placeholders browsers list before the microphone is allowed | n/a | unit |
+| devices (audioSettings.js) > always uses the default microphone on a phone, even one chosen before | n/a | unit |
 | microphone level (micTest.js) > is 0 for silence and 1 at full scale | missing | unit |
-| 0–2: a gain on the microphone, before it's sent | missing | line 21 |
+| 0–2: a gain on the microphone, before it's sent | done | line 21 |
 | Push to talk (pushToTalk.js): the microphone is only sent while a key or mouse button (pushToTalkKeys.js) is held, and for 'pushToTalkDelay' ms after it's let go. | missing | line 28 |
 | Soundboards (voice/soundboard.js): the guild's sounds others play, and the join sounds played when someone joins, each heard or not and at its own volume (0–1). | missing | line 33 |
-| Noise suppression: Standard is RNNoise (noise/rnnoise.js), Strong DeepFilterNet (noise/deepFilterWorklet.js, a big download, computers only), Browser the browser's own (with… | missing | line 41 |
+| Noise suppression: Standard is RNNoise (noise/rnnoise.js), Strong DeepFilterNet (noise/deepFilterWorklet.js, a big download, computers only), Browser the browser's own (with… | partial | line 41 |
 | Voice activity: sent whenever the gate's open. | missing | line 47 |
 | Saved before the modes, it was on (now Standard) or off. | missing | line 54 |
 | The microphone as LiveKit (and getUserMedia) take it. | missing | line 122 |
@@ -7974,32 +7978,40 @@ LiveKit, the microphone chain, screen sharing, Watch Together, DM and group call
 
 ### `voice/voiceChain.js`
 
-**missing** · 79 lines · The microphone's processing chain, as a LiveKit audio processor: the mic (already through the browser's echo cancellation and gain control) → each stage in turn → what's sent.
+**partial** · 79 lines · The microphone's processing chain, as a LiveKit audio processor: the mic (already through the browser's echo cancellation and gain control) → each stage in turn → what's sent.
+
+Native: `sound/src/chain.rs`; not sent to a call yet.
 
 Verify: `npx vitest run src/voice/voiceChain.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| createVoiceChain > passes the mic straight through with no stages | missing | unit |
-| createVoiceChain > runs the mic through each stage in order | missing | unit |
-| createVoiceChain > rebuilds on restart without being given the AudioContext again (LiveKit does that) | missing | unit |
-| LiveKit only passes the AudioContext to init, not to restart (after an unmute, when the mic was released, or a mic change). | missing | line 16 |
+| createVoiceChain > passes the mic straight through with no stages | done | unit |
+| createVoiceChain > runs the mic through each stage in order | done | unit |
+| createVoiceChain > rebuilds on restart without being given the AudioContext again (LiveKit does that) | n/a | unit |
+| LiveKit only passes the AudioContext to init, not to restart (after an unmute, when the mic was released, or a mic change). | n/a | line 16 |
 
 ### `voice/noise/frames.js`
 
-**missing** · 41 lines · Audio worklets get 128 samples at a time; RNNoise and DeepFilterNet work on frames of 480 (10 ms at 48 kHz).
+**done** · 41 lines · Audio worklets get 128 samples at a time; RNNoise and DeepFilterNet work on frames of 480 (10 ms at 48 kHz).
+
+Native: `sound/src/microphone.rs` takes whole frames from a ring buffer.
 
 Verify: no test of its own; through `src/voice/noise/noise.test.js`; on screen through `node e2e/voicesettings.mjs`, `node e2e/noise.mjs`
 
 ### `voice/noise/rnnoise.js`
 
-**missing** · 71 lines · RNNoise (Xiph's small recurrent network) from @sapphi-red/web-noise-suppressor's build of it (Shiguredo's, with and without SIMD), driven directly: the package's own worklet throws away the speech probability RNNoise gives each frame, which the gate needs.
+**done** · 71 lines · RNNoise (Xiph's small recurrent network) from @sapphi-red/web-noise-suppressor's build of it (Shiguredo's, with and without SIMD), driven directly: the package's own worklet throws away the speech probability RNNoise gives each frame, which the gate needs.
+
+Native: `sound/src/noise.rs` (`vectors/sound.mjs`).
 
 Verify: no test of its own; through `src/voice/noise/noise.test.js`; on screen through `node e2e/voicesettings.mjs`, `node e2e/noise.mjs`
 
 ### `voice/noise/voiceWorklet.js`
 
-**missing** · 75 lines · The voice worklet (AudioWorklet, loaded by noiseStages.js): RNNoise on every 10 ms frame, whose denoised audio is sent when noise suppression is Standard (otherwise the frame goes on as it came, and RNNoise only says whether it's speech), then the gate (gate.js).
+**done** · 75 lines · The voice worklet (AudioWorklet, loaded by noiseStages.js): RNNoise on every 10 ms frame, whose denoised audio is sent when noise suppression is Standard (otherwise the frame goes on as it came, and RNNoise only says whether it's speech), then the gate (gate.js).
+
+Native: `sound/src/chain.rs` (`vectors/sound.mjs`).
 
 Needs: `voice/noise/gate.js`, `voice/noise/frames.js`, `voice/noise/rnnoise.js`
 
@@ -8007,17 +8019,21 @@ Verify: no test of its own; through `src/voice/noise/noise.test.js`; on screen t
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Without it the audio passes straight through. | missing | line 25 |
+| Without it the audio passes straight through. | n/a (built in, always there) | line 25 |
 
 ### `voice/noise/workletPolyfills.js`
 
-**missing** · 38 lines · What DeepFilterNet's wasm-bindgen glue (deepfilter/df.js) needs that an AudioWorklet's scope lacks: TextDecoder/TextEncoder (made at load; only for error messages) and crypto.getRandomValues (getrandom, for hash table seeds inside the model runtime: nothing secret, so Math.random will do).
+**n/a** · 38 lines · What DeepFilterNet's wasm-bindgen glue (deepfilter/df.js) needs that an AudioWorklet's scope lacks: TextDecoder/TextEncoder (made at load; only for error messages) and crypto.getRandomValues (getrandom, for hash table seeds inside the model runtime: nothing secret, so Math.random will do).
+
+Native: no worklet, no WebAssembly.
 
 Verify: no test of its own; through `src/voice/noise/noise.test.js`; on screen through `node e2e/voicesettings.mjs`, `node e2e/noise.mjs`
 
 ### `voice/noise/deepFilterWorklet.js`
 
-**missing** · 86 lines · DeepFilterNet 3 as an AudioWorklet (the "Strong" noise suppression; loaded by noiseStages.js): its own WebAssembly build (deepfilter/, see scripts/build-deepfilternet.sh), model included, on 10 ms frames at 48 kHz.
+**done** · 86 lines · DeepFilterNet 3 as an AudioWorklet (the "Strong" noise suppression; loaded by noiseStages.js): its own WebAssembly build (deepfilter/, see scripts/build-deepfilternet.sh), model included, on 10 ms frames at 48 kHz.
+
+Native: `sound/src/noise.rs` and `chain.rs` (`vectors/sound.mjs`). RNNoise covers while it loads, or if it can't.
 
 Needs: `voice/noise/frames.js`, `voice/noise/workletPolyfills.js`
 
@@ -8025,12 +8041,14 @@ Verify: no test of its own; through `src/voice/noise/noise.test.js`; on screen t
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Too slow: frames taking over 80% of their own length on average, for three windows of a second running. | missing | line 17 |
-| Without it the audio passes straight through. | missing | line 58 |
+| Too slow: frames taking over 80% of their own length on average, for three windows of a second running. | done | line 17 |
+| Without it the audio passes straight through. | done | line 58 |
 
 ### `voice/noise/noiseStages.js`
 
-**missing** · 179 lines · Noise suppression and the gate as a voice chain stage (voiceChain.js), on this device, with nothing sent anywhere: RNNoise and the gate in one worklet (voiceWorklet.js), and before it DeepFilterNet (deepFilterWorklet.js) when noise suppression is Strong.
+**partial** · 179 lines · Noise suppression and the gate as a voice chain stage (voiceChain.js), on this device, with nothing sent anywhere: RNNoise and the gate in one worklet (voiceWorklet.js), and before it DeepFilterNet (deepFilterWorklet.js) when noise suppression is Strong.
+
+Native: `sound/src/chain.rs`.
 
 Needs: `utils/presence.js`, `voice/audioSettings.js`, `voice/noise/voiceWorklet.js`, `voice/noise/deepFilterWorklet.js`
 
@@ -8038,20 +8056,20 @@ Verify: `npx vitest run src/voice/noise/noise.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| createReblocker > passes audio through in frames, one frame late, for any block size | missing | unit |
-| frameDb > measures loudness in dBFS | missing | unit |
-| createGate > stays shut without speech, and opens a frame before it starts | missing | unit |
-| createGate > ignores a single frame that sounds like speech (a key click) | missing | unit |
-| createGate > holds on after speech, then fades out | missing | unit |
-| createGate > keeps open on weaker speech once open, but needs a clear start | missing | unit |
-| createGate > opens on loudness when set by hand, or never shuts at the bottom | missing | unit |
-| createRnnoise (the real WebAssembly) > keeps the gate shut for key clicks and open for a voice | missing | unit |
-| createRnnoise (the real WebAssembly) > quietens a fan and leaves a voice | missing | unit |
-| Whether this device can do Standard (RNNoise) and Strong (DeepFilterNet: computers only, for the processor time, battery and download). | missing | line 33 |
-| Set when DeepFilterNet couldn't keep up on this device (it then steps aside for RNNoise until the page reloads); Settings says so. | missing | line 38 |
-| The gate's settings reach every running voice worklet at once (no rebuild). | missing | line 77 |
-| The stage: 'voiceProcessingStage(context, { settings, onLevel })'. | missing | line 120 |
-| RNNoise denoises for Standard, and for Strong when DeepFilterNet isn't there. | missing | line 142 |
+| createReblocker > passes audio through in frames, one frame late, for any block size | done | unit |
+| frameDb > measures loudness in dBFS | done | unit |
+| createGate > stays shut without speech, and opens a frame before it starts | done | unit |
+| createGate > ignores a single frame that sounds like speech (a key click) | done | unit |
+| createGate > holds on after speech, then fades out | done | unit |
+| createGate > keeps open on weaker speech once open, but needs a clear start | done | unit |
+| createGate > opens on loudness when set by hand, or never shuts at the bottom | done | unit |
+| createRnnoise (the real WebAssembly) > keeps the gate shut for key clicks and open for a voice | done | unit |
+| createRnnoise (the real WebAssembly) > quietens a fan and leaves a voice | done | unit |
+| Whether this device can do Standard (RNNoise) and Strong (DeepFilterNet: computers only, for the processor time, battery and download). | n/a (an installed app always can) | line 33 |
+| Set when DeepFilterNet couldn't keep up on this device (it then steps aside for RNNoise until the page reloads); Settings says so. | partial (`strong_is_too_slow`; not in Settings yet) | line 38 |
+| The gate's settings reach every running voice worklet at once (no rebuild). | done | line 77 |
+| The stage: 'voiceProcessingStage(context, { settings, onLevel })'. | done | line 120 |
+| RNNoise denoises for Standard, and for Strong when DeepFilterNet isn't there. | done | line 142 |
 
 ### `voice/gameCapture.js`
 
