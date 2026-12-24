@@ -22,7 +22,12 @@ of an app, so its memory would grow with the features; Electron's is the whole a
 - Encrypted call with livekit-client 2.22 in Chrome: video both ways, screen sharing from Rust,
   nothing either way with a wrong key. Rust needs HKDF, not its default (PBKDF2).
 - Not tested: sound, noise suppression, Windows screen sharing, Wayland, typing Japanese or Thai
-  with an input method, screen readers. Windows .exe: builds, never run.
+  with an input method, screen readers. The .exe was only run on the user's PC (below).
+
+## On the user's Windows PC, 2026-12-24
+
+The .exe opens and runs. Scroll test: 1441 frames in 10 s, median 6.9 ms, slowest 1% 8.1 ms,
+worst 11.3 ms: 144 a second, probably the monitor's limit. Today's app not measured there yet.
 
 ## Running
 

@@ -11,8 +11,9 @@ mod messages;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Context, Entity, FollowMode, ListAlignment, ListState, Render, SharedString,
-    Subscription, Window, WindowBounds, WindowOptions, div, img, list, prelude::*, px, rgb, size,
+    App, Bounds, ClipboardItem, Context, Entity, FollowMode, ListAlignment, ListState, Render,
+    SharedString, Subscription, Window, WindowBounds, WindowOptions, div, img, list, prelude::*,
+    px, rgb, size,
 };
 use gpui_component::{
     Root, Theme, ThemeMode,
@@ -121,6 +122,7 @@ impl Chat {
                     ms(*frames.last().unwrap()),
                 )
                 .into();
+                cx.write_to_clipboard(ClipboardItem::new_string(self.result.to_string()));
                 self.bench = None;
                 self.button_test = false;
                 cx.notify();
@@ -243,7 +245,27 @@ impl Render for Chat {
                                 this.bench_frame(window, cx);
                             })),
                     )
-                    .child(div().p_3().text_sm().child(self.result.clone())),
+                    .child(
+                        div()
+                            .id("result")
+                            .p_3()
+                            .text_sm()
+                            .cursor_pointer()
+                            .child(self.result.clone())
+                            .when(!self.result.is_empty() && self.bench.is_none(), |el| {
+                                el.child(
+                                    div()
+                                        .text_color(rgb(0x949ba4))
+                                        .child("Copied. Click to copy again."),
+                                )
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.bench.is_none() {
+                                    let text = this.result.to_string();
+                                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                }
+                            })),
+                    ),
             )
             .child(
                 div()
