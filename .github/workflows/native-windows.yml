@@ -66,6 +66,7 @@ jobs:
       # It has no sound card. Scream (MS-PL, github.com/duncanthrax/scream) is a pretend one, for sound/tests/others.rs:
       # only on this machine, which is thrown away.
       - name: Install a pretend sound card
+        timeout-minutes: 5
         run: ./windows/sound-card.ps1
       # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
       - run: cargo test --workspace --locked --release
