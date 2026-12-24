@@ -118,7 +118,7 @@ only processes you started, by PID.
   - [x] Theme colours generated from `voicaw.css`, for all six themes.
   - [x] The app's font, the icons, and emoji as Twemoji.
 - [x] A4 A way to drive and photograph the window, and today's app beside it.
-- [ ] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
+- [x] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
       `docs/group-dms.md` and `docs/post-quantum.md`.
 
 ### B. The parts that could sink it: small trials, before building on them
@@ -166,7 +166,11 @@ only processes you started, by PID.
 
 ## Questions for the user
 
-None open.
+None that hold anything up.
+
+- Found in today's app: `™` (and maybe other plain signs Twemoji draws in dark ink) is nearly
+  invisible on the dark themes, because the emoji font draws it. Should both apps show it as
+  ordinary text? The native app does as today's until then.
 
 ## Answered
 
@@ -208,3 +212,10 @@ None open.
   the driver, `window.mjs` is the comparison to copy for a new screen. Always look at the
   pictures: the percentage alone hid a black one. Typing what no key types (emoji, Thai) comes
   with B1.
+- 2026-12-24: A5, `native/vectors/`. `crypto.mjs` has today's code make every format in the three
+  docs (backups, recovery, login, DMs, notes, reactions, calls, group log, keys, messages, names
+  and pictures, previews, attachments, post-quantum) and records what it answers: 281 cases, many of
+  them damaged, moved or with a wrong key. `read.mjs` runs today's code on such a file, so what Rust
+  makes in C1 is checked by it too. What only stays on one device (the offline copy, the search
+  index) isn't there: the native app keeps its own. GitHub's picture of A3: the whole window with
+  its title bar is on the screen; first frame 142 ms, 17 MB.
