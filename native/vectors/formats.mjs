@@ -13,14 +13,14 @@ const FILES = [
   'postQuantum', 'safetyNumber',
 ];
 
-export const app = await load(FILES.map((name) => `services/${name}`));
+export const app = await load([...FILES.map((name) => `services/${name}`), 'utils/linkPreviews']);
 await opaque.ready;
 export { opaque };
 
 /** Changes when the code the vectors come from does. */
 export function sourcesHash(...more) {
   const hash = createHash('sha256');
-  for (const name of FILES) hash.update(readFileSync(`${client}src/services/${name}.js`));
+  for (const name of [...FILES.map((name) => `services/${name}`), 'utils/linkPreviews']) hash.update(readFileSync(`${client}src/${name}.js`));
   for (const name of ['formats.mjs', 'crypto.mjs']) hash.update(readFileSync(new URL(name, import.meta.url)));
   for (const value of more) hash.update(value);
   return hash.digest('hex');
@@ -107,6 +107,7 @@ export const openers = {
   'groupPicture.open': async ({ groupId, picture, data }) => b64(await app.decryptGroupPicture(data, picture, groupId)),
 
   // ---- link previews in both
+  'links.in': ({ text }) => app.linksIn(text),
   'dmPreviews.open': async ({ keys, messageId, senderId, recipientId, content, text, envelope }) =>
     app.openDmPreviews(envelope, content, text, await pairKey('dm', keys), app.dmPreviewsContext(messageId, senderId, recipientId)),
   'groupPreviews.open': async ({ key, groupId, epoch, messageId, senderId, identityKey, content, text, envelope }) => app.openGroupPreviews(

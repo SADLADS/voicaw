@@ -354,6 +354,15 @@ for (const [given, cleaned] of [['  a\u0007b\n ', 'ab'], ['👍'.repeat(101), '�
 
 // ---------------------------------------------------------------- link previews
 
+for (const text of [
+  'https://a.example', 'HTTPS://A.example/B, and (http://b.example/x_(y)), **http://c.example/**', 'ahttps://a.example/x',
+  '`https://a.example` ||https://b.example|| <https://c.example> ![x](https://d.example/a.png) [x](https://e.example/a)',
+  '```\nhttps://a.example\n``` https://b.example/`x', 'https://a.example/ü?q=ü#ü https://пример.example https://a.example:443/../x',
+  'https:// http://[::1 https://a b.example', Array.from({ length: 8 }, (_, i) => `https://a.example/${i % 6}`).join(' '),
+  'https://a.example/x...?! https://a.example/x', 'https://a.example\u00a0https://b.example\u3000https://c.example\ufeffd https://d.example/\u0085x',
+  'https://a.example/"x" https://b.example/\'x\'', 'https://1.2.3 https://0x7f.1/a https://a..example', '',
+]) await opens(`links in ${JSON.stringify(text.slice(0, 40))}`, 'links.in', { text }, app.linksIn(text));
+
 const text = 'See https://example.com/a and https://example.com/b?x=1#y';
 const embeds = [
   { type: 'article', url: 'https://example.com/a', title: 'A “title”', description: 'About 今日', color: 0xff8800, provider: { name: 'Example' }, thumbnail: { url: 'https://example.com/a.png', width: 100, height: 50 } },

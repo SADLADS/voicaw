@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 aes-gcm = { version = "0.11", features = ["zeroize"] }
 anyhow = "1"
+argon2 = "0.5"
 deep_filter = { path = "patched/deep_filter" }
 voicaw-client = { path = "client" }
 voicaw-desktop = { path = "desktop" }
@@ -25,6 +26,8 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] 
 cpal = "0.18.2"
 data-encoding = "2"
 fontdb = "0.24"
+getrandom = "0.4"
+hkdf = "0.13"
 futures = "0.3"
 hayro = "=0.10.0"
 icu_normalizer = "2"
@@ -32,6 +35,9 @@ icu_properties = "2"
 icu_provider = "2"
 skrifa = "0.50"
 url = "2"
+# As the server has it: 4 changed what it keeps of every account.
+opaque-ke = { version = "3", features = ["argon2"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "getrandom", "pkcs8", "precomputed-tables", "std"] }
 image = { version = "0.25", default-features = false }
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 nnnoiseless = { version = "=0.5.2", default-features = false }

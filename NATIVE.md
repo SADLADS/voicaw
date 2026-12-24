@@ -473,3 +473,12 @@ only processes you started, by PID.
   shown any more leave the graphics card by GPUI's own limit (64 MB). Every check again: `check.sh`, Windows build,
   `box.mjs`, `spoken.mjs`, `driven.mjs`, `texts.mjs`, `video.mjs`, `desktop.py`. Only GitHub's Windows run of the
   message box's screen reader check and of the overlay is still to come.
+- 2026-12-24: C1, written, not ticked yet: `client/src/encryption/` (keys, backups, recovery code, safety number,
+  OPAQUE on `opaque-ke` 3, as 4 can't read what the server keeps; DMs, notes, groups, previews, post-quantum) and in
+  `attachment/` the addresses, sealing and files in one piece. All cases of `crypto.json` get today's answers, and 45
+  things made by Rust open in today's app (`target/vectors/made.json`, now in `check.sh`). JSON is read by the core's
+  `JSON.parse`, base64 as `atob` does, spaces as JavaScript has them: 300,000 random texts gave the same links, names
+  and addresses, but for invalid `xn--` hosts. Release: a DM opens in 1.4 µs, a signed group message in 0.23 ms.
+  Still to do before the tick: the whole `check.sh` (cargo-deny with the new crates too), `check-windows.sh`, a reread.
+- 2026-12-24: GitHub's Windows run 51603155852 (`a4d53b53`): build and tests pass, but both `windows/spoken.ps1` and
+  `windows/overlay.ps1` failed. Why isn't known yet: read that run's log first.

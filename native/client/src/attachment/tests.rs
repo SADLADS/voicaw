@@ -103,12 +103,13 @@ impl Stored {
         let opener = Opener::new(KEY, NONCE, size).unwrap();
         let mut bytes = Vec::new();
         for (piece, text) in plain(size).chunks(PIECE as usize).enumerate() {
-            let mut nonce = opener.nonce;
+            let mut nonce = opener.0.nonce;
             nonce[11] ^= piece as u8;
             let last = u8::from(piece as u64 == opener.pieces() - 1);
             let context = [&CONTEXT[..], &[0, 0, 0, piece as u8, last]].concat();
             let mut text = text.to_vec();
             let tag = opener
+                .0
                 .cipher
                 .encrypt_inout_detached(&Nonce::from(nonce), &context, text.as_mut_slice().into())
                 .unwrap();
