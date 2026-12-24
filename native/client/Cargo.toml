@@ -18,8 +18,12 @@ icu_segmenter.workspace = true
 opaque-ke.workspace = true
 p256.workspace = true
 regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 spellbook.workspace = true
+tokio.workspace = true
 unicode-bidi.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
@@ -30,7 +34,7 @@ zeroize.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
+futures.workspace = true
 
 [lints]
 workspace = true

@@ -1,12 +1,14 @@
 //! Everything of the native app but its window: formats, encryption, storage, requests, state.
 //! Nothing here may depend on GPUI, so all of it can be tested without a window.
 
+pub mod account;
 pub mod attachment;
 pub mod editor;
 pub mod emoji;
 pub mod encryption;
 pub mod i18n;
 pub mod segment;
+pub mod server;
 pub mod spelling;
 pub mod theme;
 

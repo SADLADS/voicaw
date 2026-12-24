@@ -106,6 +106,7 @@ impl EncryptionKey {
 }
 
 /// An account's keys as they're kept in its backups. Whatever else a newer app put in is kept with them.
+#[derive(Clone)]
 pub struct Backup(pub(super) Zeroizing<String>);
 
 impl Backup {
