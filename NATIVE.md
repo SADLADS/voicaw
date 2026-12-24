@@ -138,6 +138,9 @@ only processes you started, by PID.
   - [x] Microphone, speakers and choosing devices on PulseAudio and PipeWire (`compare/sound.py`).
   - [x] Closing on ALSA can't hang, the whole of `check.sh` and `check-windows.sh`, PARITY.md.
 - [ ] B3 Encrypted video files playing while they download.
+  - [x] Reading an encrypted file while it downloads, only the parts asked for (`voicaw-client`, `attachment`).
+  - [ ] blocked (Questions, FFmpeg): taking the file apart, decoding, with the graphics card where it can.
+  - [ ] blocked (the same): playing in the window: sound and picture together, seeking, pausing, two sizes.
 - [ ] B4 PDF pages drawn natively.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
@@ -187,7 +190,17 @@ only processes you started, by PID.
 
 ## Questions for the user
 
-None that hold anything up.
+- **FFmpeg for videos?** (2026-12-24, holds up the rest of B3 and videos in E1.) It's LGPL, which the
+  rules here leave to the user. Today's app already comes with it (Electron's `libffmpeg`). As a separate
+  library file beside the program, with a line in the licences, it may be used by an app of any licence.
+  - With it: everything today's app plays, on several processor cores or the graphics card, the same on
+    Windows and Linux; probably iPhone's HEVC videos too, which today's often can't.
+  - Without: the only H.264 decoder found with a permissive licence (OpenH264) is too slow. Measured here:
+    4K at 14 pictures a second (FFmpeg 28 on one core, 60 on four), 1080p at 68 (134 and 310). So
+    Windows' own decoders there, and on Linux the graphics card's, with big videos stuttering where that
+    can't be used: two ways to build and look after.
+  - Recommended: FFmpeg, built with only the decoders we need and nothing under the GPL.
+- Nothing else holds anything up.
 
 - Found in today's app: `™` (and maybe other plain signs Twemoji draws in dark ink) is nearly
   invisible on the dark themes, because the emoji font draws it. Should both apps show it as
@@ -286,3 +299,6 @@ None that hold anything up.
   taking sound, and closing waited for it: now the sound's cut off at once and closing waits half a second
   at most. Speakers that stop (`fill` dropped) are to be opened again, like a lost microphone. ALSA was only
   tried through its PulseAudio plugin, with the server killed in the middle, not on a sound card.
+- 2026-12-24: B3, first part: `attachment`, checked against the 15 cases of `vectors/crypto.mjs` for whole
+  files and ranges (damaged, cut short, said to be bigger: refused). Reads 617 MB/s. LiveKit's library
+  already has decoders for VP8, VP9, AV1 and Opus in it. The rest waits for the FFmpeg question.

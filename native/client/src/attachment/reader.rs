@@ -1,0 +1,115 @@
+//! Reading an encrypted file while it downloads: what's asked for, and little more.
+
+use std::io::{self, Read, Seek, SeekFrom};
+use std::ops::RangeInclusive;
+
+use super::{Error, Opener, PIECE};
+
+/// Where the encrypted file comes from.
+pub trait Fetch {
+    /// Exactly these bytes of it. It waits for them, so not on the window's thread.
+    fn fetch(&mut self, bytes: RangeInclusive<u64>) -> io::Result<Vec<u8>>;
+}
+
+impl<F: FnMut(RangeInclusive<u64>) -> io::Result<Vec<u8>>> Fetch for F {
+    fn fetch(&mut self, bytes: RangeInclusive<u64>) -> io::Result<Vec<u8>> {
+        self(bytes)
+    }
+}
+
+/// Pieces asked for at once: few at first and after a jump, for a quick start, then twice as many each
+/// time up to 2 MiB.
+const FIRST: u64 = 2;
+const MOST: u64 = 8;
+/// Pieces kept, 6 MiB: players go back a little, and to the start after the index at the end.
+pub(super) const KEPT: usize = 24;
+
+/// The file as if it were all here. An error of kind `InvalidData` holding an [`Error`] means the file's
+/// damaged; any other is `Fetch`'s own, and reading can be tried again.
+pub struct Reader<F> {
+    opener: Opener,
+    fetch: F,
+    at: u64,
+    /// The latest used last.
+    pub(super) kept: Vec<(u64, Vec<u8>)>,
+    /// How many to ask for next, if it's for the piece after the last ones.
+    batch: u64,
+    expected: u64,
+}
+
+impl<F: Fetch> Reader<F> {
+    pub fn new(opener: Opener, fetch: F) -> Self {
+        Self { opener, fetch, at: 0, kept: Vec::with_capacity(KEPT), batch: FIRST, expected: 0 }
+    }
+
+    pub fn size(&self) -> u64 {
+        self.opener.size()
+    }
+
+    /// Where in `kept` it is.
+    fn place(&self, piece: u64) -> Option<usize> {
+        self.kept.iter().position(|(kept, _)| *kept == piece)
+    }
+
+    /// Downloads this piece and some after it, up to one that's already here. Where in `kept` it is then.
+    fn load(&mut self, piece: u64) -> io::Result<usize> {
+        if piece != self.expected {
+            self.batch = FIRST;
+        }
+        let end = (piece + self.batch).min(self.opener.pieces());
+        let end = (piece + 1..end).find(|next| self.place(*next).is_some()).unwrap_or(end);
+        let range = self.opener.stored(&(piece..=end - 1));
+        let wanted = range.end() - range.start() + 1;
+        let mut stored = self.fetch.fetch(range)?;
+        let damaged = |error| io::Error::new(io::ErrorKind::InvalidData, error);
+        if stored.len() as u64 != wanted {
+            return Err(damaged(Error::Damaged));
+        }
+        // All of them checked before any is kept, taken from the end so that none is moved twice.
+        let mut opened = Vec::with_capacity((end - piece) as usize);
+        for piece in (piece..end).rev() {
+            let length = self.opener.stored_length(piece) as usize;
+            let mut bytes = stored.split_off(stored.len() - length);
+            self.opener.open(piece, &mut bytes).map_err(damaged)?;
+            opened.push((piece, bytes));
+        }
+        self.kept.drain(..(self.kept.len() + opened.len()).saturating_sub(KEPT));
+        let place = self.kept.len();
+        self.kept.extend(opened.into_iter().rev());
+        self.batch = (self.batch * 2).min(MOST);
+        self.expected = end;
+        Ok(place)
+    }
+}
+
+impl<F: Fetch> Read for Reader<F> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        if self.at >= self.size() || into.is_empty() {
+            return Ok(0);
+        }
+        let piece = self.at / PIECE;
+        let place = match self.place(piece) {
+            Some(place) => place,
+            None => self.load(piece)?,
+        };
+        // The one that's been unused longest is the first to go.
+        self.kept[place..].rotate_left(1);
+        let bytes = &self.kept[self.kept.len() - 1].1[(self.at % PIECE) as usize..];
+        let length = bytes.len().min(into.len());
+        into[..length].copy_from_slice(&bytes[..length]);
+        self.at += length as u64;
+        Ok(length)
+    }
+}
+
+impl<F> Seek for Reader<F> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let to = match to {
+            SeekFrom::Start(to) => Some(to),
+            SeekFrom::End(by) => self.opener.size().checked_add_signed(by),
+            SeekFrom::Current(by) => self.at.checked_add_signed(by),
+        };
+        self.at = to.ok_or(io::ErrorKind::InvalidInput)?;
+        Ok(self.at)
+    }
+}

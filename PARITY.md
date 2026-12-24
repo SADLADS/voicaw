@@ -2306,23 +2306,25 @@ Verify: `npx vitest run src/utils/forwardMarkup.test.js`
 
 ### `services/chunkedAttachment.js`
 
-**missing** · 209 lines · Attachments that can be read in parts (v2: videos since 2026-10-01, every file since 2026-10-08): the file is encrypted in CHUNK\_SIZE pieces, each its own AES-GCM message, so any byte range can be fetched, checked and decrypted without the rest.
+**partial** · 209 lines · Attachments that can be read in parts (v2: videos since 2026-10-01, every file since 2026-10-08): the file is encrypted in CHUNK\_SIZE pieces, each its own AES-GCM message, so any byte range can be fetched, checked and decrypted without the rest.
+
+Native: `native/client/src/attachment` opens them (`vectors/crypto.mjs`); nothing encrypts yet.
 
 Verify: `npx vitest run src/services/chunkedAttachment.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| chunkedAttachment > sizes: one tag per 256 KiB, at least one chunk | missing | unit |
-| chunkedAttachment > round-trips a file, and its poster | missing | unit |
-| chunkedAttachment > decrypts any range from just the chunks that cover it | missing | unit |
-| chunkedAttachment > refuses tampered, reordered or cut-short data | missing | unit |
+| chunkedAttachment > sizes: one tag per 256 KiB, at least one chunk | done | unit |
+| chunkedAttachment > round-trips a file, and its poster | partial (opens the file) | unit |
+| chunkedAttachment > decrypts any range from just the chunks that cover it | done | unit |
+| chunkedAttachment > refuses tampered, reordered or cut-short data | done | unit |
 | chunkedAttachment > encrypts a part at a time, the same as all at once | missing | unit |
 | decryptingStream > decrypts a file arriving in pieces of any size | missing | unit |
 | decryptingStream > decrypts an empty file | missing | unit |
 | decryptingStream > refuses tampered, cut-short or overlong data | missing | unit |
 | A fresh key and base nonce for encrypting 'file' (a File or Blob) a part at a time, so a big file is never in memory whole: { size, count, encrypt(first, last), poster(blob), key,… | missing | line 65 |
 | Encrypts 'file' (and its poster, a Blob, if any) with a fresh key, all at once (small files, sent in one request). | missing | line 106 |
-| Decrypts the consecutive stored chunks 'first'.. that 'data' holds (as fetched for an encryptedRange). | missing | line 138 |
+| Decrypts the consecutive stored chunks 'first'.. that 'data' holds (as fetched for an encryptedRange). | done | line 138 |
 | Decrypts a whole stored file as it arrives: a TransformStream from its bytes (in pieces of any size, e.g. a fetch's body) to its plaintext, a chunk at a time, so saving a big file… | missing | line 166 |
 | The whole file at once (downloads, and playing where there's no service worker). | missing | line 203 |
 
@@ -2898,7 +2900,9 @@ Verify: `npx vitest run src/services/attachmentCache.test.js`
 
 ### `services/mediaStreamWorker.js`
 
-**missing** · 231 lines · The service worker's half of streaming encrypted videos (the page's half is videoStream.js).
+**partial** · 231 lines · The service worker's half of streaming encrypted videos (the page's half is videoStream.js).
+
+Native: `native/client/src/attachment/reader.rs`; what downloads the parts comes with requests.
 
 Needs: `services/chunkedAttachment.js`
 
@@ -2906,13 +2910,13 @@ Verify: `npx vitest run src/services/mediaStreamWorker.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| parseRange > reads the browser's Range headers | missing | unit |
-| parseRange > refuses what it can't serve | missing | unit |
-| To the page: streaming this id failed (a download or a chunk that didn't decrypt), so it can fall back to downloading the whole file, rather than blaming the video's format. | missing | line 22 |
-| Chunks fetched per request: few at first (a quick start, also after a seek), then more. | missing | line 28 |
-| Recently decrypted chunks, per video: players re-read (the start again after reading the index at the end, a little before a seek point), and those needn't be downloaded twice. | missing | line 101 |
-| The plaintext bytes [start, end] of a video, fetched and decrypted only as the player reads them (no read-ahead of our own: the player's buffering decides. Tried 2026-10-08: 4 MB… | missing | line 109 |
-| Up to 'batch' chunks, stopping short of one already here. | missing | line 150 |
+| parseRange > reads the browser's Range headers | n/a | unit |
+| parseRange > refuses what it can't serve | n/a | unit |
+| To the page: streaming this id failed (a download or a chunk that didn't decrypt), so it can fall back to downloading the whole file, rather than blaming the video's format. | done (`InvalidData`, or the download's own error) | line 22 |
+| Chunks fetched per request: few at first (a quick start, also after a seek), then more. | done | line 28 |
+| Recently decrypted chunks, per video: players re-read (the start again after reading the index at the end, a little before a seek point), and those needn't be downloaded twice. | done | line 101 |
+| The plaintext bytes [start, end] of a video, fetched and decrypted only as the player reads them (no read-ahead of our own: the player's buffering decides. Tried 2026-10-08: 4 MB… | done | line 109 |
+| Up to 'batch' chunks, stopping short of one already here. | done | line 150 |
 | A store that ignores Range would send the whole file for every piece: give up, and the page falls back to downloading it once. | missing | line 164 |
 
 ### `services/videoStream.js`
