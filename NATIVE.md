@@ -56,7 +56,7 @@ it changed to `PARITY.md`.
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
   `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
   `voicaw-video` (the app's side of videos: opening them, and `Player`, which keeps sound and picture together) and `voicaw-decoder` (a program of its own beside the app: the
-  only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-helper` (what both have in common:
+  only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-desktop` (what the app does outside its window: notifications), `voicaw-helper` (what PDFs and videos have in common:
   starting such a process, talking to it, its limits),
   `voicaw-client` (no interface: formats, encryption, storage,
   requests, websocket, state) and `voicaw-app` (the window, GPUI). `client/core` stays the shared
@@ -151,6 +151,10 @@ only processes you started, by PID.
   - [x] What's on a page besides its picture: its text and where it is (selecting, finding), links, contents.
   - [x] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
+  - [x] Notifications with a picture, one about each chat, taken down when it's read (`native/desktop`).
+  - [ ] The tray, what's unread on it and the taskbar, closing the window to it and opening it again, starting
+        hidden, and one app at a time.
+  - [ ] Shortcuts while another app is used, and holding a key for push to talk.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
       `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
       microphone to: that's still to do.
@@ -367,3 +371,9 @@ only processes you started, by PID.
   most 24 on PipeWire, at least 595 of 600 pictures shown. 1080p60 across the whole window is 40 a second here, as
   the server draws without a graphics card (that's 1.3 of the window's 1.5 processors; ours is a quarter of one). With
   it open, 150 MB and 40-65 MB for the decoder. Not tried: real speakers, Bluetooth, and Windows' sound (B6).
+- 2026-12-24: B5, first part: `native/desktop`, notifications. GPUI has its own, but without a picture, and on Linux
+  they can't be taken down when the chat is read elsewhere. Ours are one D-Bus conversation on a thread of its own (Linux) and
+  toasts (Windows); nothing's connected to before the first. Checked with a stand-in desktop on a private D-Bus
+  (`desktop/tests`) and on a real one, Xfce in a container (`compare/desktop.py`, looked at): it showed that Xfce makes
+  a button of the click, which needs a word in the person's language (`open_label`, for D and E to give). On Windows
+  the test asks Windows' notification centre what's there; how a toast looks there hasn't been seen.

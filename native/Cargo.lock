@@ -7060,6 +7060,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "voicaw-desktop"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "png",
+ "windows 0.62.2",
+ "windows-registry",
+ "zbus 5.19.0",
+]
+
+[[package]]
 name = "voicaw-helper"
 version = "0.1.0"
 dependencies = [

@@ -2,7 +2,7 @@
 [workspace]
 exclude = ["patched"]
 resolver = "3"
-members = ["client", "sound", "helper", "pdf", "video", "decoder", "app"]
+members = ["client", "desktop", "sound", "helper", "pdf", "video", "decoder", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -43,10 +43,12 @@ rustix = { version = "1", features = ["pipe", "process"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 sonora = "0.3"
+png = "0.18"
 spellbook = "0.4.2"
 serde_json = "1"
 unicode-segmentation = "1"
 windows = { version = "0.62", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+zbus = "5"
 zeroize = "1"
 
 [workspace.lints.rust]
