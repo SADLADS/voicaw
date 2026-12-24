@@ -8,6 +8,8 @@ use icu_segmenter::{
     options::{LineBreakOptions, LineBreakStrictness, WordBreakInvariantOptions},
 };
 
+use unicode_bidi::{BidiInfo, Level};
+
 mod dictionary;
 
 /// Every place in `text` (one line of it) where a new row may start.
@@ -87,6 +89,45 @@ pub fn words(text: &str) -> Vec<usize> {
     words.sort_unstable();
     words.dedup();
     words
+}
+
+/// Which way the characters of a line go, by Unicode's rules, in a line that starts at the left as all of today's do.
+pub struct Directions(Vec<Level>);
+
+impl Directions {
+    /// None if all of `text` (one line) goes from left to right, as most does.
+    pub fn new(text: &str) -> Option<Self> {
+        let may_go_back = |c| {
+            matches!(c, '\u{590}'..='\u{8ff}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                | '\u{fb1d}'..='\u{fefc}' | '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}')
+        };
+        if text.is_ascii() || !text.contains(may_go_back) {
+            return None;
+        }
+        // The signs that turn letters round whatever they are only set them apart here: with them "gpj.exe" can be
+        // made to look like "exe.jpg".
+        let text = text.replace('\u{202e}', "\u{202b}").replace('\u{202d}', "\u{202a}");
+        let levels = BidiInfo::new(&text, Some(Level::ltr())).levels;
+        levels.iter().any(Level::is_rtl).then_some(Self(levels))
+    }
+
+    pub fn goes_back(&self, at: usize) -> bool {
+        self.0.get(at).is_some_and(Level::is_rtl)
+    }
+
+    /// Where it changes.
+    pub fn changes(&self) -> impl Iterator<Item = usize> {
+        self.0.windows(2).enumerate().filter(|(_, pair)| pair[0] != pair[1]).map(|(at, _)| at + 1)
+    }
+
+    /// The pieces of a row as they're seen from the left. `starts`: where each starts in the text, or None for
+    /// spaces at the row's end, which go to its end whatever is before them.
+    pub fn seen(&self, starts: &[Option<usize>]) -> Vec<usize> {
+        let level = |at: &Option<usize>| at.and_then(|at| self.0.get(at).copied());
+        let levels: Vec<Level> =
+            starts.iter().map(|at| level(at).unwrap_or(Level::ltr())).collect();
+        BidiInfo::reorder_visual(&levels)
+    }
 }
 
 /// A character, or an object, in a line that isn't wrapped yet.
@@ -193,6 +234,28 @@ mod tests {
             x += 10.;
         }
         show(text, &wrap(&places, x, &line_breaks(text), width))
+    }
+
+    /// The pieces between the changes, as they're seen.
+    fn seen(text: &str) -> Option<String> {
+        let directions = Directions::new(text)?;
+        let mut cuts = vec![0];
+        cuts.extend(directions.changes());
+        let starts: Vec<_> = cuts.iter().copied().map(Some).collect();
+        cuts.push(text.len());
+        let pieces: Vec<_> = cuts.windows(2).map(|at| &text[at[0]..at[1]]).collect();
+        Some(
+            directions.seen(&starts).into_iter().map(|at| pieces[at]).collect::<Vec<_>>().join("|"),
+        )
+    }
+
+    #[test]
+    fn right_to_left() {
+        assert_eq!(seen("Hello, สวัสดี 日本"), None);
+        assert_eq!(seen("a שלום b").as_deref(), Some("a |שלום| b"));
+        assert_eq!(seen("שלום 12 שלום!").as_deref(), Some(" שלום|12|שלום |!"));
+        // A name that would end in "exe.jpg".
+        assert_eq!(seen("a\u{202e}gpj.exe"), None);
     }
 
     #[test]

@@ -8360,6 +8360,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "spellbook",
+ "unicode-bidi",
  "unicode-segmentation",
  "voicaw-core",
  "zeroize",

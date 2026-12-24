@@ -10,3 +10,8 @@ Look: ![holiday photo.png](attachment:1) and ![a very long name that does not fi
 let answer = 42; // code *isn't* markdown, and this line is long enough to have to go on below
 ```
 ```on one line``` 
+
+שלום לכולם, מה שלומכם היום? זו הודעה ארוכה שלא נכנסת בשורה אחת ולכן היא חייבת להמשיך בשורה השנייה של התיבה.
+Hello שלום world, 123 מספרים 456 and then it goes on in English until the line ends, שלום again and one more time.
+**שלום** <@7> מה *שלומך* היום `code` סוף, (סוגריים) וגם `קוד ארוך שלא נכנס כולו בשורה אחת` 12:30 ||סוד||
+שלום😀עולם 👋🏽 **דג**~~גד~~!

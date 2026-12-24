@@ -12,6 +12,7 @@ const plain = 'The quick brown fox jumps over the lazy dog, then it goes back ho
 const mixed = 'First line <:cat:12>, **bold** 🎉👨‍👩‍👧 done\n\nสวัสดีครับ วันนี้อากาศดีมาก\nlast one';
 const long = Array.from({ length: 30 }, (_, i) => `row ${i}`).join('\n');
 const signs = 'one, two -- three (four) "five"... six_7 eight\'s 3.5 x/y: <:cat:12>! <:cat:12> z';
+const hebrew = 'שלום לכולם בוקר';
 const start = ['ctrl+Home'];
 const right = (n) => Array(n).fill('Right');
 
@@ -70,6 +71,17 @@ const cases = [
   ['dragging', plain, [{ drag: [60, 20, 200, 42] }]],
   ['dragging back', plain, [{ drag: [200, 42, 60, 20] }]],
   ['shift and a click', plain, [{ click: [60, 20] }, { shiftClick: [200, 42] }]],
+  // Some of these letters are as wide in every font, or far from where the cursor changes places.
+  ...['Left', 'Right', 'shift+Left', 'shift+Right', 'ctrl+Left', 'ctrl+Right', 'Home', 'End', 'shift+Home', 'shift+End', 'BackSpace', 'Delete'].flatMap((key) => [
+    [`${key} at the start of Hebrew`, hebrew, [...start, key]],
+    [`${key} in Hebrew`, hebrew, [...start, 'Left', 'Left', 'Left', key, key]],
+    [`${key} at the end of Hebrew`, hebrew, [key]],
+  ]),
+  ['clicking left of Hebrew', hebrew, [{ click: [2, 20] }]],
+  ['clicking right of Hebrew', hebrew, [{ click: [-12, 20] }]],
+  ['double-clicking Hebrew', hebrew, [{ double: [30, 20] }]],
+  ['clicking after Hebrew in English', 'abc שלום defgh', [{ click: [300, 20] }]],
+  ['dragging over Hebrew in English', 'abc שלום defgh', [{ drag: [300, 20, 2, 20] }]],
   ['the end of a long text, scrolled', long, [...start, 'ctrl+End', 'Up', 'Up']],
   ['clicking in a scrolled text', long, ['ctrl+End', { click: [100, 40] }]],
   ['down through a long text, and a click', long, [...start, ...Array(15).fill('Down'), { click: [100, 90] }]],

@@ -1,6 +1,9 @@
 //! Paragraphs with things in the line that aren't text (mentions, custom emoji), backgrounds
-//! behind stretches of it, and lines broken as Chrome breaks them, Thai too. GPUI's own text has
-//! none of that. The message box and the messages are drawn with it.
+//! behind stretches of it, lines broken as Chrome breaks them, Thai too, and right-to-left text in order
+//! on each row. GPUI's own text has none of that. The message box and the messages are drawn with it.
+//!
+//! Everything is worked out in reading order, from the start of the text on. Only a `Row` knows where that is
+//! seen (`Run`).
 //!
 //! A `Paragraph` is made once and kept: what's worked out for it (shapes, rows) stays with it.
 
@@ -16,7 +19,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::{
     editor::OBJECT,
     emoji::emoji_ranges,
-    segment::{Place, line_breaks, wrap},
+    segment::{Directions, Place, line_breaks, wrap},
 };
 
 use crate::assets::{EMOJI_FONT, FONT, code_font};
@@ -126,6 +129,8 @@ pub struct Paragraph {
     looks: Vec<(usize, Look)>,
     backdrops: Vec<Backdrop>,
     breaks: Vec<usize>,
+    /// If any of it goes from right to left.
+    directions: Option<Directions>,
     line_height: Pixels,
     worked: RefCell<Worked>,
 }
@@ -146,6 +151,7 @@ enum Piece {
 /// Text shaped in one go, and what it was shaped from.
 struct Stretch {
     text: SharedString,
+    goes_back: bool,
     size: Pixels,
     runs: Vec<TextRun>,
     line: ShapedLine,
@@ -164,11 +170,66 @@ struct Row {
     height: Pixels,
     /// How far down the baseline is.
     above: Pixels,
-    /// Where each character starts, and the end of the row.
+    /// Where each character starts, and the end of the row, in reading order.
     stops: Vec<(usize, Pixels)>,
+    /// Where that's seen: its parts, in reading order.
+    seen: Vec<Run>,
     backdrops: Vec<(Bounds<Pixels>, Hsla, Pixels)>,
     texts: Vec<(Point<Pixels>, ShapedLine)>,
+    /// Lines under and through text that goes back, which GPUI would draw beside it.
+    lines: Vec<(Point<Pixels>, Pixels, UnderlineStyle)>,
     objects: Vec<(usize, Point<Pixels>)>,
+}
+
+/// A part of a row that's seen in one piece.
+struct Run {
+    /// In reading order, from the row's start.
+    from: Pixels,
+    to: Pixels,
+    /// Where its left side is seen.
+    left: Pixels,
+    goes_back: bool,
+}
+
+impl Run {
+    /// Where `x`, which is in it, is seen; or the other way.
+    fn turn(&self, x: Pixels, from: Pixels, to: Pixels) -> Pixels {
+        if self.goes_back { to + self.to - self.from - (x - from) } else { to + x - from }
+    }
+
+    fn seen(&self, x: Pixels) -> Pixels {
+        self.turn(x, self.from, self.left)
+    }
+
+    fn read(&self, x: Pixels) -> Pixels {
+        self.turn(x, self.left, self.from)
+    }
+}
+
+/// Says that what's beside it goes from right to left, and isn't seen.
+const MARK: char = '\u{200f}';
+
+impl Stretch {
+    fn new(text: &str, goes_back: bool, size: Pixels, runs: Vec<TextRun>, window: &Window) -> Self {
+        let text = SharedString::from(text.to_owned());
+        let shape =
+            |text, runs: &[TextRun]| window.text_system().shape_line(text, size, runs, None);
+        let line = if goes_back {
+            // Or signs alone, such as a bracket, would be the wrong way round.
+            // Its lines too: `paint_lines` draws them.
+            let mut marked = runs.clone();
+            for run in &mut marked {
+                (run.underline, run.strikethrough) = (None, None);
+            }
+            for run in [0, marked.len() - 1] {
+                marked[run].len += MARK.len_utf8();
+            }
+            shape(format!("{MARK}{text}{MARK}").into(), &marked)
+        } else {
+            shape(text.clone(), &runs)
+        };
+        Self { text, goes_back, size, runs, line }
+    }
 }
 
 impl Paragraph {
@@ -181,8 +242,9 @@ impl Paragraph {
         line_height: Pixels,
     ) -> Self {
         let breaks = line_breaks(&text);
+        let directions = Directions::new(&text);
         let worked = RefCell::default();
-        Self { text, main, looks, backdrops, breaks, line_height, worked }
+        Self { text, main, looks, backdrops, breaks, directions, line_height, worked }
     }
 
     /// `before`: the same line before an edit, if there was one. Its shapes are used again.
@@ -205,7 +267,20 @@ impl Paragraph {
     /// Where the text is cut into pieces that are shaped apart.
     fn cuts(&self) -> Vec<usize> {
         let mut cuts = vec![0, self.text.len()];
-        self.cut_stretches(&mut cuts);
+        match &self.directions {
+            None => self.cut_stretches(&mut cuts),
+            Some(directions) => {
+                // Every word apart, and the spaces after it: their order is another one on each row.
+                for &at in &self.breaks {
+                    cuts.extend([self.text[..at].trim_end_matches(is_space).len(), at]);
+                }
+                cuts.push(self.text.trim_end_matches(is_space).len());
+                cuts.extend(directions.changes());
+                // And every look: GPUI puts several in one text in order from the left.
+                cuts.extend(self.looks.iter().map(|(end, _)| *end));
+                cuts.extend(emoji_ranges(&self.text).flat_map(|one| [one.start, one.end]));
+            }
+        }
         for (at, object) in self.text.match_indices(OBJECT) {
             cuts.extend([at, at + object.len()]);
         }
@@ -227,9 +302,7 @@ impl Paragraph {
     fn cut_stretches(&self, cuts: &mut Vec<usize>) {
         const SHORTEST: usize = 32;
         const LONGEST: usize = 512;
-        let is_right_to_left = |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fefc}' | '\u{10800}'..='\u{10fff}');
-        // Which is put in order as a whole.
-        if self.text.len() < SHORTEST * 2 || self.text.contains(is_right_to_left) {
+        if self.text.len() < SHORTEST * 2 {
             return;
         }
         let mut last = 0;
@@ -273,7 +346,7 @@ impl Paragraph {
         let before = before.as_ref().and_then(|before| before.shape.as_ref());
         let before = before.iter().flat_map(|(_, shape)| &shape.pieces);
         let before = before.filter_map(|(_, piece)| match piece {
-            Piece::Text(stretch) => Some((&*stretch.text, stretch)),
+            Piece::Text(stretch) => Some(((&*stretch.text, stretch.goes_back), stretch)),
             Piece::Object(_) => None,
         });
         let before: HashMap<_, _> = before.collect();
@@ -289,14 +362,12 @@ impl Paragraph {
                 object += 1;
             } else {
                 let (size, runs) = self.runs(range.clone(), cx);
+                let goes_back = self.goes_back(range.start);
                 let same = |one: &&&Rc<Stretch>| one.size == size && one.runs == runs;
-                let stretch = before.get(text).filter(same).map(|one| (*one).clone());
-                let stretch = stretch.unwrap_or_else(|| {
-                    let text = SharedString::from(text.to_owned());
-                    let line = window.text_system().shape_line(text.clone(), size, &runs, None);
-                    Rc::new(Stretch { text, size, runs, line })
-                });
-                add_places(&mut shape, range.start, text, &stretch.line);
+                let stretch = before.get(&(text, goes_back)).filter(same).map(|one| (*one).clone());
+                let stretch = stretch
+                    .unwrap_or_else(|| Rc::new(Stretch::new(text, goes_back, size, runs, window)));
+                add_places(&mut shape, range.start, &stretch);
                 shape.end += f32::from(stretch.line.width());
                 shape.pieces.push((range.clone(), Piece::Text(stretch)));
             }
@@ -352,7 +423,45 @@ impl Paragraph {
         (font_size, runs)
     }
 
-    fn lay_out(&self, shape: &Shape, width: Option<Pixels>, cx: &App) -> Rc<Layout> {
+    fn goes_back(&self, at: usize) -> bool {
+        self.directions.as_ref().is_some_and(|directions| directions.goes_back(at))
+    }
+
+    /// Where the parts of `row` are seen. `left`: where it starts on the endless row.
+    fn seen(&self, row: &Range<usize>, left: f32, right: f32, shape: &Shape) -> Vec<Run> {
+        let whole = Run { from: px(0.), to: px(right - left), left: px(0.), goes_back: false };
+        let Some(directions) = &self.directions else { return vec![whole] };
+        let words = row.start + self.text[row.clone()].trim_end_matches(is_space).len();
+        let pieces = shape.pieces.iter().map(|(range, _)| range);
+        let pieces = pieces.filter(|range| range.start < row.end && range.end > row.start);
+        let starts: Vec<usize> = pieces.map(|range| range.start.max(row.start)).collect();
+        let x_at = |at: usize| {
+            px(shape.x_at(at) - f32::from(self.padding_at(at, |range| range.start)) - left)
+        };
+        let mut runs: Vec<Run> = (0..starts.len())
+            .map(|i| Run {
+                from: x_at(starts[i]),
+                to: starts.get(i + 1).map_or(whole.to, |next| x_at(*next)),
+                left: px(0.),
+                goes_back: starts[i] < words && directions.goes_back(starts[i]),
+            })
+            .collect();
+        let levels: Vec<_> = starts.iter().map(|at| (*at < words).then_some(*at)).collect();
+        let mut left = px(0.);
+        for i in directions.seen(&levels) {
+            runs[i].left = left;
+            left += runs[i].to - runs[i].from;
+        }
+        runs
+    }
+
+    fn lay_out(
+        &self,
+        shape: &Shape,
+        width: Option<Pixels>,
+        window: &Window,
+        cx: &App,
+    ) -> Rc<Layout> {
         // Whatever is wider than the text comes to the same.
         let width = width.map_or(shape.end, |width| f32::from(width).min(shape.end));
         if let Some(layout) = &self.worked.borrow().layout
@@ -372,29 +481,46 @@ impl Paragraph {
         for ends in starts.windows(2) {
             let (start, end) = (ends[0], ends[1]);
             let left = shape.x_at(start) - f32::from(self.padding_at(start, |range| range.start));
+            let right = shape.x_at(end);
+            let seen = self.seen(&(start..end), left, right, shape);
             let mut baseline = base;
             let mut texts = Vec::new();
+            // Which of them go back, and what they were shaped from.
+            let mut backwards = Vec::new();
             let mut objects = Vec::new();
             while let Some((range, piece)) = pieces.peek() {
                 if range.start >= end && !range.is_empty() {
                     break;
                 }
-                let x = px(shape.x_at(range.start.max(start)) - left);
+                let on_row = range.start.max(start)..range.end.min(end);
+                let x = px(shape.x_at(on_row.start) - left);
                 match piece {
                     Piece::Object(index) => {
                         if let Some(object) = shape.objects.get(*index) {
                             let above = object.size.height - object.below;
                             baseline.above = baseline.above.max(above);
                             baseline.below = baseline.below.max(object.below);
+                            let x = left_of(&seen, x, object.size.width);
                             objects.push((*index, point(x, px(0.) - above)));
                         }
                     }
+                    // A word that's wider than a row.
+                    Piece::Text(stretch) if stretch.goes_back => {
+                        let whole = on_row == *range;
+                        // Or it's a word that's wider than a row.
+                        let part = (!whole).then(|| {
+                            let (size, runs) = self.runs(on_row.clone(), cx);
+                            Rc::new(Stretch::new(&self.text[on_row], true, size, runs, window))
+                        });
+                        let part = part.as_ref().unwrap_or(stretch);
+                        let x = left_of(&seen, x, part.line.width());
+                        backwards.push((texts.len(), part.clone()));
+                        texts.push((point(x, px(0.)), part.line.clone()));
+                    }
                     Piece::Text(stretch) => {
                         let cursor = cursor.get_or_insert_with(|| stretch.line.cursor());
-                        texts.push((
-                            point(x, px(0.)),
-                            cursor.take_until(range.end.min(end) - range.start),
-                        ));
+                        let line = cursor.take_until(on_row.end - range.start);
+                        texts.push((point(left_of(&seen, x, line.width()), px(0.)), line));
                     }
                 }
                 if range.end > end {
@@ -408,25 +534,44 @@ impl Paragraph {
                 // `paint` puts each font in the middle of the row; they share a baseline.
                 at.y = top + baseline.above - (height + line.ascent - line.descent) / 2.;
             }
+            let lines = backwards.iter().flat_map(|(index, stretch)| {
+                let (at, line) = &texts[*index];
+                lines_of(stretch, height)
+                    .map(|(down, style)| (point(at.x, at.y + down), line.width(), style))
+            });
+            let lines = lines.collect();
             for (_, at) in &mut objects {
                 at.y += top + baseline.above;
             }
-            let right = shape.x_at(end);
             let row = start..end;
-            let backdrops = self.backdrops.iter().filter_map(|one| {
-                let bounds = self.backdrop_in(one, &row, shape, cx)?;
-                let bounds = Bounds::from_corners(
-                    point(px(bounds.0 - left), top + baseline.above - bounds.2),
-                    point(px(bounds.1.min(right) - left), top + baseline.above + bounds.3),
-                );
-                Some((bounds, one.colour, one.radius))
+            let backdrops = self.backdrops.iter().flat_map(|one| {
+                let there = self.backdrop_in(one, &row, shape, cx);
+                let there = there.into_iter().flat_map(|(from, to, up, down)| {
+                    let (from, to) = (px(from - left), px(to.min(right) - left));
+                    let (up, down) = (top + baseline.above - up, top + baseline.above + down);
+                    spans(&seen, from, to).into_iter().map(move |(left, right)| {
+                        Bounds::from_corners(point(left, up), point(right, down))
+                    })
+                });
+                there.map(|bounds| (bounds, one.colour, one.radius))
             });
             let backdrops = backdrops.collect();
             let places = shape.places.iter().filter(|place| row.contains(&place.at));
             let stops = places.map(|place| (place.at, px(place.x - left)));
             let stops = stops.chain([(end, px(right - left))]).collect();
             let above = baseline.above;
-            rows.push(Row { range: row, top, height, above, stops, backdrops, texts, objects });
+            rows.push(Row {
+                range: row,
+                top,
+                height,
+                above,
+                stops,
+                seen,
+                backdrops,
+                texts,
+                lines,
+                objects,
+            });
             top += height;
         }
         // A pixel more than it may be, so that rounding never makes it wrap.
@@ -492,8 +637,8 @@ impl Paragraph {
     /// The place in `row` nearest to `x` on the window.
     pub fn nearest(&self, row: usize, x: Pixels) -> Spot {
         let nearest = self.drawn(|layout, bounds| {
-            let stops = &layout.rows.get(row)?.stops;
-            let x = x - bounds.left();
+            let on = layout.rows.get(row)?;
+            let (stops, x) = (&on.stops, on.read(x - bounds.left()));
             let next = stops.partition_point(|(_, stop)| *stop <= x);
             let near = match (next.checked_sub(1), stops.get(next)) {
                 (Some(before), Some(after)) if x - stops[before].1 <= after.1 - x => before,
@@ -512,7 +657,8 @@ impl Paragraph {
         let under = self.drawn(|layout, bounds| {
             let at = position - bounds.origin;
             let row = layout.rows.iter().find(|row| at.y < row.top + row.height)?;
-            let next = row.stops.partition_point(|(_, stop)| *stop <= at.x);
+            let x = row.read(at.x);
+            let next = row.stops.partition_point(|(_, stop)| *stop <= x);
             // After the last one is the end of the row.
             if next == row.stops.len() {
                 return None;
@@ -561,13 +707,32 @@ impl Layout {
     fn cursor(&self, spot: Spot, letters: Letters) -> Option<Bounds<Pixels>> {
         let row = &self.rows[self.row_of(spot)];
         // Inside the row, however far its spaces stick out.
-        let x = row.x_at(spot.at)?.min(px(self.width));
+        let x = row.seen(row.x_at(spot.at)?).min(px(self.width));
         let top = row.top + row.above - letters.ascent;
         Some(Bounds::new(point(x, top), size(px(1.), letters.ascent + letters.descent)))
     }
 }
 
 impl Row {
+    /// Where a place that's `x` along the row in reading order is seen.
+    fn seen(&self, x: Pixels) -> Pixels {
+        let run = self.seen.iter().find(|run| x < run.to).or(self.seen.last());
+        run.map_or(x, |run| run.seen(x))
+    }
+
+    /// How far along the row in reading order what's seen at `x` is.
+    fn read(&self, x: Pixels) -> Pixels {
+        let right = |run: &Run| run.left + run.to - run.from;
+        let on = self.seen.iter().find(|run| run.left <= x && x < right(run));
+        match on {
+            Some(run) => run.read(x),
+            None if x < px(0.) => px(0.),
+            // Past everything is the row's end.
+            None => self.stops.last().map_or(x, |(_, end)| x.max(*end)),
+        }
+    }
+
+    /// In reading order.
     fn x_at(&self, at: usize) -> Option<Pixels> {
         let found = self.stops.partition_point(|(stop, _)| *stop < at);
         self.stops.get(found).map(|(_, x)| *x)
@@ -581,8 +746,66 @@ impl Shape {
     }
 }
 
+fn is_space(c: char) -> bool {
+    c == ' ' || c == '\t'
+}
+
+/// The lines under and through a stretch, and how far down each is in a row of `height`: where GPUI has them.
+fn lines_of(
+    stretch: &Stretch,
+    height: Pixels,
+) -> impl Iterator<Item = (Pixels, UnderlineStyle)> + use<> {
+    let (ascent, descent) = (stretch.line.ascent, stretch.line.descent);
+    let baseline = (height - ascent - descent) / 2. + ascent;
+    // It's all of one look.
+    let run = stretch.runs.first();
+    let under = run.and_then(|run| run.underline);
+    let through = run.and_then(|run| run.strikethrough);
+    let under = under.map(|style| (gpui::underline_y_offset(height, ascent, descent), style));
+    let through = through.map(|StrikethroughStyle { thickness, color }| {
+        ((ascent * 0.5 + baseline) * 0.5, UnderlineStyle { thickness, color, wavy: false })
+    });
+    under.into_iter().chain(through)
+}
+
+/// The left side of something `width` wide that starts at `x` in reading order.
+fn left_of(seen: &[Run], x: Pixels, width: Pixels) -> Pixels {
+    // Rounding may put it a little before its run.
+    const SLACK: Pixels = px(0.01);
+    let run = seen.iter().find(|run| x + SLACK < run.to).or(seen.last());
+    // A part of a word can be wider than its share of the whole: then it goes on to the right.
+    run.map_or(
+        x,
+        |run| {
+            if run.goes_back { (run.seen(x) - width).max(run.left) } else { run.seen(x) }
+        },
+    )
+}
+
+/// Where what's between two places in reading order is seen: from left to right, as few as it can be.
+fn spans(seen: &[Run], from: Pixels, to: Pixels) -> Vec<(Pixels, Pixels)> {
+    const SLACK: Pixels = px(0.01);
+    let parts = seen.iter().filter(|run| from.max(run.from) < to.min(run.to));
+    let ends = parts.map(|run| (run.seen(from.max(run.from)), run.seen(to.min(run.to))));
+    let mut spans: Vec<_> = ends.map(|(a, b)| (a.min(b), a.max(b))).collect();
+    spans.sort_by(|a, b| f32::from(a.0).total_cmp(&b.0.into()));
+    spans.dedup_by(|next, last| {
+        let touch = next.0 <= last.1 + SLACK;
+        if touch {
+            last.1 = last.1.max(next.1);
+        }
+        touch
+    });
+    spans
+}
+
 /// Where each character of a shaped text is, as people see characters.
-fn add_places(shape: &mut Shape, start: usize, text: &str, line: &ShapedLine) {
+fn add_places(shape: &mut Shape, start: usize, stretch: &Stretch) {
+    let (text, line) = (&stretch.text, &stretch.line);
+    if stretch.goes_back {
+        add_places_back(shape, start, stretch);
+        return;
+    }
     let glyphs = || line.runs.iter().flat_map(|run| run.glyphs.iter());
     // Right-to-left text comes the other way round.
     let in_order = glyphs().map(|glyph| glyph.index).is_sorted();
@@ -633,22 +856,24 @@ impl RichText {
             if start >= end {
                 continue;
             }
-            let (Some(left), Some(right)) = (row.x_at(start), row.x_at(end)) else { continue };
-            let mut at = origin + point(left, row.top + row.above + BELOW);
-            let bounds = Bounds::new(at - point(px(0.), BEND), size(right - left, BEND * 2.));
-            let mut wave = PathBuilder::stroke(px(1.));
-            wave.move_to(at);
-            while at.x < bounds.right() {
-                let (middle, next) = (at.x + STEP, at.x + STEP * 2.);
-                let bends = (point(middle, at.y + BEND), point(middle, at.y - BEND));
-                at.x = next;
-                wave.cubic_bezier_to(at, bends.0, bends.1);
+            let (Some(from), Some(to)) = (row.x_at(start), row.x_at(end)) else { continue };
+            for (left, right) in spans(&row.seen, from, to) {
+                let mut at = origin + point(left, row.top + row.above + BELOW);
+                let bounds = Bounds::new(at - point(px(0.), BEND), size(right - left, BEND * 2.));
+                let mut wave = PathBuilder::stroke(px(1.));
+                wave.move_to(at);
+                while at.x < bounds.right() {
+                    let (middle, next) = (at.x + STEP, at.x + STEP * 2.);
+                    let bends = (point(middle, at.y + BEND), point(middle, at.y - BEND));
+                    at.x = next;
+                    wave.cubic_bezier_to(at, bends.0, bends.1);
+                }
+                // A line with places is always drawn.
+                let Ok(wave) = wave.build() else { continue };
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    window.paint_path(wave, *colour);
+                });
             }
-            // A line with places is always drawn.
-            let Ok(wave) = wave.build() else { continue };
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                window.paint_path(wave, *colour);
-            });
         }
     }
 
@@ -662,10 +887,19 @@ impl RichText {
         if start > end || (start == end && !to_end) {
             return;
         }
-        let (Some(left), Some(right)) = (row.x_at(start), row.x_at(end)) else { return };
-        let right = if to_end { right + LINE_END } else { right };
-        let bounds = Bounds::from_corners(point(left, row.top), point(right, row.top + row.height));
-        window.paint_quad(fill(bounds + origin, selected.colour));
+        let (Some(from), Some(to)) = (row.x_at(start), row.x_at(end)) else { return };
+        let mut spans = spans(&row.seen, from, to);
+        if let Some((_, right)) = row.stops.last().filter(|_| to_end) {
+            match spans.last_mut().filter(|last| last.1 >= *right - px(0.01)) {
+                Some(last) => last.1 += LINE_END,
+                None => spans.push((*right, *right + LINE_END)),
+            }
+        }
+        for (left, right) in spans {
+            let corners = (point(left, row.top), point(right, row.top + row.height));
+            let bounds = Bounds::from_corners(corners.0, corners.1);
+            window.paint_quad(fill(bounds + origin, selected.colour));
+        }
     }
 }
 
@@ -720,14 +954,16 @@ impl Element for RichText {
         }
         let shape = self.paragraph.shape(&objects, window, cx);
         let (paragraph, shaped) = (self.paragraph.clone(), shape.clone());
-        let id =
-            window.request_measured_layout(Style::default(), move |known, available, _, cx| {
+        let id = window.request_measured_layout(
+            Style::default(),
+            move |known, available, window, cx| {
                 let width = known.width.or(match available.width {
                     AvailableSpace::Definite(width) => Some(width),
                     AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
                 });
-                paragraph.lay_out(&shaped, width, cx).size
-            });
+                paragraph.lay_out(&shaped, width, window, cx).size
+            },
+        );
         (id, shape)
     }
 
@@ -740,7 +976,7 @@ impl Element for RichText {
         window: &mut Window,
         cx: &mut App,
     ) -> Rc<Layout> {
-        let layout = self.paragraph.lay_out(shape, Some(bounds.size.width), cx);
+        let layout = self.paragraph.lay_out(shape, Some(bounds.size.width), window, cx);
         self.paragraph.worked.borrow_mut().drawn = Some(bounds);
         for (index, at) in layout.rows.iter().flat_map(|row| &row.objects) {
             if let Some(object) = self.objects.get_mut(*index) {
@@ -776,6 +1012,9 @@ impl Element for RichText {
                 let _ =
                     line.paint(bounds.origin + *at, row.height, TextAlign::Left, None, window, cx);
             }
+            for (at, width, style) in &row.lines {
+                window.paint_underline(bounds.origin + *at, *width, style);
+            }
             for (index, _) in &row.objects {
                 if let Some(object) = self.objects.get_mut(*index) {
                     object.element.paint(window, cx);
@@ -786,6 +1025,41 @@ impl Element for RichText {
             && let Some(bounds) = self.paragraph.cursor(*spot, cx)
         {
             window.paint_quad(fill(bounds, *colour));
+        }
+    }
+}
+
+/// The same for text that goes from right to left.
+fn add_places_back(shape: &mut Shape, start: usize, stretch: &Stretch) {
+    let (text, width) = (&stretch.text, stretch.line.width());
+    // Where in the text each glyph's letters start, and how far from the right side.
+    let mut letters: Vec<(usize, Pixels)> = Vec::new();
+    // In reading order, whichever the system gives.
+    let glyphs = stretch.line.runs.iter().flat_map(|run| run.glyphs.iter());
+    let mut glyphs: Vec<_> = glyphs.map(|glyph| (glyph.index, glyph.position.x)).collect();
+    glyphs.sort_by_key(|(index, _)| *index);
+    let mut left = width;
+    for (index, x) in glyphs {
+        // Without the marks round it.
+        let at = index.checked_sub(MARK.len_utf8()).filter(|at| *at < text.len());
+        if let Some(at) = at
+            && letters.last().is_none_or(|(last, _)| *last < at)
+        {
+            letters.push((at, width - left));
+        }
+        left = left.min(x);
+    }
+    letters.push((text.len(), width));
+    for pair in letters.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        // Several letters can be one glyph: then each has its share of it.
+        let inside: Vec<_> =
+            text.grapheme_indices(true).filter(|(at, _)| (from.0..to.0).contains(at)).collect();
+        let share = (to.1 - from.1) / inside.len().max(1) as f32;
+        for (i, (at, letter)) in inside.into_iter().enumerate() {
+            let x = shape.end + f32::from(from.1 + share * i as f32);
+            let is_space = letter.chars().all(is_space);
+            shape.places.push(Place { at: start + at, x, is_space });
         }
     }
 }

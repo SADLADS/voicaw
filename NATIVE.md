@@ -156,18 +156,22 @@ only processes you started, by PID.
         hidden, and one app at a time (`desktop/src/tray.rs`, `only.rs`, `app/src/shell.rs`).
   - [x] Shortcuts while another app is used, and holding a key for push to talk (`desktop/src/keyboard.rs`,
         `keys.rs`).
-- [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
+- [x] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
   - [x] Microphone, speakers and choosing devices (`sound/src/wasapi.rs`), and what one program or all but ours
         play, for sharing (`shared.rs`); on real Windows too (`sound/tests/others.rs`).
-  - [ ] The pictures of a screen or a window (`native/screen`), without slowing it, and how long each takes.
-  - [ ] LiveKit's library built into the program on Windows, sending such a picture and sound to a call.
-- [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
-      overlay), each with a way round it or a question.
-      Also: GPUI leaves out where Thai words end (it logs "No segmentation model"), so Thai needs
-      its own line breaking.
-      Also: an input method on X11 that fails or restarts later is never used again (gpui#124), and GPUI's
-      reader of its text can crash (gpui#831).
-      Also: on X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
+  - [x] The pictures of a screen or a window (`native/screen`), without slowing it, and how long each takes.
+  - [x] LiveKit's library built into the program on Windows (`native/call`), sending such a picture and sound to a call.
+- [ ] B7 What GPUI can't do that we need, each with a way round it or a question.
+  - [x] Right-to-left text, on several rows and mixed with other text (`app/src/rich_text.rs`, `Directions` in
+        `client/src/segment`). Thai's line breaks: ours there too; GPUI's own text (names, buttons) still has none
+        ("No segmentation model"), so Thai that can wrap is drawn with `RichText`.
+  - [ ] Screen readers: GPUI has AccessKit; what's said of our own elements (`RichText`, the message box), heard with
+        a real one's eyes (AT-SPI here, UI Automation on GitHub).
+  - [ ] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused (`PopUp`
+        windows are above others; GPUI has no `set_input_region` on X11 or Windows).
+  - [ ] An input method on X11 that fails or restarts later is never used again (gpui#124), and GPUI's reader of its
+        text can crash (gpui#831).
+  - [ ] On X11 it wakes at the screen's refresh rate with nothing to draw (0.4-0.7% of a core).
 
 ### C. Without a window: `voicaw-client`
 - [ ] C1 Formats and encryption (PARITY phase 2), passing every vector.
@@ -425,10 +429,22 @@ only processes you started, by PID.
   that answers "your voice isn't encrypted" got it unencrypted, and one that says so of others could play its own
   sound to everyone. Tried with a server that lies (`call/tests/call.rs`): it heard the whole voice, and with our changed copy
   (`patched/README.md`) only noise. Today's app isn't affected: LiveKit's JavaScript library doesn't ask the server
-  about what's sent, and `voiceClient.js` refuses what comes unencrypted. Encrypted packets that come before their
-  decryption is ready were played as a short burst of noise, now and then a loud one, so nobody's heard until some of
-  theirs was decrypted, and 0.2 seconds more (22 joins of a voice that just began: clear noise in three before, none
-  after). With a wrong key that's never.
+  about what's sent, and `voiceClient.js` refuses what comes unencrypted. It also attached the decryption some time
+  after the first packets could come. They were decoded while still encrypted: a burst of noise, and then the voice up to
+  8 dB too loud for a moment, as the decoder goes by what came before (3 of 132 joins of a voice that just began).
+  Ours is attached before anything can come: none of 326.
   On GitHub the screen part ran for the first time: pictures and sizes were right, but it wasn't told that a window
   was closed (Windows' event needs a thread with windows' messages), so it now looks for itself, only when no
   picture comes.
+  Then all of it passed there, on Windows Server 2022: two in an encrypted call, the server that lies, sharing until the
+  window is closed. A picture takes 10 ms (12.5 at the slowest 1%) at 1024 by 768 on that machine, which has no graphics
+  card: the processor does the card's work. Not tried: a real graphics card, a 4K screen, and what a share costs a
+  game that's being played (the user's PC, after D5).
+- 2026-12-24: B7, right-to-left text. It was one endless line cut into rows, so the first row had the end of the
+  message, and mixed looks were drawn over each other. Now a line with such text is shaped word by word, broken into rows in
+  reading order, and each row is put in order by Unicode's rules (`unicode-bidi`), as in Chrome: the cursor, clicks,
+  selections, backgrounds and lines go through the same `Run`s. Everything else is shaped as before. Compared with
+  Chrome: `compare/texts.mjs` (looked at, six themes) and 41 cases of keys and mouse in `compare/box.mjs` (336 of 336 the same).
+  Left and Right go in reading order, as today's do. Signs that force a direction (U+202D, U+202E) don't turn
+  letters round, unlike today, so a file can't be made to look like another kind by them. Lines start at the left
+  whatever language they're in, as today.

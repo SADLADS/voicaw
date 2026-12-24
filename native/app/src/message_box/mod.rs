@@ -398,6 +398,7 @@ impl MessageBox {
         }
         let by = if held.control { By::Word } else { By::Character };
         match (key.key.as_str(), held.control, held.shift) {
+            // In reading order, also in text that goes from right to left.
             ("left", _, extend) => self.step(Direction::Back, by, extend, window, cx),
             ("right", _, extend) => self.step(Direction::Forward, by, extend, window, cx),
             ("up", false, extend) => self.move_rows(-1, extend, window, cx),

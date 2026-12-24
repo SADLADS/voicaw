@@ -9,7 +9,7 @@ import { launchChrome } from '../../e2e/helpers.mjs';
 import { load } from '../vectors/app.mjs';
 import { sideBySide, startNative } from './drive.mjs';
 
-const size = { width: 620, height: 760 };
+const size = { width: 620, height: 900 };
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const root = fileURLToPath(new URL('../..', import.meta.url));
