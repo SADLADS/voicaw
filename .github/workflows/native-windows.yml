@@ -6,7 +6,13 @@ name: Native app on Windows
 on:
   push:
     branches: [native-app]
-    paths: ['native/**', 'client/core/**', '.github/workflows/native-windows.yml']
+    paths:
+      - 'native/**'
+      - 'client/core/**'
+      # What the program's text and colours are made from.
+      - 'client/src/i18n/**'
+      - 'client/src/assets/css/**'
+      - '.github/workflows/native-windows.yml'
 
 permissions:
   contents: read

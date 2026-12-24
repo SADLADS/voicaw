@@ -13,6 +13,7 @@ pub trait Named: Sized {
 #[cfg(feature = "drive")]
 pub trait Named: ParentElement + Styled + Sized {
     /// Tells the driver where this is, each time it moves. The element becomes `relative`.
+    /// A view that GPUI caches doesn't draw its names again: don't cache one when driving.
     fn named(self, name: &'static str) -> Self {
         self.relative().child(places::Place(name))
     }

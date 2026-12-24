@@ -147,6 +147,7 @@ only processes you started, by PID.
 
 ### D. The first usable app
 - [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
+      With the first text on screen: a check that every key the code asks for exists.
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
@@ -219,3 +220,7 @@ None that hold anything up.
   makes in C1 is checked by it too. What only stays on one device (the offline copy, the search
   index) isn't there: the native app keeps its own. GitHub's picture of A3: the whole window with
   its title bar is on the screen; first frame 142 ms, 17 MB.
+- 2026-12-24: review of A. Reread all of it: one way to find a string and one to read a stylesheet
+  block instead of two each; GitHub's Windows build also runs when the shared text or colours
+  change; a check of text keys, claimed in a comment but not there, is now part of D1. Nothing
+  unused, no crate to drop. Every check passes; speed and memory as after A3.

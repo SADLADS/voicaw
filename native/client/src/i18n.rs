@@ -1,7 +1,7 @@
 //! The app's text in every language: the React app's files (client/src/i18n, see Translations in
 //! docs/client.md), with the parts of i18next they use: `{{names}}`, plurals and simple tags.
 
-use std::{borrow::Cow, fmt::Display};
+use std::fmt::Display;
 
 include!(concat!(env!("OUT_DIR"), "/strings.rs"));
 
@@ -97,23 +97,22 @@ impl Language {
             .or_else(|| self.find(key))
     }
 
-    /// The string as written, in British English if this language doesn't have it. A key nobody
-    /// has shows as itself (a test checks that the app's keys exist).
-    fn template<'k>(self, key: &'k str, count: Option<u64>) -> Cow<'k, str> {
+    /// The string as written, in British English if this language doesn't have it.
+    fn written(self, key: &str, count: Option<u64>) -> Option<&'static str> {
         self.lookup(key, count)
             .or_else(|| Self::English.lookup(key, count))
-            .map_or(Cow::Borrowed(key), Cow::Borrowed)
     }
 
+    /// A key nobody has shows as itself.
     pub fn text(self, key: &str, values: &Values) -> String {
-        fill(&self.template(key, None), values)
+        fill(self.written(key, None).unwrap_or(key), values)
     }
 
     /// The form of the string for `count`, which also fills `{{count}}`.
     pub fn plural_text(self, key: &str, count: u64, values: &Values) -> String {
         let mut all = values.to_vec();
         all.push(("count", &count));
-        fill(&self.template(key, Some(count)), &all)
+        fill(self.written(key, Some(count)).unwrap_or(key), &all)
     }
 
     /// A string with tags, in pieces, in the form for `count` if there is one. An empty tag
@@ -124,10 +123,7 @@ impl Language {
         if let Some(count) = &count {
             values.push(("count", count));
         }
-        let found = self
-            .lookup(key, count)
-            .or_else(|| Self::English.lookup(key, count));
-        let Some(mut rest) = found else {
+        let Some(mut rest) = self.written(key, count) else {
             return vec![Piece {
                 tag: None,
                 text: key.to_owned(),

@@ -57,50 +57,38 @@ fn without_comments(css: &str) -> String {
     kept + rest
 }
 
-/// The colour tokens of the block whose selector ends with `selector`.
-fn block(css: &str, selector: &str) -> Result<Tokens, String> {
-    let opening = format!("{selector} {{");
-    let start = css
-        .find(&opening)
-        .ok_or(format!("no block for {selector}"))?
-        + opening.len();
-    let body = css[start..]
+/// The `--vc-` tokens (as Rust names) of the block whose selector ends with `selector`.
+fn block<'a>(
+    css: &'a str,
+    selector: &str,
+) -> Result<impl Iterator<Item = (String, &'a str)>, String> {
+    let (_, rest) = css
+        .split_once(&format!("{selector} {{"))
+        .ok_or(format!("no block for {selector}"))?;
+    let (body, _) = rest
         .split_once('}')
-        .ok_or(format!("{selector} never ends"))?
-        .0;
+        .ok_or(format!("{selector} never ends"))?;
     Ok(body
         .split(';')
         .filter_map(|line| line.trim().strip_prefix("--vc-")?.split_once(':'))
-        .filter_map(|(name, value)| Some((name.replace('-', "_"), colour(value.trim())?)))
+        .map(|(name, value)| (name.replace('-', "_"), value.trim())))
+}
+
+fn colours(css: &str, selector: &str) -> Result<Tokens, String> {
+    Ok(block(css, selector)?
+        .filter_map(|(name, value)| Some((name, colour(value)?)))
         .collect())
 }
 
 /// The sizes (px) and durations (ms) every theme shares, as constants.
-fn write_sizes(code: &mut String, css: &str) -> Result<(), Box<dyn Error>> {
-    let start = css
-        .find("[data-theme-preview=\"dark\"] {")
-        .ok_or("no block for dark")?;
-    let body = css[start..].split_once('}').ok_or("dark never ends")?.0;
-    for line in body.split(';') {
-        let Some((name, value)) = line
-            .trim()
-            .strip_prefix("--vc-")
-            .and_then(|l| l.split_once(':'))
-        else {
-            continue;
-        };
-        let value = value.trim();
-        let Some(number) = value
+fn write_sizes(code: &mut String, css: &str, selector: &str) -> Result<(), Box<dyn Error>> {
+    for (name, value) in block(css, selector)? {
+        let number = value
             .strip_suffix("px")
-            .or_else(|| value.strip_suffix("ms"))
-        else {
-            continue;
-        };
-        let Ok(number) = number.parse::<f32>() else {
-            continue;
-        };
-        let name = name.replace('-', "_").to_uppercase();
-        writeln!(code, "pub const {name}: f32 = {number:?};")?;
+            .or_else(|| value.strip_suffix("ms"));
+        if let Some(Ok(number)) = number.map(str::parse::<f32>) {
+            writeln!(code, "pub const {}: f32 = {number:?};", name.to_uppercase())?;
+        }
     }
     Ok(())
 }
@@ -118,7 +106,7 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
     let css = without_comments(&fs::read_to_string(CSS)?);
     let preview = |name: &str| format!("[data-theme-preview=\"{name}\"]");
 
-    let dark = block(&css, &preview("dark"))?;
+    let dark = colours(&css, &preview("dark"))?;
     let mut code = String::from("#[derive(Debug)]\npub struct Colours {\n");
     for token in dark.keys() {
         writeln!(code, "    pub {token}: Colour,")?;
@@ -127,18 +115,18 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
     // What a theme leaves out is Dark's, as in the stylesheet.
     let over_dark = |own: Tokens| dark.clone().into_iter().chain(own).collect::<Tokens>();
     for name in THEMES {
-        write_theme(&mut code, name, &over_dark(block(&css, &preview(name))?))?;
+        write_theme(&mut code, name, &over_dark(colours(&css, &preview(name))?))?;
     }
     // Slack's sidebar and top bar have colours of their own.
     let side = " :is(.theme-preview-rail, .theme-preview-side)";
-    let slack = over_dark(block(&css, &preview("slack"))?);
-    let side = block(&css, &format!("{}{side}", preview("slack")))?;
+    let slack = over_dark(colours(&css, &preview("slack"))?);
+    let side = colours(&css, &format!("{}{side}", preview("slack")))?;
     write_theme(
         &mut code,
         "slack_side",
         &slack.into_iter().chain(side).collect(),
     )?;
-    write_sizes(&mut code, &css)?;
+    write_sizes(&mut code, &css, &preview("dark"))?;
     fs::write(Path::new(&env::var("OUT_DIR")?).join("colours.rs"), code)?;
     Ok(())
 }
