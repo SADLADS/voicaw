@@ -33,7 +33,17 @@ licence; a new outside service. Don't guess on these.
 different ways, when the disk has under 40 GB free, or when something looks wrong with the host.
 Say why.
 
-**Never**: push, merge into or move `master`; touch production, pm2, nginx, the real database or
+**Pushing** (allowed 2026-12-24, only to build and test for Windows): `git push origin native-app`,
+nothing else. Never `master`, another branch, a tag (a `desktop-v*` tag starts a release) or a
+force push. The workflow only builds and tests: `contents: read`, no secrets, no releases, files
+kept as artifacts for a few days, started by hand or by a change to the Windows call parts, since
+Windows minutes can cost money. `desktop-release.yml` isn't changed.
+
+**Nothing goes live, during the loop or when it ends**: no release, publishing, deploying, build
+into `/opt` or `updates.voicaw.com`, pull request merge or restart. Nobody's desktop, Android or
+web app may change. Releasing is the user's own step, later.
+
+**Never**: merge into or move `master`; touch production, pm2, nginx, the real database or
 `/home/otto/git/voicaw`; log in to the real server or a real account; change today's app to make
 the port easier (a bug found in it goes under Questions); weaken a check to make it pass; log keys,
 tokens or message text; name Discord in text people see.
@@ -100,14 +110,14 @@ only processes you started, by PID.
 - [ ] B3 Encrypted video files playing while they download.
 - [ ] B4 PDF pages drawn natively.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
-- [ ] B6 blocked (Q1): sound, noise suppression and screen sharing on Windows.
+- [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
 - [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
       overlay), each with a way round it or a question.
 
 ### C. Without a window: `voicaw-client`
 - [ ] C1 Formats and encryption (PARITY phase 2), passing every vector.
 - [ ] C2 Registering and logging in with OPAQUE, two-factor, the login kept safely.
-- [ ] C3 blocked (Q2): keys kept on this device. Until answered, keep them in memory only.
+- [ ] C3 Keys kept on this device (Answered, below).
 - [ ] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
 - [ ] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
 - [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings.
@@ -133,12 +143,16 @@ only processes you started, by PID.
 
 ## Questions for the user
 
-- **Q1. How may the Windows call parts be built?** LiveKit's Windows files need Microsoft's build
-  tools. Either GitHub builds them (needs a branch pushed each time), or this server downloads
-  Microsoft's SDK, which means accepting its licence. Suggested: GitHub, as releases are now.
-- **Q2. Where are the keys kept?** Suggested: in files locked with a key held by Windows or the
-  Linux keyring. On Linux without a keyring: ask for the password at every start instead of
-  saving them unprotected. The native app logs in as a new device; nothing is moved from Electron.
+None open.
+
+## Answered
+
+- **Building the Windows call parts** (2026-12-24): GitHub may, as long as nobody's live desktop,
+  mobile or web app changes. See Pushing.
+- **Keeping the keys** (2026-12-24): in files locked with a key held by Windows or the Linux
+  keyring. **Never ask for the password at every start** ("unacceptable"). On Linux without a
+  keyring: files only the user's account can read, as today's app keeps its data, and say so in
+  Settings. The native app logs in as a new device; nothing is moved from Electron.
 
 ## Log
 

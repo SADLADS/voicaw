@@ -417,6 +417,8 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   chat, scrolled at 144 frames a second on the user's PC, and made an encrypted call with today's
   JavaScript client. The cost, accepted: every screen is built and kept up twice, since the browser
   and Android stay as they are. Electron stays the released app until the user says otherwise.
+  Keys are kept in files locked by Windows or the Linux keyring; the user ruled out asking for the
+  password at every start, so without a keyring they're in files only that account can read.
 - **Desktop memory and start-up** (2026-11-24, see Memory and start-up in
   `docs/desktop-and-site.md`): the user wanted a lighter, faster desktop app. Rewriting the
   frontend in Rust was dropped for now (an empty Electron window is ~267 MB, ~70% of the
