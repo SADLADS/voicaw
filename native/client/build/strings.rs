@@ -25,7 +25,7 @@ fn flatten(prefix: &str, value: &Value, into: &mut Vec<(String, String)>) -> Res
     }
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+pub fn generate() -> Result<(), Box<dyn Error>> {
     let folder = Path::new("../../client/src/i18n");
     let mut code = String::new();
     for language in LANGUAGES {

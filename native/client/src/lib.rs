@@ -2,5 +2,6 @@
 //! Nothing here may depend on GPUI, so all of it can be tested without a window.
 
 pub mod i18n;
+pub mod theme;
 
 pub use voicaw_core::{link_cleaner, post_quantum, search};

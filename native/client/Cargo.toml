@@ -4,6 +4,7 @@ description = "Everything of the native app but its window: formats, encryption,
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+build = "build/main.rs"
 
 [dependencies]
 voicaw-core.workspace = true

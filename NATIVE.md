@@ -115,7 +115,7 @@ only processes you started, by PID.
 - [ ] A3 Generated theme colours for all six themes, translations with plurals, icons, fonts,
       Twemoji (emoji drawn as today's, not the system's).
   - [x] Translations: every string in the program, sorted at build time, nothing to load.
-  - [ ] Theme colours generated from `voicaw.css`, for all six themes.
+  - [x] Theme colours generated from `voicaw.css`, for all six themes.
   - [ ] The app's font, the icons, and emoji as Twemoji.
 - [ ] A4 A way to drive and photograph the window, and today's app beside it.
 - [ ] A5 The test vector script, with vectors for every format in `docs/auth-and-encryption.md`,
@@ -140,7 +140,8 @@ only processes you started, by PID.
 - [ ] C3 Keys kept on this device (Answered, below).
 - [ ] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
 - [ ] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
-- [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings.
+- [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings
+      (the theme chosen, and October's and December's switching themselves on, `utils/theme.js`).
 
 ### D. The first usable app
 - [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
@@ -185,3 +186,5 @@ None open.
 - 2026-12-24: A3, translations (`i18n.rs`). Same text as i18next in all four languages, for a sample of
   strings and plurals and every count to 129. The first push of `native-app` also put `10dfd980`
   (Back closes menus on phones) on GitHub, which `master` there didn't have yet.
+- 2026-12-24: A3, theme colours and sizes (`theme.rs`), made from `voicaw.css` when building. All 53
+  colours of the six themes and Slack's side are the ones Chrome works out.
