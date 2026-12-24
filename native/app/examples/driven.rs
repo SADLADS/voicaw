@@ -25,10 +25,7 @@ struct Driven {
 impl Render for Driven {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = Theme::default().colours();
-        println!(
-            "state {} {} {:?}",
-            self.clicks, self.right_clicks, self.typed
-        );
+        println!("state {} {} {:?}", self.clicks, self.right_clicks, self.typed);
         div()
             .size_full()
             .p(px(20.))
@@ -70,9 +67,7 @@ impl Render for Driven {
                     .child("A button")
                     .named("button"),
             )
-            .when(self.clicks == 1, |page| {
-                page.child(div().child("Once").named("once"))
-            })
+            .when(self.clicks == 1, |page| page.child(div().child("Once").named("once")))
             .child(
                 div()
                     .id("list")
@@ -85,27 +80,17 @@ impl Render for Driven {
 }
 
 fn main() {
-    gpui_platform::application()
-        .with_assets(Assets)
-        .run(|cx: &mut App| {
-            assets::load_fonts(cx).expect("the fonts are part of the program");
-            let options = WindowOptions {
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Voicaw".into()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            };
-            cx.open_window(options, |window, cx| {
-                let focus = cx.focus_handle();
-                window.focus(&focus, cx);
-                cx.new(|_| Driven {
-                    focus,
-                    clicks: 0,
-                    right_clicks: 0,
-                    typed: String::new(),
-                })
-            })
-            .detach_and_log_err(cx);
-        });
+    gpui_platform::application().with_assets(Assets).run(|cx: &mut App| {
+        assets::load_fonts(cx).expect("the fonts are part of the program");
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
+            ..Default::default()
+        };
+        cx.open_window(options, |window, cx| {
+            let focus = cx.focus_handle();
+            window.focus(&focus, cx);
+            cx.new(|_| Driven { focus, clicks: 0, right_clicks: 0, typed: String::new() })
+        })
+        .detach_and_log_err(cx);
+    });
 }

@@ -6867,7 +6867,9 @@ Verify: `npx vitest run src/components/guild/JoinLogNotice.test.jsx`; `node e2e/
 
 ### `editor/messageDoc.js`
 
-**missing** · 269 lines · What the message editor holds, and its conversion to and from message text (the markdown the rest of the app sends and stores).
+**partial** · 269 lines · What the message editor holds, and its conversion to and from message text (the markdown the rest of the app sends and stores).
+
+Native: `native/client/src/editor/content.rs` and `words.rs`, tested against `native/vectors/editor.mjs`; nothing shows it yet.
 
 Needs: `utils/attachmentMarkup.js`, `emoji/customEmoji.js`, `utils/timestamps.js`
 
@@ -6875,41 +6877,43 @@ Verify: `npx vitest run src/editor/messageDoc.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| messageDoc > round-trips message text, lines included | missing | unit |
-| messageDoc > turns attachment placeholders into chips and back | missing | unit |
-| messageDoc > turns a sent message's attachments into chips, keeping their links exactly | missing | unit |
+| messageDoc > round-trips message text, lines included | done | unit |
+| messageDoc > turns attachment placeholders into chips and back | done | unit |
+| messageDoc > turns a sent message's attachments into chips, keeping their links exactly | done | unit |
 | messageDoc > turns custom emoji into images when their URL is known | missing | unit |
-| messageDoc > copies a selection as message text, objects included | missing | unit |
-| messageDoc > gives the current line up to the cursor, with objects as one character | missing | unit |
-| messageDoc mentions > turns mentions of known people into @name nodes and back | missing | unit |
-| messageDoc mentions > turns role mentions into nodes with their colour, and back | missing | unit |
-| messageDoc mentions > turns channel mentions of known channels into #name nodes and back | missing | unit |
-| deleteWord > deletes the word before the cursor and not a chip in front of it | missing | unit |
-| deleteWord > takes a chip only when no text is between it and the cursor | missing | unit |
-| deleteWord > stops at punctuation and leaves line starts to the base keymap | missing | unit |
-| deleteWord > deletes forwards the same way | missing | unit |
+| messageDoc > copies a selection as message text, objects included | done | unit |
+| messageDoc > gives the current line up to the cursor, with objects as one character | done | unit |
+| messageDoc mentions > turns mentions of known people into @name nodes and back | done | unit |
+| messageDoc mentions > turns role mentions into nodes with their colour, and back | done | unit |
+| messageDoc mentions > turns channel mentions of known channels into #name nodes and back | done | unit |
+| deleteWord > deletes the word before the cursor and not a chip in front of it | done | unit |
+| deleteWord > takes a chip only when no text is between it and the cursor | done | unit |
+| deleteWord > stops at punctuation and leaves line starts to the base keymap | done | unit |
+| deleteWord > deletes forwards the same way | done | unit |
 | A copied part of the document as message text, for the clipboard: custom emoji, mentions and the rest stay what they are when pasted back (left to themselves they'd copy as… | missing | line 146 |
 | Message text -> editor document. 'resolveCustomEmoji(id, name)' gives a custom emoji's image URL (by default its place in the object store); without one, '&lt;:name:id>' stays as… | missing | line 167 |
 | Ctrl+Backspace / Ctrl+Delete (Alt on macOS): deletes the word beside the cursor and nothing more. | missing | line 232 |
 
 ### `editor/markdownPreview.js`
 
-**missing** · 166 lines · Markdown as you type (like Discord's message box): the text stays exactly as typed, markers included, but is shown the way the message will look: \*\*bold\*\*, \_\_underline\_\_, \*italic\* (also \_italic\_), ~~strikethrough~~, \|\|spoilers\|\|, 'code', ''' code blocks ''' and > quotes (like Discord, # headings aren't previewed, though messages show them).
+**partial** · 166 lines · Markdown as you type (like Discord's message box): the text stays exactly as typed, markers included, but is shown the way the message will look: \*\*bold\*\*, \_\_underline\_\_, \*italic\* (also \_italic\_), ~~strikethrough~~, \|\|spoilers\|\|, 'code', ''' code blocks ''' and > quotes (like Discord, # headings aren't previewed, though messages show them).
+
+Native: `native/client/src/editor/preview.rs`, the same on every sample; nothing shows it yet.
 
 Verify: `npx vitest run src/editor/markdownPreview.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| markdownPreview > shows bold and italic, keeping the markers (dimmed) | missing | unit |
-| markdownPreview > shows spoilers, spaces inside allowed, with formatting inside | missing | unit |
-| markdownPreview > nests: \*\*\*both\*\*\*, and bold inside italic | missing | unit |
-| markdownPreview > leaves what wouldn't be formatted alone | missing | unit |
-| markdownPreview > shows code, with nothing formatted inside it | missing | unit |
-| markdownPreview > respects backslash escapes | missing | unit |
-| markdownPreview > marks quotes and code blocks as whole lines, but not headings (like Discord) | missing | unit |
-| markdownPreview > sees ''' on one line as a whole block, opening nothing | missing | unit |
-| markdownPreview > closes a code block at ''' ending a line | missing | unit |
-| markdownPreview > keeps an unfinished code block open to the end | missing | unit |
+| markdownPreview > shows bold and italic, keeping the markers (dimmed) | done | unit |
+| markdownPreview > shows spoilers, spaces inside allowed, with formatting inside | done | unit |
+| markdownPreview > nests: \*\*\*both\*\*\*, and bold inside italic | done | unit |
+| markdownPreview > leaves what wouldn't be formatted alone | done | unit |
+| markdownPreview > shows code, with nothing formatted inside it | done | unit |
+| markdownPreview > respects backslash escapes | done | unit |
+| markdownPreview > marks quotes and code blocks as whole lines, but not headings (like Discord) | done | unit |
+| markdownPreview > sees ''' on one line as a whole block, opening nothing | done | unit |
+| markdownPreview > closes a code block at ''' ending a line | done | unit |
+| markdownPreview > keeps an unfinished code block open to the end | done | unit |
 | Emphasis-like markers, longest first so \*\* is tried before \*. | missing | line 62 |
 | If an inline code span starts at 'i' (a run of backticks), the index just past its closing run; else -1. | missing | line 106 |
 

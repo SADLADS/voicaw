@@ -14,7 +14,10 @@ voicaw-client = { path = "client" }
 voicaw-core = { path = "../client/core" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
+icu_properties = "2"
+regex = "1"
 serde_json = "1"
+unicode-segmentation = "1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -5,14 +5,7 @@
 use std::{collections::BTreeMap, env, error::Error, fmt::Write, fs, path::Path};
 
 const CSS: &str = "../../client/src/assets/css/voicaw.css";
-const THEMES: [&str; 6] = [
-    "dark",
-    "light",
-    "familiar",
-    "halloween",
-    "christmas",
-    "slack",
-];
+const THEMES: [&str; 6] = ["dark", "light", "familiar", "halloween", "christmas", "slack"];
 
 type Tokens = BTreeMap<String, u32>;
 
@@ -26,9 +19,7 @@ fn colour(value: &str) -> Option<u32> {
         };
         return Some(u32::from_str_radix(&digits, 16).ok()? << 8 | 0xff);
     }
-    let inside = value
-        .strip_prefix("rgba(")
-        .or_else(|| value.strip_prefix("rgb("))?;
+    let inside = value.strip_prefix("rgba(").or_else(|| value.strip_prefix("rgb("))?;
     let parts: Vec<f32> = inside
         .strip_suffix(')')?
         .split(',')
@@ -41,9 +32,7 @@ fn colour(value: &str) -> Option<u32> {
         _ => return None,
     };
     let byte = |n: f32| n.round().clamp(0., 255.) as u32;
-    let rgb = channels
-        .into_iter()
-        .fold(0, |all, channel| all << 8 | byte(channel));
+    let rgb = channels.into_iter().fold(0, |all, channel| all << 8 | byte(channel));
     Some(rgb << 8 | byte(alpha * 255.))
 }
 
@@ -62,12 +51,9 @@ fn block<'a>(
     css: &'a str,
     selector: &str,
 ) -> Result<impl Iterator<Item = (String, &'a str)>, String> {
-    let (_, rest) = css
-        .split_once(&format!("{selector} {{"))
-        .ok_or(format!("no block for {selector}"))?;
-    let (body, _) = rest
-        .split_once('}')
-        .ok_or(format!("{selector} never ends"))?;
+    let (_, rest) =
+        css.split_once(&format!("{selector} {{")).ok_or(format!("no block for {selector}"))?;
+    let (body, _) = rest.split_once('}').ok_or(format!("{selector} never ends"))?;
     Ok(body
         .split(';')
         .filter_map(|line| line.trim().strip_prefix("--vc-")?.split_once(':'))
@@ -75,17 +61,13 @@ fn block<'a>(
 }
 
 fn colours(css: &str, selector: &str) -> Result<Tokens, String> {
-    Ok(block(css, selector)?
-        .filter_map(|(name, value)| Some((name, colour(value)?)))
-        .collect())
+    Ok(block(css, selector)?.filter_map(|(name, value)| Some((name, colour(value)?))).collect())
 }
 
 /// The sizes (px) and durations (ms) every theme shares, as constants.
 fn write_sizes(code: &mut String, css: &str, selector: &str) -> Result<(), Box<dyn Error>> {
     for (name, value) in block(css, selector)? {
-        let number = value
-            .strip_suffix("px")
-            .or_else(|| value.strip_suffix("ms"));
+        let number = value.strip_suffix("px").or_else(|| value.strip_suffix("ms"));
         if let Some(Ok(number)) = number.map(str::parse::<f32>) {
             writeln!(code, "pub const {}: f32 = {number:?};", name.to_uppercase())?;
         }
@@ -121,11 +103,7 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
     let side = " :is(.theme-preview-rail, .theme-preview-side)";
     let slack = over_dark(colours(&css, &preview("slack"))?);
     let side = colours(&css, &format!("{}{side}", preview("slack")))?;
-    write_theme(
-        &mut code,
-        "slack_side",
-        &slack.into_iter().chain(side).collect(),
-    )?;
+    write_theme(&mut code, "slack_side", &slack.into_iter().chain(side).collect())?;
     write_sizes(&mut code, &css, &preview("dark"))?;
     fs::write(Path::new(&env::var("OUT_DIR")?).join("colours.rs"), code)?;
     Ok(())

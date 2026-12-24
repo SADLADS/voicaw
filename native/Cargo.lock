@@ -5373,7 +5373,10 @@ dependencies = [
 name = "voicaw-client"
 version = "0.1.0"
 dependencies = [
+ "icu_properties",
+ "regex",
  "serde_json",
+ "unicode-segmentation",
  "voicaw-core",
 ]
 

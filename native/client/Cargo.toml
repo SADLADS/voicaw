@@ -7,6 +7,9 @@ publish.workspace = true
 build = "build/main.rs"
 
 [dependencies]
+icu_properties.workspace = true
+regex.workspace = true
+unicode-segmentation.workspace = true
 voicaw-core.workspace = true
 
 [build-dependencies]

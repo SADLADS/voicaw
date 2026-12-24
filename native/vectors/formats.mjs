@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as opaque from '@serenity-kit/opaque';
-import { createServer } from 'vite';
+import { load } from './app.mjs';
 
 const client = fileURLToPath(new URL('../../client/', import.meta.url));
 const FILES = [
@@ -13,13 +13,7 @@ const FILES = [
   'postQuantum', 'safetyNumber',
 ];
 
-const vite = await createServer({
-  root: client, configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true },
-  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-});
-const load = (name) => vite.ssrLoadModule(`/src/services/${name}.js`);
-export const app = Object.assign({}, ...await Promise.all(FILES.map(load)));
-await vite.close();
+export const app = await load(FILES.map((name) => `services/${name}`));
 await opaque.ready;
 export { opaque };
 

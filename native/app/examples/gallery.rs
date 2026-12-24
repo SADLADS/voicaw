@@ -50,43 +50,25 @@ impl Render for Gallery {
             .text_size(px(TEXT_BODY))
             .children(LINES.map(text))
             .children(weights.map(|weight| {
-                div()
-                    .font_weight(weight)
-                    .child(text("Weight: Voicaw, a chat for friends 🐦"))
+                div().font_weight(weight).child(text("Weight: Voicaw, a chat for friends 🐦"))
             }))
             .child(div().italic().child("Slanted: Voicaw, a chat for friends"))
-            .child(
-                div()
-                    .italic()
-                    .font_weight(FontWeight::BOLD)
-                    .child("Slanted and bold"),
-            )
-            .child(div().flex().gap(px(14.)).children(ICONS.map(|path| {
-                icon(path)
-                    .size(px(20.))
-                    .text_color(colour(colours.accent_text))
-            })))
+            .child(div().italic().font_weight(FontWeight::BOLD).child("Slanted and bold"))
+            .child(div().flex().gap(px(14.)).children(
+                ICONS.map(|path| icon(path).size(px(20.)).text_color(colour(colours.accent_text))),
+            ))
     }
 }
 
 fn main() {
     let wanted = std::env::args().nth(1).unwrap_or_default();
-    let theme = Theme::ALL
-        .into_iter()
-        .find(|t| t.name() == wanted)
-        .unwrap_or_default();
-    gpui_platform::application()
-        .with_assets(Assets)
-        .run(move |cx: &mut App| {
-            assets::load_fonts(cx).expect("the fonts are part of the program");
-            let options = WindowOptions {
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Voicaw".into()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            };
-            cx.open_window(options, move |_, cx| cx.new(|_| Gallery(theme)))
-                .detach_and_log_err(cx);
-        });
+    let theme = Theme::ALL.into_iter().find(|t| t.name() == wanted).unwrap_or_default();
+    gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
+        assets::load_fonts(cx).expect("the fonts are part of the program");
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
+            ..Default::default()
+        };
+        cx.open_window(options, move |_, cx| cx.new(|_| Gallery(theme))).detach_and_log_err(cx);
+    });
 }

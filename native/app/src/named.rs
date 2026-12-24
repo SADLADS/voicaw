@@ -43,12 +43,9 @@ mod places {
 
     impl RenderOnce for Place {
         fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-            canvas(
-                move |bounds, window, cx| draw(self.0, bounds, window, cx),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            canvas(move |bounds, window, cx| draw(self.0, bounds, window, cx), |_, _, _, _| {})
+                .absolute()
+                .inset_0()
         }
     }
 
@@ -72,11 +69,7 @@ mod places {
                     let _ = writeln!(out, "at\t{name}\t{x}\t{y}\t{w}\t{h}");
                 }
             }
-            for name in self
-                .told
-                .keys()
-                .filter(|name| !self.drawn.contains_key(*name))
-            {
+            for name in self.told.keys().filter(|name| !self.drawn.contains_key(*name)) {
                 let _ = writeln!(out, "gone\t{name}");
             }
             self.told = std::mem::take(&mut self.drawn);

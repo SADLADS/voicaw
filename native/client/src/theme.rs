@@ -43,14 +43,8 @@ impl ThemeChoice {
 }
 
 impl Theme {
-    pub const ALL: [Self; 6] = [
-        Self::Dark,
-        Self::Light,
-        Self::Familiar,
-        Self::Halloween,
-        Self::Christmas,
-        Self::Slack,
-    ];
+    pub const ALL: [Self; 6] =
+        [Self::Dark, Self::Light, Self::Familiar, Self::Halloween, Self::Christmas, Self::Slack];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -125,10 +119,7 @@ mod tests {
     fn the_system_is_followed_only_when_chosen() {
         assert_eq!(ThemeChoice::System.resolve(true), Theme::Light);
         assert_eq!(ThemeChoice::System.resolve(false), Theme::Dark);
-        assert_eq!(
-            ThemeChoice::Theme(Theme::Slack).resolve(false),
-            Theme::Slack
-        );
+        assert_eq!(ThemeChoice::Theme(Theme::Slack).resolve(false), Theme::Slack);
         assert_eq!(ThemeChoice::default().resolve(true), Theme::Dark);
     }
 }

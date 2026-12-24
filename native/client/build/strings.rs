@@ -10,11 +10,7 @@ const LANGUAGES: [&str; 4] = ["en-GB", "ru", "ja", "th"];
 fn flatten(prefix: &str, value: &Value, into: &mut Vec<(String, String)>) -> Result<(), String> {
     match value {
         Value::Object(children) => children.iter().try_for_each(|(name, child)| {
-            let key = if prefix.is_empty() {
-                name.clone()
-            } else {
-                format!("{prefix}.{name}")
-            };
+            let key = if prefix.is_empty() { name.clone() } else { format!("{prefix}.{name}") };
             flatten(&key, child, into)
         }),
         Value::String(text) => {
@@ -35,11 +31,7 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
         for file in fs::read_dir(&folder)? {
             let path = file?.path();
             println!("cargo:rerun-if-changed={}", path.display());
-            flatten(
-                "",
-                &serde_json::from_str(&fs::read_to_string(&path)?)?,
-                &mut strings,
-            )?;
+            flatten("", &serde_json::from_str(&fs::read_to_string(&path)?)?, &mut strings)?;
         }
         strings.sort();
         let name = language.replace('-', "_").to_uppercase();

@@ -124,6 +124,12 @@ only processes you started, by PID.
 ### B. The parts that could sink it: small trials, before building on them
 - [ ] B1 The message box: emoji and mention pills inside the text, bold and the like while typing,
       undo, paste, spellcheck underlines, an input method (Japanese, Thai).
+  - [x] What it holds and how it's edited, without a window: objects in the text, undo, composing,
+        pasting, deleting by word, the preview of markdown (`voicaw-client`, `editor`).
+  - [ ] Text on screen: our own layout over GPUI's shaping (lines broken by ICU, Thai too; mention
+        pills and custom emoji inside the line; backgrounds, spoilers), which the message list uses too.
+  - [ ] The box itself: cursor, selection, mouse, keys, clipboard, input method (tried with a real one).
+  - [ ] Spellcheck underlines, and measured: a key press to it showing, in a long message.
 - [ ] B2 Call sound on Linux: microphone, speakers, choosing devices, echo cancelling, and today's
       noise suppression.
 - [ ] B3 Encrypted video files playing while they download.
@@ -224,3 +230,7 @@ None that hold anything up.
   block instead of two each; GitHub's Windows build also runs when the shared text or colours
   change; a check of text keys, claimed in a comment but not there, is now part of D1. Nothing
   unused, no crate to drop. Every check passes; speed and memory as after A3.
+- 2026-12-24: B1, the message box without its window (`native/client/src/editor`). Same as today's app on
+  every sample of `vectors/editor.mjs`: 26 messages with objects read and written, every place in 13
+  texts for deleting words, 3,000 texts (most random) for the markdown preview. Differs on purpose:
+  a letter outside the basic plane (𝐀) counts as one letter, today's app splits it.

@@ -14,15 +14,9 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
         .0;
     let mut sorted = Vec::new();
     for range in ranges.split(',') {
-        let range = range
-            .trim()
-            .strip_prefix("U+")
-            .ok_or(format!("odd range {range}"))?;
+        let range = range.trim().strip_prefix("U+").ok_or(format!("odd range {range}"))?;
         let (first, last) = range.split_once('-').unwrap_or((range, range));
-        sorted.push((
-            u32::from_str_radix(first, 16)?,
-            u32::from_str_radix(last, 16)?,
-        ));
+        sorted.push((u32::from_str_radix(first, 16)?, u32::from_str_radix(last, 16)?));
     }
     sorted.sort_unstable();
     let mut code = String::from("static RANGES: &[(u32, u32)] = &[\n");

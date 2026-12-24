@@ -21,18 +21,13 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        let name = path
-            .strip_prefix("icons/")
-            .and_then(|path| path.strip_suffix(".svg"));
+        let name = path.strip_prefix("icons/").and_then(|path| path.strip_suffix(".svg"));
         let found = name.and_then(|name| ICONS.binary_search_by_key(&name, |(n, _)| n).ok());
         Ok(found.map(|at| Cow::Borrowed(ICONS[at].1.as_bytes())))
     }
 
     fn list(&self, _: &str) -> Result<Vec<SharedString>> {
-        Ok(ICONS
-            .iter()
-            .map(|(name, _)| format!("icons/{name}.svg").into())
-            .collect())
+        Ok(ICONS.iter().map(|(name, _)| format!("icons/{name}.svg").into()).collect())
     }
 }
 

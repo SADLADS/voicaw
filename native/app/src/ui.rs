@@ -15,11 +15,7 @@ pub fn text(content: impl Into<SharedString>) -> StyledText {
     // The font only changes for whole runs of text, and the empty highlights are what splits it
     // into runs there (GPUI 0.3, `apply_font_family_overrides`).
     StyledText::new(content)
-        .with_highlights(
-            emoji
-                .iter()
-                .map(|at| (at.clone(), HighlightStyle::default())),
-        )
+        .with_highlights(emoji.iter().map(|at| (at.clone(), HighlightStyle::default())))
         .with_font_family_overrides(emoji.into_iter().map(|at| (at, EMOJI_FONT.into())))
 }
 

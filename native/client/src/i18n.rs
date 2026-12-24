@@ -49,12 +49,7 @@ impl Language {
     /// The first of the system's languages (`ru-RU`, `en_US.UTF-8`...) that we have, else British
     /// English.
     pub fn from_system<'a>(wanted: impl IntoIterator<Item = &'a str>) -> Self {
-        let base = |tag: &str| {
-            tag.split(['-', '_', '.'])
-                .next()
-                .unwrap_or("")
-                .to_lowercase()
-        };
+        let base = |tag: &str| tag.split(['-', '_', '.']).next().unwrap_or("").to_lowercase();
         wanted
             .into_iter()
             .find_map(|tag| Self::ALL.into_iter().find(|l| base(l.code()) == base(tag)))
@@ -72,10 +67,7 @@ impl Language {
 
     fn find(self, key: &str) -> Option<&'static str> {
         let strings = self.strings();
-        strings
-            .binary_search_by_key(&key, |(k, _)| k)
-            .ok()
-            .map(|at| strings[at].1)
+        strings.binary_search_by_key(&key, |(k, _)| k).ok().map(|at| strings[at].1)
     }
 
     /// Which plural form `count` takes, as `Intl.PluralRules` says.
@@ -99,8 +91,7 @@ impl Language {
 
     /// The string as written, in British English if this language doesn't have it.
     fn written(self, key: &str, count: Option<u64>) -> Option<&'static str> {
-        self.lookup(key, count)
-            .or_else(|| Self::English.lookup(key, count))
+        self.lookup(key, count).or_else(|| Self::English.lookup(key, count))
     }
 
     /// A key nobody has shows as itself.
@@ -124,18 +115,12 @@ impl Language {
             values.push(("count", count));
         }
         let Some(mut rest) = self.written(key, count) else {
-            return vec![Piece {
-                tag: None,
-                text: key.to_owned(),
-            }];
+            return vec![Piece { tag: None, text: key.to_owned() }];
         };
         let mut pieces = Vec::new();
         let mut push = |tag: Option<&'static str>, text: &str| {
             if tag.is_some() || !text.is_empty() {
-                pieces.push(Piece {
-                    tag,
-                    text: fill(text, &values),
-                });
+                pieces.push(Piece { tag, text: fill(text, &values) });
             }
         };
         while let Some((before, tag, inside, after)) = next_tag(rest) {
@@ -196,12 +181,7 @@ mod tests {
             let expected = &vectors[language.code()];
             for case in expected["plurals"].as_array().unwrap() {
                 let count = case[0].as_u64().unwrap();
-                assert_eq!(
-                    language.plural(count),
-                    case[1],
-                    "{} {count}",
-                    language.code()
-                );
+                assert_eq!(language.plural(count), case[1], "{} {count}", language.code());
             }
             for case in expected["texts"].as_array().unwrap() {
                 let key = case["key"].as_str().unwrap();
@@ -220,20 +200,13 @@ mod tests {
         for language in Language::ALL {
             let strings = language.strings();
             assert!(strings.len() > 1000, "{}", language.code());
-            assert!(
-                strings.windows(2).all(|pair| pair[0].0 < pair[1].0),
-                "{}",
-                language.code()
-            );
+            assert!(strings.windows(2).all(|pair| pair[0].0 < pair[1].0), "{}", language.code());
         }
     }
 
     #[test]
     fn follows_the_system() {
-        assert_eq!(
-            Language::from_system(["fr-FR", "ru_RU.UTF-8", "ja"]),
-            Language::Russian
-        );
+        assert_eq!(Language::from_system(["fr-FR", "ru_RU.UTF-8", "ja"]), Language::Russian);
         assert_eq!(Language::from_system(["en-US"]), Language::English);
         assert_eq!(Language::from_system(["C", ""]), Language::English);
         assert_eq!(Language::from_system([]), Language::English);
@@ -248,38 +221,17 @@ mod tests {
         );
         assert_eq!(fill("odd {{name", &[("name", &name)]), "odd {{name");
         for language in Language::ALL {
-            for (key, text) in language
-                .strings()
-                .iter()
-                .filter(|(_, text)| text.contains("</"))
-            {
+            for (key, text) in language.strings().iter().filter(|(_, text)| text.contains("</")) {
                 let pieces = language.pieces(key, None, &[]);
                 let tagged = pieces.iter().filter(|piece| piece.tag.is_some()).count();
-                assert_eq!(
-                    tagged,
-                    text.matches("</").count(),
-                    "{} {key}",
-                    language.code()
-                );
+                assert_eq!(tagged, text.matches("</").count(), "{} {key}", language.code());
             }
         }
         assert_eq!(next_tag("a < b, 1 <2> 3"), None);
         let key = "chat.reactions.cardOthers";
         let pieces = Language::English.pieces(key, Some(2), &[("emoji", &name)]);
-        assert_eq!(
-            pieces[0],
-            Piece {
-                tag: Some("emoji"),
-                text: name.to_owned()
-            }
-        );
-        assert_eq!(
-            pieces[2],
-            Piece {
-                tag: Some("names"),
-                text: String::new()
-            }
-        );
+        assert_eq!(pieces[0], Piece { tag: Some("emoji"), text: name.to_owned() });
+        assert_eq!(pieces[2], Piece { tag: Some("names"), text: String::new() });
         assert_eq!(pieces[3].text, " and 2 others");
     }
 

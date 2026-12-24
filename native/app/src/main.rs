@@ -15,9 +15,7 @@ struct Root;
 
 impl Render for Root {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .bg(colour(Theme::default().colours().bg_base))
+        div().size_full().bg(colour(Theme::default().colours().bg_base))
     }
 }
 
@@ -33,10 +31,7 @@ fn open_window(cx: &mut App) {
     let bounds = Bounds::centered(None, wanted.min(&room), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(TitlebarOptions {
-            title: Some("Voicaw".into()),
-            ..Default::default()
-        }),
+        titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
         ..Default::default()
     };
     cx.open_window(options, |window, cx| {
@@ -47,17 +42,15 @@ fn open_window(cx: &mut App) {
 }
 
 fn main() {
-    gpui_platform::application()
-        .with_assets(Assets)
-        .run(|cx: &mut App| {
-            assets::load_fonts(cx).expect("the fonts are part of the program");
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            open_window(cx);
-            cx.activate(true);
-        });
+    gpui_platform::application().with_assets(Assets).run(|cx: &mut App| {
+        assets::load_fonts(cx).expect("the fonts are part of the program");
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        open_window(cx);
+        cx.activate(true);
+    });
 }

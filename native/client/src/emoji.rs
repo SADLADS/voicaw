@@ -5,7 +5,7 @@ use std::ops::Range;
 
 include!(concat!(env!("OUT_DIR"), "/emoji.rs"));
 
-fn is_emoji(character: char) -> bool {
+pub(crate) fn is_emoji(character: char) -> bool {
     let code = u32::from(character);
     let after = RANGES.partition_point(|(first, _)| *first <= code);
     after > 0 && code <= RANGES[after - 1].1

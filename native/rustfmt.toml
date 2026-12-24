@@ -1,1 +1,3 @@
 max_width = 100
+# Short things stay on one line.
+use_small_heuristics = "Max"
