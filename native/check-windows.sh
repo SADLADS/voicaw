@@ -1,7 +1,12 @@
 #!/bin/bash
 # Does the Windows code compile, and is clippy happy with it? Quick, in Docker, nothing that can be
 # run: the real .exe is built, tested and started by GitHub (.github/workflows/native-windows.yml).
+#   check-windows.sh [other cargo command, such as: build --release -p voicaw-sound --example room]
 set -euo pipefail
+[ $# -gt 0 ] || set -- clippy --workspace --locked -- -D warnings
+# The target goes before what's for clippy itself.
+command=$1
+shift
 cd "$(dirname "$0")/.."
 native/ffmpeg/build.sh windows
 docker build -q -t voicaw-native-windows-check native/windows > /dev/null
@@ -10,4 +15,4 @@ exec docker run --rm -u "$(id -u):$(id -g)" --cpus 3 --memory 6g -e HOME=/tmp \
   -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup:ro" -v "$PWD:$PWD" -w "$PWD/native" \
   -e FFMPEG_INCLUDE_DIR="$PWD/native/target/ffmpeg/windows/include" -e FFMPEG_DLL_PATH="$PWD/native/target/ffmpeg/windows/lib" \
   -e CARGO_TARGET_DIR="$PWD/native/target/windows" voicaw-native-windows-check \
-  "$HOME/.cargo/bin/cargo" clippy --workspace --locked --target x86_64-pc-windows-gnu -- -D warnings
+  "$HOME/.cargo/bin/cargo" "$command" --target x86_64-pc-windows-gnu "$@"

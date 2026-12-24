@@ -2,13 +2,17 @@
 """The microphone and speakers for real (sound/examples/room.rs), in a pretend room where the microphone hears
 the speakers: once on PulseAudio, once on PipeWire, both private ones that leave the computer's own sound alone.
 First: cargo build --release -p voicaw-sound --example room, and node vectors/sound.mjs. Needs numpy.
-compare/sound.py [pulse|pipewire]"""
+compare/sound.py [pulse|pipewire]
+compare/sound.py wine: what's for Windows, under Wine (in Docker, electronuserland/builder:wine) on such a PulseAudio.
+First: check-windows.sh build --release -p voicaw-sound --example room"""
 import os, re, signal, subprocess, sys, tempfile, time
 from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent.parent
 ROOM = HERE / 'target/release/examples/room'
+WINDOWS_ROOM = HERE / 'target/windows/x86_64-pc-windows-gnu/release/examples/room.exe'
+WINE = 'voicaw-wine-sound'
 RATE = 48000
 failed = []
 
@@ -28,7 +32,8 @@ class Server:
         for name in ('PULSE_SERVER', 'PULSE_RUNTIME_PATH', 'PULSE_COOKIE', 'DBUS_SESSION_BUS_ADDRESS'):
             self.env.pop(name, None)
         self.running = []
-        if kind == 'pulse':
+        self.command = [ROOM]
+        if kind != 'pipewire':
             (self.folder / 'pulse').mkdir(mode=0o700)
             self.start('pulseaudio', '-n', '--daemonize=no', '--exit-idle-time=-1', '--use-pid-file=no',
                        '-L', f'module-native-protocol-unix auth-anonymous=1 socket={folder}/pulse/native')
@@ -53,6 +58,15 @@ class Server:
         self.pactl('set-default-sink', 'speakers')
         self.pactl('set-default-source', 'mic')
         time.sleep(1)
+        if kind == 'wine':
+            self.pactl('load-module', 'module-null-sink', 'sink_name=elsewhere', 'sink_properties=device.description=Elsewhere')
+            subprocess.run(['docker', 'run', '-d', '--rm', '--init', '--name', WINE, '--network', 'none', '--memory', '1g',
+                            '-u', f'{os.getuid()}:{os.getgid()}', '-v', f'{folder}:{folder}', '-v', f'{WINDOWS_ROOM}:/room.exe:ro',
+                            '-e', f'HOME={folder}', '-e', f'WINEPREFIX={folder}/wine', '-e', 'WINEDEBUG=-all',
+                            '-e', f'PULSE_SERVER=unix:{folder}/pulse/native', '-w', '/', '--entrypoint', 'sleep',
+                            'electronuserland/builder:wine', '600'], check=True, stdout=subprocess.DEVNULL)
+            self.command = ['docker', 'exec', WINE, 'wine', '/room.exe']
+            subprocess.run(['docker', 'exec', WINE, 'wineboot', '-i'], check=True, capture_output=True)
 
     def add_microphone(self, name, called):
         """One that hears the speakers, 30 ms later on PulseAudio."""
@@ -75,6 +89,8 @@ class Server:
         self.running.append(subprocess.Popen(command, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
 
     def stop(self):
+        if self.kind == 'wine':
+            subprocess.run(['docker', 'kill', WINE], capture_output=True)
         for process in reversed(self.running):
             process.send_signal(signal.SIGTERM)
         for process in self.running:
@@ -87,7 +103,7 @@ class Server:
         return done.stdout
 
     def room(self, **options):
-        return subprocess.Popen([ROOM, *(f'{name}={value}' for name, value in options.items())], env=self.env,
+        return subprocess.Popen([*self.command, *(f'{name}={value}' for name, value in options.items())], env=self.env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     def sent(self, sound, seconds, **options):
@@ -122,11 +138,13 @@ def run(kind):
 
 
 def tests(server):
-    devices = subprocess.run([ROOM, 'devices'], env=server.env, capture_output=True, text=True).stdout
+    devices = subprocess.run([*server.command, 'devices'], env=server.env, capture_output=True, text=True).stdout
     names = re.findall(r'name: "(.*?)"', devices)
     microphones = devices[:devices.index('speakers: [')]
-    check('lists the devices by name', 'Webcam' in microphones and 'Desk' in names and 'onitor' not in devices, names)
-    check('knows the default ones', re.search(r'default_microphone: Some\(\s*"Webcam"', devices) and
+    # Wine's own list: with what the speakers play, and defaults of its own.
+    wine = server.kind == 'wine'
+    check('lists the devices by name', 'Webcam' in microphones and 'Desk' in names and ('onitor' not in devices or wine), names)
+    check('knows the default ones', 'default_microphone: Some' in devices if wine else re.search(r'default_microphone: Some\(\s*"Webcam"', devices) and
           re.search(r'default_speakers: Some\(\s*"Desk"', devices))
 
     voice = np.tile(np.fromfile(HERE / 'vectors/data/sound-in.s16', '<i2')[:RATE] / 32767, 8)
@@ -149,7 +167,7 @@ def tests(server):
         # Where the recording was when the first frame came, against which click that was.
         played = int(re.search(r'played (\d+)', said)[1]) - 480
         late = (played + at[0]) % (RATE // 2)
-        print(f'       {1000 * late / RATE:.0f} ms from given to the speakers to heard, {"30 of them the room's" if server.kind == 'pulse' else 'all ours'}')
+        print(f'       {1000 * late / RATE:.0f} ms from given to the speakers to heard, {'all ours' if server.kind == 'pipewire' else "30 of them the room's"}')
 
     tone = .3 * np.sin(2 * np.pi * 440 * np.arange(12 * RATE) / RATE)
     heard, _ = server.sent(tone, 5, echo='off')
@@ -163,6 +181,14 @@ def tests(server):
             process.kill()
             process.wait()
     print(f'       with every processor busy: {gaps(heard[RATE:], 440)} gaps in 4 s')
+
+    if wine:
+        chosen = {which: re.search(rf'id: "([^"]*)",\s*name: "{which}"', devices)[1] for which in ('Webcam', 'Elsewhere')}
+        heard, _ = server.sent(tone, 2, echo='off', mic=chosen['Webcam'])
+        check('hears the chosen microphone', db(heard[RATE:]) > -40)
+        heard, _ = server.sent(tone, 2, echo='off', speakers=chosen['Elsewhere'])
+        check('plays on the chosen speakers, not the others', db(heard[RATE:]) < -60, f'{db(heard[RATE:]):.0f} dB')
+        return
 
     for noise in ('off', 'standard', 'strong'):
         plays = server.folder / 'plays.f32'

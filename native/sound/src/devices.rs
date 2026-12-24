@@ -1,5 +1,6 @@
 //! The microphones and speakers there are, and streams to and from them. On Linux that's PulseAudio or
-//! PipeWire, spoken to directly; on Windows, and on Linux without either, what `cpal` finds.
+//! PipeWire, spoken to directly; on a Linux without either ALSA, through
+//! `cpal`; on Windows WASAPI.
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -8,7 +9,10 @@ use std::time::Duration;
 use crate::locked;
 #[cfg(target_os = "linux")]
 use crate::pulse::Pulse;
+#[cfg(target_os = "linux")]
 use crate::system::System;
+#[cfg(windows)]
+use crate::wasapi::Wasapi;
 
 /// A microphone or speakers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,8 +88,8 @@ impl Sound {
             Some(pulse) => Arc::new(pulse),
             None => Arc::new(System::new()),
         };
-        #[cfg(not(target_os = "linux"))]
-        let found: Arc<dyn Host> = Arc::new(System::new());
+        #[cfg(windows)]
+        let found: Arc<dyn Host> = Arc::new(Wasapi::new()?);
         Ok(host.insert(found).clone())
     }
 

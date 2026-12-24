@@ -1,0 +1,31 @@
+# For GitHub's machines, which have no sound card and are thrown away after: installs a pretend one, Scream.
+# Not for a computer you use.
+$ErrorActionPreference = 'Stop'
+if (-not $env:GITHUB_ACTIONS) { throw 'Only for GitHub' }
+$folder = Join-Path $env:RUNNER_TEMP 'scream'
+New-Item -ItemType Directory $folder | Out-Null
+$file = "$folder/scream.zip"
+Invoke-WebRequest 'https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip' -OutFile $file
+$expected = 'FA33E25F9A46C61E4E0CD83362C51C3D2A45C6FE4091AAD7507E240E40F1A520'
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Not the file that was looked at' }
+Expand-Archive $file $folder
+# What's played would go out to the network: only to this machine.
+$key = 'HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options'
+New-Item -Force $key | Out-Null
+New-ItemProperty $key -Name UnicastIPv4 -Value '127.0.0.1' | Out-Null
+# Windows asks whether to trust who made it, unless it already does.
+$driver = "$folder/Install/driver/x64"
+$store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+$store.Open('ReadWrite')
+$store.Add((Get-AuthenticodeSignature "$driver/Scream.sys").SignerCertificate)
+$store.Close()
+& "$folder/Install/helpers/devcon-x64.exe" install "$driver/Scream.inf" '*Scream'
+if ($LASTEXITCODE -ne 0) { throw "devcon ended with $LASTEXITCODE" }
+Start-Service Audiosrv
+foreach ($i in 1..50) {
+  $found = Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue
+  if ($found) { $found | Format-Table FriendlyName, Status; exit 0 }
+  Start-Sleep -Milliseconds 200
+}
+Get-PnpDevice -Class MEDIA -ErrorAction SilentlyContinue | Format-Table FriendlyName, Status, Problem
+throw 'No speakers appeared'

@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-cpal.workspace = true
 deep_filter.workspace = true
 ndarray = "0.16"
 nnnoiseless.workspace = true
@@ -15,8 +14,13 @@ rtrb.workspace = true
 sonora.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+cpal.workspace = true
 futures-executor = "0.3"
 pulseaudio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
+windows-core = "0.62"
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -1,4 +1,4 @@
-//! The system's own sound through `cpal`: WASAPI on Windows, ALSA on a Linux without a sound server.
+//! ALSA, through `cpal`, on a Linux without a sound server.
 
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;

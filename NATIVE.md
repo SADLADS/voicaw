@@ -157,8 +157,9 @@ only processes you started, by PID.
   - [x] Shortcuts while another app is used, and holding a key for push to talk (`desktop/src/keyboard.rs`,
         `keys.rs`).
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
-      `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
-      microphone to: that's still to do.
+  - [ ] Microphone, speakers and choosing devices (`sound/src/wasapi.rs`), and what one program or all but ours
+        play, for sharing (`shared.rs`); on real Windows too (`sound/tests/others.rs`).
+  - [ ] The pictures of a screen or a window, without slowing it, and how long each takes.
 - [ ] B7 What GPUI can't do that we need (screen readers, right-to-left, several windows, the
       overlay), each with a way round it or a question.
       Also: GPUI leaves out where Thai words end (it logs "No segmentation model"), so Thai needs
@@ -404,3 +405,8 @@ only processes you started, by PID.
   Russian layout, mouse buttons); the portal with a stand-in (`desktop/tests/shortcuts.rs`), not a real Wayland
   desktop; Windows by a test on GitHub that presses keys. `bench.py` not run: the app doesn't use this yet. For the
   review of B: D-Bus's `blocking` thread wakes twice a second (0.1 ms of processor time each second).
+- 2026-12-24: B6, first part: Windows' sound through our own `wasapi.rs` instead of cpal, which doesn't convert a
+  microphone's sound and can't listen to one program. Follows the default device by
+  itself. No helper program any more for a share's sound (`stream-sound.cpp` today). Under Wine, in the same pretend room
+  as Linux (`compare/sound.py wine`): no gaps, echo cancelled by 38 dB, 86 ms from playing to hearing (30 the room's).
+  On GitHub: a pretend sound card (Scream) is installed first. No real microphone tried.

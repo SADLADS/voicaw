@@ -63,6 +63,10 @@ jobs:
           path: native/target/ffmpeg/windows
       - name: Let programs find FFmpeg
         run: $env:FFMPEG_DLL_PATH >> $env:GITHUB_PATH
+      # It has no sound card. Scream (MS-PL, github.com/duncanthrax/scream) is a pretend one, for sound/tests/others.rs:
+      # only on this machine, which is thrown away.
+      - name: Install a pretend sound card
+        run: ./windows/sound-card.ps1
       # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
       - run: cargo test --workspace --locked --release
       - run: cargo build --workspace --locked --release

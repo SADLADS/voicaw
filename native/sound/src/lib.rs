@@ -11,15 +11,22 @@ mod microphone;
 mod noise;
 #[cfg(target_os = "linux")]
 mod pulse;
+#[cfg(windows)]
+mod shared;
 mod speakers;
+#[cfg(target_os = "linux")]
 mod system;
 #[cfg(test)]
 mod tests;
+#[cfg(windows)]
+mod wasapi;
 
 pub use chain::{Chain, Level, Noise, Settings, strong_is_too_slow};
 pub use devices::{Device, Devices, Error, Sound};
 pub use gate::{ALWAYS_OPEN_DB, Opens};
 pub use microphone::{Heard, Microphone};
+#[cfg(windows)]
+pub use shared::{Others, Whose};
 pub use speakers::{Playing, Speakers};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -28,6 +35,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 pub const RATE: u32 = 48_000;
 /// Samples in a frame.
 pub const FRAME: usize = RATE as usize / 100;
+
+/// Left and right.
+#[cfg(windows)]
+const SILENCE: [f32; 2] = [0.; 2];
 
 /// 10 ms of sound.
 pub type Frame = [f32; FRAME];
