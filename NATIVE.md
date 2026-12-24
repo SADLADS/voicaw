@@ -55,7 +55,7 @@ it changed to `PARITY.md`.
 
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
   `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
-  `voicaw-video` (the app's side of videos) and `voicaw-decoder` (a program of its own beside the app: the
+  `voicaw-video` (the app's side of videos: opening them, and `Player`, which keeps sound and picture together) and `voicaw-decoder` (a program of its own beside the app: the
   only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-helper` (what both have in common:
   starting such a process, talking to it, its limits),
   `voicaw-client` (no interface: formats, encryption, storage,
@@ -141,10 +141,10 @@ only processes you started, by PID.
         with today's.
   - [x] Microphone, speakers and choosing devices on PulseAudio and PipeWire (`compare/sound.py`).
   - [x] Closing on ALSA can't hang, the whole of `check.sh` and `check-windows.sh`, PARITY.md.
-- [ ] B3 Encrypted video files playing while they download.
+- [x] B3 Encrypted video files playing while they download.
   - [x] Reading an encrypted file while it downloads, only the parts asked for (`voicaw-client`, `attachment`).
   - [x] Taking the file apart, decoding, with the graphics card where it can (`native/video`, `native/decoder`).
-  - [ ] Playing in the window: sound and picture together, seeking, pausing, two sizes.
+  - [x] Playing in the window: sound and picture together, seeking, pausing, two sizes (`Player`, `app/src/video.rs`).
 - [x] B4 PDF pages drawn natively.
   - [x] Pages drawn (`native/pdf`, `hayro`) in a process of their own, with the computer's fonts, passwords,
         and limits on time and memory.
@@ -184,11 +184,14 @@ only processes you started, by PID.
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
       chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
-      Ask them to try a 4K video at full size too: on Windows the picture is copied from the graphics card whole
+      Ask them to try a 1080p60 and a 4K video at full size too: on Windows the picture is copied from the graphics card whole
       (FFmpeg's own scaling there also takes in rows below the picture), which can't be measured here.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
+      Videos: `app/src/video.rs` shows the pictures and `Player` does the rest; still to do there: the controls
+      (`VideoControls.jsx`), the corner and window of its own, speed, the poster, saying what `failed` says, and
+      the download (`Reader`'s `download` must give up when the network does, not wait for ever).
       PDFs: `app/src/pdf` shows and zooms the pages; still to do there: selecting, copying, finding and links
       over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
       all around it (bar, contents, password, the place it was left).
@@ -353,3 +356,14 @@ only processes you started, by PID.
   smaller before it's copied out, MP4 and WebM are opened without decoding the first picture twice, and HDR has its own
   small conversion (4 ms to start, FFmpeg's took 4.5 s). 4K at full size only reaches 22-28 a second here: copying it
   from the card, and to the app. Direct3D has never been tried: GitHub's Windows has no graphics card.
+- 2026-12-24: B3, last part: videos and sounds play in the window. The sound's clock decides which picture shows,
+  with the delay the speakers say they have, so Bluetooth's is counted too; without speakers it goes by the time.
+  Sound is decoded half a second ahead and three pictures, a late picture is left out rather than held up for, and
+  the window's only drawn when there's a new one. A size that changes is decoded again at the new size, paused too.
+  GPUI slows a window that isn't used to 30 a second: turned off, or a video beside your work would stutter.
+  Checked by `decoder/tests/player.rs` (speakers that go, slow and failed downloads), `compare/video.mjs`
+  (a file encrypted by today's app, real keys, looked at) and `compare/video.py` (what the speakers play
+  recorded against what's shown, 50 pictures a second): the picture 29-35 ms after its sound on PulseAudio, at
+  most 24 on PipeWire, at least 595 of 600 pictures shown. 1080p60 across the whole window is 40 a second here, as
+  the server draws without a graphics card (that's 1.3 of the window's 1.5 processors; ours is a quarter of one). With
+  it open, 150 MB and 40-65 MB for the decoder. Not tried: real speakers, Bluetooth, and Windows' sound (B6).

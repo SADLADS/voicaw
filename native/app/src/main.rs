@@ -33,6 +33,8 @@ fn open_window(cx: &mut App) {
     let bounds = Bounds::centered(None, wanted.min(&room), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        // A video goes on smoothly while another window's used, and nothing's drawn without a reason anyway.
+        inactive_frame_interval: None,
         titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
         ..Default::default()
     };

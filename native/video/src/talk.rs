@@ -17,10 +17,14 @@ pub struct Open {
     pub graphics_card: bool,
 }
 
-/// Then these, a [`Answer`] for each [`Request::Piece`] only.
+/// Then these. The first two get an [`Answer`].
 #[derive(Serialize, Deserialize)]
 pub enum Request {
-    Piece,
+    /// The next one, leaving out some of those from before this time.
+    Picture {
+        from: Duration,
+    },
+    Sound,
     Seek(Duration),
     /// Pictures from now on at most this big.
     Fit(Size),
@@ -28,11 +32,20 @@ pub enum Request {
 
 #[derive(Serialize, Deserialize)]
 pub enum Answer {
-    Need { at: u64, length: u32 },
+    Need {
+        at: u64,
+        length: u32,
+    },
     Opened(About),
     Unreadable,
-    Picture { at: Duration, size: Size },
-    Sound { at: Duration },
+    Picture {
+        at: Duration,
+        size: Size,
+    },
+    Sound {
+        at: Duration,
+    },
+    /// Of the pictures or the sound, whichever was asked for.
     End,
 }
 

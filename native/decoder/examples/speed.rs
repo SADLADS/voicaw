@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use voicaw_video::{Piece, Size, Video};
+use voicaw_video::{Size, Video};
 
 #[allow(clippy::print_stdout)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -19,20 +19,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     video.fit(Size { width, height: width })?;
     let (mut pictures, mut slowest) = (0, Duration::ZERO);
     let mut last = Instant::now();
-    loop {
-        match video.piece()? {
-            Piece::Picture { .. } => {
-                if pictures == 0 {
-                    println!("first picture after {:?}", began.elapsed());
-                } else {
-                    slowest = slowest.max(last.elapsed());
-                }
-                pictures += 1;
-                last = Instant::now();
-            }
-            Piece::Sound { .. } => {}
-            Piece::End => break,
+    while video.picture(Duration::ZERO)?.is_some() {
+        if pictures == 0 {
+            println!("first picture after {:?}", began.elapsed());
+        } else {
+            slowest = slowest.max(last.elapsed());
         }
+        pictures += 1;
+        last = Instant::now();
     }
     println!(
         "{pictures} pictures, {:.0} a second",
@@ -41,7 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("slowest {slowest:?}");
     let sought = Instant::now();
     video.seek(Duration::from_secs(3))?;
-    while !matches!(video.piece()?, Piece::Picture { .. } | Piece::End) {}
+    video.picture(Duration::ZERO)?;
     println!("went to 3 s in {:?}", sought.elapsed());
     #[cfg(target_os = "linux")]
     {

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use voicaw_video::{Error, Piece, Size, Video};
+use voicaw_video::{Error, Picture, Size, Sound, Video};
 
 const DECODER: &str = env!("CARGO_BIN_EXE_voicaw-decoder");
 
@@ -20,16 +20,12 @@ fn open(name: &str, graphics_card: bool) -> Video<Cursor<Vec<u8>>> {
     Video::open(Path::new(DECODER), Cursor::new(sample(name)), graphics_card).unwrap()
 }
 
-struct Picture {
-    at: Duration,
-    size: Size,
-    pixels: Vec<u8>,
-}
+struct Shown(Picture);
 
-impl Picture {
+impl Shown {
     fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
-        let at = (y * self.size.width + x) as usize * 4;
-        self.pixels[at..at + 3].try_into().unwrap()
+        let at = (y * self.0.size.width + x) as usize * 4;
+        self.0.pixels[at..at + 3].try_into().unwrap()
     }
 
     fn is_red(&self, x: u32, y: u32) -> bool {
@@ -39,32 +35,26 @@ impl Picture {
 
     /// Which picture it is, from the middle's brightness.
     fn number(&self) -> usize {
-        let [blue, green, red] = self.pixel(self.size.width * 5 / 8, self.size.height * 5 / 8);
+        let [blue, green, red] = self.pixel(self.0.size.width * 5 / 8, self.0.size.height * 5 / 8);
         assert!(blue.abs_diff(green) < 6 && green.abs_diff(red) < 6, "{blue} {green} {red}");
         (usize::from(green) + 4) / 8 - 1
     }
 }
 
 /// All that's left: the pictures, and the sound with when it starts.
-fn rest(video: &mut Video<impl Read + Seek>) -> (Vec<Picture>, Option<Duration>, Vec<[f32; 2]>) {
-    let (mut pictures, mut start, mut sound) = (Vec::new(), None, Vec::new());
-    loop {
-        match video.piece().unwrap() {
-            Piece::Picture { at, size, pixels } => pictures.push(Picture { at, size, pixels }),
-            Piece::Sound { at, samples } => {
-                start.get_or_insert(at);
-                let numbers =
-                    samples.as_chunks::<4>().0.iter().map(|bytes| f32::from_le_bytes(*bytes));
-                let numbers: Vec<_> = numbers.collect();
-                sound.extend(numbers.as_chunks::<2>().0);
-            }
-            Piece::End => return (pictures, start, sound),
-        }
+fn rest(video: &mut Video<impl Read + Seek>) -> (Vec<Shown>, Option<Duration>, Vec<[f32; 2]>) {
+    let pictures =
+        std::iter::from_fn(|| video.picture(Duration::ZERO).unwrap()).map(Shown).collect();
+    let (mut start, mut sound) = (None, Vec::new());
+    while let Some(Sound { at, samples }) = video.sound().unwrap() {
+        start.get_or_insert(at);
+        sound.extend(samples);
     }
+    (pictures, start, sound)
 }
 
-fn numbers(pictures: &[Picture]) -> Vec<usize> {
-    pictures.iter().map(Picture::number).collect()
+fn numbers(pictures: &[Shown]) -> Vec<usize> {
+    pictures.iter().map(Shown::number).collect()
 }
 
 /// When the tone begins, in seconds.
@@ -91,13 +81,13 @@ fn plays_every_kind_of_video() {
         let (pictures, start, sound) = rest(&mut video);
         assert_eq!(numbers(&pictures), (0..30).collect::<Vec<_>>(), "{name}");
         for (i, picture) in pictures.iter().enumerate() {
-            let late = picture.at.as_secs_f64() - i as f64 / 25.;
+            let late = picture.0.at.as_secs_f64() - i as f64 / 25.;
             assert!(late.abs() < 0.004, "{name}, picture {i}: {late}");
             assert!(picture.is_red(40, 20) && !picture.is_red(90, 20) && !picture.is_red(40, 50));
         }
         let tone = tone(start, &sound);
         assert!((tone - 0.5).abs() < 0.01, "{name}: the tone at {tone}");
-        assert_eq!(video.piece().unwrap(), Piece::End);
+        assert_eq!((video.picture(Duration::ZERO).unwrap(), video.sound().unwrap()), (None, None));
     }
 }
 
@@ -142,7 +132,8 @@ fn goes_to_any_time() {
         // In the middle of playing.
         video.seek(Duration::ZERO).unwrap();
         for _ in 0..5 {
-            video.piece().unwrap();
+            video.picture(Duration::ZERO).unwrap();
+            video.sound().unwrap();
         }
         video.seek(Duration::from_millis(610)).unwrap();
         assert_eq!(rest(&mut video).0[0].number(), 15, "{name}");
@@ -157,13 +148,13 @@ fn turns_what_a_phone_filmed() {
         let upright = Size { width: 180, height: 320 };
         assert_eq!(video.about().picture, Some(upright));
         let (pictures, ..) = rest(&mut video);
-        assert_eq!(pictures[7].size, upright);
+        assert_eq!(pictures[7].0.size, upright);
         assert_eq!(numbers(&pictures), (0..30).collect::<Vec<_>>());
         assert!(pictures[7].is_red(x, y), "{name}: {:?}", pictures[7].pixel(x, y));
         video.fit(Size { width: 90, height: 200 }).unwrap();
         video.seek(Duration::ZERO).unwrap();
         let (pictures, ..) = rest(&mut video);
-        assert_eq!(pictures[0].size, Size { width: 90, height: 160 });
+        assert_eq!(pictures[0].0.size, Size { width: 90, height: 160 });
         assert!(pictures[0].is_red(x / 2, y / 2));
     }
 }
@@ -173,7 +164,7 @@ fn pixels_needn_t_be_square() {
     let mut video = open("narrow.mp4", false);
     assert_eq!(video.about().picture, Some(Size { width: 240, height: 180 }));
     let (pictures, ..) = rest(&mut video);
-    assert_eq!(pictures[0].size, Size { width: 240, height: 180 });
+    assert_eq!(pictures[0].0.size, Size { width: 240, height: 180 });
     assert!(pictures[0].is_red(30, 20) && !pictures[0].is_red(70, 20));
 }
 
@@ -189,7 +180,7 @@ fn the_graphics_card_makes_no_difference() {
                 let (pictures, ..) = rest(&mut video);
                 let all: Vec<_> = (first..30).collect();
                 assert_eq!(numbers(&pictures), all, "{name} {graphics_card} from {to} ms");
-                assert_eq!(pictures[0].size, Size { width: 640, height: 360 });
+                assert_eq!(pictures[0].0.size, Size { width: 640, height: 360 });
                 assert!(pictures[0].is_red(80, 40));
             }
         }
@@ -243,9 +234,9 @@ fn long_sound() -> Vec<u8> {
     file
 }
 
-fn second(piece: &Piece) -> (Duration, f32) {
-    let Piece::Sound { at, samples } = piece else { panic!("{piece:?}") };
-    (*at, f32::from_le_bytes(samples[..4].try_into().unwrap()) * 32_768. / 100.)
+fn second(sound: Option<Sound>) -> (Duration, f32) {
+    let Sound { at, samples } = sound.unwrap();
+    (at, samples[0][0] * 32_768. / 100.)
 }
 
 #[test]
@@ -256,12 +247,13 @@ fn reads_only_what_it_plays() {
     let download = Download { file: Cursor::new(file), read: read.clone(), ends };
     let mut video = Video::open(Path::new(DECODER), download, false).unwrap();
     assert_eq!(video.about().length, Some(Duration::from_secs(100)));
+    assert!(read.get() <= 256 << 10, "{} read to open it", read.get());
     for to in [70, 20, 85] {
         video.seek(Duration::from_secs(to)).unwrap();
         // Only the last counts.
         video.seek(Duration::from_secs(to + 1)).unwrap();
         for _ in 0..3 {
-            let (at, second) = second(&video.piece().unwrap());
+            let (at, second) = second(video.sound().unwrap());
             assert_eq!(at.as_secs(), to + 1);
             assert_eq!(second, at.as_secs() as f32);
         }
@@ -269,7 +261,7 @@ fn reads_only_what_it_plays() {
     assert!(read.get() < 3 << 20, "{} read", read.get());
     // The download's fault, not the file's.
     video.seek(Duration::from_secs(95)).unwrap();
-    assert!(matches!(video.piece(), Err(Error::File(_))));
+    assert!(matches!(video.sound(), Err(Error::File(_))));
 
     let download = Download { file: Cursor::new(long_sound()), read, ends: 0 };
     assert!(matches!(Video::open(Path::new(DECODER), download, false), Err(Error::File(_))));
@@ -301,7 +293,8 @@ fn a_damaged_one_plays_on_or_ends() {
         damaged[from..].iter_mut().step_by(97).take(20).for_each(|byte| *byte ^= 0x5a);
         let started = Instant::now();
         if let Ok(mut video) = Video::open(Path::new(DECODER), Cursor::new(damaged), false) {
-            while matches!(video.piece(), Ok(Piece::Picture { .. } | Piece::Sound { .. })) {}
+            while matches!(video.picture(Duration::ZERO), Ok(Some(_))) {}
+            while matches!(video.sound(), Ok(Some(_))) {}
         }
         assert!(started.elapsed() < Duration::from_secs(5), "damaged from {from}");
     }
@@ -311,7 +304,7 @@ fn a_damaged_one_plays_on_or_ends() {
 fn can_be_stopped_from_elsewhere() {
     let mut video = open("h264.mp4", false);
     video.stopper().stop();
-    assert!(matches!(video.piece(), Err(Error::Stopped(_))));
+    assert!(matches!(video.picture(Duration::ZERO), Err(Error::Stopped(_))));
 }
 
 #[test]
@@ -321,4 +314,19 @@ fn hdr_fits_an_ordinary_screen() {
     assert!(grey.is_sorted_by(|dark, bright| dark + 10 < *bright), "{grey:?}");
     // White isn't dim, and what's brighter still is.
     assert!(grey[0] == 0 && grey[4] > 160 && grey[5] < 230, "{grey:?}");
+}
+
+#[test]
+fn leaves_out_what_s_late() {
+    let mut video = open("h264.mp4", false);
+    assert_eq!(Shown(video.picture(Duration::ZERO).unwrap().unwrap()).number(), 0);
+    assert_eq!(Shown(video.picture(Duration::from_millis(200)).unwrap().unwrap()).number(), 5);
+    // Not so many that nothing's shown any more.
+    assert_eq!(Shown(video.picture(Duration::from_secs(9)).unwrap().unwrap()).number(), 16);
+    // The sound's all there.
+    let mut sound = 0;
+    while let Some(piece) = video.sound().unwrap() {
+        sound += piece.samples.len();
+    }
+    assert!(sound > 48_000);
 }

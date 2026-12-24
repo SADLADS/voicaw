@@ -10,7 +10,7 @@ use rsmpeg::avformat::AVStreamRef;
 use rsmpeg::avutil::{AVDictionary, AVFrame, AVHWDeviceContext};
 use rsmpeg::error::RsmpegError;
 use rsmpeg::ffi;
-use voicaw_video::{Piece, Size};
+use voicaw_video::{Picture, Size};
 
 use crate::bright::Bright;
 use crate::source::{Time, duration, time};
@@ -57,6 +57,8 @@ pub struct Pictures {
     before: Option<(Time, AVFrame)>,
     waiting: VecDeque<(Time, AVFrame)>,
     shown: Option<Time>,
+    /// Since then, for being late.
+    left_out: usize,
     /// The last one's, for one that doesn't say when it is.
     last: Time,
 }
@@ -88,6 +90,7 @@ impl Pictures {
             before: None,
             waiting: VecDeque::new(),
             shown: None,
+            left_out: 0,
             last: 0,
         })
     }
@@ -141,16 +144,24 @@ impl Pictures {
     }
 
     /// The next one, if there's one before more has to be read.
-    pub fn piece(&mut self, start: Time) -> Result<Option<Piece>, NoGraphicsCard> {
+    /// It leaves out a few from before `from`.
+    pub fn piece(&mut self, start: Time, from: Time) -> Result<Option<Picture>, NoGraphicsCard> {
+        // Some are shown, however late.
+        const MOST: usize = 10;
         while let Some((at, frame)) = self.next(start)? {
             // After changing decoders, those that were shown come again.
             if self.shown.is_some_and(|shown| at <= shown) {
                 continue;
             }
+            if at < from && self.left_out < MOST {
+                self.left_out += 1;
+                continue;
+            }
             match self.make(&frame) {
                 Some((size, pixels)) => {
                     self.shown = Some(at);
-                    return Ok(Some(Piece::Picture { at: duration(at), size, pixels }));
+                    self.left_out = 0;
+                    return Ok(Some(Picture { at: duration(at), size, pixels }));
                 }
                 None if self.graphics_card => return Err(NoGraphicsCard),
                 None => {}

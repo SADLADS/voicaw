@@ -12,10 +12,9 @@ use gpui::{
     Bounds, Context, Corners, PinchEvent, Pixels, Point, Render, RenderImage, ScrollEvent, Window,
     canvas, div, fill, point, prelude::*, px, size, white,
 };
-use image::{Frame, RgbaImage};
 use voicaw_pdf::Part;
 
-use crate::bench;
+use crate::{bench, ui};
 pub use drawer::Drawer;
 use drawer::{Drawn, PATIENCE};
 use layout::{Area, Layout, Spot};
@@ -134,13 +133,12 @@ impl PdfPages {
     fn add(&mut self, drawn: Drawn, cx: &mut Context<Self>) {
         let Drawn { part, pixels } = drawn;
         // Drawn by us, so always as big as it says.
-        let image = pixels
-            .and_then(|pixels| RgbaImage::from_raw(part.width.into(), part.height.into(), pixels));
+        let image =
+            pixels.and_then(|pixels| ui::image(pixels, part.width.into(), part.height.into()));
         match image {
             // Zoomed since: no use any more.
             Some(_) if part.scale != self.layout.scale => {}
             Some(image) => {
-                let image = Arc::new(RenderImage::new([Frame::new(image)]));
                 self.pictures.push(Picture { part, image });
             }
             None => self.broken.push(part.page),

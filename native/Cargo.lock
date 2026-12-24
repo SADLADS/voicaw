@@ -7016,6 +7016,8 @@ dependencies = [
  "unicode-segmentation",
  "voicaw-client",
  "voicaw-pdf",
+ "voicaw-sound",
+ "voicaw-video",
 ]
 
 [[package]]

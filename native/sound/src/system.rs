@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, ErrorKind, StreamConfig};
+use cpal::{BufferSize, ErrorKind, OutputCallbackInfo, StreamConfig};
 
 use crate::devices::{Device, Devices, Error, Hear, Host, Play, Stream};
 use crate::{RATE, locked};
@@ -122,10 +122,12 @@ impl Host for System {
         let (play, over) = (call.clone(), call.clone());
         let stream = device.build_output_stream(
             config(2),
-            move |samples: &mut [f32], _| {
+            move |samples: &mut [f32], about: &OutputCallbackInfo| {
+                let times = about.timestamp();
+                let delay = times.playback.duration_since(times.callback);
                 samples.fill(0.);
                 if let Some(play) = locked(&play).as_mut() {
-                    play(samples.as_chunks_mut().0);
+                    play(samples.as_chunks_mut().0, delay);
                 }
             },
             move |error| {

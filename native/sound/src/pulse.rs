@@ -4,7 +4,11 @@
 use std::ffi::CString;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::{env, fs};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::time::Duration;
+use std::{env, fs, thread};
 
 use futures_executor::block_on;
 use pulseaudio::protocol::stream::{BufferAttr, StreamFlags};
@@ -12,7 +16,7 @@ use pulseaudio::protocol::{
     ChannelMap, ChannelPosition, PlaybackStreamParams, Prop, Props, PulseError, RecordStreamParams,
     SampleFormat, SampleSpec,
 };
-use pulseaudio::{AsPlaybackSource, Client, ClientError};
+use pulseaudio::{AsPlaybackSource, Client, ClientError, PlaybackStream};
 
 use crate::devices::{Device, Devices, Error, Hear, Host, Play, Stream};
 use crate::{FRAME, RATE};
@@ -154,11 +158,14 @@ impl Host for Pulse {
         let sinks = block_on(self.0.list_sinks())?;
         let sink_name = chosen(device, sinks.iter().map(|sink| &sink.name));
         let mut samples = Vec::new();
+        // In millionths of a second.
+        let delay = Arc::new(AtomicU64::new(u64::from(PLAYED_AHEAD) * 10_000));
+        let now = delay.clone();
         let source = move |bytes: &mut [u8]| {
             let (wanted, _) = bytes.as_chunks_mut::<SAMPLE>();
             samples.clear();
             samples.resize(wanted.len() / 2, [0.; 2]);
-            play(&mut samples);
+            play(&mut samples, Duration::from_micros(now.load(Ordering::Relaxed)));
             for (bytes, sample) in wanted.iter_mut().zip(samples.as_flattened()) {
                 *bytes = sample.to_le_bytes();
             }
@@ -183,11 +190,40 @@ impl Host for Pulse {
             },
             source.as_playback_source(),
         ))?;
-        Ok(Box::new(stream))
+        Ok(Box::new(Playing::new(stream, delay)))
     }
 
     fn is_there(&self) -> bool {
         block_on(self.0.server_info()).is_ok()
+    }
+}
+
+/// What's playing, asked now and then how long its sound takes: it changes when it's moved to other speakers.
+struct Playing {
+    _stream: PlaybackStream,
+    /// Ends the asking when it's dropped.
+    _asking: Sender<()>,
+}
+
+const ASKED_EVERY: Duration = Duration::from_secs(1);
+
+impl Playing {
+    fn new(stream: PlaybackStream, delay: Arc<AtomicU64>) -> Self {
+        let (asking, over) = channel();
+        let asked = stream.clone();
+        let ask = move || {
+            while let Ok(about) = block_on(asked.timing_info()) {
+                let waiting = (about.write_offset - about.read_offset).max(0) as u64;
+                let waiting = waiting * 1_000_000 / (u64::from(RATE) * 2 * SAMPLE as u64);
+                delay.store(about.sink_usec + waiting, Ordering::Relaxed);
+                if over.recv_timeout(ASKED_EVERY) != Err(RecvTimeoutError::Timeout) {
+                    return;
+                }
+            }
+        };
+        // Without it the delay's a guess, which is no reason not to play.
+        let _ = thread::Builder::new().name("sound's delay".into()).spawn(ask);
+        Self { _stream: stream, _asking: asking }
     }
 }
 

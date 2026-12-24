@@ -7,9 +7,9 @@ use rsmpeg::avformat::AVStreamRef;
 use rsmpeg::avutil::{AVChannelLayout, AVFrame};
 use rsmpeg::ffi;
 use rsmpeg::swresample::SwrContext;
-use voicaw_video::{CHANNELS, Piece, RATE};
+use voicaw_video::RATE;
 
-use crate::source::{Time, duration, time};
+use crate::source::{Time, time};
 
 pub struct Sound {
     pub index: usize,
@@ -23,6 +23,8 @@ pub struct Sound {
     next: Time,
 }
 
+/// Left and right.
+const CHANNELS: usize = 2;
 const SAMPLE: usize = size_of::<f32>() * CHANNELS;
 
 impl Sound {
@@ -48,7 +50,12 @@ impl Sound {
     }
 
     /// `None` at the end. What's damaged is left out.
-    pub fn give(&mut self, packet: Option<&AVPacket>, start: Time, ready: &mut VecDeque<Piece>) {
+    pub fn give(
+        &mut self,
+        packet: Option<&AVPacket>,
+        start: Time,
+        ready: &mut VecDeque<(Time, Vec<u8>)>,
+    ) {
         let _ = self.decoder.send_packet(packet);
         while let Ok(frame) = self.decoder.receive_frame() {
             let at = time(frame.best_effort_timestamp, self.clock);
@@ -62,7 +69,7 @@ impl Sound {
                     continue;
                 }
                 samples.drain(..early);
-                ready.push_back(Piece::Sound { at: duration(at.max(self.from)), samples });
+                ready.push_back((at.max(self.from), samples));
             }
         }
     }

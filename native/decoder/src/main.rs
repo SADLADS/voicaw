@@ -17,7 +17,7 @@ use std::time::Duration;
 use rsmpeg::ffi;
 use voicaw_helper::limit_memory;
 use voicaw_video::talk::{Answer, Open, Request};
-use voicaw_video::{About, Piece};
+use voicaw_video::{About, Picture};
 
 use file::App;
 use source::Source;
@@ -49,13 +49,16 @@ fn run() -> io::Result<()> {
     app.say(&Answer::Opened(About { picture, sound, length }), &[])?;
     loop {
         match app.hear() {
-            Ok(Request::Piece) => match app.timed(|| source.piece())? {
-                Piece::Picture { at, size, pixels } => {
+            Ok(Request::Picture { from }) => match app.timed(|| source.picture(from))? {
+                Some(Picture { at, size, pixels }) => {
                     app.say(&Answer::Picture { at, size }, &pixels)?;
                     source.done_with(pixels);
                 }
-                Piece::Sound { at, samples } => app.say(&Answer::Sound { at }, &samples)?,
-                Piece::End => app.say(&Answer::End, &[])?,
+                None => app.say(&Answer::End, &[])?,
+            },
+            Ok(Request::Sound) => match app.timed(|| source.sound())? {
+                Some((at, samples)) => app.say(&Answer::Sound { at }, &samples)?,
+                None => app.say(&Answer::End, &[])?,
             },
             Ok(Request::Seek(to)) => source.seek(to),
             Ok(Request::Fit(most)) => source.fit(most),

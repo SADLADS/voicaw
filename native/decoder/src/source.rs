@@ -6,9 +6,10 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avformat::{AVFormatContextInput, AVIOContextContainer};
 use rsmpeg::ffi;
-use voicaw_video::{About, Piece, Size};
+use voicaw_video::{About, Picture, Size};
 
 use crate::file::App;
 use crate::picture::{NoGraphicsCard, Pictures};
@@ -21,6 +22,22 @@ pub fn duration(time: Time) -> Duration {
     Duration::from_micros(time.max(0) as u64)
 }
 
+#[derive(Default)]
+struct Waiting {
+    pictures: VecDeque<AVPacket>,
+    sound: VecDeque<AVPacket>,
+    size: usize,
+}
+
+/// Files keep sound beside its pictures; one that doesn't isn't worth more memory than this.
+const MOST_WAITING: usize = 256 << 20;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Pictures,
+    Sound,
+}
+
 pub struct Source {
     file: AVFormatContextInput,
     /// When it says it starts, which needn't be 0.
@@ -29,10 +46,16 @@ pub struct Source {
     length: Option<Time>,
     pictures: Option<Pictures>,
     sound: Option<Sound>,
-    ready: VecDeque<Piece>,
+    /// Sound that's decoded.
+    ready: VecDeque<(Time, Vec<u8>)>,
+    /// What was read while looking for the other, still to be decoded: that's far smaller.
+    waiting: Waiting,
     /// Where to go before the next.
     wanted: Option<Duration>,
+    /// All of the file's been read, and all of each decoded.
     ended: bool,
+    pictures_done: bool,
+    sound_done: bool,
 }
 
 /// The time of something in the file, by the clock of the part it's in.
@@ -69,8 +92,11 @@ impl Source {
             pictures,
             sound,
             ready: VecDeque::new(),
+            waiting: Waiting::default(),
             wanted: None,
             ended: false,
+            pictures_done: false,
+            sound_done: false,
         })
     }
 
@@ -95,48 +121,91 @@ impl Source {
         }
     }
 
-    pub fn piece(&mut self) -> io::Result<Piece> {
-        if let Some(wanted) = self.wanted.take() {
-            self.find(wanted)?;
-        }
-        loop {
-            if let Some(ready) = self.ready.pop_front() {
-                return Ok(ready);
+    pub fn picture(&mut self, from: Duration) -> io::Result<Option<Picture>> {
+        self.go_where_wanted()?;
+        let from = from.as_micros().try_into().unwrap_or(Time::MAX);
+        while let Some(pictures) = &mut self.pictures {
+            match pictures.piece(self.start, from) {
+                Ok(Some(picture)) => return Ok(Some(picture)),
+                Ok(None) if !self.read(Kind::Pictures)? => break,
+                Ok(None) => {}
+                Err(NoGraphicsCard) => self.resume()?,
             }
-            // One at a time, as each can be tens of MB.
-            if let Some(pictures) = &mut self.pictures {
-                match pictures.piece(self.start) {
-                    Ok(Some(picture)) => return Ok(picture),
-                    Ok(None) => {}
-                    Err(NoGraphicsCard) => {
-                        self.resume()?;
-                        continue;
-                    }
-                }
+        }
+        Ok(None)
+    }
+
+    pub fn sound(&mut self) -> io::Result<Option<(Duration, Vec<u8>)>> {
+        self.go_where_wanted()?;
+        loop {
+            if let Some((at, samples)) = self.ready.pop_front() {
+                return Ok(Some((duration(at), samples)));
+            }
+            if self.sound.is_none() || !self.read(Kind::Sound)? {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// Hands the next piece of this kind to what decodes it. False after the last.
+    fn read(&mut self, kind: Kind) -> io::Result<bool> {
+        let packet = self.packet(kind)?;
+        let done = match kind {
+            Kind::Pictures => &mut self.pictures_done,
+            Kind::Sound => &mut self.sound_done,
+        };
+        if *done {
+            return Ok(false);
+        }
+        *done = packet.is_none();
+        match (kind, &mut self.pictures, &mut self.sound) {
+            (Kind::Pictures, Some(pictures), _) => pictures.give(packet.as_ref()),
+            (Kind::Sound, _, Some(sound)) => {
+                sound.give(packet.as_ref(), self.start, &mut self.ready)
+            }
+            _ => {}
+        }
+        Ok(true)
+    }
+
+    fn packet(&mut self, kind: Kind) -> io::Result<Option<AVPacket>> {
+        loop {
+            let waiting = match kind {
+                Kind::Pictures => &mut self.waiting.pictures,
+                Kind::Sound => &mut self.waiting.sound,
+            };
+            if let Some(packet) = waiting.pop_front() {
+                self.waiting.size -= packet.size as usize;
+                return Ok(Some(packet));
             }
             if self.ended {
-                return Ok(Piece::End);
+                return Ok(None);
             }
-            self.read()?;
+            let Some(packet) = self.file.read_packet().map_err(io::Error::other)? else {
+                self.ended = true;
+                continue;
+            };
+            let index = Some(packet.stream_index as usize);
+            let size = packet.size as usize;
+            if index == self.pictures.as_ref().map(|it| it.index) {
+                self.waiting.pictures.push_back(packet);
+            } else if index == self.sound.as_ref().map(|it| it.index) {
+                self.waiting.sound.push_back(packet);
+            } else {
+                continue;
+            }
+            self.waiting.size += size;
+            if self.waiting.size > MOST_WAITING {
+                return Err(io::ErrorKind::OutOfMemory.into());
+            }
         }
     }
 
-    /// Hands the next piece of the file to what it's for.
-    fn read(&mut self) -> io::Result<()> {
-        let packet = self.file.read_packet().map_err(io::Error::other)?;
-        self.ended = packet.is_none();
-        let index = packet.as_ref().map(|packet| packet.stream_index as usize);
-        let is_for = |stream: usize| index.is_none_or(|index| index == stream);
-        if let Some(pictures) = self.pictures.as_mut().filter(|it| is_for(it.index)) {
-            pictures.give(packet.as_ref());
-        }
-        if let Some(sound) = self.sound.as_mut().filter(|it| is_for(it.index)) {
-            sound.give(packet.as_ref(), self.start, &mut self.ready);
-        }
-        Ok(())
+    fn go_where_wanted(&mut self) -> io::Result<()> {
+        self.wanted.take().map_or(Ok(()), |wanted| self.find(wanted))
     }
 
-    /// The next piece is from this time.
+    /// What comes next is from this time.
     pub fn seek(&mut self, to: Duration) {
         self.wanted = Some(to);
     }
@@ -168,13 +237,11 @@ impl Source {
 
     /// Whether what's to be shown first was found. None if the graphics card can't.
     fn found(&mut self) -> io::Result<Option<bool>> {
-        /// Of sound, with no pictures: there are none here.
-        const ENOUGH: usize = 1000;
         while let Some(pictures) = &mut self.pictures {
             match pictures.found(self.start) {
                 Ok(Some(found)) => return Ok(Some(found)),
-                Ok(None) if self.ended || self.ready.len() > ENOUGH => break,
-                Ok(None) => self.read()?,
+                Ok(None) if !self.read(Kind::Pictures)? => break,
+                Ok(None) => {}
                 Err(NoGraphicsCard) => return Ok(None),
             }
         }
@@ -220,7 +287,10 @@ impl Source {
             // Nothing that early: from the start.
             .or_else(|_| self.file.seek(index as i32, 0, back))
             .map_err(io::Error::other)?;
+        self.waiting = Waiting::default();
         self.ended = false;
+        self.pictures_done = false;
+        self.sound_done = false;
         Ok(())
     }
 }
@@ -237,7 +307,12 @@ fn open(mut from: AVIOContextContainer) -> Option<AVFormatContextInput> {
     // it reads from is kept with it.
     unsafe {
         let mut file = ffi::avformat_alloc_context();
-        file.as_mut()?.pb = from_there;
+        let told = file.as_mut()?;
+        told.pb = from_there;
+        // How much of a file that says less to look at. All of it's downloaded before anything plays, and
+        // it would be 5 s; and for a WAV some MB, to see if it isn't surround sound after all.
+        told.max_analyze_duration = 500_000;
+        told.max_probe_packets = 1;
         let nothing = std::ptr::null_mut();
         if ffi::avformat_open_input(&raw mut file, std::ptr::null(), std::ptr::null(), nothing) < 0
         {

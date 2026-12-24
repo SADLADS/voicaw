@@ -2,6 +2,7 @@
 //! why. The file stays here: the decoder asks for the parts it needs, so a video plays while it downloads,
 //! and only what's played is downloaded.
 
+mod player;
 pub mod talk;
 
 use std::fmt;
@@ -9,14 +10,14 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::Duration;
 
+pub use player::{Failed, Fill, Player, Speakers, Status};
 use serde::{Deserialize, Serialize};
 use talk::{Answer, Bytes, Open, Request};
 use voicaw_helper::Helper;
 pub use voicaw_helper::Stopper;
 
-/// Sound always comes like this: samples a second, for the left and the right in turn.
+/// Samples a second, always.
 pub const RATE: u32 = 48_000;
-pub const CHANNELS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Size {
@@ -53,22 +54,19 @@ pub struct About {
     pub length: Option<Duration>,
 }
 
-/// Something to show or play, in the order they're in the file: sound can be a little before or after the
-/// pictures it goes with.
 #[derive(Debug, PartialEq)]
-pub enum Piece {
+pub struct Picture {
+    pub at: Duration,
+    pub size: Size,
     /// Rows from the top, each pixel blue, green, red and 255.
-    Picture {
-        at: Duration,
-        size: Size,
-        pixels: Vec<u8>,
-    },
-    /// Little-endian `f32`s.
-    Sound {
-        at: Duration,
-        samples: Vec<u8>,
-    },
-    End,
+    pub pixels: Vec<u8>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Sound {
+    pub at: Duration,
+    /// Left and right, [`RATE`] a second.
+    pub samples: Vec<[f32; 2]>,
 }
 
 #[derive(Debug)]
@@ -118,18 +116,33 @@ impl<File: Read + Seek> Video<File> {
         &self.about
     }
 
-    pub fn piece(&mut self) -> Result<Piece, Error> {
-        self.say(&Request::Piece)?;
-        match answer(&mut self.helper, &mut self.file)? {
+    /// The next one, or None after the last. Whoever can't keep up asks for those `from` some time: a few
+    /// from before it are left out, which saves making them.
+    pub fn picture(&mut self, from: Duration) -> Result<Option<Picture>, Error> {
+        match self.ask(&Request::Picture { from })? {
             (Answer::Picture { at, size }, pixels) => {
                 let length = u64::from(size.width) * u64::from(size.height) * 4;
                 if pixels.len() as u64 != length {
                     return Err(out_of_turn());
                 }
-                Ok(Piece::Picture { at, size, pixels })
+                Ok(Some(Picture { at, size, pixels }))
             }
-            (Answer::Sound { at }, samples) => Ok(Piece::Sound { at, samples }),
-            (Answer::End, _) => Ok(Piece::End),
+            (Answer::End, _) => Ok(None),
+            _ => Err(out_of_turn()),
+        }
+    }
+
+    /// The next of it, however far the pictures are, or None after the last.
+    pub fn sound(&mut self) -> Result<Option<Sound>, Error> {
+        match self.ask(&Request::Sound)? {
+            (Answer::Sound { at }, samples) => {
+                let numbers = samples.as_chunks::<8>().0.iter();
+                let samples = numbers.map(|[a, b, c, d, e, f, g, h]| {
+                    [f32::from_le_bytes([*a, *b, *c, *d]), f32::from_le_bytes([*e, *f, *g, *h])]
+                });
+                Ok(Some(Sound { at, samples: samples.collect() }))
+            }
+            (Answer::End, _) => Ok(None),
             _ => Err(out_of_turn()),
         }
     }
@@ -152,6 +165,11 @@ impl<File: Read + Seek> Video<File> {
 
     pub fn process(&self) -> u32 {
         self.helper.id()
+    }
+
+    fn ask(&mut self, request: &Request) -> Result<(Answer, Vec<u8>), Error> {
+        self.say(request)?;
+        answer(&mut self.helper, &mut self.file)
     }
 
     fn say(&mut self, request: &Request) -> Result<(), Error> {

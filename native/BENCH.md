@@ -36,3 +36,15 @@ Made by `bench.py` on the server (no graphics card), newest last. The commit is 
 - to a page far away in it (ms): 52, slowest 56
 - memory with it open (MB): 168, and 20 for drawing
 - program (MB): 56.4
+
+## 2026-12-24 · B3: videos (after 84d29836)
+
+- first frame (ms): 165
+- memory at rest (MB): 122
+- processor when idle (%): 0.8
+- a key to it showing (ms): 13, slowest 26
+- the same, 3,900 letters in (ms): 17, slowest 24
+- a 300-page PDF, from starting to its first page (ms): 222
+- to a page far away in it (ms): 52, slowest 56
+- memory with it open (MB): 165, and 20 for drawing
+- program (MB): 58.5

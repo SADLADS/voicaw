@@ -53,7 +53,7 @@ fn main() -> Result<()> {
     let playing = Playing::default();
     let speakers = Speakers::open(&sound, option("speakers"), &playing, {
         let position = position.clone();
-        move |samples| {
+        move |samples, _| {
             let from = position.fetch_add(samples.len(), Ordering::Relaxed);
             for (sample, played) in samples.iter_mut().zip(recording.iter().skip(from)) {
                 *sample = [*played; 2];

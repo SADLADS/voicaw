@@ -1,6 +1,11 @@
 //! The small pieces everything on screen is made of.
 
-use gpui::{HighlightStyle, Hsla, SharedString, StyledText, Svg, prelude::*, rgba, svg};
+use std::sync::Arc;
+
+use gpui::{
+    HighlightStyle, Hsla, RenderImage, SharedString, StyledText, Svg, prelude::*, rgba, svg,
+};
+use image::{Frame, RgbaImage};
 use voicaw_client::{emoji::emoji_ranges, theme::Colour};
 
 use crate::assets::EMOJI_FONT;
@@ -26,4 +31,11 @@ pub fn icon(path: &'static str) -> Svg {
 
 pub fn colour(colour: Colour) -> Hsla {
     rgba(colour.0).into()
+}
+
+/// Pixels for the screen: rows from the top, each blue, green, red and how solid it is. None if they aren't
+/// as many as that.
+pub fn image(pixels: Vec<u8>, width: u32, height: u32) -> Option<Arc<RenderImage>> {
+    let image = RgbaImage::from_raw(width, height, pixels)?;
+    Some(Arc::new(RenderImage::new([Frame::new(image)])))
 }

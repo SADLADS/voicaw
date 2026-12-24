@@ -8,3 +8,4 @@ pub mod pdf;
 pub mod rich_text;
 pub mod spelling;
 pub mod ui;
+pub mod video;

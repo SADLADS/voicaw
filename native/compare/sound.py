@@ -200,8 +200,10 @@ def tests(server):
     server.stop()
     check('says when the sound server is gone', 'lost' in process.communicate(timeout=30)[0])
 
-for kind in sys.argv[1:] or ['pulse', 'pipewire']:
-    run(kind)
-if failed:
-    sys.exit(f'{len(failed)} failed')
-print('All fine.')
+
+if __name__ == '__main__':
+    for kind in sys.argv[1:] or ['pulse', 'pipewire']:
+        run(kind)
+    if failed:
+        sys.exit(f'{len(failed)} failed')
+    print('All fine.')

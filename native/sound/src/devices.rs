@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::locked;
 #[cfg(target_os = "linux")]
@@ -52,8 +53,9 @@ impl std::error::Error for Error {}
 
 /// Takes what a microphone hears, in pieces of any length. Dropped when the stream ends.
 pub(crate) type Hear = Box<dyn FnMut(&[f32]) + Send>;
-/// Fills what the speakers play next (left and right). Dropped when the stream ends.
-pub(crate) type Play = Box<dyn FnMut(&mut [[f32; 2]]) + Send>;
+/// Fills what the speakers play next (left and right), given how long from now it's heard. Dropped when the
+/// stream ends.
+pub(crate) type Play = Box<dyn FnMut(&mut [[f32; 2]], Duration) + Send>;
 /// A stream, for as long as it's kept.
 pub(crate) type Stream = Box<dyn Send>;
 

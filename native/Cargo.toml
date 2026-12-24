@@ -16,6 +16,7 @@ deep_filter = { path = "patched/deep_filter" }
 voicaw-client = { path = "client" }
 voicaw-helper = { path = "helper" }
 voicaw-pdf = { path = "pdf" }
+voicaw-sound = { path = "sound" }
 voicaw-video = { path = "video" }
 voicaw-core = { path = "../client/core" }
 gpui = "=0.3.0"

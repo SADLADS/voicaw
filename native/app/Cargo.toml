@@ -30,6 +30,8 @@ image.workspace = true
 unicode-segmentation.workspace = true
 voicaw-client.workspace = true
 voicaw-pdf.workspace = true
+voicaw-sound.workspace = true
+voicaw-video.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
