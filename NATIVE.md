@@ -157,7 +157,7 @@ only processes you started, by PID.
   - [x] Shortcuts while another app is used, and holding a key for push to talk (`desktop/src/keyboard.rs`,
         `keys.rs`).
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
-  - [ ] Microphone, speakers and choosing devices (`sound/src/wasapi.rs`), and what one program or all but ours
+  - [x] Microphone, speakers and choosing devices (`sound/src/wasapi.rs`), and what one program or all but ours
         play, for sharing (`shared.rs`); on real Windows too (`sound/tests/others.rs`).
   - [ ] The pictures of a screen or a window (`native/screen`), without slowing it, and how long each takes.
   - [ ] LiveKit's library built into the program on Windows, sending such a picture and sound to a call.
