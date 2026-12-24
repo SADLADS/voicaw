@@ -9,7 +9,6 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-voicaw-client = { path = "client" }
 voicaw-core = { path = "../client/core" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }

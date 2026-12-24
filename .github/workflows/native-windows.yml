@@ -1,0 +1,42 @@
+# The native app (NATIVE.md) on Windows: built, tested, started and photographed, for looking at.
+# It releases and publishes nothing: read-only, no secrets, the files kept a few days as an
+# artifact. Releases are desktop-release.yml, from a tag.
+name: Native app on Windows
+
+on:
+  push:
+    branches: [native-app]
+    paths: ['native/**', 'client/core/**', '.github/workflows/native-windows.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
+      - run: cargo test --workspace --locked --release
+      - run: cargo build --workspace --locked --release
+      - name: Start it and take a picture
+        run: ./windows/try.ps1 -Out try
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: voicaw-native-windows
+          path: |
+            native/target/release/voicaw.exe
+            native/try
+          retention-days: 5

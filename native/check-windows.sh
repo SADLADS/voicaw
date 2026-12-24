@@ -1,0 +1,11 @@
+#!/bin/bash
+# Does the Windows code compile, and is clippy happy with it? Quick, in Docker, nothing that can be
+# run: the real .exe is built, tested and started by GitHub (.github/workflows/native-windows.yml).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+docker build -q -t voicaw-native-windows-check native/windows > /dev/null
+exec docker run --rm -u "$(id -u):$(id -g)" --cpus 3 --memory 6g -e HOME=/tmp \
+  -e CARGO_HOME="$HOME/.cargo" -e RUSTUP_HOME="$HOME/.rustup" -e CARGO_BUILD_JOBS=3 \
+  -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup:ro" -v "$PWD:$PWD" -w "$PWD/native" \
+  -e CARGO_TARGET_DIR="$PWD/native/target/windows" voicaw-native-windows-check \
+  "$HOME/.cargo/bin/cargo" clippy --workspace --locked --target x86_64-pc-windows-gnu -- -D warnings
