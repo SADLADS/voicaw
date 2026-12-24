@@ -30,6 +30,19 @@ def start(env):
     raise SystemExit(f"the app ended ({app.wait()}) before drawing anything")
 
 
+def from_tray(env):
+    """MB while it's only in the tray, and ms from starting it again to the window it then opens."""
+    app = subprocess.Popen([APP, "--hidden"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    time.sleep(2)
+    memory = memory_mb(app.pid)
+    began = time.monotonic()
+    subprocess.run([APP], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=True)
+    next(line for line in app.stdout if line.strip() == "bench first-frame")
+    took = (time.monotonic() - began) * 1000
+    stop(app)
+    return memory, took
+
+
 def memory_mb(pid):
     lines = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
     return next(int(l.split()[1]) for l in lines if l.startswith("Pss:")) / 1024
@@ -148,11 +161,14 @@ def measure(env):
     idle = (cpu_seconds(app.pid) - before) / 10 * 100
     memory = memory_mb(app.pid)
     stop(app)
+    tray_memory, tray_opened = from_tray(env)
     short, long = sorted(typing(env, "Hello ")), sorted(typing(env, LONG))
     opened, far, pdf_memory, drawing_memory = reading(env)
     return {
         "first frame (ms)": round(median(starts)),
         "memory at rest (MB)": round(memory),
+        "memory in the tray (MB)": round(tray_memory),
+        "opened from the tray (ms)": round(tray_opened),
         "processor when idle (%)": round(idle, 1),
         "a key to it showing (ms)": f"{median(short):.0f}, slowest {short[-1]:.0f}",
         "the same, 3,900 letters in (ms)": f"{median(long):.0f}, slowest {long[-1]:.0f}",
@@ -180,8 +196,10 @@ def main():
         time.sleep(1)
         if screen.poll() is not None:
             raise SystemExit(f"Xvfb couldn't start on {DISPLAY}: is it in use?")
-        env = {**os.environ, "DISPLAY": DISPLAY, "WAYLAND_DISPLAY": "", "VOICAW_BENCH": "1"}
-        results = measure(env)
+        # Beside one that's in use, and not in its folder.
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "DISPLAY": DISPLAY, "WAYLAND_DISPLAY": "", "VOICAW_BENCH": "1", "XDG_DATA_HOME": home}
+            results = measure(env)
     finally:
         screen.terminate()
         screen.wait()

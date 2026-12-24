@@ -18,7 +18,7 @@ use x11rb::{
     connection::Connection,
     cookie::{Cookie, VoidCookie},
     errors::ConnectionError,
-    properties::{WmHints, WmSizeHints},
+    properties::{WmHints, WmSizeHints, WmSizeHintsSpecification},
     protocol::{
         sync,
         xinput::{self, ConnectionExt as _},
@@ -265,6 +265,7 @@ pub struct X11WindowState {
     x_screen_index: usize,
     visual_id: u32,
     pub(crate) counter_id: sync::Counter,
+    placed_at: Option<(i32, i32)>,
     pub(crate) last_sync_counter: Option<sync::Int64>,
     bounds: Bounds<Pixels>,
     scale_factor: f32,
@@ -794,6 +795,14 @@ impl X11WindowState {
                     Some((f32::from(size.width) as i32, f32::from(size.height) as i32));
             }
             size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
+            // Voicaw: where it's asked to be, or the window manager chooses. That place is the window's own,
+            // without the frame the window manager puts around it.
+            let placed_at = (params.kind == WindowKind::Normal)
+                .then(|| (i32::from(bounds.origin.x), i32::from(bounds.origin.y)));
+            if let Some((x, y)) = placed_at {
+                size_hints.position = Some((WmSizeHintsSpecification::ProgramSpecified, x, y));
+                size_hints.win_gravity = Some(xproto::Gravity::STATIC);
+            }
             check_reply(
                 || {
                     format!(
@@ -861,6 +870,7 @@ impl X11WindowState {
                 edge_constraints: None,
                 accesskit_adapter: None,
                 counter_id: sync_request_counter,
+                placed_at,
                 last_sync_counter: None,
             })
         });
@@ -1649,6 +1659,15 @@ impl PlatformWindow for X11Window {
             || "X11 MapWindow failed.",
             self.0.xcb.map_window(self.0.x_window),
         )?;
+        // Voicaw: said once more, as Xfce's window manager puts a new one 2 pixels beside where it's asked to be,
+        // and an app that opens its window where it was would see it wander.
+        if let Some((x, y)) = self.0.state.borrow().placed_at {
+            let place = xproto::ConfigureWindowAux::new().x(x).y(y);
+            check_reply(
+                || "X11 ConfigureWindow failed.",
+                self.0.xcb.configure_window(self.0.x_window, &place),
+            )?;
+        }
         Ok(())
     }
 

@@ -23,4 +23,28 @@ $picture.Save("$PWD/$Out/screen.png")
 $app.Refresh()
 if ($app.HasExited) { Get-Content "$Out/errors.txt"; throw "It ended with code $($app.ExitCode)" }
 "Memory: $([math]::Round($app.PrivateMemorySize64 / 1MB)) MB"
+
+# Closed, it goes on in the tray, and starting it again opens it again.
+Add-Type -Namespace Try -Name Windows -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string name);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
+function Until($what, $there) {
+  foreach ($i in 1..100) { if (& $there) { return "ok: $what" }; Start-Sleep -Milliseconds 100 }
+  throw "Not after 10 seconds: $what"
+}
+function Window { $app.Refresh(); $app.MainWindowHandle }
+if ([Try.Windows]::FindWindow('voicaw.tray', 'Voicaw') -eq [IntPtr]::Zero) { throw 'Nothing for the tray' }
+$window = Window
+if ($window -eq [IntPtr]::Zero) { throw 'No window' }
+$null = [Try.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Until 'it closes' { (Window) -eq [IntPtr]::Zero }
+Start-Sleep 1
+if ($app.HasExited) { throw 'It ended when its window closed' }
+"In the tray: $([math]::Round($app.PrivateMemorySize64 / 1MB)) MB"
+$second = Start-Process target/release/voicaw.exe -PassThru
+$null = $second.Handle
+if (-not $second.WaitForExit(10000)) { throw 'Two of them run' }
+if ($second.ExitCode -ne 0) { throw "The second ended with code $($second.ExitCode)" }
+Until 'starting it again opens it' { (Window) -ne [IntPtr]::Zero }
 Stop-Process $app

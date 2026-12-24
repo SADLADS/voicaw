@@ -274,6 +274,10 @@ impl X11ClientStatePtr {
             state.cursor_hidden_window = None;
         }
         state.cursor_styles.remove(&x_window);
+        // Voicaw: an app that goes on without a window doesn't keep the graphics driver.
+        if state.windows.is_empty() {
+            state.gpu_context.borrow_mut().take();
+        }
     }
 
     pub fn update_ime_position(&self, bounds: Bounds<Pixels>) {

@@ -3,6 +3,8 @@
 use std::io;
 use std::thread;
 
+use crate::{App, Picture, Place};
+
 #[cfg(target_os = "linux")]
 #[path = "notifications/linux.rs"]
 mod system;
@@ -27,20 +29,6 @@ pub struct Notification {
     pub open_label: String,
 }
 
-/// Rows from the top, each pixel red, green, blue and how solid it is.
-#[derive(Clone)]
-pub struct Picture {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: Vec<u8>,
-}
-
-impl std::fmt::Debug for Picture {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} x {}", self.width, self.height)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Clicked {
     pub opens: String,
@@ -51,24 +39,6 @@ pub struct Clicked {
 enum Command {
     Show(Notification),
     Close(String),
-}
-
-/// Where they're shown.
-#[derive(Clone, Debug)]
-pub enum Place {
-    /// On Linux, whatever the desktop shows them with.
-    Desktop,
-    /// Another D-Bus than the desktop's, by its address.
-    #[cfg(target_os = "linux")]
-    Bus(String),
-}
-
-/// Who they're from.
-#[derive(Clone, Debug)]
-pub struct App {
-    /// What the system knows it by: on Linux the name of its .desktop file, on Windows its AppUserModelID.
-    pub id: String,
-    pub name: String,
 }
 
 pub struct Notifications(system::Commands);

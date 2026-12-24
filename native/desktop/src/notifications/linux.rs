@@ -13,7 +13,8 @@ use zbus::{
     Connection, MatchRule, Message, MessageStream, Result, connection::Builder, message, proxy,
 };
 
-use super::{App, Clicked, Command, Notification, Picture, Place};
+use super::{Clicked, Command, Notification};
+use crate::{App, Picture, Place};
 
 /// The desktop may have to start what shows them first.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(10);

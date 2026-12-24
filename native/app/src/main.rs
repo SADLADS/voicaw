@@ -2,16 +2,14 @@
 
 use std::{env, process::ExitCode};
 
-use gpui::{
-    App, Bounds, Context, Render, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, size,
-};
+use gpui::{App, Context, Render, Window, div, prelude::*};
 use voicaw_app::{
     assets::{self, Assets},
-    bench,
+    shell::{self, Shell},
     ui::colour,
 };
 use voicaw_client::theme::Theme;
+use voicaw_desktop::only::Only;
 
 struct Root;
 
@@ -21,45 +19,24 @@ impl Render for Root {
     }
 }
 
-fn open_window(cx: &mut App) {
-    // Never bigger than the screen, or the title bar ends up above its top. The bounds are the
-    // inside of the window: its title bar goes above them, so there's room for one at each end.
-    const TITLE_BAR: f32 = 40.;
-    let wanted = size(px(1280.), px(800.));
-    let room = cx.primary_display().map_or(wanted, |display| {
-        let screen = display.visible_bounds().size;
-        size(screen.width, screen.height - px(2. * TITLE_BAR))
-    });
-    let bounds = Bounds::centered(None, wanted.min(&room), cx);
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        // A video goes on smoothly while another window's used, and nothing's drawn without a reason anyway.
-        inactive_frame_interval: None,
-        titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
-        ..Default::default()
-    };
-    cx.open_window(options, |window, cx| {
-        window.on_next_frame(|_, _| bench::mark("first-frame"));
-        cx.new(|_| Root)
-    })
-    .detach_and_log_err(cx);
-}
-
 fn main() -> ExitCode {
+    let arguments: Vec<String> = env::args().skip(1).collect();
     // Before anything else: that process is only for drawing (voicaw_pdf says why).
-    if env::args().nth(1).as_deref() == Some(voicaw_pdf::ARGUMENT) {
+    if arguments.first().is_some_and(|first| first == voicaw_pdf::ARGUMENT) {
         return voicaw_pdf::serve();
     }
-    gpui_platform::application().with_assets(Assets).run(|cx: &mut App| {
+    let only = match shell::folder().map(|folder| Only::claim(&folder)) {
+        // The one that runs comes forward.
+        Some(Ok(None)) => return ExitCode::SUCCESS,
+        Some(Ok(only)) => only,
+        // Better twice than not at all.
+        Some(Err(_)) | None => None,
+    };
+    let hidden = arguments.iter().any(|argument| argument == shell::HIDDEN);
+    gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        open_window(cx);
-        cx.activate(true);
+        let root = cx.new(|_| Root);
+        Shell::start(root, only, hidden, cx);
     });
     ExitCode::SUCCESS
 }

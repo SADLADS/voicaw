@@ -2,9 +2,10 @@
 // photographs today's app at the same size beside it. Used by the scripts here; ../../NATIVE.md
 // says when. Needs the program built with its parts' places told: cargo build --features drive.
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,7 +40,9 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       child.kill();
       await once(child, 'exit');
     }
+    rmSync(home, { recursive: true, force: true });
   };
+  const home = mkdtempSync(join(tmpdir(), 'voicaw-home-'));
   const places = new Map();
   let log = '';
   try {
@@ -48,7 +51,8 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       try { execFileSync('xwininfo', ['-root'], { env: own, stdio: 'ignore' }); return true; } catch { return false; }
     });
     await first?.(display);
-    const app = spawn(join(native, 'target/debug', program), args, { env: { ...own, VOICAW_BENCH: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Beside one that's in use, and not in its folder.
+    const app = spawn(join(native, 'target/debug', program), args, { env: { ...own, XDG_DATA_HOME: home, VOICAW_BENCH: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(app);
     app.stderr.on('data', (data) => { log += data; });
     app.on('error', (error) => { log += error.message; });

@@ -56,7 +56,7 @@ it changed to `PARITY.md`.
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
   `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
   `voicaw-video` (the app's side of videos: opening them, and `Player`, which keeps sound and picture together) and `voicaw-decoder` (a program of its own beside the app: the
-  only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-desktop` (what the app does outside its window: notifications), `voicaw-helper` (what PDFs and videos have in common:
+  only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-desktop` (what the app does outside its window: notifications, the tray, one app at a time), `voicaw-helper` (what PDFs and videos have in common:
   starting such a process, talking to it, its limits),
   `voicaw-client` (no interface: formats, encryption, storage,
   requests, websocket, state) and `voicaw-app` (the window, GPUI). `client/core` stays the shared
@@ -152,8 +152,8 @@ only processes you started, by PID.
   - [x] In the window: scrolling a long PDF, sharp at every zoom, only what's near the screen drawn; measured.
 - [ ] B5 Notifications, tray icon, global shortcuts, on Linux and Windows.
   - [x] Notifications with a picture, one about each chat, taken down when it's read (`native/desktop`).
-  - [ ] The tray, what's unread on it and the taskbar, closing the window to it and opening it again, starting
-        hidden, and one app at a time.
+  - [x] The tray, what's unread on it and the taskbar, closing the window to it and opening it again, starting
+        hidden, and one app at a time (`desktop/src/tray.rs`, `only.rs`, `app/src/shell.rs`).
   - [ ] Shortcuts while another app is used, and holding a key for push to talk.
 - [ ] B6 (built by GitHub, see Pushing) sound, noise suppression and screen sharing on Windows.
       `sound/src/system.rs` asks for 48,000 a second in mono, which cpal doesn't convert a Windows
@@ -205,6 +205,10 @@ only processes you started, by PID.
 - [ ] E5 Settings, admin and developer pages (phase 13).
 - [ ] E6 What `electron/` does: updates, notifications, tray, push to talk, overlay, game
       capture and activity, start with the computer.
+      The tray is there (`app/src/shell.rs`: `Shell` is given what's unread with `set_unread`). Still to do: its
+      settings (close to the tray or not, and where the window was, kept between starts), bringing the
+      window forward on Wayland with the token a click gives (`Asked::Open`), its words in the four languages
+      (today's are English only), and seeing whether today's app also shows in the old kind of tray (i3's bar).
 - [ ] E7 Every row in `PARITY.md` done or n/a; the app around it all (phases 1 and 14).
 - [ ] E8 Security review of keys, storage, links, files and updates; measurements against
       Electron; installers (with `voicaw-decoder`, FFmpeg's libraries and both licences; Linux needs libva);
@@ -377,3 +381,12 @@ only processes you started, by PID.
   (`desktop/tests`) and on a real one, Xfce in a container (`compare/desktop.py`, looked at): it showed that Xfce makes
   a button of the click, which needs a word in the person's language (`open_label`, for D and E to give). On Windows
   the test asks Windows' notification centre what's there; how a toast looks there hasn't been seen.
+- 2026-12-24: B5, second part: the tray. Closing the window really closes it and only the page's state stays, so in
+  the tray the app is 17 MB when it started there; after a window was open it's about 100 MB here, of which most is
+  the software graphics driver a real graphics card doesn't need. Opening it again takes 179 ms, as long as starting.
+  GPUI's Linux part was changed for this (`patched/README.md`): it lets go of the graphics driver with the last
+  window, and a window comes back where it was. One app at a time is a lock on the app's folder, and a socket (Linux) or
+  event (Windows) through which the second asks the first to come forward. Checked on real Xfce
+  (`compare/desktop.py`, looked at): the dot, a click, the menu, minimised, closed and opened four times without
+  moving, started hidden, started twice. On Windows: GitHub does the same (`windows/try.ps1`). Starting is as fast as
+  before (166 and 168 ms, 20 times each, by turns); the program is 3 MB bigger, mostly D-Bus.

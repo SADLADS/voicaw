@@ -822,6 +822,10 @@ impl WaylandClientStatePtr {
         {
             state.cursor_hidden_window = Some(window);
         }
+        // Voicaw: an app that goes on without a window doesn't keep the graphics driver.
+        if state.windows.is_empty() {
+            state.gpu_context.borrow_mut().take();
+        }
     }
 }
 

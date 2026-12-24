@@ -6,6 +6,7 @@ pub mod message_box;
 pub mod named;
 pub mod pdf;
 pub mod rich_text;
+pub mod shell;
 pub mod spelling;
 pub mod ui;
 pub mod video;

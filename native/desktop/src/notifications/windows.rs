@@ -12,7 +12,8 @@ use windows::UI::Notifications::{ToastNotification, ToastNotificationManager, To
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::core::{HSTRING, IInspectable, Result};
 
-use super::{App, Clicked, Command, Notification, Picture, Place};
+use super::{Clicked, Command, Notification};
+use crate::{App, Picture, Place};
 
 pub(super) type Commands = Sender<Command>;
 type OnClick = Arc<dyn Fn(Clicked) + Send + Sync>;

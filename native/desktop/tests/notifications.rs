@@ -8,7 +8,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use voicaw_desktop::notifications::{App, Clicked, Notification, Notifications, Picture, Place};
+use voicaw_desktop::notifications::{Clicked, Notification, Notifications};
+use voicaw_desktop::{App, Picture, Place};
 use zbus::blocking::{Connection, connection::Builder};
 use zbus::interface;
 use zbus::zvariant::OwnedValue;
