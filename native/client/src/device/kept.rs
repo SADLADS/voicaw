@@ -1,11 +1,14 @@
 //! Small things an account keeps on this device, each in a file of its own.
 
+use std::path::PathBuf;
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::{Device, Trouble, files};
+use crate::encryption::Key;
 use crate::server::Place;
 
 impl Device {
@@ -13,6 +16,15 @@ impl Device {
     pub(crate) fn file_of(&self, name: &str, place: &Place, account: i64) -> String {
         let hash = Sha256::digest(format!("{}|{account}", place.api()));
         format!("{name}-{}", data_encoding::HEXLOWER.encode(&hash[..12]))
+    }
+
+    pub(crate) fn path_of(&self, file: &str) -> PathBuf {
+        self.folder.join(file)
+    }
+
+    /// What everything that's kept on this device is sealed with.
+    pub(crate) fn key(&self) -> &Key {
+        &self.key
     }
 
     /// None if there's nothing. One that can't be read is an error, as what's in it can't be found out again.

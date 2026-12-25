@@ -341,8 +341,8 @@ impl Matcher {
         self.likes.push(format!("<@{id}>"));
     }
 
-    // `padded` is only there to be used again.
-    fn test(&self, entry: &Entry, padded: &mut String) -> bool {
+    /// `padded` is only there to be used again.
+    pub fn test(&self, entry: &Entry, padded: &mut String) -> bool {
         if !self.authors.is_empty() && !self.authors.iter().any(|a| a == entry.sender)
             || self.before.is_some_and(|t| entry.time >= t || entry.time.is_nan())
             || self.after.is_some_and(|t| entry.time < t || entry.time.is_nan())

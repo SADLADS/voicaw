@@ -64,6 +64,11 @@ impl Failure {
         failure
     }
 
+    /// There's no server to be reached just now.
+    pub fn is_unreachable(&self) -> bool {
+        matches!(self.kind, Kind::Offline | Kind::Timeout)
+    }
+
     /// The server's own words, which are written for people.
     fn says(&self) -> Option<&str> {
         self.answer["error"].as_str().filter(|text| !text.trim().is_empty())

@@ -48,7 +48,7 @@ impl Native {
 
     fn chats(folder: &std::path::Path, server: &Server, session: &Session) -> Chats {
         let device = Arc::new(Device::open(folder, &Keyring::None).unwrap());
-        Chats::new(server, session, &device).unwrap()
+        Chats::new(server, session, &device, (true, true)).unwrap()
     }
 
     /// The app's closed and started.
@@ -434,6 +434,161 @@ fn groups() {
     wait_for(ann.chats.leave_group(&id)).unwrap();
     assert!(wait_for(ann.chats.groups()).unwrap().is_empty());
     assert_eq!(ben.does(json!(["members", id])), json!([ben.id, cat.id]));
+}
+
+#[test]
+fn chats_without_a_connection() {
+    let mut throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    throwaway.register("ben", PASSWORD);
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let mut ann = Native::new(&throwaway, "ann");
+    let me = ann.session.account.id;
+    ann.befriend(&mut ben);
+    throwaway.register("cat", PASSWORD);
+    let mut cat = throwaway.todays_app("cat", PASSWORD);
+    ann.befriend(&mut cat);
+    cat.does(json!(["befriend", ben.id]));
+    ben.does(json!(["befriend", cat.id]));
+    let others = vec![ann.person(ben.id), ann.person(cat.id)];
+    let id = wait_for(ann.chats.new_group(others, "Us")).unwrap();
+    let group = wait_for(ann.chats.group(&id)).unwrap();
+    let mine = wait_for(group.send("a-nonce-of-its-own-1", "in the group", None)).unwrap();
+    let grouped = page(&group);
+    wait_for(group.follow().save(grouped.iter().cloned().map(Arc::new).collect(), true)).unwrap();
+
+    let chat = ann.direct(ben.id);
+    let first = ben.number(json!(["write", me, "zero"]));
+    for number in 1..70 {
+        ben.number(json!(["write", me, number.to_string()]));
+    }
+    ben.does(json!(["react", me, first + 69, ben.id, "🎉"]));
+    let all = |chat: &Chat| {
+        let mut timeline = Timeline::default();
+        loop {
+            let page = wait_for(chat.page(timeline.oldest())).unwrap();
+            let is_last = !page.has_more;
+            timeline.older(page.messages, page.has_more);
+            if is_last {
+                return timeline.messages().to_vec();
+            }
+        }
+    };
+    let there = all(&chat);
+    assert_eq!(there.len(), 70);
+    let mut following = chat.follow();
+    wait_for(following.save(there[20..].to_vec(), false)).unwrap();
+    let kept = |chat: &Chat, before| wait_for(chat.kept_page(before)).unwrap().unwrap();
+    let newest = kept(&chat, None);
+    assert_eq!((newest.messages.len(), newest.has_more), (50, false));
+    wait_for(following.save(there.clone(), true)).unwrap();
+    let newest = kept(&chat, None);
+    assert!(newest.has_more && newest.is_kept);
+    let as_kept = |message: &Message| Message { content: "".into(), ..message.clone() };
+    let expected: Vec<_> = there[20..].iter().map(|message| as_kept(message)).collect();
+    assert_eq!(newest.messages, expected);
+    assert_eq!(&*expected[49].reactions[0].emoji, "🎉");
+    assert_eq!(kept(&chat, Some(first + 20)).messages.len(), 20);
+
+    // What's deleted while it's shown goes at once; what is while it isn't, when it's opened again.
+    let mut fewer = there.clone();
+    let gone = fewer.remove(65).id.stored().unwrap();
+    ben.does(json!(["delete", gone]));
+    wait_for(following.save(fewer.clone(), true)).unwrap();
+    assert!(kept(&chat, None).messages.iter().all(|message| message.id != Id::Stored(gone)));
+    ben.does(json!(["edit", me, first + 3, "three"]));
+    let latest = page(&chat).into_iter().map(Arc::new).collect();
+    wait_for(chat.follow().save(latest, false)).unwrap();
+    let older = kept(&chat, Some(first + 19));
+    assert!(older.messages.is_empty() && !older.has_more);
+    wait_for(chat.follow().save(all(&chat), true)).unwrap();
+    assert_eq!(kept(&chat, Some(first + 20)).messages[3].body, Body::Text("three".into()));
+
+    // The server's gone, and the app's started again.
+    let looked = Wanted { words: "th".into(), ..Wanted::default() };
+    let find = |chat: &Chat| wait_for(chat.search(looked.clone(), 25, true, false, |_| {}));
+    assert_eq!(find(&chat).unwrap().first[0].id, first + 3);
+    let (people, groups) = (wait_for(ann.chats.people()), wait_for(ann.chats.groups()));
+    let (people, groups) = (people.unwrap().len(), groups.unwrap().len());
+    throwaway.stop();
+    // Whatever has them open still has the files.
+    drop((chat, group, following));
+    ann.start_again();
+    assert_eq!(wait_for(ann.chats.people()).unwrap().len(), people);
+    assert_eq!(wait_for(ann.chats.groups()).unwrap().len(), groups);
+    let chat = ann.direct(ben.id);
+    let read = wait_for(chat.page(None)).unwrap();
+    assert!(read.is_kept);
+    assert_eq!(read.messages.last().unwrap().id, Id::Stored(first + 69));
+    assert_eq!(find(&chat).unwrap().first[0].id, first + 3);
+    let group = wait_for(ann.chats.group(&id)).unwrap();
+    assert_eq!(group.as_group().unwrap().name(), Some("Us"));
+    assert_eq!(texts(&page(&group)), [json!([mine.id.stored(), "in the group"])]);
+    let refused = wait_for(chat.send("a-nonce-of-its-own-2", "nobody hears it", None));
+    assert!(matches!(refused, Err(Trouble::Server(failure)) if failure.is_unreachable()));
+
+    // Turned off, nothing's left of it.
+    let files = || fs::read_dir(&ann.folder).unwrap().count();
+    let before = files();
+    ann.chats.offline().set_on(false).unwrap();
+    ann.chats.search().set_on(false).unwrap();
+    assert_eq!(files(), before - 2);
+    assert!(wait_for(chat.page(None)).is_err() && find(&chat).is_err());
+    assert_eq!((ann.chats.offline().size(), ann.chats.search().size()), (0, 0));
+    assert_eq!(files(), before - 2);
+}
+
+#[test]
+fn searches_a_chat() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    throwaway.register("ben", PASSWORD);
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let me = ann.session.account.id;
+    let chat = ann.direct(ben.id);
+    let mut ids = Vec::new();
+    for number in 0..430 {
+        let text =
+            if number % 100 == 7 { format!("Crêpe {number}") } else { format!("n{number}") };
+        ids.push(ben.number(json!(["write", me, text])));
+    }
+    let find = |words: &str, limit, newest_first, is_more| {
+        let wanted = Wanted { words: words.into(), ..Wanted::default() };
+        let mut read = 0;
+        let hits = chat.search(wanted, limit, newest_first, is_more, |rows| read = rows);
+        let hits = wait_for(hits).unwrap();
+        (hits.count, hits.first.iter().map(|found| found.id).collect::<Vec<_>>(), read)
+    };
+    let crepes = [ids[407], ids[307], ids[207], ids[107], ids[7]];
+    assert_eq!(find("crepe", 25, true, false), (5, crepes.to_vec(), 430));
+    // Only what's new is read, and what's there already isn't asked for.
+    assert_eq!(find("CREPE", 2, true, false), (5, crepes[..2].to_vec(), 0));
+    assert_eq!(find("crepe", 2, false, true), (5, vec![ids[7], ids[107]], 0));
+
+    // Edited, deleted and new ones elsewhere.
+    ben.does(json!(["edit", me, ids[107], "nothing"]));
+    ben.does(json!(["delete", ids[7]]));
+    let new = ben.number(json!(["write", me, "crêpes!"]));
+    let (count, found, read) = find("crepe", 25, true, false);
+    assert_eq!((count, found), (4, vec![new, ids[407], ids[307], ids[207]]));
+    assert!(read < 430, "{read}");
+    assert_eq!(find("nothing", 25, true, false).0, 1);
+
+    // One that's given up is gone on with.
+    ann.chats.search().clear().unwrap();
+    let wanted = Wanted { words: "crepe".into(), ..Wanted::default() };
+    wait_for(async {
+        let search = chat.search(wanted, 25, true, false, |_| {});
+        assert!(timeout(Duration::from_millis(15), search).await.is_err());
+    });
+    assert_eq!(find("crepe", 25, true, false).0, 4);
+
+    // Nothing kept: the same is found.
+    ann.chats.search().set_on(false).unwrap();
+    assert_eq!(find("crepe", 3, true, false), (4, vec![new, ids[407], ids[307]], 430));
+    assert_eq!(find("crepe", 3, false, false), (4, vec![ids[207], ids[307], ids[407]], 430));
+    assert_eq!(ann.chats.search().size(), 0);
 }
 
 fn detail(ann: &Native, group: &str) -> Value {

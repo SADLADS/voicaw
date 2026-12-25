@@ -6,6 +6,7 @@ mod contacts;
 mod conversation;
 mod events;
 mod group;
+mod kept;
 mod message;
 mod reader;
 mod timeline;
@@ -14,11 +15,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use contacts::{Contacts, Trust};
 pub use conversation::{Chat, PAGE, Page, Version};
 pub use group::{GroupRow, Opened as Group, Problem};
+pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
 pub use timeline::{Change, Timeline};
 
@@ -143,13 +146,22 @@ struct Inner {
     me: Me,
     contacts: Contacts,
     memory: group::Memory,
+    offline: Arc<Offline>,
+    search: Arc<Search>,
     /// Those that were opened, as they last were.
     groups: Mutex<HashMap<String, Arc<Group>>>,
 }
 
 impl Chats {
-    /// Reads what's kept of them on this device: not for the window's thread.
-    pub fn new(server: &Server, session: &Session, device: &Arc<Device>) -> Result<Self> {
+    /// Reads what's kept of them on this device: not for the window's thread. `offline`, `search`: whether those copies
+    /// are kept (Settings -> Privacy).
+    pub fn new(
+        server: &Server,
+        session: &Session,
+        device: &Arc<Device>,
+        (offline, search): (bool, bool),
+    ) -> Result<Self> {
+        let place = server.place();
         let keys = |Refused| Trouble::NoKeys;
         let me = Me {
             id: session.account.id,
@@ -159,9 +171,11 @@ impl Chats {
             public: session.keys.public().map_err(keys)?,
         };
         Ok(Self(Arc::new(Inner {
+            offline: Arc::new(Offline::new(device, place, me.id, offline)),
+            search: Arc::new(Search::new(device, place, me.id, search)),
             server: server.clone(),
-            contacts: Contacts::open(device, server.place(), me.id)?,
-            memory: group::Memory::open(device, server.place(), me.id)?,
+            contacts: Contacts::open(device, place, me.id)?,
+            memory: group::Memory::open(device, place, me.id)?,
             me,
             groups: Mutex::default(),
         })))
@@ -171,13 +185,51 @@ impl Chats {
         &self.0.contacts
     }
 
+    pub fn offline(&self) -> &Arc<Offline> {
+        &self.0.offline
+    }
+
+    pub fn search(&self) -> &Arc<Search> {
+        &self.0.search
+    }
+
+    /// Something the server says, or said when it could last be reached.
+    pub(super) async fn listed<T: DeserializeOwned + Send + 'static>(
+        &self,
+        path: &str,
+    ) -> Result<T> {
+        let answer = self.0.server.get(path).send::<Value>().await;
+        let path = path.to_owned();
+        let listed = self.heavy(move |inner| match answer {
+            Ok(answer) => {
+                // Without room on the disk there's no copy, but the app works on.
+                if let Ok(json) = serde_json::to_vec(&answer) {
+                    let _ = inner.offline.keep_list(&path, &json);
+                }
+                T::deserialize(answer).map_err(|_| Failure::odd().into())
+            }
+            Err(failure) if failure.is_unreachable() => {
+                inner.offline.list(&path).ok().flatten().ok_or(Trouble::Server(failure))
+            }
+            Err(failure) => Err(failure.into()),
+        });
+        listed.await
+    }
+
     /// Everybody there is, the latest conversation first.
     pub async fn people(&self) -> Result<Vec<Person>> {
-        Ok(self.0.server.get("dms-list").send().await?)
+        self.listed("dms-list").await
     }
 
     pub async fn groups(&self) -> Result<Vec<GroupRow>> {
-        Ok(self.0.server.get("group-dms").send().await?)
+        self.listed("group-dms").await
+    }
+
+    /// Somebody's logged out: nothing of their chats stays but whose keys are whose, which warns them later. Waits for
+    /// the disk.
+    pub fn forget(&self) -> Result<()> {
+        self.0.offline.set_on(false).map_err(device::Trouble::from)?;
+        Ok(self.0.search.set_on(false).map_err(device::Trouble::from)?)
     }
 
     fn keep_open(&self, group: Group) -> Arc<Group> {

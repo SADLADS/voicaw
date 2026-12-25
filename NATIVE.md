@@ -161,13 +161,13 @@ only processes you started, by PID.
         play, for sharing (`shared.rs`); on real Windows too (`sound/tests/others.rs`).
   - [x] The pictures of a screen or a window (`native/screen`), without slowing it, and how long each takes.
   - [x] LiveKit's library built into the program on Windows (`native/call`), sending such a picture and sound to a call.
-- [ ] B7 What GPUI can't do that we need, each with a way round it or a question.
+- [x] B7 What GPUI can't do that we need, each with a way round it or a question.
   - [x] Right-to-left text, on several rows and mixed with other text (`app/src/rich_text.rs`, `Directions` in
         `client/src/segment`). Thai's line breaks: ours there too; GPUI's own text (names, buttons) still has none
         ("No segmentation model"), so Thai that can wrap is drawn with `RichText`.
   - [x] Screen readers: GPUI has AccessKit, and the message box tells of itself (`app/src/message_box/spoken.rs`).
         Every control made from now on gets a role and a name (`.role`, `.aria_label`), and a message its text.
-  - [ ] The same on Windows (`app/examples/spoken.rs`), on GitHub.
+  - [x] The same on Windows (`app/examples/spoken.rs`), on GitHub.
   - [x] Several windows, and the overlay: over a game, see-through, clicks going through it, never focused; unlocked
         it's another window over the whole screen (`app/src/overlay.rs`, `desktop/src/over.rs`, `compare/overlay.py`).
   - [x] The same on Windows (`windows/overlay.ps1`), on GitHub.
@@ -181,11 +181,13 @@ only processes you started, by PID.
 - [x] C3 Keys kept on this device (Answered, below).
 - [x] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
 - [x] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
-- [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings
+- [x] C6 The encrypted copy on disk and search, faster than today's; permissions and settings
       (the theme chosen, and October's and December's switching themselves on, `utils/theme.js`).
 
 ### D. The first usable app
 - [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
+      `Settings` (`client/src/settings.rs`) has the theme: read it before the window's made, and call `check_season` at the
+      start, each hour and when the window comes forward.
       With the first text on screen: a check that every key the code asks for exists.
       One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
       whether a wheel's notch should glide everywhere, as in Chrome (it jumps now).
@@ -193,12 +195,16 @@ only processes you started, by PID.
       When the keyring's locked: say so, and offer trying again or logging in afresh (`Device::start_again`), which also
       forgets whose keys were compared: it has to say that.
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
+      `Chat::kept_page` has a chat at once, before the server's answered: show that first. `Chat::follow` keeps it, half
+      a second after the last change. Each event is only heard once the one before it's been applied (`Chat::hear`).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
       chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+      Searching: `Chat::search` finds; still to do is the box's language (people's names, dates as they're shown and
+      suggestions, `searchQuery.js`; `voicaw_client::search::split_query` reads it). Logging out: `Chats::forget`.
       Ask them to try a 1080p60 and a 4K video at full size too: on Windows the picture is copied from the graphics card whole
       (FFmpeg's own scaling there also takes in rows below the picture), which can't be measured here.
 
@@ -524,3 +530,11 @@ only processes you started, by PID.
 - 2026-12-25: GitHub's Windows run 51688542713 (`16deeb10`) failed in the call test alone: its two servers started side by
   side and took each other's ports 13 times over, until one ran on ports that weren't all its own. They start one
   after the other now. The screen reader's check didn't get its turn; the next run has it.
+- 2026-12-25: C6. `client/src/chat/kept/`: a copy to read without a connection and one to search, each a file of its own
+  (`redb`, in Rust, MIT or Apache) that's deleted when it's turned off, sealed with the device's key. The lists of people and
+  groups are kept as well. Searching 100,000 messages takes 17-22 ms (today's app: 105-144 ms, `compare/search.mjs`,
+  without its database), and finds the same for each of the 45 searches of `vectors/search.mjs`. `permissions.rs` is
+  compared with today's; `settings.rs` is a plain file, for the theme and Privacy so far, with October's and December's
+  themes: a setting that can't be read, or a newer version's, doesn't take the others with it.
+- 2026-12-25: B7 done. GitHub's Windows run 51692023498 passed: the message box is read through UI Automation, the overlay
+  stays over a window that fills the screen, and the call test passes with its servers started one after the other.

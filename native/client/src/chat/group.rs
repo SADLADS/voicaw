@@ -516,7 +516,7 @@ impl Chats {
     pub async fn open_group(&self, id: &str) -> Result<Arc<Opened>> {
         let mut is_again = false;
         loop {
-            let detail: Detail = self.0.server.get(format!("group-dms/{id}")).send().await?;
+            let detail: Detail = self.listed(&format!("group-dms/{id}")).await?;
             let asked = id.to_owned();
             match self.heavy(move |inner| inner.open(&asked, detail)).await {
                 // Another answer, a newer one, may have come in between.

@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use super::reader::Sealed;
 use crate::encryption::Embed;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
 pub enum Id {
     Stored(i64),
     /// It's on its way: by what the server will know its retries by.
@@ -19,7 +20,7 @@ impl Id {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub enum Body {
     Text(Arc<str>),
     /// It doesn't open.
@@ -49,7 +50,7 @@ impl Body {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Message {
     pub id: Id,
     /// Stays the same from when it's sent until it's stored, so that it stays the same one on screen.
@@ -72,13 +73,18 @@ pub struct Message {
     pub is_unsigned: bool,
     /// Its sender's own id: two with the same are one that was delivered twice.
     pub sent_id: Option<Arc<str>>,
-    /// As the server has it, which its previews and edits are bound to.
+    /// As the server has it, which its previews and edits are bound to. Not in the copies on this device.
+    #[serde(skip, default = "nothing")]
     pub(super) content: Arc<str>,
     /// Which of the group's keys opens it.
     pub(super) epoch: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+fn nothing() -> Arc<str> {
+    "".into()
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Parent {
     pub id: i64,
     pub by: Option<i64>,
@@ -89,13 +95,13 @@ pub struct Parent {
     pub system: Option<Arc<str>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Pin {
     pub at: i64,
     pub by: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Reaction {
     pub id: i64,
     pub by: i64,
@@ -131,6 +137,19 @@ pub(super) struct Row {
     pub parent_username: Option<String>,
     pub reactions: Vec<ReactionRow>,
     pub poll_reactions: Vec<ReactionRow>,
+}
+
+impl Row {
+    pub fn sealed(&self) -> Sealed<'_> {
+        Sealed {
+            content: self.content.as_deref().unwrap_or_default(),
+            id: self.id,
+            by: self.sender_id,
+            epoch: self.epoch,
+            reply_to: self.parent_message_id,
+            is_edited: self.edited.unwrap_or(0) != 0,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

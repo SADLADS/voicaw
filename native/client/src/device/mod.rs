@@ -3,11 +3,12 @@
 //!
 //! Everything here waits for the disk, and [`Device::open`] for the system: not for the window's thread.
 
-mod files;
+pub(crate) mod files;
 mod kept;
 mod lock;
 mod session;
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,7 @@ pub use lock::{Keeper, Keyring};
 pub use session::Kept;
 
 use crate::encryption::Key;
+use crate::settings;
 
 #[derive(Debug)]
 pub enum Trouble {
@@ -43,11 +45,12 @@ impl Device {
         Ok(Self { folder: folder.to_owned(), key, keeper })
     }
 
-    /// Forgets all that's kept here first: for somebody who logs in though the keyring stays locked, or is gone.
+    /// Forgets all that's sealed here first: for somebody who logs in though the keyring stays locked, or is gone.
     /// Other people's keys too, so whoever's are changed later is taken as they then are.
     pub fn start_again(folder: &Path, keyring: &Keyring) -> Result<Self, Trouble> {
         // The key last, as nothing else opens without it.
-        for name in files::names(folder)?.filter(|name| name != "key") {
+        let is_sealed = |name: &OsString| name != "key" && name != settings::FILE;
+        for name in files::names(folder)?.filter(is_sealed) {
             files::remove(&folder.join(name))?;
         }
         files::remove(&folder.join("key"))?;

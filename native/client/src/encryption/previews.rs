@@ -1,6 +1,7 @@
 //! Pictures and titles of a message's links, which its sender's app fetched and encrypted beside it. What comes
 //! from others is checked again: only for links that are in the message, and only what may be shown.
 
+use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -14,7 +15,7 @@ const MOST_LINKS: usize = 5;
 /// The server takes no more.
 const MOST_BYTES: usize = 16 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Kind {
     Link,
     Article,
@@ -29,14 +30,14 @@ const KINDS: [(Kind, &str); 4] = [
     (Kind::Image, "image"),
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Media {
     pub url: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Embed {
     pub kind: Kind,
     pub url: String,

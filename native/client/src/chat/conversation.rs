@@ -6,6 +6,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::kept::Following;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
 use super::reader::{Reader, Sealed};
 use super::timeline::{Change, Edit};
@@ -42,6 +43,15 @@ pub struct Page {
     pub messages: Vec<Message>,
     /// Whether there may be older ones.
     pub has_more: bool,
+    /// The server can't be reached: it's what this device kept, to be read only.
+    pub is_kept: bool,
+}
+
+/// What the server has between two ids, and when one of them was last edited.
+#[derive(Deserialize)]
+pub(super) struct Count {
+    pub rows: u64,
+    pub edited: i64,
 }
 
 /// What a message said before it was edited.
@@ -138,17 +148,55 @@ impl Chat {
         self.open_rows(vec![row]).await?.pop().ok_or(Trouble::Refused)
     }
 
-    /// The newest messages, or those before one.
-    pub async fn page(&self, before: Option<i64>) -> Result<Page> {
-        let path = match &self.with {
+    fn messages(&self) -> String {
+        match &self.with {
             With::Person { id, .. } => format!("dm-messages/{id}"),
             With::Group { id } => format!("group-dms/{id}/messages"),
-        };
+        }
+    }
+
+    pub(super) async fn rows(&self, before: Option<i64>, limit: usize) -> Result<Vec<Row>> {
         let before = before.map(|id| format!("&before={id}")).unwrap_or_default();
-        let request = self.chats.0.server.get(format!("{path}?limit={PAGE}{before}"));
-        let rows: Vec<Row> = request.send().await?;
-        let has_more = rows.len() >= PAGE;
-        Ok(Page { messages: self.open_rows(rows).await?, has_more })
+        let path = format!("{}?limit={limit}{before}", self.messages());
+        Ok(self.chats.0.server.get(path).send().await?)
+    }
+
+    /// For each of these ranges of ids (the oldest first, none in another).
+    pub(super) async fn counts(&self, ranges: Vec<(i64, i64)>) -> Result<Vec<Count>> {
+        #[derive(Deserialize)]
+        struct Answer {
+            ranges: Vec<Count>,
+        }
+        let (path, asked) = (format!("{}/ranges", self.messages()), ranges.len());
+        let request = self.chats.0.server.post(path, &json!({ "ranges": ranges }));
+        let Answer { ranges } = request.send().await?;
+        if ranges.len() == asked { Ok(ranges) } else { Err(odd_answer()) }
+    }
+
+    /// The newest messages, or those before one. What's kept of them if the server can't be reached.
+    pub async fn page(&self, before: Option<i64>) -> Result<Page> {
+        match self.rows(before, PAGE).await {
+            Ok(rows) => {
+                let has_more = rows.len() >= PAGE;
+                Ok(Page { messages: self.open_rows(rows).await?, has_more, is_kept: false })
+            }
+            Err(Trouble::Server(failure)) if failure.is_unreachable() => {
+                let kept = self.kept_page(before).await?;
+                kept.ok_or(Trouble::Server(failure))
+            }
+            Err(trouble) => Err(trouble),
+        }
+    }
+
+    /// What this device kept, at once. None if it's nothing.
+    pub async fn kept_page(&self, before: Option<i64>) -> Result<Option<Page>> {
+        let name = self.id();
+        self.chats.heavy(move |inner| inner.offline.page(&name, before, PAGE)).await
+    }
+
+    /// Keeps it for when the server can't be reached.
+    pub fn follow(&self) -> Following {
+        Following::new(self.chats.0.offline.clone(), self.clone())
     }
 
     /// How it's shown until it's stored. `nonce`: the same every time it's tried, so that it's stored once.

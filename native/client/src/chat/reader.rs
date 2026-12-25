@@ -131,15 +131,8 @@ impl Reader {
     }
 
     pub fn message(&self, row: Row) -> Message {
-        let content: Arc<str> = row.content.as_deref().unwrap_or_default().into();
-        let sealed = Sealed {
-            content: &content,
-            id: row.id,
-            by: row.sender_id,
-            epoch: row.epoch,
-            reply_to: row.parent_message_id,
-            is_edited: row.edited.unwrap_or(0) != 0,
-        };
+        let sealed = row.sealed();
+        let content: Arc<str> = sealed.content.into();
         let parent = parent_of(&row);
         let quoted = parent.as_ref().map(|parent| self.text(parent));
         let text = match row.system.as_deref() {
@@ -167,14 +160,14 @@ impl Reader {
             id: Id::Stored(row.id),
             nonce: None,
             by: row.sender_id,
-            by_name: named(row.sender_display_name, row.sender_username),
+            by_name: named(row.sender_display_name.as_deref(), &row.sender_username),
             at: row.timestamp,
             parent: row.parent_message_id.map(|id| Parent {
                 id,
                 by: row.parent_sender_id,
-                by_name: row.parent_username.map(Arc::from),
+                by_name: row.parent_username.as_deref().map(Arc::from),
                 body: quoted.filter(|_| row.system.is_none()).map(|quoted| quoted.body),
-                system: row.parent_system.map(Arc::from),
+                system: row.parent_system.as_deref().map(Arc::from),
             }),
             is_edited: sealed.is_edited,
             edited_at: row.edited_at,
@@ -220,6 +213,6 @@ fn parent_of(row: &Row) -> Option<Sealed<'_>> {
     })
 }
 
-fn named(display_name: Option<String>, username: String) -> Arc<str> {
+fn named(display_name: Option<&str>, username: &str) -> Arc<str> {
     display_name.filter(|name| !name.is_empty()).unwrap_or(username).into()
 }

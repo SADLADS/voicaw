@@ -1,13 +1,16 @@
 //! The themes: which one shows, and its colours and sizes, which come from the React app's
 //! stylesheet at build time (Themes in docs/client.md).
 
+use serde::{Deserialize, Serialize};
+
 /// A colour as 0xRRGGBBAA.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colour(pub u32);
 
 include!(concat!(env!("OUT_DIR"), "/colours.rs"));
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Theme {
     #[default]
     Dark,
@@ -19,10 +22,32 @@ pub enum Theme {
 }
 
 /// What somebody chose in Settings: a theme, or the system's light or dark.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
 pub enum ThemeChoice {
     Theme(Theme),
+    #[serde(with = "system")]
     System,
+}
+
+/// Written as "system", beside the themes' names.
+mod system {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str("system")
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<(), D::Error> {
+        let name = String::deserialize(from)?;
+        if name == "system" { Ok(()) } else { Err(D::Error::custom("no such theme")) }
+    }
+}
+
+impl From<Theme> for ThemeChoice {
+    fn from(theme: Theme) -> Self {
+        Self::Theme(theme)
+    }
 }
 
 impl Default for ThemeChoice {
