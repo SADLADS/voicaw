@@ -2,16 +2,16 @@
 
 use gpui::{
     AnyElement, AnyView, Context, CursorStyle, Decorations, DismissEvent, Entity, FocusHandle,
-    Focusable, MouseButton, Render, ResizeEdge, Subscription, Window, div, prelude::*, px,
-    relative,
+    Focusable, MouseButton, Render, ResizeEdge, Subscription, Window, deferred, div, prelude::*,
+    px, relative,
 };
-use voicaw_client::theme::TEXT_BODY;
 
 use crate::assets::FONT;
+use crate::dialog::Dialog;
 use crate::look::{self, Looks};
 use crate::menu::Menu;
 use crate::title_bar::TitleBar;
-use crate::ui::colour;
+use crate::ui::{TEXT, colour};
 
 /// How near an edge the pointer has to be.
 const EDGE: f32 = 5.;
@@ -22,6 +22,15 @@ pub struct Frame {
     bar: Entity<TitleBar>,
     page: AnyView,
     menu: Option<OpenMenu>,
+    /// The last one's on top.
+    dialogs: Vec<OpenDialog>,
+}
+
+struct OpenDialog {
+    dialog: Entity<Dialog>,
+    /// Who has the keyboard again afterwards.
+    before: Option<FocusHandle>,
+    _closed: Subscription,
 }
 
 struct OpenMenu {
@@ -40,7 +49,7 @@ impl Frame {
             }
         })
         .detach();
-        Self { bar: cx.new(|cx| TitleBar::new(window, cx)), page, menu: None }
+        Self { bar: cx.new(|cx| TitleBar::new(window, cx)), page, menu: None, dialogs: Vec::new() }
     }
 
     pub fn show_menu(&mut self, menu: Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) {
@@ -61,6 +70,42 @@ impl Frame {
         // Unless what was picked gave it to something else.
         if menu.focus_handle(cx).is_focused(window)
             && let Some(before) = before
+        {
+            window.focus(&before, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn show_dialog(
+        &mut self,
+        dialog: Entity<Dialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_menu(window, cx);
+        let before = window.focused(cx);
+        window.focus(&dialog.focus_handle(cx), cx);
+        let closed =
+            cx.subscribe_in(&dialog, window, |frame, dialog, _: &DismissEvent, window, cx| {
+                frame.close_dialog(dialog, window, cx);
+            });
+        self.dialogs.push(OpenDialog { dialog, before, _closed: closed });
+        cx.notify();
+    }
+
+    fn close_dialog(
+        &mut self,
+        dialog: &Entity<Dialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(at) = self.dialogs.iter().position(|open| &open.dialog == dialog) else { return };
+        let closed = self.dialogs.remove(at);
+        // The one over it goes back to where this one would have.
+        if let Some(over) = self.dialogs.get_mut(at) {
+            over.before = closed.before;
+        } else if closed.dialog.read(cx).has_keyboard(window, cx)
+            && let Some(before) = closed.before
         {
             window.focus(&before, cx);
         }
@@ -128,11 +173,20 @@ impl Render for Frame {
             .bg(colour(colours.bg_base))
             .text_color(colour(colours.fg))
             .font_family(FONT)
-            .text_size(px(TEXT_BODY))
+            .text_size(px(TEXT))
             .line_height(relative(1.5))
             .child(self.bar.clone())
-            .child(div().flex_1().min_h_0().w_full().child(self.page.clone()))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.page.clone())
+                    // Over whatever the page itself puts on top.
+                    .children(self.dialogs.iter().map(|open| deferred(open.dialog.clone()))),
+            )
             .children(self.menu.as_ref().map(|open| open.menu.clone()))
-            .children(edges(window))
+            .children(edges(window).into_iter().map(|edge| deferred(edge).with_priority(2)))
     }
 }

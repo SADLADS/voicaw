@@ -191,7 +191,8 @@ only processes you started, by PID.
         Back, forward and the page's title come with the layout, the inbox with D5's notifications.
   - [x] Menus with submenus (`app/src/menu.rs`: `menu::open(label, menu::at(position), entries, window, cx)`), and tooltips
         (`.tooltip(tip(words))`). The rows of quick reactions above a message's come with the messages.
-  - [ ] Dialogs, and asking before something's done.
+  - [x] Dialogs (`app/src/dialog.rs`: `dialog::open`, with `body` and `actions`), asking before something's done
+        (`dialog::ask(Question::new(title, message, button), does, window, cx)`), and buttons (`button.rs`).
   - [ ] Toasts, errors in a pane, a list and a form, and the strip when the server can't be reached.
   - [ ] The layout: rail, the column beside it and its resizing, the page; going back and forward.
   - [ ] One scrollbar, and how the wheel scrolls.
@@ -557,3 +558,8 @@ only processes you started, by PID.
   same 139 tests. `check-windows.sh` compiles the tests as well now (not the app's, which need the call library): GitHub's
   run 51697449887 failed on one that only compiled on Linux. A test's server whose port was taken by another test, which
   failed one full run, tries another.
+- 2026-12-25: D1, dialogs, asking before something's done, and buttons, with `compare/pieces.mjs`: used with a mouse and a
+  keyboard, and beside today's stylesheets in Chrome in all six themes, within a pixel. On purpose: Tab stays in the
+  dialog (today's goes on into the page behind it), and afterwards the keyboard's where it was. Different: a dialog fades
+  in without growing from 97 %, and a pressed button doesn't shrink by 3 %: GPUI can't scale what it's drawn. Text is
+  16 px where nothing else is said, as today's (it was 15).

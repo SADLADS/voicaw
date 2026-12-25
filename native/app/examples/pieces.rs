@@ -4,6 +4,7 @@
 // What pieces.mjs reads.
 #![allow(clippy::print_stdout)]
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use gpui::{
@@ -12,6 +13,8 @@ use gpui::{
 };
 use voicaw_app::{
     assets::{self, Assets, icon},
+    button::{Button, Kind},
+    dialog::{self, Question},
     frame::Frame,
     look::{self, Looks},
     menu::{self, Entry, Item},
@@ -55,6 +58,46 @@ fn entries() -> Vec<Entry> {
     ]
 }
 
+/// It fails the first time.
+fn ask(is_ready: bool, more: Option<gpui::AnyView>, window: &mut Window, cx: &mut App) {
+    let question = Question::new(
+        "Delete message",
+        "Delete this message? This can't be undone. Everyone who's in the chat will no longer see it. 😿",
+        "Delete",
+    );
+    let question = if is_ready { question.ready() } else { question };
+    let question = match more {
+        Some(more) => question.more(more),
+        None => question,
+    };
+    let failed = Cell::new(false);
+    let does = move |_: &mut Window, cx: &mut App| {
+        println!("picked confirm");
+        let is_first = !failed.replace(true);
+        let timer = cx.background_executor().timer(Duration::from_millis(300));
+        cx.spawn(async move |_| {
+            timer.await;
+            if is_first {
+                Err("Voicaw can't be reached. Check your connection.".into())
+            } else {
+                Ok(())
+            }
+        })
+    };
+    dialog::ask(question, does, window, cx);
+}
+
+/// In a dialog, and opens another over it.
+struct More;
+
+impl Render for More {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Button::new("another", "Another")
+            .called("another")
+            .on_press(|_, window, cx| ask(true, None, window, cx))
+    }
+}
+
 impl Render for Pieces {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let right_click = |press: &MouseDownEvent, window: &mut Window, cx: &mut App| {
@@ -87,6 +130,31 @@ impl Render for Pieces {
                         menu::open("Under it", under, entries(), window, cx);
                     })
                     .child("Menu"),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(24.))
+                    .top(px(80.))
+                    .flex()
+                    .gap(px(8.))
+                    .child(
+                        Button::new("ask", "Ask")
+                            .called("ask")
+                            .on_press(|_, window, cx| ask(false, None, window, cx)),
+                    )
+                    .child(
+                        Button::new("ready", "Ask, ready")
+                            .kind(Kind::Secondary)
+                            .called("ready")
+                            .on_press(|_, window, cx| ask(true, None, window, cx)),
+                    )
+                    .child(Button::new("two", "Two").kind(Kind::Danger).called("two").on_press(
+                        |_, window, cx| {
+                            let more = cx.new(|_| More).into();
+                            ask(false, Some(more), window, cx);
+                        },
+                    )),
             )
     }
 }

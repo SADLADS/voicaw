@@ -4086,8 +4086,9 @@ Verify: no test of its own; through `src/components/BotModal.test.jsx`, `src/com
 
 ### `components/guild/Modal.jsx`
 
-**missing** · 31 lines · A dialog over everything: 'title', content, and 'actions' (buttons) at the bottom.
+**done** · 31 lines · A dialog over everything: 'title', content, and 'actions' (buttons) at the bottom.
 
+Native: `app/src/dialog.rs`; `node native/compare/pieces.mjs`.
 
 Needs: `i18n/index.js`
 
@@ -4095,10 +4096,10 @@ Verify: `node e2e/polls.mjs`, `node e2e/reactioncard.mjs`, `node e2e/share.mjs`,
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| mousedown | div `.vc-dialog-backdrop` | 18 | missing | by hand |
-| click | button “Close” | 22 | missing | guilds.mjs |
-| key | `Escape` |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| mousedown | div `.vc-dialog-backdrop` | 18 | done | compare/pieces.mjs |
+| click | button “Close” | 22 | done | compare/pieces.mjs |
+| key | `Escape` |  | done | compare/pieces.mjs |
+| listens | `keydown` on window |  | done | compare/pieces.mjs |
 
 ### `hooks/useBackCloses.js`
 
@@ -4155,8 +4156,9 @@ Verify: `npx vitest run src/components/ContextMenu.test.jsx`; `node e2e/channelm
 
 ### `components/guild/ConfirmDialog.jsx`
 
-**missing** · 44 lines · "Are you sure?": 'onConfirm' (async) runs on the red button; its error is shown here.
+**done** · 44 lines · "Are you sure?": 'onConfirm' (async) runs on the red button; its error is shown here.
 
+Native: `dialog::ask`; `node native/compare/pieces.mjs`.
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`
 
@@ -4164,8 +4166,8 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 31 | missing | by hand |
-| click | button `.btn` | 32 | missing | by hand |
+| click | button “Cancel” | 31 | done | compare/pieces.mjs |
+| click | button `.btn` | 32 | done | compare/pieces.mjs |
 
 ### `hooks/usePointerDrag.js`
 

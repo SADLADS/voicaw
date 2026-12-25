@@ -3,16 +3,20 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, BoxShadow, Context, HighlightStyle, Hsla, Render, RenderImage, SharedString,
-    StyledText, Svg, Window, div, point, prelude::*, px, rgba, svg,
+    AnyView, App, BoxShadow, Context, Div, HighlightStyle, Hsla, Render, RenderImage, Role,
+    SharedString, Stateful, StyledText, Svg, Window, div, point, prelude::*, px, relative, rgba,
+    svg,
 };
 use image::{Frame, RgbaImage};
 use voicaw_client::emoji::emoji_ranges;
-use voicaw_client::theme::{Colour, Colours, RADIUS_SM, TEXT_SM};
+use voicaw_client::theme::{Colour, Colours, RADIUS_SM, TEXT_MD, TEXT_SM};
 
 use crate::assets::{EMOJI_FONT, FONT};
 use crate::look::Looks;
 use crate::named::Named;
+
+/// How big it is where nothing says otherwise.
+pub const TEXT: f32 = 16.;
 
 /// Text, with its emoji as Twemoji whatever the system's look like.
 pub fn text(content: impl Into<SharedString>) -> StyledText {
@@ -69,6 +73,35 @@ pub fn ease_out(time: f32) -> f32 {
         if bezier(0.23, 0.32, middle) < time { low = middle } else { high = middle }
     }
     bezier(1., 1., (low + high) / 2.)
+}
+
+/// What went wrong with what's on a form or a dialog (`.error-msg`).
+pub fn trouble(words: SharedString, cx: &App) -> Stateful<Div> {
+    let colours = cx.colours();
+    let sign = icon(crate::assets::icon::TRIANGLE_EXCLAMATION)
+        .size(px(14.))
+        .mt(px(2.))
+        .text_color(colour(colours.danger_text));
+    div()
+        .id("trouble")
+        .named("trouble")
+        .role(Role::Alert)
+        .aria_label(words.clone())
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .mt(px(8.))
+        .py(px(8.))
+        .px(px(10.))
+        .border_l(px(3.))
+        .border_color(colour(colours.danger))
+        .rounded(px(RADIUS_SM))
+        .bg(colour(colours.danger_soft))
+        .text_color(colour(colours.fg))
+        .text_size(px(TEXT_MD))
+        .line_height(relative(1.45))
+        .child(sign)
+        .child(div().flex_1().min_w_0().child(text(words)))
 }
 
 /// What a button without words says of itself when the pointer rests on it: `.tooltip(tip(...))`.

@@ -2,6 +2,8 @@
 
 pub mod assets;
 pub mod bench;
+pub mod button;
+pub mod dialog;
 pub mod frame;
 pub mod look;
 pub mod menu;
