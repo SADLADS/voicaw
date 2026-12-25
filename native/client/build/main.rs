@@ -10,6 +10,7 @@ mod themes;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=build");
     emoji::generate()?;
+    emoji::generate_names()?;
     strings::generate()?;
     themes::generate()
 }

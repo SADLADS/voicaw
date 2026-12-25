@@ -40,6 +40,7 @@ opaque-ke = { version = "3", features = ["argon2"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "getrandom", "pkcs8", "precomputed-tables", "std"] }
 image = { version = "0.25", default-features = false }
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
+markdown = "1"
 nnnoiseless = { version = "=0.5.2", default-features = false }
 postcard = { version = "1", features = ["use-std"] }
 pulseaudio = "=0.3.2"

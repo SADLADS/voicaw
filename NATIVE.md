@@ -223,6 +223,13 @@ only processes you started, by PID.
       Times as Settings has them (`utils/dateFormat.js`), also for an error's Details, which are `2026-12-25 17:11:02` so far.
       `Chat::kept_page` has a chat at once, before the server's answered: show that first. `Chat::follow` keeps it, half
       a second after the last change. Each event is only heard once the one before it's been applied (`Chat::hear`).
+  - [x] What a message's text is: markdown with today's own rules, mentions, times, emoji (`voicaw-client`, `formatted`).
+  - [ ] Drawing it: words in all their styles, quotes, lists, code (its colours, copying, scrolling sideways), spoilers,
+        links, mentions, emoji, selecting and copying text.
+  - [ ] The list: only what's on screen is drawn; rows (picture, name, time, following ones), both displays, day lines;
+        `Scrolled` for `ListState`, staying at the end, older ones loaded without a jump, what's kept shown first.
+  - [ ] The unread line, "new messages" bar, back to the newest, jumping to a message, replies' snippet, "(edited)".
+  - [ ] Rows that aren't text: calls, pins, polls, forwards, reactions, embeds, attachments (shown; what's done with them is D4/D5).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
@@ -289,6 +296,10 @@ only processes you started, by PID.
 
 - **Found in today's app:** a toast is 350 px wide and left of the middle, because Bootstrap has a class `toast` too; the
   stylesheet asks for 440 px in the middle. The native app does what the stylesheet asks. Fix it in today's too?
+
+- **Found in today's app:** an emoji somebody added under the name of a standard one (`cat`, `fire`, `ok`) shows as
+  `<🐱12>` in messages: `:cat:` inside its `<:cat:12>` is replaced first (`remark-emoji` before `rehypeTwemoji`). The
+  native app shows their emoji. Fix it in today's too?
 
 ## Answered
 
@@ -623,4 +634,7 @@ only processes you started, by PID.
   `--features drive` first, `check.sh` leaves one without. Differs from today's: a missing field is named in words (a browser's
   bubble there), the name has the keyboard at once. Titles are 3 % wider: the toolkit has no letter spacing.
   Not tried: saving the code as a file (the system's own dialog), a login page kept while its window's closed to the tray.
-- 2026-12-25: D2 done: `app/src/notices.rs`, no recovery code yet and wrong two-factor codes, used in `compare/front.mjs`.
+- 2026-12-25: D2 done: `app/src/notices.rs`, no recovery code yet and wrong two-factor codes, used in `compare/front.mjs`.- 2026-12-25: D3, what a message's text is: `voicaw-client`'s `formatted`, on the `markdown` crate (MIT, by the author of
+  today's parser). 3,000 texts, most put together at random, read as by today's own code (`vectors/formatted.mjs`), but ten
+  nonsense ones, listed in the test. The parser sees each emoji as a character of no kind, as JavaScript does, or
+  `**すごい🎉**です` wouldn't be bold. Nesting over 40 deep, or a mistake in the parser, shows the message as it was typed.
