@@ -8,6 +8,7 @@ use jiff::Zoned;
 use voicaw_client::i18n::{Language, Values};
 use voicaw_client::settings::{Keeping, Settings};
 use voicaw_client::theme::{Colours, Theme};
+use voicaw_desktop::{Place, motion};
 
 /// How often it's looked whether October or December has begun, or is over.
 const SEASONS: Duration = Duration::from_secs(60 * 60);
@@ -66,6 +67,16 @@ pub fn save(cx: &App) -> Task<()> {
 /// Also when the window comes forward, as a computer may have slept through the month's first hour.
 pub fn check_season(cx: &mut App) {
     cx.change_settings(|settings| settings.check_season(month()));
+}
+
+/// Whether things may move, which the system's settings say: asked again each time the window comes forward.
+pub fn check_motion(cx: &App) {
+    cx.spawn(async move |cx| {
+        let less = cx.background_spawn(async { motion::wants_less(&Place::Desktop).await }).await;
+        // It draws everything again only if that's new.
+        cx.update(|cx| cx.set_reduce_motion(less));
+    })
+    .detach();
 }
 
 /// The system may have gone dark or light.

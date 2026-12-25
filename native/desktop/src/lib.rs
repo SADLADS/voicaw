@@ -4,6 +4,7 @@
 
 pub mod keyboard;
 pub mod keys;
+pub mod motion;
 pub mod notifications;
 pub mod only;
 pub mod over;

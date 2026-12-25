@@ -197,7 +197,7 @@ only processes you started, by PID.
         `ui::trouble` on a form, `toast::error`, and `connection.rs` (`Connection`: whether the server's reached; `Strip`).
         Whoever starts the app calls `Connection::follow(server)` and `set_live`; the strip goes at the top of the page's
         column with the layout; logging out clears the toasts (`Toasts::clear`).
-  - [ ] Less motion, when the system asks for it (`cx.set_reduce_motion`): nothing tells GPUI so far, on either system.
+  - [x] Less motion, when the system asks for it (`voicaw_desktop::motion`, `look::check_motion`).
   - [ ] The layout: rail, the column beside it and its resizing, the page; going back and forward.
   - [ ] One scrollbar, and how the wheel scrolls.
       One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
@@ -576,3 +576,5 @@ only processes you started, by PID.
   in six themes. Details now also say what was asked, never what was asked after the `?`. Found: some errors of chats asked for a text that isn't there and would
   have shown its key. On purpose: pressing a toast leaves the keyboard where it is, and when what
   has the keyboard goes from the screen, the page has it (`frame::Page`), or the dialog that is open: keys would go nowhere otherwise.
+- 2026-12-25: D1, less motion: asked of the system at the start and when the window comes forward (Linux: the portal's
+  setting, or GNOME's own; Windows: "Animation effects"), so nothing waits for it. Tested on a D-Bus of its own; on Windows only compiled so far.

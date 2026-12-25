@@ -70,6 +70,7 @@ impl Shell {
             let _ = only.listen(move |token| drop(ask.unbounded_send(Asked::Open(token))));
         }
         cx.set_app_identity(ID, NAME);
+        look::check_motion(cx);
         let app = voicaw_desktop::App { id: ID.into(), name: NAME.into() };
         let words = Words { open: "Open Voicaw".into(), quit: "Quit Voicaw".into() };
         let tray = Tray::new(app, words, move |asked| drop(ask.unbounded_send(asked))).ok();
@@ -162,7 +163,15 @@ impl Shell {
                 remember(window, cx);
                 true
             });
-            cx.new(|cx| Frame::new(page, window, cx))
+            cx.new(|cx| {
+                cx.observe_window_activation(window, |_, window, cx| {
+                    if window.is_window_active() {
+                        look::check_motion(cx);
+                    }
+                })
+                .detach();
+                Frame::new(page, window, cx)
+            })
         });
         cx.spawn(async move |shell, cx| {
             let window = window.await;
