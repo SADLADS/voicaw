@@ -559,6 +559,13 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
 - **Back closes menus on phones** (2026-12-23, see the phone panes in `docs/client.md`): the user asked
   that Back close a held message's menu, and other menus like it, instead of leaving the chat. In a
   submenu it goes back to the menu first. Dialogs and the full profile are as before.
+- **Videos wrongly said not to play** (2026-12-25, see When a video fails in `docs/uploads.md`):
+  the user got "This video can't play in this browser" for videos that had played before, mostly
+  in the desktop app, which has no service worker and so plays whole decrypted copies: the
+  cache revoked them past 256 MB with their players still on the page, and every other failure
+  (a dropped connection too) was blamed on the format. Players now hold their copy, failures are
+  tried once more, and "can't play" is only for a video whose data is there. Accepted: an
+  open chat's played videos can go over the 256 MB until it's left.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

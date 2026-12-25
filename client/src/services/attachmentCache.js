@@ -39,10 +39,14 @@ function remember(url, promise, bytes = 0) {
   return promise;
 }
 
-// Object URLs in use outside the cache (a video playing on in the corner,
-// services/floatingVideo.js): dropped from the cache, they're revoked only once let go.
-const pinned = new Set();
+// Object URLs in use (a video in a player, or playing on in the corner, services/floatingVideo.js),
+// with how many hold each: dropped from the cache, they're revoked only once all let go. A video
+// whose URL is revoked plays what it has buffered, then fails.
+const pinned = new Map();
 const dropped = new Set();
+// One holder may let go a moment before the next takes it (a video moving between its message
+// and the corner).
+const LET_GO_MS = 1000;
 
 function revoke(objectUrl) {
   if (pinned.has(objectUrl)) dropped.add(objectUrl);
@@ -50,12 +54,32 @@ function revoke(objectUrl) {
 }
 
 export function pinObjectUrl(objectUrl) {
-  if (typeof objectUrl === 'string' && objectUrl.startsWith('blob:')) pinned.add(objectUrl);
+  if (typeof objectUrl !== 'string' || !objectUrl.startsWith('blob:')) return;
+  pinned.set(objectUrl, (pinned.get(objectUrl) ?? 0) + 1);
 }
 
 export function unpinObjectUrl(objectUrl) {
-  if (!pinned.delete(objectUrl)) return;
-  if (dropped.delete(objectUrl)) URL.revokeObjectURL(objectUrl);
+  const holders = pinned.get(objectUrl);
+  if (!holders) return;
+  if (holders > 1) {
+    pinned.set(objectUrl, holders - 1);
+    return;
+  }
+  pinned.delete(objectUrl);
+  if (!dropped.has(objectUrl)) return;
+  setTimeout(() => {
+    if (!pinned.has(objectUrl) && dropped.delete(objectUrl)) URL.revokeObjectURL(objectUrl);
+  }, LET_GO_MS);
+}
+
+// A decrypted copy that can't be read any more: the next load downloads the file again.
+export function discardObjectUrl(objectUrl) {
+  for (const [url, cached] of resolved) {
+    if (cached !== objectUrl) continue;
+    forget(url);
+    revoke(objectUrl);
+    return;
+  }
 }
 
 export function getCachedAttachment(url) {

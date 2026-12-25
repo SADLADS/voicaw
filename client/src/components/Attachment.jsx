@@ -3,8 +3,9 @@ import { Icon } from './Icon';
 import { faFile, faFilePdf, faDownload, faBook, faBookOpen } from '@fortawesome/free-solid-svg-icons';
 import { inOwnStore, parseAttachmentUrl } from '../services/attachmentCrypto';
 import {
-  loadDecryptedAttachment, getCachedAttachment, loadDecryptedPoster, getCachedPoster,
+  discardObjectUrl, loadDecryptedAttachment, getCachedAttachment, loadDecryptedPoster, getCachedPoster,
 } from '../services/attachmentCache';
+import { canReach } from '../utils/mediaReachable';
 import { canStream, streamUrl, isStreamUrl, streamFailed, releaseStream } from '../services/videoStream';
 import { saveAttachment } from '../services/attachmentSave';
 import { formatBytes } from '../utils/formatBytes';
@@ -245,6 +246,8 @@ function LocalAttachment({ local, name }) {
   );
 }
 
+const MEDIA_ERR_NETWORK = 2; // MediaError's: the data stopped coming
+
 // An encrypted video: nothing but its poster is downloaded until it's played. A v2 one is then
 // streamed through the service worker (services/videoStream.js), a piece at a time, from
 // wherever it's played; an older one (or where streaming isn't available) is downloaded in
@@ -274,10 +277,14 @@ function EncryptedVideo({ url, meta, name }) {
     }
     return loadWhole(onProgress);
   };
-  // Streaming failed (not the video itself): download it whole instead.
-  const recover = async (failedSrc, onProgress) => (
-    isStreamUrl(failedSrc) && await streamFailed(failedSrc) ? loadWhole(onProgress) : null
-  );
+  // Streaming failed (not the video itself): download it whole instead. The decrypted copy
+  // can't be read any more: download it again. null: the video itself is the problem.
+  const recover = async (failedSrc, onProgress, code) => {
+    if (isStreamUrl(failedSrc)) return await streamFailed(failedSrc) ? loadWhole(onProgress) : null;
+    if (code !== MEDIA_ERR_NETWORK && await canReach(failedSrc)) return null;
+    discardObjectUrl(failedSrc);
+    return loadWhole(onProgress);
+  };
   const download = (onProgress) => saveAttachment(url, meta, name, onProgress);
 
   return (

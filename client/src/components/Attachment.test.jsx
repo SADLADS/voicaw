@@ -7,6 +7,9 @@ vi.mock('../services/attachmentCache', () => ({
   getCachedAttachment: vi.fn(() => null),
   loadDecryptedPoster: vi.fn(),
   getCachedPoster: vi.fn(() => null),
+  pinObjectUrl: vi.fn(),
+  unpinObjectUrl: vi.fn(),
+  discardObjectUrl: vi.fn(),
 }));
 
 vi.mock('../services/videoStream', () => ({
@@ -26,7 +29,7 @@ import { ConfigContext, ReaderContext, NsfwChannelContext } from '../contexts';
 const STORE = 'https://s3.test';
 const render = (ui) => renderPlain(<ConfigContext.Provider value={{ s3Endpoint: STORE }}>{ui}</ConfigContext.Provider>);
 import {
-  loadDecryptedAttachment, getCachedAttachment, loadDecryptedPoster, getCachedPoster,
+  discardObjectUrl, loadDecryptedAttachment, getCachedAttachment, loadDecryptedPoster, getCachedPoster,
 } from '../services/attachmentCache';
 import { canStream, streamUrl, streamFailed } from '../services/videoStream';
 import { buildAttachmentUrl } from '../services/attachmentCrypto';
@@ -224,9 +227,39 @@ describe('Attachment', () => {
     await waitFor(() => expect(container.querySelector('video')).toHaveAttribute('src', 'blob:whole'));
     expect(streamFailed).toHaveBeenCalledWith('/__voicaw-media/stream-1');
 
+    // Its data is there, so it's the format.
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
     fireEvent.error(container.querySelector('video'));
     expect(await screen.findByText("This video can't play in this browser.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download clip.mp4' })).toBeInTheDocument();
+    expect(loadDecryptedAttachment).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("downloads a video again when its decrypted copy can't be read, once, then offers Retry", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    loadDecryptedAttachment.mockResolvedValueOnce('blob:one').mockResolvedValueOnce('blob:two').mockResolvedValueOnce('blob:three');
+
+    const { container } = render(<Attachment src={encryptedUrl('video/mp4')} alt="clip.mp4" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play clip.mp4' }));
+    const video = () => container.querySelector('video');
+    await waitFor(() => expect(video()).toHaveAttribute('src', 'blob:one'));
+
+    video().currentTime = 12;
+    fireEvent.error(video());
+    await waitFor(() => expect(video()).toHaveAttribute('src', 'blob:two'));
+    expect(discardObjectUrl).toHaveBeenCalledWith('blob:one');
+    expect(video().currentTime).toBe(12);
+
+    fireEvent.error(video());
+    expect(await screen.findByText("Couldn't load this video.")).toBeInTheDocument();
+    expect(loadDecryptedAttachment).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(video()).toHaveAttribute('src', 'blob:three'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('downloads a video to save it, with the decrypted file', async () => {

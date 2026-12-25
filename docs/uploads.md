@@ -216,6 +216,17 @@ own additional data, so it can't pass for a chunk). Old `v=1` videos still play.
   falls back to that; if the browser can't decode the video (e.g. HEVC from an iPhone in many
   desktop browsers) it says so over the poster and offers Download. That case used to show as a
   plain download box, the likely cause of "videos turned into download links" (not confirmed).
+- **When a video fails** (2026-12-25): browsers give the same "format" error for a video they
+  can't decode and one whose data couldn't be had, so `VideoPlayer` finds out. A decrypted copy
+  that can't be read is downloaded again, a video played from its address (guilds, links) is
+  loaded once more after a second (a copy that's stuck waiting for 3 s is checked too: Chrome
+  often gives no error for one that's gone), both at the point they'd got to, and only once by
+  themselves. After that `utils/mediaReachable.js` `canReach` asks for the file: there = "can't
+  play in this browser", not there = "Couldn't load this video" with Retry (for a link's
+  video, that's one more request to its site). A player holds its decrypted copy
+  (`pinObjectUrl`, counted, as the corner does), so `attachmentCache`'s 256 MB limit never
+  takes a video away from a chat that's open; it goes when the last holder has (e2e
+  `videoerrors.mjs`).
 
 **Videos in the corner** (picture in picture, 2026-11-13): a video in a message (an attachment,
 encrypted or not, a link to a video file, a bot's or webhook's; anything `VideoPlayer` plays, not
