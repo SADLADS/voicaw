@@ -25,6 +25,8 @@ pub enum Kind {
     Raised,
     /// As a link in a text.
     Link,
+    /// Under or beside a form: less than a button, and underlined.
+    Underlined,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -90,6 +92,7 @@ impl Kind {
             Self::Raised => raised(colours.fg),
             Self::Quiet => bare(colours.fg_muted, colour(colours.bg_hover), colours.fg),
             Self::Link => bare(colours.link, none, colours.link),
+            Self::Underlined => bare(colours.fg_muted, none, colours.fg),
         }
     }
 }
@@ -236,6 +239,7 @@ impl RenderOnce for Button {
             .when_some(size, |it, size| it.text_size(px(size)))
             .when_some(weight, |it, weight| it.font_weight(weight))
             .whitespace_nowrap()
+            .when(self.kind == Kind::Underlined, |it| it.underline())
             .when(self.is_disabled, |it| it.opacity(0.65))
             .when_some(self.press.filter(|_| !self.is_disabled), |it, press| {
                 it.cursor_pointer()

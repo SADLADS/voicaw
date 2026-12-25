@@ -459,9 +459,73 @@ async function useScrolling() {
   }
 }
 
+async function fill(app) {
+  await app.click('line');
+  await app.type('ann');
+  await app.click('secret');
+  await app.type('secret pass');
+  await app.click('lines');
+  await app.type('One line');
+  await app.key('Return');
+  await app.type('and another');
+}
+
+async function useForms() {
+  const app = await startNative({ program, args: ['dark', 'form'], size, display: ':85' });
+  const lines = () => app.log().split('\n').filter((line) => /^(line|secret|lines|last) "|^(submitted|ticked|forgot)/.test(line));
+  const said = async (line) => { await until(`"${line}", not "${lines().at(-1)}"`, () => lines().at(-1) === line, 5000); };
+  try {
+    await fill(app);
+    await said('lines "One line\\nand another"');
+    ok('a field of each kind takes what is typed');
+    await app.key('shift+Tab');
+    await app.type('new');
+    await said('secret "new"');
+    await app.key('Return');
+    await said('submitted secret');
+    await app.key('ctrl+a');
+    await app.key('ctrl+c');
+    await app.key('shift+Tab');
+    await app.key('End');
+    await app.key('ctrl+v');
+    await app.type('!');
+    await said('line "ann!"');
+    ok('Tab selects what is in one, Enter submits, and a password is not copied');
+    await app.type('x'.repeat(60));
+    await said(`line "ann!${'x'.repeat(28)}"`);
+    await app.key('Home');
+    await app.type('b');
+    await app.key('BackSpace');
+    await app.key('Delete');
+    await said(`line "nn!${'x'.repeat(28)}"`);
+    ok('no more than fits');
+    const [, , , high] = await app.place('lines');
+    const [x, y, wide] = await settled(app, 'lines');
+    await app.drag([x + wide - 5, y + high - 5], [x + wide - 5, y + high + 45]);
+    const [, , , higher] = await settled(app, 'lines');
+    await app.drag([x + wide - 5, y + higher - 5], [x + wide - 5, y - 60]);
+    const [, , , lowest] = await settled(app, 'lines');
+    // Inside the line round it.
+    if (high !== 88 || higher !== 138 || lowest !== 70) throw new Error(`${high}, ${higher}, ${lowest} high`);
+    ok('the one of several lines is made higher and lower by its corner');
+    const [left, up] = await settled(app, 'agree');
+    await app.click([left + 40, up + 10]);
+    await said('ticked true');
+    await app.key('space');
+    await said('ticked false');
+    await app.key('Tab');
+    await app.key('Tab');
+    await app.key('Return');
+    await said('forgot');
+    ok('the box is ticked by its words and with Space, and the link in them has a stop of its own');
+  } finally {
+    await app.close();
+  }
+}
+
 // Bootstrap's in a layer under the others, as in bootstrap.css.
 const bootstrap = `<style>@layer bootstrap {${readFileSync(join(root, 'node_modules/bootstrap/dist/css/bootstrap.min.css'), 'utf8').replace(/^@charset[^;]*;/, '')}}</style>`;
-const styles = bootstrap + ['node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css', 'client/src/assets/css/christmas.css', 'client/src/assets/css/halloween.css']
+const styles = bootstrap + ['node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css', 'client/src/assets/css/login.css', 'client/src/assets/css/recovery.css', 'client/src/assets/css/christmas.css', 'client/src/assets/css/halloween.css']
   .map((file) => `<style>${readFileSync(join(root, file), 'utf8').replaceAll('./files/', `file://${root}/node_modules/@fontsource-variable/figtree/files/`).replaceAll('../fonts/', `file://${root}/client/src/assets/fonts/`)
     // A mask from another file isn't allowed there.
     .replace(/'\.\.\/images\/([\w-]+\.svg)'/g, (_, name) => `"data:image/svg+xml;base64,${readFileSync(join(root, 'client/src/assets/images', name)).toString('base64')}"`)}</style>`).join('');
@@ -484,7 +548,10 @@ const page = (theme) => `<!doctype html><html data-theme="${theme}" data-bs-them
     <div class="toast-stack"><div class="toast" style="animation:none;display:flex"><span class="toast-icon">${icon('triangle-exclamation')}</span><div class="toast-body"><div class="toast-title">Couldn't pin that message</div><div class="toast-text">Something went wrong on Voicaw's side. Try again in a moment. <span style="font-family:'Voicaw Twemoji'">😿</span></div></div><button class="toast-retry">Try again</button><button class="toast-close">×</button></div></div></div>
   <div id="layout" style="position:absolute;inset:32px 0 0;display:none;--vc-app-height:${size.height - 32}px"><div class="sidebar-wrapper"><div class="sidebar-columns"><div class="sidebar d-flex flex-column align-items-center" style="width:72px"><div class="nav-item active"><span class="dot"></span><a class="rail-bird"><span class="rail-logo"></span></a></div></div>
     <div style="width:var(--vc-sidebar-width);overflow-y:auto">${['friends', 'direct', 'bot', 'guild', ...Array.from({ length: 36 }, (_, n) => `row ${n}`)].map((name) => `<div style="height:34px;padding:0 16px">${name}</div>`).join('')}</div></div><div style="height:52px;margin:8px;border-radius:8px;background:var(--vc-bg-elevated)"></div></div>
-    <div style="flex:1;background:var(--vc-bg-elevated)">Ask</div></div>`;
+    <div style="flex:1;background:var(--vc-bg-elevated)">Ask</div></div>
+  <div id="form" class="login-page" style="position:absolute;inset:32px 0 0;padding:40px 0 0 100px;display:none;background:var(--vc-bg-base)"><div style="width:322px;color:var(--vc-fg)"><input class="form-control mb-2" value="ann"><input type="password" class="form-control mb-2" value="secret pass"><textarea class="form-control mb-2 register-reason" rows="3">One line
+and another</textarea><input class="form-control mb-2" placeholder="Untouched">
+    <label class="register-terms"><input type="checkbox" checked> I agree to the <a href="https://voicaw.com/terms/">terms of use</a> and I'm 13 or over</label><button class="link-button">Forgot password?</button></div></div>`;
 
 async function look() {
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-pieces-'));
@@ -510,6 +577,8 @@ async function look() {
       await today.screenshot({ path: picture('today', 'errors') });
       await today.evaluate(() => { document.querySelector('#errors').remove(); document.querySelector('#layout').style.display = 'flex'; });
       await today.screenshot({ path: picture('today', 'layout') });
+      await today.evaluate(() => { document.querySelector('#layout').remove(); document.querySelector('#form').style.display = 'flex'; });
+      await today.screenshot({ path: picture('today', 'form') });
       await today.close();
       const app = await startNative({ program, args: [theme], size, display: `:${91 + at}` });
       try {
@@ -548,6 +617,21 @@ async function look() {
       } finally {
         await errors.close();
       }
+      const form = await startNative({ program, args: [theme, 'form', 'still'], size, display: `:${91 + at}` });
+      try {
+        await fill(form);
+        const [left, up] = await settled(form, 'agree');
+        await form.click([left + 40, up + 10]);
+        await form.move([700, 460]);
+        await form.click([700, 460]);
+        await form.picture(picture('native', 'form'));
+        await form.click('last');
+        await form.key('Tab');
+        await form.key('Tab');
+        await form.picture(picture('ring', 'form'));
+      } finally {
+        await form.close();
+      }
       const layout = await startNative({ program, args: [theme, 'layout', 'still'], size, title: 'Friends', display: `:${91 + at}` });
       try {
         await layout.move([740, 460]);
@@ -574,5 +658,8 @@ async function look() {
   }
 }
 
-const parts = { menus: useMenus, dialogs: useDialogs, errors: useErrors, layout: useLayout, scrolling: useScrolling, look };
-await all((process.env.PARTS?.split(' ') ?? Object.keys(parts)).map((part) => parts[part]()));
+const parts = { menus: useMenus, dialogs: useDialogs, errors: useErrors, layout: useLayout, scrolling: useScrolling, forms: useForms, look };
+const wanted = process.env.PARTS?.split(' ') ?? Object.keys(parts);
+// How smoothly it glides can't be seen beside the others: they all draw without a graphics card here.
+if (wanted.includes('scrolling')) await parts.scrolling();
+await all(wanted.filter((part) => part !== 'scrolling').map((part) => parts[part]()));

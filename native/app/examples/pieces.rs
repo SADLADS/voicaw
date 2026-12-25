@@ -1,5 +1,5 @@
 //! The pieces the window's made of, in the window's own frame, for compare/pieces.mjs to use and photograph:
-//! pieces [theme] [a server's address and port, to show errors instead, or `layout` for that] [still, for a picture]
+//! pieces [theme] [a server's address and port, to show errors instead, or `layout` or `form` for those] [still, for a picture]
 
 // What pieces.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -14,14 +14,16 @@ use gpui::{
 };
 use voicaw_app::{
     assets::{self, Assets, icon},
-    button::{Button, Kind},
+    button::{self, Button, Kind},
     connection::{Connection, Strip},
     dialog::{self, Question},
     failed::Failed,
+    form,
     frame::{Frame, Page},
     layout::{Layout, List, Shown},
     look::{self, Looks},
     menu::{self, Entry, Item},
+    message_box::{BoxEvent, MessageBox},
     named::Named,
     pages::{self, Pages},
     scroll::{Bar, scrolls},
@@ -29,6 +31,7 @@ use voicaw_app::{
     ui::{colour, tip},
 };
 use voicaw_client::{
+    editor::Field,
     pages::Route,
     problem::Problem,
     server::{Live, Login, Place, Presence, Server},
@@ -360,6 +363,78 @@ impl Render for Foot {
     }
 }
 
+/// What forms are made of. Every change says what's in the field that changed.
+struct Forms {
+    fields: [Entity<MessageBox>; 4],
+    is_ticked: bool,
+}
+
+impl Forms {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut made = |kind, label, longest| form::field(kind, label, longest, window, cx);
+        let fields = [
+            made(Field::Line, "New Username", Some(32)),
+            made(Field::Secret, "New Password", None),
+            made(Field::Lines, "Tell us why you want to join Voicaw", Some(1000)),
+            made(Field::Line, "Untouched", None),
+        ];
+        for (name, field) in ["line", "secret", "lines", "last"].into_iter().zip(&fields) {
+            cx.subscribe(field, move |_, field, event, cx| match event {
+                BoxEvent::Submitted => println!("submitted {name}"),
+                BoxEvent::Changed { edited: true } => {
+                    let text = field.read(cx).editor().text().to_owned();
+                    println!("{name} {}", serde_json::Value::from(text));
+                }
+                _ => {}
+            })
+            .detach();
+        }
+        Self { fields, is_ticked: false }
+    }
+}
+
+impl Focusable for Forms {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.fields[0].focus_handle(cx)
+    }
+}
+
+impl Render for Forms {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let [line, secret, lines, last] = &self.fields;
+        let this = cx.entity();
+        let agree = cx.language().pieces("auth.register.agree", None, &[]);
+        let agree = form::Check::new("agree", self.is_ticked)
+            .text_size(14.)
+            .pieces(&agree, |tag| (tag == "terms").then(|| "https://voicaw.com/terms/".into()))
+            .on_change(move |is_on, _, cx| {
+                println!("ticked {is_on}");
+                this.update(cx, |this, cx| {
+                    this.is_ticked = is_on;
+                    cx.notify();
+                });
+            });
+        let forgot = Button::new("forgot", cx.t("auth.login.forgotPassword"))
+            .kind(Kind::Underlined)
+            .size(button::Size::Bare)
+            .called("forgot")
+            .on_press(|_, _, _| println!("forgot"));
+        div()
+            .ml(px(100.))
+            .mt(px(40.))
+            .w(px(322.))
+            .flex()
+            .flex_col()
+            .items_start()
+            .child(form::framed(line, window, cx).mb(px(8.)).named("line"))
+            .child(form::framed(secret, window, cx).mb(px(8.)).named("secret"))
+            .child(form::framed_lines(lines, 3., 72., window, cx).mb(px(8.)).named("lines"))
+            .child(form::framed(last, window, cx).mb(px(8.)).named("last"))
+            .child(div().mb(px(12.)).child(agree).named("agree"))
+            .child(forgot)
+    }
+}
+
 fn main() {
     let wanted = std::env::args().nth(1).unwrap_or_default();
     let address = std::env::args().nth(2);
@@ -374,6 +449,9 @@ fn main() {
         let opened = cx.open_window(options, move |window, cx| {
             let page = match &address {
                 Some(address) if address == "layout" => layout(cx),
+                Some(address) if address == "form" => {
+                    Page::new(cx.new(|cx| Forms::new(window, cx)))
+                }
                 Some(address) => {
                     let errors = cx.new(|cx| Errors::new(address, window, cx));
                     Page::new(errors)

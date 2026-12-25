@@ -13,7 +13,7 @@ use voicaw_client::{
     segment::words,
 };
 
-use super::{MessageBox, look};
+use super::{MessageBox, look, seen};
 use crate::rich_text::{Paragraph, RowPlace, Spot};
 
 /// How long a character may be, which is what AccessKit counts in.
@@ -63,14 +63,14 @@ pub struct Spoken {
 impl Spoken {
     pub fn new(of: &MessageBox, scale: f32) -> Self {
         let called = |one: &Object| clip(look::called(one, &*of.around));
-        let content = of.editor.content();
+        let content = seen(&of.editor, of.field);
         let lines = of.lines.iter().map(|shown| Line {
             range: shown.range.clone(),
             paragraph: shown.paragraph.clone(),
             objects: content.objects(shown.range.clone()).iter().map(called).collect(),
         });
         let (line, spot) = of.cursor_spot();
-        let anchor = of.editor.selection().anchor;
+        let anchor = of.seen_place(of.editor.selection().anchor);
         let (text, rows) = (content.text().to_owned(), of.rows.clone());
         Self { text, lines: lines.collect(), line, spot, anchor, scale, rows }
     }

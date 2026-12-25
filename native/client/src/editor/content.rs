@@ -5,6 +5,7 @@
 use std::{ops::Range, sync::LazyLock};
 
 use regex::{Captures, Regex};
+use zeroize::Zeroize;
 
 use crate::theme::Colour;
 
@@ -103,6 +104,13 @@ pub struct Content {
     objects: Vec<Object>,
 }
 
+/// It may have been private: a password, or part of an encrypted chat.
+impl Drop for Content {
+    fn drop(&mut self) {
+        self.text.zeroize();
+    }
+}
+
 impl From<Object> for Content {
     fn from(object: Object) -> Self {
         Self { text: OBJECT.into(), objects: vec![object] }
@@ -126,10 +134,11 @@ impl Content {
             );
             Regex::new(pattern).expect("a fixed pattern")
         });
-        let plain = Self::plain(message).text;
+        let plain = Self::plain(message);
+        let plain = plain.text();
         let mut content = Self::default();
         let mut last = 0;
-        for found in OBJECTS.captures_iter(&plain) {
+        for found in OBJECTS.captures_iter(plain) {
             let Some(whole) = found.get(0) else { continue };
             let Some(object) = object(&found, names) else {
                 continue;
@@ -159,6 +168,11 @@ impl Content {
             }
         }
         message
+    }
+
+    /// With room for `length` more bytes: text that has to move leaves a copy behind.
+    pub fn with_room(length: usize) -> Self {
+        Self { text: String::with_capacity(length), objects: Vec::new() }
     }
 
     pub fn text(&self) -> &str {

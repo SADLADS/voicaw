@@ -1,23 +1,24 @@
 //! The message box: typing, the cursor, selecting, the clipboard and input methods, on
 //! `voicaw_client::editor` (client/src/editor/MessageEditor.jsx).
 
-use std::{ops::Range, rc::Rc, time::Duration};
+use std::{borrow::Cow, ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
     AccessibleAction, App, Bounds, ClipboardEntry, ClipboardItem, Context, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent,
-    MouseDownEvent, Pixels, Point, Render, Role, SharedString, Subscription, Task, UTF16Selection,
-    Window, accesskit::ActionData, div, point, prelude::*, px,
+    MouseDownEvent, Pixels, Point, Render, Role, SharedString, Size, Subscription, Task,
+    UTF16Selection, Window, accesskit::ActionData, div, point, prelude::*, px, size,
 };
 use voicaw_client::{
     editor::{
-        By, Direction, Editor, Names, OBJECT, Object, Selection, from_utf16,
+        By, Content, Direction, Editor, Field, Names, NoNames, OBJECT, Object, Selection,
+        from_utf16,
         preview::{Line, preview},
         to_utf16,
         words::word_at,
     },
     spelling::Misspelled,
-    theme::Theme,
+    theme::{Colour, Theme},
 };
 
 use crate::{
@@ -33,6 +34,10 @@ pub mod look;
 mod spoken;
 
 const MAX_HEIGHT: Pixels = px(200.);
+/// Of a password.
+const DOT: char = '•';
+/// Longer than any line.
+const ENDLESS: Pixels = px(1_000_000.);
 /// How many rows Page Up and Page Down go: as many as fit.
 const PAGE: isize = 8;
 const BLINK: Duration = Duration::from_millis(500);
@@ -47,6 +52,36 @@ pub trait Around: Names {
     fn emoji(&self, id: &str) -> ImageSource;
     /// Pasted text, without tracking in its links if that's wanted.
     fn clean_links(&self, text: &str) -> String;
+}
+
+/// A form's field: nobody's mentioned in it.
+struct Label(SharedString);
+
+impl Names for Label {
+    fn person(&self, id: &str) -> Option<String> {
+        NoNames.person(id)
+    }
+    fn role(&self, id: &str) -> Option<(String, Option<Colour>)> {
+        NoNames.role(id)
+    }
+    fn channel(&self, id: &str) -> Option<String> {
+        NoNames.channel(id)
+    }
+}
+
+impl Around for Label {
+    fn label(&self) -> SharedString {
+        self.0.clone()
+    }
+    fn time(&self, unix: &str, _: Option<char>) -> String {
+        unix.into()
+    }
+    fn emoji(&self, _: &str) -> ImageSource {
+        SharedString::default().into()
+    }
+    fn clean_links(&self, text: &str) -> String {
+        text.into()
+    }
 }
 
 pub enum BoxEvent {
@@ -84,6 +119,12 @@ enum Unit {
 
 pub struct MessageBox {
     editor: Editor,
+    /// One of a form (field.rs).
+    field: Option<Field>,
+    /// The room left and right of the text, and above and under it.
+    padding: Size<Pixels>,
+    /// Else as high as its text, up to a point.
+    height: Option<Pixels>,
     around: Rc<dyn Around>,
     /// The one its lines are made for.
     theme: Theme,
@@ -96,6 +137,8 @@ pub struct MessageBox {
     aim: Option<Pixels>,
     /// How far down it's scrolled.
     place: Place,
+    /// And to the side, if it's one line.
+    across: Pixels,
     /// The cursor should be scrolled to.
     reveal: bool,
     selecting: Option<Selecting>,
@@ -124,16 +167,49 @@ impl MessageBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let focus = cx.focus_handle();
+        let editor = Editor::with(message, max_length, &*around);
+        Self::with(editor, None, placeholder, around, window, cx)
+    }
+
+    /// One of a form. `label`: what a screen reader calls it.
+    pub fn field(
+        field: Field,
+        text: &str,
+        max_length: Option<usize>,
+        label: SharedString,
+        placeholder: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let editor = Editor::field(field, text, max_length);
+        Self::with(editor, Some(field), placeholder, Rc::new(Label(label)), window, cx)
+    }
+
+    fn with(
+        editor: Editor,
+        field: Option<Field>,
+        placeholder: SharedString,
+        around: Rc<dyn Around>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle().tab_stop(field.is_some());
         let spelling = Spelling::shared(cx);
         let subscriptions = [
             cx.observe(&spelling, |this, _, cx| this.check_spelling(cx)),
-            cx.on_focus(&focus, window, |this, window, cx| this.blink(window, cx)),
-            cx.on_blur(&focus, window, |this, window, cx| this.blink(window, cx)),
+            cx.on_focus(&focus, window, Self::focused),
+            cx.on_blur(&focus, window, |this, window, cx| {
+                // One line shows its start again.
+                this.across = px(0.);
+                this.blink(window, cx);
+            }),
             cx.observe_window_activation(window, |this, window, cx| this.blink(window, cx)),
         ];
         let mut this = Self {
-            editor: Editor::with(message, max_length, &*around),
+            editor,
+            field,
+            padding: size(px(8.), px(8.)),
+            height: None,
             around,
             theme: cx.theme(),
             placeholder,
@@ -142,6 +218,7 @@ impl MessageBox {
             at_row_end: false,
             aim: None,
             place: Place::default(),
+            across: px(0.),
             reveal: true,
             selecting: None,
             cursor_shows: false,
@@ -166,14 +243,66 @@ impl MessageBox {
         self.changed(true, window, cx);
     }
 
+    pub fn set_padding(&mut self, padding: Size<Pixels>) {
+        self.padding = padding;
+    }
+
+    pub fn set_height(&mut self, height: Pixels, cx: &mut Context<Self>) {
+        self.height = Some(height);
+        cx.notify();
+    }
+
+    fn focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // As a browser does with a line that Tab comes to.
+        if self.is_one_line() && self.selecting.is_none() && window.last_input_was_keyboard() {
+            self.editor.select_all();
+        }
+        self.reveal = true;
+        self.blink(window, cx);
+    }
+
+    fn is_one_line(&self) -> bool {
+        matches!(self.field, Some(Field::Line | Field::Secret))
+    }
+
+    fn is_secret(&self) -> bool {
+        self.field == Some(Field::Secret)
+    }
+
     // ---- showing it
+
+    /// Where a place in the text is in what's seen of it.
+    fn seen_place(&self, at: usize) -> usize {
+        if !self.is_secret() {
+            return at;
+        }
+        self.editor.text()[..at].chars().count() * DOT.len_utf8()
+    }
+
+    /// And back.
+    fn place_seen(&self, at: usize) -> usize {
+        if !self.is_secret() {
+            return at;
+        }
+        let text = self.editor.text();
+        text.char_indices().nth(at / DOT.len_utf8()).map_or(text.len(), |(at, _)| at)
+    }
+
+    fn seen_range(&self, range: &Range<usize>) -> Range<usize> {
+        self.seen_place(range.start)..self.seen_place(range.end)
+    }
 
     /// Works out what the lines look like, keeping the ones that are as they were.
     fn show_lines(&mut self) {
-        let content = self.editor.content();
-        self.misspelled.follow(content.text());
-        let composing = self.editor.composing();
-        let shown = preview(content.text());
+        let composing = self.editor.composing().map(|range| self.seen_range(&range));
+        if self.checks_spelling() {
+            self.misspelled.follow(self.editor.text());
+        }
+        let content = seen(&self.editor, self.field);
+        let shown = match self.field {
+            None => preview(content.text()),
+            Some(_) => content.text().split('\n').map(|_| Line::default()).collect(),
+        };
         let mut old: Vec<_> = std::mem::take(&mut self.lines).into_iter().map(Some).collect();
         // Lines that came or went moved the ones after them.
         let moved = old.len().cast_signed() - shown.len().cast_signed();
@@ -200,7 +329,7 @@ impl MessageBox {
                 None => {
                     let colours = self.theme.colours();
                     let part = composing.clone();
-                    let paragraph = look::paragraph(content, range.clone(), &line, part, colours);
+                    let paragraph = look::paragraph(&content, range.clone(), &line, part, colours);
                     let (text, paragraph) =
                         (text.to_owned().into(), Rc::new(paragraph.edited_from(before)));
                     ShownLine { range, text, line, composing, paragraph }
@@ -227,8 +356,15 @@ impl MessageBox {
         cx.emit(BoxEvent::Changed { edited });
     }
 
+    fn checks_spelling(&self) -> bool {
+        matches!(self.field, None | Some(Field::Lines))
+    }
+
     fn check_spelling(&mut self, cx: &mut Context<Self>) {
         self.checking = None;
+        if !self.checks_spelling() {
+            return;
+        }
         let speller = Spelling::shared(cx).update(cx, |spelling, cx| spelling.speller(cx));
         let selection = self.editor.selection();
         let cursor = selection.is_empty().then_some(selection.head);
@@ -270,7 +406,7 @@ impl MessageBox {
     }
 
     fn cursor_spot(&self) -> (usize, Spot) {
-        let at = self.editor.selection().head;
+        let at = self.seen_place(self.editor.selection().head);
         let line = self.line_of(at);
         let at = at - self.lines[line].range.start;
         (line, Spot { at, at_row_end: self.at_row_end })
@@ -289,7 +425,7 @@ impl MessageBox {
         self.lines.iter().find_map(|line| {
             let under = line.paragraph.bounds()?.contains(&position);
             let at = under.then(|| line.paragraph.character_under(position))??;
-            Some(line.range.start + at)
+            Some(self.place_seen(line.range.start + at))
         })
     }
 
@@ -308,7 +444,7 @@ impl MessageBox {
         };
         let line = &self.lines[self.lines.iter().rposition(starts_above).unwrap_or(0)];
         let spot = line.paragraph.spot_at(position);
-        (line.range.start + spot.at, spot.at_row_end)
+        (self.place_seen(line.range.start + spot.at), spot.at_row_end)
     }
 
     // ---- moving the cursor
@@ -361,7 +497,8 @@ impl MessageBox {
         }
         let shown = &self.lines[line];
         let spot = shown.paragraph.nearest(row, aim);
-        self.move_to((shown.range.start + spot.at, spot.at_row_end), extend, window, cx);
+        let at = self.place_seen(shown.range.start + spot.at);
+        self.move_to((at, spot.at_row_end), extend, window, cx);
         self.aim = Some(aim);
     }
 
@@ -376,7 +513,8 @@ impl MessageBox {
         let shown = &self.lines[line];
         let row = shown.paragraph.row_of(spot);
         let spot = if end { shown.paragraph.row_end(row) } else { shown.paragraph.row_start(row) };
-        self.move_to((shown.range.start + spot.at, spot.at_row_end), extend, window, cx);
+        let at = self.place_seen(shown.range.start + spot.at);
+        self.move_to((at, spot.at_row_end), extend, window, cx);
     }
 
     /// Ctrl and an arrow up or down: to the line above or below, in the same column.
@@ -444,8 +582,10 @@ impl MessageBox {
                 self.editor.redo();
                 self.changed(true, window, cx);
             }
-            ("enter", false, false) => cx.emit(BoxEvent::Submitted),
-            ("enter", false, true) => {
+            ("enter", false, shift) if self.is_one_line() || (self.field.is_none() && !shift) => {
+                cx.emit(BoxEvent::Submitted);
+            }
+            ("enter", false, _) => {
                 self.editor.type_text("\n");
                 self.changed(true, window, cx);
             }
@@ -584,6 +724,7 @@ impl MessageBox {
         let line = self.editor.line_at(at);
         match by {
             Unit::Character => at..at,
+            Unit::Word if self.is_secret() => line,
             Unit::Word => {
                 let word = word_at(&self.editor.text()[line.clone()], at - line.start);
                 line.start + word.start..line.start + word.end
@@ -612,6 +753,15 @@ impl MessageBox {
     }
 }
 
+/// What's seen of what's in it: of a password, dots.
+fn seen(editor: &Editor, field: Option<Field>) -> Cow<'_, Content> {
+    if field != Some(Field::Secret) {
+        return Cow::Borrowed(editor.content());
+    }
+    let dots = editor.text().chars().map(|_| DOT);
+    Cow::Owned(Content::plain(&dots.collect::<String>()))
+}
+
 impl Render for MessageBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.theme != cx.theme() {
@@ -620,12 +770,16 @@ impl Render for MessageBox {
             self.show_lines();
         }
         let colours = self.theme.colours();
-        let selection = self.editor.selection().range();
+        let selection = self.seen_range(&self.editor.selection().range());
         let (cursor_line, spot) = self.cursor_spot();
         let is_active = self.focus.is_focused(window) && window.is_window_active();
         let lines = self.lines.iter().enumerate().map(|(index, shown)| {
             let ShownLine { range, line, paragraph, .. } = shown;
-            let objects = self.editor.content().objects(range.clone()).iter();
+            let objects = match self.field {
+                None => self.editor.content().objects(range.clone()),
+                Some(_) => &[],
+            };
+            let objects = objects.iter();
             let objects = objects.map(|one: &Object| look::object(one, colours, &*self.around, cx));
             let selected = (!selection.is_empty()
                 && selection.start <= range.end
@@ -649,14 +803,19 @@ impl Render for MessageBox {
                 let text = text.misspelled(misspelled).selected(selected).cursor(cursor);
                 look::line(text, line.block, colours)
             };
+            if self.is_one_line() {
+                // As long as it is: it's never on two rows.
+                let line = div().w(ENDLESS).child(line).absolute();
+                return line.left(self.padding.width).top(self.padding.height).into_any_element();
+            }
             line.into_any_element()
         });
         let lines = lines.collect();
         let placeholder = self.editor.text().is_empty().then(|| {
-            let line = div().absolute().left(px(8.)).right(px(8.)).top(px(8.)).truncate();
-            line.text_color(colour(colours.fg_muted))
-                .child(text(self.placeholder.clone()))
-                .into_any_element()
+            let line = div().absolute().left(self.padding.width).right(self.padding.width);
+            let line = line.top(self.padding.height).truncate();
+            let shade = if self.field.is_some() { colours.placeholder } else { colours.fg_muted };
+            line.text_color(colour(shade)).child(text(self.placeholder.clone())).into_any_element()
         });
         let this = cx.entity();
         let area = div().child(area::Area { message_box: this.clone(), lines, placeholder });
@@ -666,7 +825,12 @@ impl Render for MessageBox {
             .id("message-box")
             .track_focus(&self.focus)
             .when_some(spoken, |it, spoken| {
-                it.role(Role::MultilineTextInput)
+                let role = match self.field {
+                    None | Some(Field::Lines) => Role::MultilineTextInput,
+                    Some(Field::Line) => Role::TextInput,
+                    Some(Field::Secret) => Role::PasswordInput,
+                };
+                it.role(role)
                     .aria_label(self.around.label())
                     .aria_placeholder(self.placeholder.clone())
                     .a11y_synthetic_children(|to| spoken.tell(to))
@@ -692,7 +856,9 @@ fn asked(
     move |data, window, cx| {
         message_box.update(cx, |this, cx| match data {
             Some(ActionData::SetTextSelection(wanted)) => {
-                if let Some(selection) = this.rows.selection(wanted) {
+                if let Some(seen) = this.rows.selection(wanted) {
+                    let (anchor, head) = (this.place_seen(seen.anchor), this.place_seen(seen.head));
+                    let selection = Selection { anchor, head };
                     this.editor.stop_composing();
                     this.editor.select(selection);
                     this.changed(false, window, cx);
@@ -719,6 +885,10 @@ impl EntityInputHandler for MessageBox {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<String> {
+        // An input method would learn a password.
+        if self.is_secret() {
+            return None;
+        }
         let range = self.places(&range);
         *adjusted = Some(self.units(&range));
         Some(self.editor.text()[range].to_owned())
@@ -781,7 +951,7 @@ impl EntityInputHandler for MessageBox {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let range = self.places(&range);
+        let range = self.seen_range(&self.places(&range));
         let shown = &self.lines[self.line_of(range.start)];
         let spot = |at: usize| Spot { at: at - shown.range.start, at_row_end: false };
         let start = shown.paragraph.cursor(spot(range.start), cx)?;

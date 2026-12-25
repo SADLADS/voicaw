@@ -6,6 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use zeroize::Zeroizing;
+
 mod content;
 pub mod preview;
 pub mod words;
@@ -96,6 +98,18 @@ impl History {
     }
 }
 
+/// What's in a form isn't a message: its text stays as it was typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Line,
+    Lines,
+    /// A password: never copied or undone, one word whatever's in it, and wiped from memory.
+    Secret,
+}
+
+/// No password is longer. A longer one leaves copies behind in memory.
+const SECRET_ROOM: usize = 1024;
+
 #[derive(Debug, Default)]
 pub struct Editor {
     content: Content,
@@ -105,6 +119,8 @@ pub struct Editor {
     history: History,
     /// The longest message, in UTF-16 units as the server counts.
     max_length: Option<usize>,
+    /// None: a message.
+    field: Option<Field>,
 }
 
 impl Editor {
@@ -117,6 +133,36 @@ impl Editor {
         let content = Content::parse(message, names);
         let selection = Selection::at(content.text().len());
         Self { content, selection, max_length, ..Self::default() }
+    }
+
+    /// Of a form, with `text` in it, the cursor at its end.
+    pub fn field(field: Field, text: &str, max_length: Option<usize>) -> Self {
+        let content = if field == Field::Secret {
+            Content::with_room(SECRET_ROOM)
+        } else {
+            Content::default()
+        };
+        let mut this = Self { content, max_length, field: Some(field), ..Self::default() };
+        this.type_text(text);
+        this.history = History::default();
+        this
+    }
+
+    /// What's typed or pasted here, as it goes in, in place of `range`.
+    fn plain(&self, range: &Range<usize>, text: &str) -> Content {
+        let mut content = match self.field {
+            Some(Field::Line | Field::Secret) => {
+                Content::plain(&Zeroizing::new(text.replace(['\r', '\n'], "")))
+            }
+            _ => Content::plain(text),
+        };
+        // A field takes as much as fits; a message that would be too long is refused.
+        if let (Some(_), Some(max)) = (self.field, self.max_length) {
+            let kept = length(&self.content) - length(&self.content.slice(range.clone()));
+            let fits = from_utf16(content.text(), max.saturating_sub(kept));
+            content = content.slice(0..fits);
+        }
+        content
     }
 
     pub fn content(&self) -> &Content {
@@ -155,6 +201,10 @@ impl Editor {
         let before = self.selection;
         let old_length = self.max_length.map(|_| length(&self.content));
         let removed = self.content.replace(range.clone(), with);
+        if self.field == Some(Field::Secret) {
+            self.selection = Selection::at(range.start + with.text().len());
+            return true;
+        }
         if let (Limit::Kept, Some(max), Some(old)) = (limit, self.max_length, old_length) {
             let new = length(&self.content);
             if new > max && new > old {
@@ -182,16 +232,20 @@ impl Editor {
 
     /// Typed text.
     pub fn type_text(&mut self, text: &str) {
-        self.insert(&Content::plain(text));
+        self.insert(&self.plain(&self.selection.range(), text));
     }
 
     /// Pasted text, whose mentions and the like become what they stand for. `cleaned`: the same
     /// with tracking taken out of its links; swapped in as a step of its own, so undoing gives the
     /// link back as it was pasted.
     pub fn paste(&mut self, text: &str, cleaned: &str, names: &dyn Names) {
+        self.end_step();
+        if self.field.is_some() {
+            self.type_text(text);
+            return self.end_step();
+        }
         let start = self.selection.range().start;
         let pasted = Content::parse(text, names);
-        self.end_step();
         self.insert(&pasted);
         if cleaned != text && self.selection.head == start + pasted.text().len() {
             self.end_step();
@@ -279,6 +333,9 @@ impl Editor {
         let line = self.line_at(at);
         let text = self.text();
         let range = match direction {
+            // How long its words are is nobody's business.
+            Direction::Back if self.field == Some(Field::Secret) => 0..at,
+            Direction::Forward if self.field == Some(Field::Secret) => at..text.len(),
             Direction::Back => at - words::word_length(text[line.start..at].chars().rev())..at,
             Direction::Forward => at..at + words::word_length(text[at..line.end].chars()),
         };
@@ -288,6 +345,9 @@ impl Editor {
 
     /// Times typed out in full (`<t:1766534400:R>`) become what they stand for.
     fn finish_times(&mut self) {
+        if self.field.is_some() {
+            return;
+        }
         while let Some((range, time)) = typed_time(self.text()) {
             let Selection { anchor, head } = self.selection;
             let shorter = range.len() - time.text().len();
@@ -353,7 +413,7 @@ impl Editor {
         if self.composing.is_none() {
             self.end_step();
         }
-        let text = Content::plain(text);
+        let text = self.plain(&range, text);
         let start = range.start;
         if !self.change(range, &text, Limit::Kept, self.joined()) {
             return;
@@ -370,7 +430,8 @@ impl Editor {
     /// The final text for what was being composed (or typed: input methods send both this way).
     pub fn commit(&mut self, range: Option<Range<usize>>, text: &str) {
         let range = range.or(self.composing.clone()).unwrap_or(self.selection.range());
-        let done = self.change(range, &Content::plain(text), Limit::Kept, self.joined());
+        let text = self.plain(&range, text);
+        let done = self.change(range, &text, Limit::Kept, self.joined());
         self.composing = None;
         if done {
             self.finish_times();
@@ -409,6 +470,10 @@ impl Editor {
             }
             (Direction::Back, By::Character) => words::previous_character(self.text(), head),
             (Direction::Forward, By::Character) => words::next_character(self.text(), head),
+            (Direction::Back, By::Word) if self.field == Some(Field::Secret) => 0,
+            (Direction::Forward, By::Word) if self.field == Some(Field::Secret) => {
+                self.text().len()
+            }
             (Direction::Back, By::Word) => {
                 let line = self.line_at(head);
                 if head == line.start {
@@ -452,7 +517,8 @@ impl Editor {
 
     /// What's selected as message text, so pasting it back gives its emoji and mentions again.
     pub fn copy(&self) -> Option<String> {
-        (!self.selection.is_empty()).then(|| self.content.slice(self.selection.range()).message())
+        let copies = !self.selection.is_empty() && self.field != Some(Field::Secret);
+        copies.then(|| self.content.slice(self.selection.range()).message())
     }
 
     pub fn cut(&mut self) -> Option<String> {

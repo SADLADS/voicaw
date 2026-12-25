@@ -7,7 +7,8 @@ use gpui::{
     Overflow, Pixels, Style, Window, point, px,
 };
 
-use super::{MAX_HEIGHT, MessageBox};
+use super::{MAX_HEIGHT, MessageBox, look::LINE_HEIGHT};
+use crate::rich_text::Spot;
 use crate::scroll::Reach;
 
 pub struct Area {
@@ -15,9 +16,6 @@ pub struct Area {
     pub lines: Vec<AnyElement>,
     pub placeholder: Option<AnyElement>,
 }
-
-/// The room around the lines.
-const PADDING: Pixels = px(8.);
 
 impl Area {
     /// How far down it's scrolled, for the cursor to show if it should. The rows are worked out by
@@ -30,7 +28,8 @@ impl Area {
         cx: &mut App,
     ) {
         let bottom = lines.last().map(|id| window.layout_bounds(*id).bottom());
-        let height = bottom.map_or(px(0.), |bottom| bottom + PADDING - bounds.top());
+        let padding = self.message_box.read(cx).padding;
+        let height = bottom.map_or(px(0.), |bottom| bottom + padding.height - bounds.top());
         let furthest = (height - bounds.size.height).max(px(0.));
         self.message_box.update(cx, |this, cx| {
             let seen = bounds.size.height;
@@ -39,10 +38,20 @@ impl Area {
                 return;
             }
             let Some((line, cursor)) = this.cursor_in_line(cx) else { return };
+            if this.is_one_line() {
+                let end = Spot { at: this.lines[line].range.end, at_row_end: false };
+                let long = this.lines[line].paragraph.cursor_inside(end, cx);
+                // The cursor's part of it.
+                let long = long.map_or(px(0.), |end| end.right());
+                let seen = bounds.size.width - padding.width * 2.;
+                let across = this.across.max(cursor.right() - seen).min(cursor.left());
+                this.across = across.min(long - seen).max(px(0.));
+                return;
+            }
             let Some(id) = lines.get(line) else { return };
             let top = window.layout_bounds(*id).top() - bounds.top() + cursor.top();
-            let under = top + cursor.size.height + PADDING - bounds.size.height;
-            let at = this.place.get().at.max(under).min(top - PADDING);
+            let under = top + cursor.size.height + padding.height - bounds.size.height;
+            let at = this.place.get().at.max(under).min(top - padding.height);
             this.place.set(Reach { at, furthest, seen });
         });
     }
@@ -70,13 +79,24 @@ impl Element for Area {
         let lines: Vec<_> =
             self.lines.iter_mut().map(|line| line.request_layout(window, cx)).collect();
         let placeholder = self.placeholder.as_mut().map(|one| one.request_layout(window, cx));
+        let this = self.message_box.read(cx);
+        let one_line = this.is_one_line().then(|| LINE_HEIGHT + this.padding.height * 2.);
+        let (padding, height) = (this.padding, this.height.or(one_line));
         let mut style = Style {
             display: Display::Block,
-            padding: Edges::all(PADDING.into()),
+            padding: Edges {
+                top: padding.height.into(),
+                bottom: padding.height.into(),
+                left: padding.width.into(),
+                right: padding.width.into(),
+            },
             overflow: point(Overflow::Hidden, Overflow::Hidden),
             ..Style::default()
         };
-        style.max_size.height = MAX_HEIGHT.into();
+        match height {
+            Some(height) => style.size.height = height.into(),
+            None => style.max_size.height = MAX_HEIGHT.into(),
+        }
         (window.request_layout(style, lines.iter().copied().chain(placeholder), cx), lines)
     }
 
@@ -91,13 +111,17 @@ impl Element for Area {
     ) -> Hitbox {
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         self.scroll(bounds, lines, window, cx);
-        let up = point(px(0.), -self.message_box.read(cx).place.get().at);
+        let this = self.message_box.read(cx);
+        let up = point(-this.across, -this.place.get().at);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             window.with_element_offset(up, |window| {
-                for line in self.lines.iter_mut().chain(&mut self.placeholder) {
+                for line in &mut self.lines {
                     line.prepaint(window, cx);
                 }
             });
+            if let Some(placeholder) = &mut self.placeholder {
+                placeholder.prepaint(window, cx);
+            }
         });
         hitbox
     }
@@ -116,7 +140,13 @@ impl Element for Area {
         let input = ElementInputHandler::new(bounds, self.message_box.clone());
         window.handle_input(&focus, input, cx);
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        let this = self.message_box.read(cx);
+        // One line ends where its room does.
+        let room = if this.is_one_line() { this.padding.width } else { px(0.) };
+        let mut seen = bounds;
+        seen.origin.x += room;
+        seen.size.width -= room * 2.;
+        window.with_content_mask(Some(ContentMask { bounds: seen }), |window| {
             for line in self.lines.iter_mut().chain(&mut self.placeholder) {
                 line.paint(window, cx);
             }

@@ -207,11 +207,10 @@ only processes you started, by PID.
         for what the toolkit lays out, `around` for what draws itself, given a `Place`). A notch glides, as far and as long
         as in Chrome. D3's list of messages needs `Scrolled` for GPUI's `ListState`.
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
-  - [ ] What forms are made of (`app/src/field.rs`): a text field (one line, several, or a password), a checkbox, a line that's
-        a button, a link inside a text. The field uses `voicaw_client::editor` for moving, words, undoing and composing, but its
-        text stays as typed (no mentions or times), and the message box's `Paragraph` for places. A password: dots,
-        nothing copied, cut or kept as last selected, no undoing, a word is all of it, wiped from memory, and said to
-        a screen reader as a password.
+  - [x] What forms are made of (`app/src/form.rs`): `field(Field::Line / Lines / Secret, ..)` with `framed` round it, `Check` (its words may
+        have links), `Kind::Underlined` buttons. A field is the message box with `voicaw_client::editor::Field` set, so it has the
+        same keys, input methods, selecting and screen reader support. A password shows dots, and isn't copied, undone, told to
+        an input method or kept in memory (what the toolkit and the system keep of a key press can't be wiped).
   - [ ] Who's logged in (`app/src/session.rs`): the kept login at the start, off the window's thread and after the first picture; the
         profile, asked again while the server's silent; its config; every renewed login kept (`Server::logins`); logging
         out, also when told to by the server.
@@ -614,3 +613,5 @@ only processes you started, by PID.
   still takes 130 ms of that (the software renderer here), our own code under 10; the first text and icons take 20, and drawing
   anything at all the memory (one coloured box costs it too). Loading the fonts on another thread meanwhile was tried:
   the whole took as long (194 against 189 ms, 20 starts each), so it's not in. To be measured on a real graphics card (D5).
+- 2026-12-25: D2, what forms are made of. `compare/pieces.mjs forms` types, tabs, submits, copies, resizes and ticks; the pictures are
+  within a pixel of today's in all six themes. `compare/box.mjs` still 336 of 336. Not tried: a screen reader on a password.

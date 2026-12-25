@@ -316,3 +316,46 @@ fn counts_places_as_windowing_systems_do() {
     assert_eq!([0, 1, 5, 7].map(|at| to_utf16(text, at)), [0, 1, 3, 4]);
     assert_eq!([0, 1, 2, 3, 4, 9].map(|units| from_utf16(text, units)), [0, 1, 1, 5, 7, 7]);
 }
+
+#[test]
+fn a_field_keeps_what_was_typed() {
+    let mut line = Editor::field(Field::Line, "<@7>", None);
+    line.paste(" a\r\nb <t:0>", "", &NoNames);
+    line.commit(None, "<t:1:R>");
+    assert_eq!(line.message(), "<@7> ab <t:0><t:1:R>");
+    line.undo();
+    assert_eq!(line.message(), "<@7> ab <t:0>");
+    line.undo();
+    line.undo();
+    assert_eq!(line.message(), "<@7>");
+    let mut lines = Editor::field(Field::Lines, "", None);
+    lines.type_text("a\nb");
+    assert_eq!(lines.message(), "a\nb");
+}
+
+#[test]
+fn a_field_takes_as_much_as_fits() {
+    let mut line = Editor::field(Field::Line, "ab", Some(5));
+    line.paste("cd🎉e", "", &NoNames);
+    assert_eq!(line.message(), "abcd");
+    line.type_text("efg");
+    assert_eq!(line.message(), "abcde");
+    line.select_all();
+    line.type_text("123456");
+    assert_eq!(line.message(), "12345");
+}
+
+#[test]
+fn a_secret_stays_one() {
+    let mut secret = Editor::field(Field::Secret, "two words", None);
+    secret.move_by(Direction::Back, By::Word, true);
+    assert_eq!(secret.selection(), Selection { anchor: 9, head: 0 });
+    assert_eq!((secret.copy(), secret.cut()), (None, None));
+    assert_eq!(secret.text(), "two words");
+    secret.type_text("x");
+    secret.undo();
+    assert_eq!(secret.text(), "x");
+    secret.type_text(" y z");
+    secret.delete(Direction::Back, By::Word);
+    assert_eq!(secret.text(), "");
+}

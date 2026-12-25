@@ -17,6 +17,7 @@ use gpui::{
     AnyElement, App, Bounds, Font, FontStyle, FontWeight, Hsla, Pixels, Point, SharedString, Size,
     font, point, px, size,
 };
+use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::segment::{Directions, line_breaks};
 
 use crate::assets::{FONT, code_font};
@@ -220,6 +221,14 @@ impl Paragraph {
             rows.collect()
         });
         places.unwrap_or_default()
+    }
+
+    /// How far right on the window the place `at` in one of the rows is; not if that goes from right to left.
+    pub fn x_in_row(&self, row: &RowPlace, at: usize) -> Option<Pixels> {
+        let letters = self.text[row.range.clone()].grapheme_indices(true);
+        let index = letters.take_while(|(start, _)| row.range.start + start < at).count();
+        let stops = row.stops.as_ref()?;
+        Some(row.bounds.left() + *stops.get(index).or(stops.last())?)
     }
 
     /// The place in `row` nearest to `x` on the window.

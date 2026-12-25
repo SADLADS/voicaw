@@ -6,6 +6,7 @@ pub mod button;
 pub mod connection;
 pub mod dialog;
 pub mod failed;
+pub mod form;
 pub mod frame;
 pub mod layout;
 pub mod look;
