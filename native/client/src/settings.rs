@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::chat::Display;
 use crate::dates;
 use crate::device::files;
 use crate::i18n::Language;
@@ -36,6 +37,8 @@ pub struct Settings {
     /// How dates and times are written.
     #[serde(deserialize_with = "or_usual")]
     pub dates: dates::Choice,
+    #[serde(deserialize_with = "or_usual")]
+    pub messages: Display,
     /// None until there's been one.
     #[serde(deserialize_with = "or_usual")]
     pub window: Option<Place>,

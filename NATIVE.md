@@ -230,8 +230,11 @@ only processes you started, by PID.
   - [x] Selecting text, over several messages too, and copying it.
   - [x] Tab to links and spoilers; what a screen reader reads.
         A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
-  - [ ] The list: only what's on screen is drawn; rows (picture, name, time, following ones), both displays, day lines;
-        `Scrolled` for `ListState`, staying at the end, older ones loaded without a jump, what's kept shown first.
+  - [x] Which rows there are: what goes on with the one above, day lines, and what changed since (`chat::rows`, `chat::steps`).
+  - [ ] How a row looks: picture, name, time (also under the pointer), both displays, "edited", pins, warnings, day lines.
+        Several at once can be selected (`Said`), with names and times as today's copies them.
+  - [ ] The list: only what's on screen is drawn; `Scrolled` for `ListState`, staying at the end, older ones loaded without a
+        jump, what's kept shown first.
   - [ ] The unread line, "new messages" bar, back to the newest, jumping to a message, replies' snippet, "(edited)".
   - [ ] Rows that aren't text: calls, pins, polls, forwards, reactions, embeds, attachments (shown; what's done with them is D4/D5).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
@@ -672,3 +675,6 @@ only processes you started, by PID.
   the app's own links; `Pressed(Target::Page)` is for the list to open, `Target::Link` for the browser (Ctrl, Shift or the
   middle button always). A ring goes round each row's part only on the line a spoiler starts on. For the list: `Known` has to
   say which channel a link's to, only if they can see it.
+- 2026-12-25: D3, rows: `client/src/chat/rows.rs`, checked with `messageGroups.test.js`'s cases. `steps` says which rows of
+  the list on screen to swap or measure again, so the rest stays where it is. Webhooks', imported and bots' messages (guilds)
+  aren't in `Message` yet: their rules for going on come with them. `Settings::messages` is the display (cozy or compact).

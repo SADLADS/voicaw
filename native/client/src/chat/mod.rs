@@ -9,6 +9,7 @@ mod group;
 mod kept;
 mod message;
 mod reader;
+mod rows;
 mod timeline;
 
 use std::collections::HashMap;
@@ -23,6 +24,7 @@ pub use conversation::{Chat, PAGE, Page, Version};
 pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
+pub use rows::{Display, Row, Step, rows, steps};
 pub use timeline::{Change, Timeline};
 
 use crate::account::Session;

@@ -7122,13 +7122,13 @@ Verify: `npx vitest run src/utils/messageGroups.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| continuesGroup > joins the same person's next message within 7 minutes | missing | unit |
-| continuesGroup > doesn't join someone else, a reply, the first row, system lines or across midnight | missing | unit |
-| continuesGroup > never groups a group DM message whose sender is not verified, or joins one | missing | unit |
+| continuesGroup > joins the same person's next message within 7 minutes | done | unit |
+| continuesGroup > doesn't join someone else, a reply, the first row, system lines or across midnight | done | unit |
+| continuesGroup > never groups a group DM message whose sender is not verified, or joins one | done | unit |
 | continuesGroup > groups imported messages only by the same archive author, never with live ones | missing | unit |
 | continuesGroup > groups a webhook's messages only with the same webhook, name and picture | missing | unit |
-| startsNewDay > divides rows on different days, however close together | missing | unit |
-| startsNewDay > puts one above the first row only once there is no older history | missing | unit |
+| startsNewDay > divides rows on different days, however close together | done | unit |
+| startsNewDay > puts one above the first row only once there is no older history | done | unit |
 | startsNewDay > counts a message still sending (no timestamp) as now | missing | unit |
 | Whether 'msg' joins 'prev' (the row above) without its own avatar, name and time: the same sender, within GROUP\_WINDOW\_S, the same day, and not a reply. | missing | line 4 |
 | Webhooks (no sender) group only with the same webhook, under the same name and picture. | missing | line 15 |
