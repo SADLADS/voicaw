@@ -6,10 +6,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Context, DispatchPhase, Div, Entity, Hitbox, HitboxBehavior, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
-    Point, ScrollEvent, ScrollHandle, Stateful, Styled, Task, Window, canvas, div, fill, point,
-    prelude::*, px, size,
+    Along, App, Axis, Bounds, Context, DispatchPhase, Div, ElementId, Entity, Hitbox,
+    HitboxBehavior, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PathBuilder, Pixels, Point, ScrollEvent, ScrollHandle, Stateful, Styled, Task,
+    Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
 use crate::look::Looks;
@@ -55,6 +55,25 @@ pub trait Scrolled: Clone + 'static {
     fn reach(&self, cx: &App) -> Reach;
     /// Further down, or up. Never past its ends.
     fn scroll_by(&self, by: Pixels, cx: &mut App);
+}
+
+/// The same handle, to the side.
+#[derive(Clone)]
+struct Sideways(ScrollHandle);
+
+impl Scrolled for Sideways {
+    fn reach(&self, _: &App) -> Reach {
+        Reach {
+            at: -self.0.offset().x,
+            furthest: self.0.max_offset().x,
+            seen: self.0.bounds().size.width,
+        }
+    }
+
+    fn scroll_by(&self, by: Pixels, cx: &mut App) {
+        let (Reach { at, furthest, .. }, y) = (self.reach(cx), self.0.offset().y);
+        self.0.set_offset(point(-(at + by).clamp(px(0.), furthest), y));
+    }
 }
 
 impl Scrolled for ScrollHandle {
@@ -141,6 +160,7 @@ enum Held {
 
 struct Scrolling<S> {
     source: S,
+    axis: Axis,
     glide: Option<Glide>,
     held: Option<Held>,
     pointer: Point<Pixels>,
@@ -212,7 +232,7 @@ impl<S: Scrolled> Scrolling<S> {
 
     /// False: it's for what's around this.
     fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) -> bool {
-        let by = -event.delta.pixel_delta(LINE).y;
+        let by = -event.delta.pixel_delta(LINE).along(self.axis);
         if by == px(0.) || event.modifiers.secondary(cx) || !self.can(by, cx) {
             return false;
         }
@@ -231,6 +251,9 @@ impl<S: Scrolled> Scrolling<S> {
             return;
         }
         let by = match event.keystroke.key.as_str() {
+            "left" if self.axis == Axis::Horizontal => -STEP,
+            "right" if self.axis == Axis::Horizontal => STEP,
+            _ if self.axis == Axis::Horizontal => return,
             "up" => -STEP,
             "down" => STEP,
             "pageup" => reach.seen * -PAGE,
@@ -264,7 +287,8 @@ impl<S: Scrolled> Scrolling<S> {
 
     /// How far down the bar the pointer is, and how long that is.
     fn on_bar(&self) -> (f32, f32) {
-        ((self.pointer.y - self.bar.top()).into(), self.bar.size.height.into())
+        let start = self.bar.origin.along(self.axis);
+        ((self.pointer.along(self.axis) - start).into(), self.bar.size.along(self.axis).into())
     }
 
     /// An arrow, or a page towards the pointer until the handle's there.
@@ -302,10 +326,16 @@ impl<S: Scrolled> Scrolling<S> {
 
     /// Now that it's laid out. The bar takes room of its own, so it's laid out again when it comes or goes.
     fn placed(&mut self, bounds: Bounds<Pixels>, bar: Bar, cx: &mut Context<Self>) {
-        self.bar = Bounds::new(
-            point(bounds.right() - px(BAR), bounds.top()),
-            size(px(BAR), bounds.size.height),
-        );
+        self.bar = match self.axis {
+            Axis::Vertical => Bounds::new(
+                point(bounds.right() - px(BAR), bounds.top()),
+                size(px(BAR), bounds.size.height),
+            ),
+            Axis::Horizontal => Bounds::new(
+                point(bounds.left(), bounds.bottom() - px(BAR)),
+                size(bounds.size.width, px(BAR)),
+            ),
+        };
         let has_bar = bar != Bar::Hidden && self.source.reach(cx).furthest > px(0.);
         if self.has_bar != has_bar {
             self.has_bar = has_bar;
@@ -314,17 +344,29 @@ impl<S: Scrolled> Scrolling<S> {
     }
 }
 
-fn paint_bar(bar: Bounds<Pixels>, reach: &Reach, front: gpui::Hsla, window: &mut Window) {
-    let Some((top, long)) = thumb(reach, bar.size.height.into()) else { return };
-    let left = bar.left() + px((BAR - THUMB) / 2.);
-    let at = Bounds::new(point(left, bar.top() + px(top)), size(px(THUMB), px(long)));
-    window.paint_quad(fill(at, front).corner_radii(px(THUMB / 2.)));
+fn paint_bar(
+    bar: Bounds<Pixels>,
+    axis: Axis,
+    reach: &Reach,
+    front: gpui::Hsla,
+    window: &mut Window,
+) {
+    let height = f32::from(bar.size.along(axis));
+    let Some((top, long)) = thumb(reach, height) else { return };
+    // `down` is along the bar, and `across` from its inner edge.
+    let at = |across: f32, down: f32| match axis {
+        Axis::Vertical => bar.origin + point(px(across), px(down)),
+        Axis::Horizontal => bar.origin + point(px(down), px(across)),
+    };
+    let left = (BAR - THUMB) / 2.;
+    let handle = Bounds::from_corners(at(left, top), at(left + THUMB, top + long));
+    window.paint_quad(fill(handle, front).corner_radii(px(THUMB / 2.)));
     // From the end to an arrow's point, and to where it's as wide as the handle.
-    for (end, way) in [(bar.top(), 1.), (bar.bottom(), -1.)] {
+    for (end, way) in [(0., 1.), (height, -1.)] {
         let mut arrow = PathBuilder::fill();
-        arrow.move_to(point(left + px(THUMB / 2.), end + px(4. * way)));
-        arrow.line_to(point(left + px(THUMB), end + px(7. * way)));
-        arrow.line_to(point(left, end + px(7. * way)));
+        arrow.move_to(at(left + THUMB / 2., end + 4. * way));
+        arrow.line_to(at(left + THUMB, end + 7. * way));
+        arrow.line_to(at(left, end + 7. * way));
         arrow.close();
         if let Ok(arrow) = arrow.build() {
             window.paint_path(arrow, front);
@@ -341,15 +383,28 @@ pub fn around<S: Scrolled>(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    along(id.into(), Axis::Vertical, source, bar, content, window, cx)
+}
+
+fn along<S: Scrolled>(
+    id: ElementId,
+    axis: Axis,
+    source: &S,
+    bar: Bar,
+    content: impl IntoElement + Styled,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let start = |_: &mut Window, _: &mut Context<Scrolling<S>>| Scrolling {
         source: source.clone(),
+        axis,
         glide: None,
         held: None,
         pointer: Point::default(),
         bar: Bounds::default(),
         has_bar: false,
     };
-    let state = window.use_keyed_state((id, 0_u32), cx, start);
+    let state = window.use_keyed_state((id.clone(), "scrolling"), cx, start);
     state.update(cx, |state, cx| {
         state.source = source.clone();
         state.move_on(window, cx);
@@ -373,7 +428,7 @@ pub fn around<S: Scrolled>(
             move |_, (all, bar): (Hitbox, Option<Hitbox>), window, cx| {
                 if let Some(bar) = &bar {
                     let reach = state.read(cx).source.reach(cx);
-                    paint_bar(bar.bounds, &reach, colour(front), window);
+                    paint_bar(bar.bounds, axis, &reach, colour(front), window);
                 }
                 listen(&state, all, bar, window);
             }
@@ -385,7 +440,10 @@ pub fn around<S: Scrolled>(
         .min_h_0()
         .flex()
         .on_key_down(move |event, _, cx| keys.update(cx, |state, cx| state.key(event, cx)))
-        .when(state.read(cx).has_bar, |it| it.pr(px(BAR)))
+        .when(state.read(cx).has_bar, |it| match axis {
+            Axis::Vertical => it.pr(px(BAR)),
+            Axis::Horizontal => it.pb(px(BAR)),
+        })
         .child(content.flex_1().min_w_0())
         .child(over.absolute().top_0().left_0().size_full())
 }
@@ -444,6 +502,19 @@ pub fn scrolls(
 ) -> Stateful<Div> {
     // Hidden: the toolkit moves it as the handle says, but leaves the wheel to us.
     around(id, handle, bar, content.overflow_hidden().track_scroll(handle), window, cx)
+}
+
+/// `content`, as wide as it is, and the bar under it.
+pub fn sideways(
+    id: impl Into<ElementId>,
+    handle: &ScrollHandle,
+    content: Stateful<Div>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let content = content.overflow_hidden().track_scroll(handle);
+    let source = Sideways(handle.clone());
+    along(id.into(), Axis::Horizontal, &source, Bar::Page, content, window, cx)
 }
 
 #[cfg(test)]

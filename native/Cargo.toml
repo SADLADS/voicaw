@@ -46,6 +46,7 @@ postcard = { version = "1", features = ["use-std"] }
 pulseaudio = "=0.3.2"
 raw-window-handle = "0.6"
 jiff = "0.2"
+regress = "0.11"
 redb = "5"
 sys-locale = "0.3"
 regex = "1"

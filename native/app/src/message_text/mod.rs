@@ -1,25 +1,28 @@
 //! A message's text on screen (`MessageMarkdown` in `MessageList.jsx`, MESSAGE MARKDOWN in `dms.css`).
 
+mod code;
 mod words;
 
 use std::collections::HashSet;
+use std::iter::Enumerate;
 use std::rc::Rc;
+use std::slice::Iter;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, EventEmitter, FontWeight, MouseMoveEvent, Pixels,
-    Render, SharedString, Task, Window, div, prelude::*, px, relative,
+    AnyElement, ClickEvent, Context, Div, EventEmitter, FontWeight, MouseMoveEvent, Pixels, Render,
+    SharedString, Task, Window, div, prelude::*, px,
 };
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read};
-use voicaw_client::theme::{Colour, Colours, Theme};
+use voicaw_client::theme::{Colour, Theme};
 
-use crate::assets::code_font;
 use crate::clock::when_changed;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::rich_text;
 use crate::ui::{colour, tip};
+use code::Code;
 pub use words::Target;
 use words::{Words, rows};
 
@@ -64,10 +67,17 @@ struct Texts {
 
 /// A block, its lines ready to be drawn.
 enum Made {
-    Lines { rows: Vec<Words>, margins: (f32, f32) },
+    Lines {
+        rows: Vec<Words>,
+        margins: (f32, f32),
+    },
     Quote(Vec<Made>),
-    List { first: Option<u32>, items: Vec<Vec<Made>> },
-    Code(Vec<Rc<rich_text::Paragraph>>),
+    List {
+        first: Option<u32>,
+        items: Vec<Vec<Made>>,
+    },
+    /// Its number among the message's, its lines, and what's behind them.
+    Code(usize, Vec<Rc<rich_text::Paragraph>>, Option<Colour>),
 }
 
 /// It was pressed. What's hidden is shown by itself.
@@ -79,6 +89,8 @@ pub struct MessageText {
     /// With the theme it's made for, and how dates were written.
     made: Option<(Theme, Dates, Rc<Vec<Made>>)>,
     /// Its times that go on counting, and what waits until one reads differently.
+    codes: Vec<Code>,
+    colouring: Option<Task<()>>,
     counting: Vec<i64>,
     waiting: Option<Task<()>>,
 }
@@ -86,7 +98,12 @@ pub struct MessageText {
 impl EventEmitter<Pressed> for MessageText {}
 
 impl MessageText {
-    pub fn new(text: &str, tells_everyone: bool, known: Rc<dyn Known>, cx: &App) -> Self {
+    pub fn new(
+        text: &str,
+        tells_everyone: bool,
+        known: Rc<dyn Known>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let unknown = Unknown {
             person: cx.t("chat.mentions.unknownUser"),
             role: cx.t("chat.mentions.deletedRole"),
@@ -105,8 +122,12 @@ impl MessageText {
         };
         let blocks = read(text);
         let mut counting = Vec::new();
-        find_counting(&blocks, &mut counting);
-        Self { blocks, texts, made: None, counting, waiting: None }
+        let mut codes = Vec::new();
+        find(&blocks, &mut counting, &mut codes);
+        let (made, waiting, colouring) = (None, None, None);
+        let mut this = Self { blocks, texts, made, codes, colouring, counting, waiting };
+        this.colour_code(cx);
+        this
     }
 
     /// Somebody's called something else.
@@ -124,7 +145,8 @@ impl MessageText {
         }
         self.texts.dates = dates;
         self.texts.code = CODE[usize::from(theme.is_light())];
-        let made = Rc::new(make(&self.blocks, &self.texts, theme.colours()));
+        let made =
+            Rc::new(make(&self.blocks, &self.texts, &mut self.codes.iter().enumerate(), theme));
         self.made = Some((theme, dates, made.clone()));
         self.waiting = when_changed(self.counting.iter().copied(), cx, Self::changed);
         made
@@ -155,20 +177,32 @@ impl MessageText {
         }
     }
 
-    fn column(&self, blocks: &[Made], path: &mut Path, cx: &mut Context<Self>) -> Div {
+    fn column(
+        &self,
+        blocks: &[Made],
+        path: &mut Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let mut below: f32 = 0.;
         let mut column = div().flex().flex_col();
         for (index, block) in blocks.iter().enumerate() {
             let (top, bottom) = margins(block);
-            // Two margins are one, as large as the larger. The first and the last are around the whole.
+            // Two margins are one, as large as the larger. The first and the last are for what it's in.
             let room = if index == 0 { 0. } else { below.max(top) };
             below = bottom;
-            column = column.child(div().pt(px(room)).child(self.block(block, path, cx)));
+            column = column.child(div().pt(px(room)).child(self.block(block, path, window, cx)));
         }
         column
     }
 
-    fn block(&self, block: &Made, path: &mut Path, cx: &mut Context<Self>) -> AnyElement {
+    fn block(
+        &self,
+        block: &Made,
+        path: &mut Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colours = cx.colours();
         match block {
             Made::Lines { rows, .. } => {
@@ -176,39 +210,15 @@ impl MessageText {
                 div().children(rows).into_any_element()
             }
             Made::Quote(inside) => self
-                .column(inside, path, cx)
+                .column(inside, path, window, cx)
                 .pl(px(12.))
                 .border_l(px(4.))
                 .border_color(colour(colours.border_light))
                 .into_any_element(),
-            Made::List { first, items } => self.list(*first, items, path, cx).into_any_element(),
-            Made::Code(lines) => {
-                path.next += 1;
-                let lines = lines.iter().map(|line| rich_text::RichText::new(line.clone(), vec![]));
-                let code = div()
-                    .id(("code", path.next))
-                    .overflow_x_scroll()
-                    .restrict_scroll_to_axis()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_start()
-                            .py(px(8.))
-                            .pl(px(8.))
-                            .pr(px(40.))
-                            .children(lines),
-                    );
-                let block = div()
-                    .max_w(relative(0.9))
-                    .border_1()
-                    .border_color(colour(colours.border_dark))
-                    .rounded(px(4.))
-                    .bg(colour(colours.bg_base))
-                    .font_family(code_font(cx))
-                    .child(code);
-                block.into_any_element()
+            Made::List { first, items } => {
+                self.list(*first, items, path, window, cx).into_any_element()
             }
+            Made::Code(number, lines, behind) => self.code(*number, lines, *behind, window, cx),
         }
     }
 
@@ -217,6 +227,7 @@ impl MessageText {
         first: Option<u32>,
         items: &[Vec<Made>],
         path: &mut Path,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         const ROOM: f32 = 22.5;
@@ -234,7 +245,7 @@ impl MessageText {
             let top = item.first().map_or(0., |block| margins(block).0);
             let room = if index == 0 { 0. } else { below.max(top) };
             below = item.last().map_or(0., |block| margins(block).1);
-            let inside = self.column(item, path, cx).min_h(LINE_HEIGHT);
+            let inside = self.column(item, path, window, cx).min_h(LINE_HEIGHT);
             list =
                 list.child(div().pt(px(room)).child(div().relative().child(marker).child(inside)));
         }
@@ -307,30 +318,40 @@ fn margins(block: &Made) -> (f32, f32) {
             let top = items.first().map_or(0., |item| around(item).0);
             (top, items.last().map_or(0., |item| around(item).1))
         }
-        Made::Code(_) => (4., 4.),
+        Made::Code(..) => (4., 4.),
     }
 }
 
-/// The times that are told by how far off they are.
-fn find_counting(blocks: &[Block], found: &mut Vec<i64>) {
+/// The times that are told by how far off they are, and the blocks of code, in their order.
+fn find(blocks: &[Block], times: &mut Vec<i64>, codes: &mut Vec<Code>) {
     for block in blocks {
         match block {
             Block::Paragraph(line) | Block::Heading(_, line) => {
-                found.extend(line.iter().filter_map(|piece| match piece.what {
+                times.extend(line.iter().filter_map(|piece| match piece.what {
                     What::Time { unix, style: Some('R') } => Some(unix),
                     _ => None,
                 }));
             }
-            Block::Quote(inside) => find_counting(inside, found),
+            Block::Quote(inside) => find(inside, times, codes),
             Block::List { items, .. } => {
-                items.iter().for_each(|item| find_counting(item, found));
+                items.iter().for_each(|item| find(item, times, codes));
             }
-            Block::Blank | Block::Code { .. } => {}
+            Block::Code { language, text } => {
+                codes.push(Code::new(language.clone(), text.clone()));
+            }
+            Block::Blank => {}
         }
     }
 }
 
-fn make(blocks: &[Block], texts: &Texts, colours: &Colours) -> Vec<Made> {
+/// `codes`: those that are still to come.
+fn make(
+    blocks: &[Block],
+    texts: &Texts,
+    codes: &mut Enumerate<Iter<Code>>,
+    theme: Theme,
+) -> Vec<Made> {
+    let colours = theme.colours();
     let made = blocks.iter().map(|block| match block {
         Block::Paragraph(line) => {
             Made::Lines { rows: rows(line, PLAIN, texts, colours), margins: (0., 0.) }
@@ -347,22 +368,15 @@ fn make(blocks: &[Block], texts: &Texts, colours: &Colours) -> Vec<Made> {
             let look = Look { size, line_height: (size * 1.3).round(), weight: FontWeight::BOLD };
             Made::Lines { rows: rows(line, look, texts, colours), margins: (4., 2.) }
         }
-        Block::Quote(inside) => Made::Quote(make(inside, texts, colours)),
+        Block::Quote(inside) => Made::Quote(make(inside, texts, codes, theme)),
         Block::List { first, items } => {
-            let items = items.iter().map(|item| make(item, texts, colours)).collect();
+            let items = items.iter().map(|item| make(item, texts, codes, theme)).collect();
             Made::List { first: *first, items }
         }
-        Block::Code { text, .. } => {
-            let look = rich_text::Look {
-                code: true,
-                ..rich_text::Look::plain(px(13.125), colour(colours.fg))
-            };
-            let lines = text.split('\n').map(|line| {
-                let looks = vec![(line.len(), look)];
-                let line = line.to_owned().into();
-                Rc::new(rich_text::Paragraph::new(line, look, looks, vec![], px(21.)).in_one_row())
-            });
-            Made::Code(lines.collect())
+        Block::Code { .. } => {
+            let (number, (lines, behind)) =
+                codes.next().map(|(number, code)| (number, code.made(theme))).unwrap_or_default();
+            Made::Code(number, lines, behind)
         }
     });
     made.collect()
@@ -391,9 +405,13 @@ fn bullet(depth: usize, shade: gpui::Hsla) -> Div {
 }
 
 impl Render for MessageText {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let made = self.made(cx);
-        self.column(&made, &mut Path::default(), cx)
+        let above = made.first().map_or(0., |block| margins(block).0);
+        let below = made.last().map_or(0., |block| margins(block).1);
+        self.column(&made, &mut Path::default(), window, cx)
+            .pt(px(above))
+            .pb(px(below))
             .text_size(SIZE)
             .line_height(LINE_HEIGHT)
             .text_color(colour(cx.colours().fg))

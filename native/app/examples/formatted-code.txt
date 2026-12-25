@@ -1,0 +1,25 @@
+```js
+import { t } from './i18n'; // a comment
+export async function draw(name = "x", n = 0x1F) {
+  if (!name) return null;
+  return `a ${name.length + 1} b`;
+}
+```
+```css
+.a:hover > #b { color: var(--c); margin: 0 4px !important; }
+```
+```html
+<div class="a">text <!-- no --> &amp;</div>
+```
+```md
+# Title
+**bold** *slanted* [a](https://x.y)
+- item
+```
+```unknown
+plain, but with the other colours
+```
+```
+a line that is far too long for the block that it is in, so that it has to be scrolled sideways
+```
+end

@@ -4897,7 +4897,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 ### `components/CodeBlock.jsx`
 
-**missing** · 52 lines · A ''' code block in drawn markdown, with a button copying its code. The text is read from the page when clicked, so drawing thousands of these (markdown is cached) keeps no copy of it, and highlighting's spans don't matter. The button sits in the &lt;pre> because the &lt;code> is what scrolls sideways, so it stays in the corner. Icon only, so selecting the message's text doesn't pick it up.
+**partial** · 52 lines · A ''' code block in drawn markdown, with a button copying its code. The text is read from the page when clicked, so drawing thousands of these (markdown is cached) keeps no copy of it, and highlighting's spans don't matter. The button sits in the &lt;pre> because the &lt;code> is what scrolls sideways, so it stays in the corner. Icon only, so selecting the message's text doesn't pick it up.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`
 
@@ -4905,14 +4905,14 @@ Verify: `npx vitest run src/components/CodeBlock.test.jsx`; `node e2e/codecopy.m
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.code-block-copy` | 40 | missing | codecopy.mjs |
+| click | button `.code-block-copy` | 40 | done | codecopy.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| CodeBlock > copies the code as typed: highlighted, several lines, no newline added | missing | unit |
+| CodeBlock > copies the code as typed: highlighted, several lines, no newline added | done | unit |
 | CodeBlock > copies only its own block | missing | unit |
 | CodeBlock > keeps inline code without a button | missing | unit |
-| CodeBlock > goes back to Copy after a moment | missing | unit |
+| CodeBlock > goes back to Copy after a moment | done | unit |
 | CodeBlock > says so when the clipboard refuses | missing | unit |
 | CodeBlock > doesn't count as a click on the message | missing | unit |
 | a tap isn't a tap on the message row | missing | line 20 |

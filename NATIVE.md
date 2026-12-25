@@ -226,7 +226,7 @@ only processes you started, by PID.
   - [x] What a message's text is: markdown with today's own rules, mentions, times, emoji (`voicaw-client`, `formatted`).
   - [x] Drawing it: words in all their styles, quotes, lists, code, spoilers, links, mentions, emoji (`message_text`).
   - [x] Dates and times as Settings has them (`dateFormat.js`), and times in messages that go on counting ("in 7 hours").
-  - [ ] Code blocks: their colours (highlight.js's own rules, so that they're the same), copying, a bar to scroll sideways.
+  - [x] Code blocks: their colours (highlight.js's own rules, so that they're the same), copying, a bar to scroll sideways.
   - [ ] Selecting text, over several messages too, and copying it; Tab to links and spoilers; what a screen reader reads.
         A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
   - [ ] The list: only what's on screen is drawn; rows (picture, name, time, following ones), both displays, day lines;
@@ -650,3 +650,10 @@ only processes you started, by PID.
   are the same. What's automatic follows the computer's language with its country (today's app only knows Chrome's own
   list, so an Austrian computer said Januar there, and Jänner here). "In 7 hours" sleeps until it reads differently.
   Choosing them in Settings comes with Settings (E); an error's Details are written so too.
+- 2026-12-25: D3, code blocks: `client/src/highlight` is highlight.js's matching in Rust, and `assets/highlight.txt` its
+  own grammars for today's 37 languages as it compiles them (`assets/highlight.mjs`; BSD, its licence is beside it and
+  goes with the others in E8). `regress` (MIT) reads JavaScript's regular expressions as JavaScript does. The same as
+  today's in 1,490 made-up pieces (kept) and 1,442 real files (`vectors/highlight.mjs <file> <files>`, then
+  `VOICAW_HIGHLIGHT=<file> cargo test -p voicaw-client highlight`). Worked out beside everything else: a message shows
+  at once, its colours a moment later. Bars go sideways too (`scroll::sideways`). Highlight.js sometimes adds an empty
+  line at the end, which we don't.
