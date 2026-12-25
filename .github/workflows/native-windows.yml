@@ -77,7 +77,7 @@ jobs:
           Expand-Archive $file "$env:RUNNER_TEMP\livekit"
           "VOICAW_LIVEKIT=$env:RUNNER_TEMP\livekit\livekit-server.exe" >> $env:GITHUB_ENV
       # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
-      - run: cargo test --workspace --locked --release
+      - run: cargo test --workspace --locked --release --no-fail-fast
       - run: cargo build --workspace --locked --release
       - name: Start it and take a picture
         run: ./windows/try.ps1 -Out try

@@ -178,9 +178,9 @@ mod tests {
                     folders.push(path);
                     continue;
                 }
-                // Not these tests.
+                // Not these tests. Git may have given it Windows' line ends.
                 let source = fs::read_to_string(&path).unwrap();
-                let source = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+                let source = source.split("#[cfg(test)]").next().unwrap();
                 for (key, is_counted) in keys(source) {
                     let there = match is_counted {
                         true => Language::English.plain(&format!("{key}_other")),
