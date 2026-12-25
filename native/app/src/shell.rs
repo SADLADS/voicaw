@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{
-    AnyView, AnyWindowHandle, App, Bounds, Context, Entity, Global, TitlebarOptions, Window,
-    WindowBounds, WindowDecorations, WindowOptions, point, prelude::*, px, size,
+    AnyWindowHandle, App, Bounds, Context, Entity, Global, TitlebarOptions, Window, WindowBounds,
+    WindowDecorations, WindowOptions, point, prelude::*, px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use voicaw_client::settings::Place;
@@ -15,7 +15,7 @@ use voicaw_desktop::only::Only;
 use voicaw_desktop::tray::{Asked, SystemWindow, Tray, Unread, Words};
 
 use crate::bench;
-use crate::frame::Frame;
+use crate::frame::{Frame, Page};
 use crate::look::{self, Looks};
 
 /// Given when it's started with the computer.
@@ -43,7 +43,7 @@ fn in_gaming_mode() -> bool {
 
 pub struct Shell {
     /// It stays as it is while there's no window.
-    page: AnyView,
+    page: Page,
     window: Seen,
     tray: Option<Tray>,
     close_to_tray: bool,
@@ -62,7 +62,7 @@ impl Global for Running {}
 
 impl Shell {
     /// Opens the window, unless it's to start `hidden`. It goes on until it's told to quit.
-    pub fn start(page: AnyView, only: Option<Only>, hidden: bool, cx: &mut App) {
+    pub fn start(page: Page, only: Option<Only>, hidden: bool, cx: &mut App) {
         let (ask, mut asks) = unbounded();
         if let Some(only) = &only {
             let ask = ask.clone();

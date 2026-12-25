@@ -10,6 +10,7 @@ pub mod emoji;
 pub mod encryption;
 pub mod i18n;
 pub mod permissions;
+pub mod problem;
 pub mod segment;
 pub mod server;
 pub mod settings;

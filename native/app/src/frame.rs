@@ -1,7 +1,7 @@
 //! All that's in the window: its title bar, the page under it, and its edges, which make it bigger and smaller.
 
 use gpui::{
-    AnyElement, AnyView, Context, CursorStyle, Decorations, DismissEvent, Entity, FocusHandle,
+    AnyElement, AnyView, App, Context, CursorStyle, Decorations, DismissEvent, Entity, FocusHandle,
     Focusable, MouseButton, Render, ResizeEdge, Subscription, Window, deferred, div, prelude::*,
     px, relative,
 };
@@ -11,6 +11,7 @@ use crate::dialog::Dialog;
 use crate::look::{self, Looks};
 use crate::menu::Menu;
 use crate::title_bar::TitleBar;
+use crate::toast::Toasts;
 use crate::ui::{TEXT, colour};
 
 /// How near an edge the pointer has to be.
@@ -18,9 +19,24 @@ const EDGE: f32 = 5.;
 /// How far a corner goes along its edges.
 const CORNER: f32 = 14.;
 
+/// What's under the title bar.
+#[derive(Clone)]
+pub struct Page {
+    view: AnyView,
+    /// Has the keyboard when nothing else does.
+    focus: FocusHandle,
+}
+
+impl Page {
+    pub fn new<V: Render + Focusable>(view: Entity<V>, cx: &App) -> Self {
+        Self { focus: view.focus_handle(cx), view: view.into() }
+    }
+}
+
 pub struct Frame {
     bar: Entity<TitleBar>,
-    page: AnyView,
+    page: Page,
+    toasts: Entity<Toasts>,
     menu: Option<OpenMenu>,
     /// The last one's on top.
     dialogs: Vec<OpenDialog>,
@@ -41,7 +57,7 @@ struct OpenMenu {
 }
 
 impl Frame {
-    pub fn new(page: AnyView, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.observe_window_appearance(|_, cx| look::follow_system(cx)).detach();
         cx.observe_window_activation(window, |_, window, cx| {
             if window.is_window_active() {
@@ -49,7 +65,23 @@ impl Frame {
             }
         })
         .detach();
-        Self { bar: cx.new(|cx| TitleBar::new(window, cx)), page, menu: None, dialogs: Vec::new() }
+        // What had it is gone from the screen: keys would go nowhere.
+        cx.on_focus_lost(window, |frame, window, cx| {
+            let focus = match frame.dialogs.last() {
+                Some(open) => open.dialog.read(cx).focus.clone(),
+                None => frame.page.focus.clone(),
+            };
+            focus.focus(window, cx);
+        })
+        .detach();
+        window.focus(&page.focus, cx);
+        Self {
+            bar: cx.new(|cx| TitleBar::new(window, cx)),
+            page,
+            toasts: Toasts::of(cx),
+            menu: None,
+            dialogs: Vec::new(),
+        }
     }
 
     pub fn show_menu(&mut self, menu: Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) {
@@ -182,11 +214,14 @@ impl Render for Frame {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.page.clone())
+                    .child(self.page.view.clone())
                     // Over whatever the page itself puts on top.
                     .children(self.dialogs.iter().map(|open| deferred(open.dialog.clone()))),
             )
             .children(self.menu.as_ref().map(|open| open.menu.clone()))
-            .children(edges(window).into_iter().map(|edge| deferred(edge).with_priority(2)))
+            .when(!self.toasts.read(cx).is_empty(), |it| {
+                it.child(deferred(self.toasts.clone()).with_priority(2))
+            })
+            .children(edges(window).into_iter().map(|edge| deferred(edge).with_priority(3)))
     }
 }

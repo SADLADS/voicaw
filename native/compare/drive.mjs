@@ -98,7 +98,7 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
     });
     await send(`size ${size.width} ${size.height}`);
     return {
-      close, picture, place,
+      close, picture, place, display,
       gone: (name) => until(`"${name}" to go`, () => { alive(); return !places.has(name); }),
       has: (name) => places.has(name),
       log: () => log,

@@ -29,6 +29,8 @@ pub struct Failure {
     pub status: Option<u16>,
     /// All of the server's answer.
     pub answer: Value,
+    /// What was asked for, such as `GET /config`. Never what was sent with it.
+    pub asked: String,
 }
 
 impl Failure {
@@ -38,7 +40,7 @@ impl Failure {
     }
 
     pub(super) fn of(kind: Kind) -> Self {
-        Self { kind, status: None, answer: Value::Null }
+        Self { kind, status: None, answer: Value::Null, asked: String::new() }
     }
 
     pub(super) fn unanswered(error: &reqwest::Error) -> Self {
@@ -48,7 +50,7 @@ impl Failure {
     }
 
     pub(super) fn answered(status: u16, answer: Value) -> Self {
-        let mut failure = Self { kind: Kind::Rejected, status: Some(status), answer };
+        let mut failure = Self { status: Some(status), answer, ..Self::of(Kind::Rejected) };
         failure.kind = match status {
             // Our server never sends anybody elsewhere.
             ..=399 | 502 | 504 => Kind::Offline,
@@ -62,6 +64,17 @@ impl Failure {
             _ => Kind::Rejected,
         };
         failure
+    }
+
+    /// For a report of a bug: how it was answered, and what.
+    pub fn detail(&self) -> String {
+        let how = match (self.status, self.kind) {
+            (Some(status), _) => status.to_string(),
+            (None, Kind::Offline) => "offline".into(),
+            (None, Kind::Timeout) => "timeout".into(),
+            (None, _) => "unreadable".into(),
+        };
+        if self.asked.is_empty() { how } else { format!("{how} · {}", self.asked) }
     }
 
     /// There's no server to be reached just now.

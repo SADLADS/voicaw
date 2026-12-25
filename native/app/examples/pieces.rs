@@ -1,27 +1,36 @@
 //! The pieces the window's made of, in the window's own frame, for compare/pieces.mjs to use and photograph:
-//! pieces [theme]
+//! pieces [theme] [a server's address and port, to show errors instead] [still, for a picture]
 
 // What pieces.mjs reads.
 #![allow(clippy::print_stdout)]
 
 use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Render, Window,
-    WindowOptions, div, point, prelude::*, px, size,
+    App, Bounds, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
+    MouseDownEvent, Render, Window, WindowOptions, div, point, prelude::*, px, size,
 };
 use voicaw_app::{
     assets::{self, Assets, icon},
     button::{Button, Kind},
+    connection::{Connection, Strip},
     dialog::{self, Question},
-    frame::Frame,
+    failed::Failed,
+    frame::{Frame, Page},
     look::{self, Looks},
     menu::{self, Entry, Item},
     named::Named,
+    toast,
     ui::{colour, tip},
 };
-use voicaw_client::{settings::Keeping, theme::Theme};
+use voicaw_client::{
+    problem::Problem,
+    server::{Live, Login, Place, Presence, Server},
+    settings::Keeping,
+    theme::Theme,
+};
 
 struct Pieces {
     focus: FocusHandle,
@@ -98,6 +107,12 @@ impl Render for More {
     }
 }
 
+impl Focusable for Pieces {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
 impl Render for Pieces {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let right_click = |press: &MouseDownEvent, window: &mut Window, cx: &mut App| {
@@ -159,8 +174,114 @@ impl Render for Pieces {
     }
 }
 
+/// What couldn't be loaded, and the strip. Keys do things.
+struct Errors {
+    focus: FocusHandle,
+    strip: Entity<Strip>,
+    pane: Option<Entity<Failed>>,
+    list: Entity<Failed>,
+    server: Server,
+}
+
+impl Errors {
+    fn new(address: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // `{"id":1,"sid":"s"}`: the pretend server takes anybody.
+        let login = Login::read("e30.eyJpZCI6MSwic2lkIjoicyJ9.x");
+        let place = Place::new(&format!("http://{address}/api/"), &format!("ws://{address}/"));
+        let server = Server::new(place.expect("an address"), login).expect("certificates");
+        Connection::of(cx).update(cx, |connection, cx| connection.follow(&server, cx));
+        let offline =
+            Problem { can_retry: true, ..Problem::new("Voicaw took too long to answer.") };
+        let list = cx.new(|cx| {
+            Failed::list(offline, window, cx)
+                .title("Couldn't load your conversations")
+                .on_retry(says("retry of the list"))
+        });
+        Self { focus: cx.focus_handle(), strip: cx.new(Strip::new), pane: None, list, server }
+    }
+
+    fn ask(&self, path: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = self.server.get(path).done();
+        cx.spawn_in(window, async move |errors, cx| {
+            let answer = answer.await;
+            println!("picked answer {}", answer.is_ok());
+            let _ = errors.update_in(cx, |errors, window, cx| {
+                errors.pane = answer.err().map(|failure| {
+                    let problem = Problem::server(&failure, cx.language());
+                    cx.new(|cx| {
+                        Failed::pane(problem, window, cx)
+                            .title("Couldn't load your messages")
+                            .on_retry(says("retry of the pane"))
+                    })
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn on_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let words = |text: &str| Problem { can_retry: true, ..Problem::new(text) };
+        match key.keystroke.key.as_str() {
+            "b" => self.ask("broken?secret=1", window, cx),
+            // Only for the strip to hear of it.
+            "n" => cx.background_spawn(self.server.get("config").done()).detach(),
+            "c" => self.ask("config", window, cx),
+            "l" => {
+                let (live, mut news) = Live::start(&self.server, Presence::default());
+                Connection::of(cx)
+                    .update(cx, |connection, _| connection.set_live(Some(Rc::new(live))));
+                // Heard for as long as it's there.
+                cx.background_spawn(async move { while news.recv().await.is_some() {} }).detach();
+            }
+            "t" => {
+                toast::error("Couldn't save that setting", words("Voicaw couldn't do that."), cx)
+            }
+            "r" => toast::error_with_retry(
+                "Couldn't pin that message",
+                words("Something went wrong on Voicaw's side. Try again in a moment. 😿"),
+                says("retry of the toast"),
+                cx,
+            ),
+            "o" => {
+                let sort = voicaw_client::problem::Sort::Unreachable;
+                let unreachable = Problem { sort, ..words("Can't reach Voicaw.") };
+                toast::error("Couldn't react", unreachable, cx);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Focusable for Errors {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Errors {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .flex()
+            .flex_col()
+            .child(self.strip.clone())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(div().flex_none().w(px(260.)).child(self.list.clone()))
+                    .child(div().flex_1().min_w_0().children(self.pane.clone())),
+            )
+    }
+}
+
 fn main() {
     let wanted = std::env::args().nth(1).unwrap_or_default();
+    let address = std::env::args().nth(2);
     let theme = Theme::ALL.into_iter().find(|theme| theme.name() == wanted).unwrap_or_default();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
@@ -170,13 +291,21 @@ fn main() {
             settings.set_theme(theme.into());
         });
         look::start(settings, cx);
+        cx.set_reduce_motion(std::env::args().any(|arg| arg == "still"));
         let titlebar =
             Some(gpui::TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() });
         let options = WindowOptions { titlebar, ..Default::default() };
-        let opened = cx.open_window(options, |window, cx| {
-            let focus = cx.focus_handle();
-            window.focus(&focus, cx);
-            let page = cx.new(|_| Pieces { focus }).into();
+        let opened = cx.open_window(options, move |window, cx| {
+            let page = match &address {
+                Some(address) => {
+                    let errors = cx.new(|cx| Errors::new(address, window, cx));
+                    Page::new(errors, cx)
+                }
+                None => {
+                    let pieces = cx.new(|cx| Pieces { focus: cx.focus_handle() });
+                    Page::new(pieces, cx)
+                }
+            };
             cx.new(|cx| Frame::new(page, window, cx))
         });
         opened.detach_and_log_err(cx);

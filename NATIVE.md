@@ -193,7 +193,11 @@ only processes you started, by PID.
         (`.tooltip(tip(words))`). The rows of quick reactions above a message's come with the messages.
   - [x] Dialogs (`app/src/dialog.rs`: `dialog::open`, with `body` and `actions`), asking before something's done
         (`dialog::ask(Question::new(title, message, button), does, window, cx)`), and buttons (`button.rs`).
-  - [ ] Toasts, errors in a pane, a list and a form, and the strip when the server can't be reached.
+  - [x] Errors: `voicaw_client::problem::Problem` says any of them; `app/src/failed.rs` (`Failed::pane`, `Failed::list`),
+        `ui::trouble` on a form, `toast::error`, and `connection.rs` (`Connection`: whether the server's reached; `Strip`).
+        Whoever starts the app calls `Connection::follow(server)` and `set_live`; the strip goes at the top of the page's
+        column with the layout; logging out clears the toasts (`Toasts::clear`).
+  - [ ] Less motion, when the system asks for it (`cx.set_reduce_motion`): nothing tells GPUI so far, on either system.
   - [ ] The layout: rail, the column beside it and its resizing, the page; going back and forward.
   - [ ] One scrollbar, and how the wheel scrolls.
       One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
@@ -202,6 +206,7 @@ only processes you started, by PID.
       When the keyring's locked: say so, and offer trying again or logging in afresh (`Device::start_again`), which also
       forgets whose keys were compared: it has to say that.
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
+      Times as Settings has them (`utils/dateFormat.js`), also for an error's Details, which are `2026-12-25 17:11:02` so far.
       `Chat::kept_page` has a chat at once, before the server's answered: show that first. `Chat::follow` keeps it, half
       a second after the last change. Each event is only heard once the one before it's been applied (`Chat::hear`).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
@@ -262,6 +267,9 @@ only processes you started, by PID.
 - **Found in today's app:** a server that's too busy for another websocket (20 not yet logged in from one address), or
   that didn't hear the login within 15 seconds, closes it with the same code as a login that's over, so today's app logs
   the person out. The native app tries again instead. Worth fixing in today's too? (`ws-client.js` `onclose`, code 1008.)
+
+- **Found in today's app:** a toast is 350 px wide and left of the middle, because Bootstrap has a class `toast` too; the
+  stylesheet asks for 440 px in the middle. The native app does what the stylesheet asks. Fix it in today's too?
 
 ## Answered
 
@@ -563,3 +571,8 @@ only processes you started, by PID.
   dialog (today's goes on into the page behind it), and afterwards the keyboard's where it was. Different: a dialog fades
   in without growing from 97 %, and a pressed button doesn't shrink by 3 %: GPUI can't scale what it's drawn. Text is
   16 px where nothing else is said, as today's (it was 15).
+- 2026-12-25: D1, errors in a pane, a list and a form, toasts, and the strip, with `compare/pieces.mjs`: a pretend server
+  goes away and comes back (the strip after 2 seconds, Try now, trying again by itself), and all beside today's stylesheets
+  in six themes. Details now also say what was asked, never what was asked after the `?`. Found: some errors of chats asked for a text that isn't there and would
+  have shown its key. On purpose: pressing a toast leaves the keyboard where it is, and when what
+  has the keyboard goes from the screen, the page has it (`frame::Page`), or the dialog that is open: keys would go nowhere otherwise.

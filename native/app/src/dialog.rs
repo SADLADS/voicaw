@@ -12,7 +12,7 @@ use gpui::{
 };
 use voicaw_client::theme::{DURATION_BASE, DURATION_SLOW};
 
-use crate::button::{self, Button, Kind};
+use crate::button::{self, Button, Kind, Size};
 use crate::look::Looks;
 use crate::menu::Picked;
 use crate::named::Named;
@@ -28,7 +28,7 @@ pub struct Dialog {
     content: AnyView,
     width: f32,
     /// Its own: it has the keyboard when nothing in it does.
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     /// What has the keyboard first.
     first: FocusHandle,
     _closes: Subscription,
@@ -133,7 +133,7 @@ pub fn actions(cx: &App) -> Div {
 impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let close = cx.listener(|_, _, _, cx| cx.emit(DismissEvent));
-        let close = button::close("dialog-close", close, window, cx);
+        let close = button::close("dialog-close", 32., close, window, cx);
         let colours = cx.colours();
         let title = div()
             .min_w_0()
@@ -291,12 +291,12 @@ impl Render for Asking {
             .child(text(self.question.message.clone()));
         let cancel = Button::new("cancel", cx.t("common.cancel"))
             .kind(Kind::Secondary)
-            .small()
+            .size(Size::Small)
             .called("cancel")
             .on_press(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)));
         let confirm = Button::new("confirm", self.question.confirm.clone())
             .kind(Kind::Danger)
-            .small()
+            .size(Size::Small)
             .called("confirm")
             .disabled(self.doing.is_some())
             .focus(&self.confirm)

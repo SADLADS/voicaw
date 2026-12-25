@@ -6,11 +6,11 @@ use gpui::{
     App, ClickEvent, Div, ElementId, FocusHandle, Hsla, Role, SharedString, Stateful, Window, div,
     prelude::*, px, transparent_black,
 };
-use voicaw_client::theme::{Colours, RADIUS_MD};
+use voicaw_client::theme::{Colours, RADIUS_MD, TEXT_MD, TEXT_SM};
 
 use crate::look::Looks;
 use crate::named::Named;
-use crate::ui::{TEXT, colour, text};
+use crate::ui::{TEXT, colour, icon, text};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
@@ -19,6 +19,26 @@ pub enum Kind {
     /// Cancel, Back: nothing that wants attention.
     Secondary,
     Danger,
+    /// Only its words, until the pointer's on it.
+    Quiet,
+    /// On something that lies over the page.
+    Raised,
+    /// As a link in a text.
+    Link,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Size {
+    #[default]
+    Normal,
+    /// In a pane that couldn't load.
+    Middle,
+    /// In a dialog.
+    Small,
+    /// In a toast.
+    Little,
+    /// No bigger than its words, which are as those around it.
+    Bare,
 }
 
 struct Shades {
@@ -28,46 +48,53 @@ struct Shades {
     behind_under: Hsla,
     behind_pressed: Hsla,
     line_pressed: Hsla,
+    front_under: Hsla,
 }
 
 impl Kind {
     fn shades(self, colours: &Colours, is_disabled: bool) -> Shades {
-        let (front, behind, line, under, pressed, line_pressed) = match self {
-            Self::Primary => (
-                colours.on_accent,
-                colours.accent,
-                colours.accent,
-                colours.accent_hover,
-                colours.accent_strong,
-                colours.accent_strong,
-            ),
-            Self::Secondary => (
-                if is_disabled { colours.fg_muted } else { colours.fg },
-                colours.bg_elevated,
-                colours.border_light,
-                colours.bg_elevated_hover,
-                colours.bg_elevated_hover,
-                colours.fg_muted,
-            ),
-            Self::Danger => (
-                colours.on_accent,
-                colours.danger,
-                colours.danger,
-                colours.danger_hover,
-                colours.danger_hover,
-                colours.danger_hover,
-            ),
-        };
-        Shades {
+        let none = transparent_black();
+        let full = |front, behind, under, pressed| Shades {
             front: colour(front),
             behind: colour(behind),
-            line: colour(line),
+            line: colour(behind),
             behind_under: colour(under),
             behind_pressed: colour(pressed),
-            line_pressed: colour(line_pressed),
+            line_pressed: colour(pressed),
+            front_under: colour(front),
+        };
+        let bare = |front, under: Hsla, front_under| Shades {
+            front: colour(front),
+            behind: none,
+            line: none,
+            behind_under: under,
+            behind_pressed: under,
+            line_pressed: none,
+            front_under: colour(front_under),
+        };
+        let raised = |front| {
+            full(front, colours.bg_elevated, colours.bg_elevated_hover, colours.bg_elevated_hover)
+        };
+        match self {
+            Self::Primary => {
+                full(colours.on_accent, colours.accent, colours.accent_hover, colours.accent_strong)
+            }
+            Self::Danger => {
+                full(colours.on_accent, colours.danger, colours.danger_hover, colours.danger_hover)
+            }
+            Self::Secondary => Shades {
+                line: colour(colours.border_light),
+                line_pressed: colour(colours.fg_muted),
+                ..raised(if is_disabled { colours.fg_muted } else { colours.fg })
+            },
+            Self::Raised => raised(colours.fg),
+            Self::Quiet => bare(colours.fg_muted, colour(colours.bg_hover), colours.fg),
+            Self::Link => bare(colours.link, none, colours.link),
         }
     }
 }
+
+const BORDER: f32 = 1.;
 
 type Press = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -77,7 +104,8 @@ pub struct Button {
     label: SharedString,
     name: Option<&'static str>,
     kind: Kind,
-    is_small: bool,
+    size: Size,
+    icon: Option<&'static str>,
     is_disabled: bool,
     focus: Option<FocusHandle>,
     press: Option<Press>,
@@ -90,7 +118,8 @@ impl Button {
             label: label.into(),
             name: None,
             kind: Kind::default(),
-            is_small: false,
+            size: Size::default(),
+            icon: None,
             is_disabled: false,
             focus: None,
             press: None,
@@ -102,9 +131,14 @@ impl Button {
         self
     }
 
-    /// As those of a dialog are.
-    pub fn small(mut self) -> Self {
-        self.is_small = true;
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Before its words.
+    pub fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -141,11 +175,16 @@ pub fn own_focus(id: ElementId, window: &mut Window, cx: &mut App) -> FocusHandl
 }
 
 /// The ring round `focus`'s element (which has to be `relative`), `radius` its own: only when it was reached
-/// with the keyboard. Its line is outside, 2 px away.
-pub fn ring(focus: &FocusHandle, radius: f32, window: &Window, cx: &App) -> Option<Div> {
-    // The element's own border: where a child's edges are measured from is inside of it.
-    const BORDER: f32 = 1.;
-    let away = -(4. + BORDER);
+/// with the keyboard. Its line is outside, 2 px away. `border`: the element's own, as a child's edges are
+/// measured from inside of it.
+pub fn ring(
+    focus: &FocusHandle,
+    radius: f32,
+    border: f32,
+    window: &Window,
+    cx: &App,
+) -> Option<Div> {
+    let away = -(4. + border);
     (focus.is_focused(window) && window.last_input_was_keyboard()).then(|| {
         div()
             .absolute()
@@ -167,7 +206,16 @@ impl RenderOnce for Button {
         }
         .tab_stop(!self.is_disabled);
         let shades = self.kind.shades(cx.colours(), self.is_disabled);
-        let (across, down, size) = if self.is_small { (8., 4., 14.) } else { (12., 6., TEXT) };
+        use gpui::FontWeight;
+        // The border's part of it.
+        let (across, down, size, weight) = match self.size {
+            Size::Normal => (13., 7., Some(TEXT), Some(FontWeight::MEDIUM)),
+            Size::Middle => (14., 7., Some(TEXT_MD), Some(FontWeight::MEDIUM)),
+            Size::Small => (9., 5., Some(TEXT_MD), Some(FontWeight::MEDIUM)),
+            Size::Little => (10., 5., Some(TEXT_SM), Some(FontWeight::SEMIBOLD)),
+            Size::Bare => (0., 0., None, None),
+        };
+        let border = if self.size == Size::Bare { 0. } else { BORDER };
         let button = div()
             .id(self.id)
             .role(Role::Button)
@@ -175,25 +223,32 @@ impl RenderOnce for Button {
             .track_focus(&focus)
             .relative()
             .flex_none()
-            .px(px(across))
-            .py(px(down))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px(px(across - border))
+            .py(px(down - border))
             .rounded(px(RADIUS_MD))
-            .border_1()
+            .border(px(border))
             .border_color(shades.line)
             .bg(shades.behind)
             .text_color(shades.front)
-            .text_size(px(size))
-            .font_weight(gpui::FontWeight::MEDIUM)
+            .when_some(size, |it, size| it.text_size(px(size)))
+            .when_some(weight, |it, weight| it.font_weight(weight))
             .whitespace_nowrap()
             .when(self.is_disabled, |it| it.opacity(0.65))
             .when_some(self.press.filter(|_| !self.is_disabled), |it, press| {
                 it.cursor_pointer()
-                    .hover(|it| it.bg(shades.behind_under))
+                    .hover(|it| it.bg(shades.behind_under).text_color(shades.front_under))
                     .active(|it| it.bg(shades.behind_pressed).border_color(shades.line_pressed))
                     .on_click(move |click, window, cx| press(click, window, cx))
             })
+            .children(
+                self.icon
+                    .map(|path| icon(path).size(px(size.unwrap_or(TEXT))).text_color(shades.front)),
+            )
             .child(text(self.label))
-            .children(ring(&focus, RADIUS_MD, window, cx));
+            .children(ring(&focus, RADIUS_MD, border, window, cx));
         match self.name {
             Some(name) => button.named(name),
             None => button,
@@ -201,9 +256,10 @@ impl RenderOnce for Button {
     }
 }
 
-/// The × of what can be closed.
+/// The × of what can be closed, `side` px across: 32 in a dialog.
 pub fn close(
     id: impl Into<ElementId>,
+    side: f32,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -219,20 +275,20 @@ pub fn close(
         .track_focus(&focus)
         .relative()
         .flex_none()
-        .size(px(32.))
+        .size(px(side))
         .flex()
         .items_center()
         .justify_center()
         .rounded(px(RADIUS))
         // For the ring, which is measured from inside of a border.
-        .border_1()
+        .border(px(BORDER))
         .border_color(transparent_black())
-        .text_size(px(24.))
-        .line_height(px(24.))
+        .text_size(px(side * 0.75))
+        .line_height(px(side * 0.75))
         .text_color(colour(cx.colours().fg_muted))
         .hover(|it| it.text_color(colour(front)).bg(colour(behind)))
         .cursor_pointer()
         .on_click(press)
         .child("×")
-        .children(ring(&focus, RADIUS, window, cx))
+        .children(ring(&focus, RADIUS, BORDER, window, cx))
 }

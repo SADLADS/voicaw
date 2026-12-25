@@ -91,7 +91,7 @@ impl Trouble {
             Self::OldLog => ("groups.errors.logRolledBack", ""),
             Self::CantReadName => ("groups.errors.cantReadName", ""),
             Self::KeepsChanging => ("groups.errors.keepsChanging", ""),
-            Self::Device(_) | Self::BadLog | Self::Refused => ("errors.text.device", ""),
+            Self::Device(_) | Self::BadLog | Self::Refused => ("errors.text.unknown", ""),
         };
         language.text(key, &[("name", &name)])
     }

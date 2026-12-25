@@ -994,20 +994,24 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 ### `utils/connection.js`
 
-**missing** · 49 lines · Whether Voicaw can be reached right now, while the app is in use (the connection strip, ConnectionStrip.jsx; Errors in docs/client.md).
+**done** · 49 lines · Whether Voicaw can be reached right now, while the app is in use (the connection strip, ConnectionStrip.jsx; Errors in docs/client.md).
+
+Native: `client/src/server/reach.rs`, `app/src/connection.rs`. `node native/compare/pieces.mjs`.
 
 Verify: `npx vitest run src/utils/connection.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| connection > doesn't count the socket until it has been online (the app starting) | missing | unit |
-| connection > counts a request without an answer until one gets an answer, or the socket opens | missing | unit |
-| ws-client.js: 'online' \| 'connecting' \| 'offline', and when it tries again (ms), if it will. | missing | line 21 |
-| True while Voicaw can't be reached (errors of the 'offline' kind needn't each say so then). | missing | line 33 |
+| connection > doesn't count the socket until it has been online (the app starting) | done | unit |
+| connection > counts a request without an answer until one gets an answer, or the socket opens | done | unit |
+| ws-client.js: 'online' \| 'connecting' \| 'offline', and when it tries again (ms), if it will. | done | line 21 |
+| True while Voicaw can't be reached (errors of the 'offline' kind needn't each say so then). | done | line 33 |
 
 ### `utils/errors.js`
 
-**missing** · 114 lines · What went wrong, in people's words (Errors in docs/client.md).
+**done** · 114 lines · What went wrong, in people's words (Errors in docs/client.md).
+
+Native: `client/src/server/failure.rs`, `client/src/problem.rs`. Its tests.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`
 
@@ -1015,21 +1019,21 @@ Verify: `npx vitest run src/utils/errors.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| errorKind > tells whose problem it is | missing | unit |
-| errorText > never shows axios's own words | missing | unit |
-| errorText > keeps the server's own reason for its rules, with a fallback | missing | unit |
-| errorText > keeps logging in's reason for a 401; a lost login says logged out | missing | unit |
-| errorText > uses the fallback for device errors and reasonless refusals only | missing | unit |
-| errorText > passes on the device's own errors, already in words | missing | unit |
-| errorText > has words for every kind | missing | unit |
-| describeError > says whether trying again can help, with details for a bug report | missing | unit |
-| Kinds where the same request may work a moment later. | missing | line 16 |
-| A 503 from our own server says why ("Voice isn't set up yet"); nginx's has no JSON. | missing | line 33 |
-| fetch() rejecting: the network, not a server answer. | missing | line 42 |
-| One sentence (or two) saying what happened, for anywhere that shows a line of text. | missing | line 48 |
-| Logging in answers 401 with its reason ("Wrong two-factor code"); a request whose login is gone gets the server's technical one, which means: logged out. | missing | line 59 |
-| Everything an error component needs. 'err' may also be a string (an error already in words). | missing | line 96 |
-| An error in words with a code an error component can act on: 'no\_keys' (this device has no encryption keys: Log out and back in), 'offline\_not\_saved' (offline, and this chat isn't… | missing | line 108 |
+| errorKind > tells whose problem it is | done | unit |
+| errorText > never shows axios's own words | done | unit |
+| errorText > keeps the server's own reason for its rules, with a fallback | done | unit |
+| errorText > keeps logging in's reason for a 401; a lost login says logged out | done | unit |
+| errorText > uses the fallback for device errors and reasonless refusals only | done | unit |
+| errorText > passes on the device's own errors, already in words | done | unit |
+| errorText > has words for every kind | done | unit |
+| describeError > says whether trying again can help, with details for a bug report | done | unit |
+| Kinds where the same request may work a moment later. | done | line 16 |
+| A 503 from our own server says why ("Voice isn't set up yet"); nginx's has no JSON. | done | line 33 |
+| fetch() rejecting: the network, not a server answer. | done | line 42 |
+| One sentence (or two) saying what happened, for anywhere that shows a line of text. | done | line 48 |
+| Logging in answers 401 with its reason ("Wrong two-factor code"); a request whose login is gone gets the server's technical one, which means: logged out. | done | line 59 |
+| Everything an error component needs. 'err' may also be a string (an error already in words). | done | line 96 |
+| An error in words with a code an error component can act on: 'no\_keys' (this device has no encryption keys: Log out and back in), 'offline\_not\_saved' (offline, and this chat isn't… | done | line 108 |
 
 ### `utils/desktop.js`
 
@@ -1340,7 +1344,9 @@ Verify: no test of its own; through `src/components/documents/DocChannelView.tes
 
 ### `services/toasts.js`
 
-**missing** · 67 lines · Toasts (Errors in docs/client.md): a failure of something that happens out of view (pinning, reacting, a setting saved from a menu), shown above the message box for a few seconds.
+**done** · 67 lines · Toasts (Errors in docs/client.md): a failure of something that happens out of view (pinning, reacting, a setting saved from a menu), shown above the message box for a few seconds.
+
+Native: `app/src/toast.rs`. `node native/compare/pieces.mjs`.
 
 Needs: `utils/connection.js`, `utils/errors.js`
 
@@ -4555,8 +4561,9 @@ Verify: `node e2e/calls.mjs`, `node e2e/groups.mjs`, `node e2e/halloween.mjs`, `
 
 ### `components/ErrorState.jsx`
 
-**missing** · 121 lines · The error components (Errors in docs/client.md).
+**partial** · 121 lines · The error components (Errors in docs/client.md).
 
+Native: `app/src/failed.rs`, `ui::trouble`. `node native/compare/pieces.mjs`.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/connection.js`, `utils/errors.js`, `components/Icon.jsx`
 
@@ -4564,26 +4571,26 @@ Verify: `npx vitest run src/components/ErrorState.test.jsx`; `node e2e/errors.mj
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.error-state-button` | 67 | missing | errors.mjs |
-| click | button `.error-state-link` | 73 | missing | errors.mjs |
-| click | button | 82 | missing | by hand |
-| click | button “Try again” | 100 | missing | unit |
-| menu item | “Try again” |  | missing | unit |
+| click | button `.error-state-button` | 67 | done | errors.mjs |
+| click | button `.error-state-link` | 73 | done | errors.mjs |
+| click | button | 82 | done | by hand |
+| click | button “Try again” | 100 | done | unit |
+| menu item | “Try again” |  | done | unit |
 | menu item | “Log out and back in” |  | missing | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ErrorState > says what failed in words, never axios's, with Try again and Details | missing | unit |
+| ErrorState > says what failed in words, never axios's, with Try again and Details | done | unit |
 | ErrorState > offers to log out and back in when this device has no keys | missing | unit |
-| ErrorState > tries again by itself once Voicaw answers again, after failing for want of it | missing | unit |
-| InlineError and FormError > show the reason, Try again only when it can help | missing | unit |
-| toasts > show, retry and go by themselves | missing | unit |
-| toasts > aren't shown for a lost connection while the strip already says so | missing | unit |
-| ConnectionStrip > shows after a moment without the connection, counting down, and goes once back | missing | unit |
-| ConnectionStrip > doesn't flash for a moment's reconnect | missing | unit |
-| Tries again by itself once Voicaw can be reached again, if it failed for want of it. | missing | line 13 |
-| A whole pane that couldn't load (a chat, a thread's list...): what failed, why, Try again, and Details (status, request, time) to copy into a bug report. | missing | line 23 |
-| A form that didn't go through: what didn't happen ('title', optional) and why. | missing | line 107 |
+| ErrorState > tries again by itself once Voicaw answers again, after failing for want of it | done | unit |
+| InlineError and FormError > show the reason, Try again only when it can help | done | unit |
+| toasts > show, retry and go by themselves | done | unit |
+| toasts > aren't shown for a lost connection while the strip already says so | done | unit |
+| ConnectionStrip > shows after a moment without the connection, counting down, and goes once back | done | unit |
+| ConnectionStrip > doesn't flash for a moment's reconnect | done | unit |
+| Tries again by itself once Voicaw can be reached again, if it failed for want of it. | done | line 13 |
+| A whole pane that couldn't load (a chat, a thread's list...): what failed, why, Try again, and Details (status, request, time) to copy into a bug report. | done | line 23 |
+| A form that didn't go through: what didn't happen ('title', optional) and why. | done | line 107 |
 
 ### `utils/pictureData.js`
 
@@ -5159,7 +5166,9 @@ Verify: `npx vitest run src/hooks/usePageTitle.test.js`
 
 ### `components/ConnectionStrip.jsx`
 
-**missing** · 66 lines · How long trouble lasts before the strip shows: a phone back from the background reconnects in a moment, and needn't flash it.
+**done** · 66 lines · How long trouble lasts before the strip shows: a phone back from the background reconnects in a moment, and needn't flash it.
+
+Native: `app/src/connection.rs`. `node native/compare/pieces.mjs`.
 
 Needs: `i18n/index.js`, `utils/offlineMode.js`, `utils/connection.js`, `utils/api.js`, `utils/ws-client.js`
 
@@ -5167,12 +5176,12 @@ Verify: `node e2e/errors.mjs`; no test of its own; through `src/components/Layou
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Try now” | 62 | missing | by hand |
+| click | button “Try now” | 62 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The connection strip (utils/connection.js): Voicaw can't be reached while the app is in use. | missing | line 13 |
-| Only requests went unanswered (the socket may be fine): ask now and then whether Voicaw answers again; any answer clears it. | missing | line 38 |
+| The connection strip (utils/connection.js): Voicaw can't be reached while the app is in use. | done | line 13 |
+| Only requests went unanswered (the socket may be fine): ask now and then whether Voicaw answers again; any answer clears it. | done | line 38 |
 
 ### `components/PaneBackButton.jsx`
 
@@ -5398,7 +5407,9 @@ Verify: `node e2e/logoutoffline.mjs`, `node e2e/offline.mjs`, `node e2e/offlinep
 
 ### `components/Toasts.jsx`
 
-**missing** · 37 lines · The toasts services/toasts.js holds, stacked above the message box.
+**done** · 37 lines · The toasts services/toasts.js holds, stacked above the message box.
+
+Native: `app/src/toast.rs`. `node native/compare/pieces.mjs`.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `services/toasts.js`
 
@@ -5406,8 +5417,8 @@ Verify: `node e2e/errors.mjs`; no test of its own; through `src/App.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Try again” | 21 | missing | errors.mjs |
-| click | button “Close” | 29 | missing | by hand |
+| click | button “Try again” | 21 | done | errors.mjs |
+| click | button “Close” | 29 | done | by hand |
 
 ### `hooks/useImageSrc.js`
 

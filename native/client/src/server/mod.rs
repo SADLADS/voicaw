@@ -194,7 +194,10 @@ impl Request {
 
     async fn run(self) -> Result<Value, Failure> {
         let reach = self.server.clone();
-        let answer = self.asked().await;
+        // Without what's asked after it, which may be what somebody searches for.
+        let path = self.path.split(['?', '#']).next().unwrap_or_default();
+        let asked = format!("{} /{path}", self.method);
+        let answer = self.asked().await.map_err(|failure| Failure { asked, ..failure });
         let kind = answer.as_ref().map_err(|failure| failure.kind);
         if kind != Err(Kind::Timeout) {
             let is_silent = kind == Err(Kind::Offline);

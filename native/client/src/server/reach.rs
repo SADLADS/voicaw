@@ -31,6 +31,11 @@ impl Reach {
         self.is_silent || (self.was_online && self.socket != Socket::Online)
     }
 
+    /// Requests aren't answered, though the connection may be fine.
+    pub fn is_silent(&self) -> bool {
+        self.is_silent
+    }
+
     /// Whether that's any different.
     pub(super) fn set_socket(&mut self, socket: Socket) -> bool {
         let before = *self;

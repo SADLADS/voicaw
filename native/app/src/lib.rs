@@ -3,7 +3,9 @@
 pub mod assets;
 pub mod bench;
 pub mod button;
+pub mod connection;
 pub mod dialog;
+pub mod failed;
 pub mod frame;
 pub mod look;
 pub mod menu;
@@ -15,5 +17,6 @@ pub mod rich_text;
 pub mod shell;
 pub mod spelling;
 pub mod title_bar;
+pub mod toast;
 pub mod ui;
 pub mod video;

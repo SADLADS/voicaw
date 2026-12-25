@@ -5,6 +5,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { WebSocketServer } from 'ws';
 import { launchChrome } from '../../e2e/helpers.mjs';
 import { sideBySide, startNative, until } from './drive.mjs';
 
@@ -24,6 +27,8 @@ async function settled(app, name) {
     return null;
   });
 }
+// All to their end, so that each closes what it started.
+const all = async (parts) => { for (const { reason } of await Promise.allSettled(parts)) if (reason) throw reason; };
 const ok = (what) => console.log(`  ok   ${what}`);
 
 const linesOf = (app) => app.log().split('\n').filter((line) => /^(picked|the page)/.test(line));
@@ -203,7 +208,105 @@ async function useDialogs() {
   }
 }
 
-const styles = ['node_modules/bootstrap/dist/css/bootstrap.min.css', 'node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css']
+/** Answers as Voicaw does, for as long as it's there: anybody may connect, and one address is broken. */
+async function pretend(port = 0) {
+  const asked = [];
+  const http = createServer((request, response) => {
+    asked.push(request.url);
+    const isBroken = request.url.startsWith('/api/broken');
+    response.writeHead(isBroken ? 500 : 200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(isBroken ? { error: 'Internal server error' } : {}));
+  });
+  const sockets = new WebSocketServer({ server: http });
+  await new Promise((resolve, reject) => { http.on('error', reject); http.listen(port, '127.0.0.1', resolve); });
+  const stop = () => new Promise((resolve) => {
+    for (const one of sockets.clients) one.terminate();
+    sockets.close();
+    http.close(resolve);
+    http.closeAllConnections();
+  });
+  return { stop, asked, sockets, port: http.address().port };
+}
+
+const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { env: { ...process.env, DISPLAY: display } }).toString();
+
+async function useErrors() {
+  let server = await pretend();
+  const { port } = server;
+  const app = await startNative({ program, args: ['dark', `127.0.0.1:${port}`], size, display: ':89' });
+  try {
+    const count = (what) => linesOf(app).filter((line) => line === what).length;
+    const said = (what, times = 1) => until(`"${what}"`, () => count(what) === times);
+    await app.click('fix-list');
+    await said('picked retry of the list');
+    await app.key('b');
+    await app.place('failed');
+    await app.click('fix');
+    await said('picked retry of the pane');
+    const [, before] = await settled(app, 'fix');
+    await app.click('details');
+    await app.click('copy');
+    const [, after] = await settled(app, 'fix');
+    if (after >= before) throw new Error('The details are not there');
+    const copied = clipboard(app.display);
+    if (!/^500 · GET \/broken · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(copied)) throw new Error(`Copied: ${copied}`);
+    ok('what could not be loaded tries again, and has details to copy, without what was asked after the ?');
+
+    await app.key('r');
+    await app.click('toast-retry');
+    await said('picked retry of the toast');
+    await app.gone('toast');
+    const stack = async (keys) => { for (const key of keys) await app.key(key); return (await settled(app, 'toast'))[1]; };
+    const alone = await stack(['t']);
+    const started = Date.now();
+    if (await stack(['t', 't', 't']) !== alone) throw new Error('The last one is not at the bottom');
+    await app.gone('toast');
+    const stayed = Date.now() - started;
+    if (stayed < 5000 || stayed > 8500) throw new Error(`Toasts stay ${stayed} ms`);
+    await app.key('t');
+    const [toastX, toastY, toastWidth, toastHeight] = await settled(app, 'toast');
+    await app.click([toastX + toastWidth - 20, toastY + toastHeight / 2]);
+    await until('the toast to go at once', () => !app.has('toast'), 1000);
+    ok('a toast tries again, and goes by itself, or with its ×');
+
+    // Nobody's connected: only a request says so, and only another that it's back.
+    await server.stop();
+    await app.key('c');
+    await said('picked answer false', 2);
+    await app.place('strip');
+    server = await pretend(port);
+    await app.gone('strip');
+    if (server.asked.length !== 1) throw new Error(`It asked for ${server.asked}`);
+    await said('picked retry of the pane', 2);
+    ok('the strip notices by itself that the server answers again');
+
+    await app.key('l');
+    await until('a connection', () => server.sockets.clients.size === 1);
+    await server.stop();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (app.has('strip')) throw new Error('It flashes');
+    await app.place('strip');
+    ok('the strip shows after a moment without the server');
+    await app.key('o');
+    await app.key('c');
+    await said('picked answer false', 3);
+    if (app.has('toast')) throw new Error('A toast says it as well');
+    await app.place('failed');
+    server = await pretend(port);
+    await app.click('try-now');
+    await until('a connection again', () => server.sockets.clients.size === 1, 1500);
+    await app.gone('strip');
+    await said('picked retry of the pane', 3);
+    ok('Try now connects at once, the strip goes, and what failed tries again by itself');
+  } finally {
+    await app.close();
+    await server.stop();
+  }
+}
+
+// Bootstrap's in a layer under the others, as in bootstrap.css.
+const bootstrap = `<style>@layer bootstrap {${readFileSync(join(root, 'node_modules/bootstrap/dist/css/bootstrap.min.css'), 'utf8').replace(/^@charset[^;]*;/, '')}}</style>`;
+const styles = bootstrap + ['node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css']
   .map((file) => `<style>${readFileSync(join(root, file), 'utf8').replaceAll('./files/', `file://${root}/node_modules/@fontsource-variable/figtree/files/`).replaceAll('../fonts/', `file://${root}/client/src/assets/fonts/`)}</style>`).join('');
 const icons = JSON.parse(readFileSync(join(root, 'native/assets/icons.json'), 'utf8'));
 const icon = (name) => { const [w, h, path] = icons[name]; return `<svg style="height:1em;width:${name === 'chevron-right' ? '.625em' : 'auto'}" viewBox="0 0 ${w} ${h}"><path fill="currentColor" d="${path}"/></svg>`; };
@@ -215,7 +318,13 @@ const page = (theme) => `<!doctype html><html data-theme="${theme}" data-bs-them
   <div class="guild-menu context-menu context-submenu" id="sub">${item('For 15 minutes', { end: check(false) })}${item('For 1 hour', { end: check(true) })}${item('Until I turn it back on', { end: check(false) })}</div></div>
   <div class="vc-dialog-backdrop" id="dialog" style="top:32px;display:none"><div class="vc-dialog"><div class="vc-dialog-header"><h5>Delete message</h5><button class="vc-dialog-close">×</button></div>
     <div class="vc-dialog-body"><p>Delete this message? This can't be undone. Everyone who's in the chat will no longer see it. <span style="font-family:'Voicaw Twemoji'">😿</span></p><p class="error-msg">Voicaw can't be reached. Check your connection.</p></div>
-    <div class="vc-dialog-actions"><button class="btn btn-secondary btn-sm">Cancel</button><button class="btn btn-danger btn-sm">Delete</button></div></div></div>`;
+    <div class="vc-dialog-actions"><button class="btn btn-secondary btn-sm">Cancel</button><button class="btn btn-danger btn-sm">Delete</button></div></div></div>
+  <div id="errors" style="position:absolute;inset:32px 0 0;display:none;flex-direction:column">
+    <div class="connection-strip"><span class="connection-strip-dot" style="animation:none"></span><span class="connection-strip-text"><strong>Can't reach Voicaw.</strong> <span>Trying again…</span></span><button class="connection-strip-button">Try now</button></div>
+    <div style="flex:1;display:flex;min-height:0"><div style="width:260px"><div class="inline-error">${icon('triangle-exclamation')}<div class="inline-error-body"><div class="inline-error-title">Couldn't load your conversations</div><div class="inline-error-text">Voicaw took too long to answer.</div><button class="inline-error-retry">Try again</button></div></div></div>
+      <div style="flex:1;display:flex"><div class="error-state"><span class="error-state-icon danger">${icon('triangle-exclamation')}</span><h3 class="error-state-title">Couldn't load your messages</h3><p class="error-state-text">Something went wrong on Voicaw's side. Try again in a moment.</p>
+        <div class="error-state-actions"><button class="error-state-button">${icon('rotate-right')}Try again</button><button class="error-state-link">Details</button></div></div></div></div>
+    <div class="toast-stack"><div class="toast" style="animation:none;display:flex"><span class="toast-icon">${icon('triangle-exclamation')}</span><div class="toast-body"><div class="toast-title">Couldn't pin that message</div><div class="toast-text">Something went wrong on Voicaw's side. Try again in a moment. <span style="font-family:'Voicaw Twemoji'">😿</span></div></div><button class="toast-retry">Try again</button><button class="toast-close">×</button></div></div></div>`;
 
 async function look() {
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-pieces-'));
@@ -237,6 +346,8 @@ async function look() {
       await today.evaluate(() => { document.querySelector('#menus').remove(); document.querySelector('#dialog').style.display = ''; });
       await today.mouse.move(5, 5);
       await today.screenshot({ path: picture('today', 'dialog') });
+      await today.evaluate(() => { document.querySelector('#dialog').remove(); document.querySelector('#errors').style.display = 'flex'; });
+      await today.screenshot({ path: picture('today', 'errors') });
       await today.close();
       const app = await startNative({ program, args: [theme], size, display: `:${91 + at}` });
       try {
@@ -259,17 +370,33 @@ async function look() {
       } finally {
         await app.close();
       }
-      for (const what of ['menu', 'dialog']) {
+      const server = await pretend();
+      const errors = await startNative({ program, args: [theme, `127.0.0.1:${server.port}`, 'still'], size, display: `:${91 + at}` });
+      try {
+        await errors.key('b');
+        await errors.place('failed');
+        await server.stop();
+        // The strip, and what's wrong with this one stays.
+        await errors.key('n');
+        await errors.place('strip');
+        await errors.key('r');
+        await settled(errors, 'toast');
+        await errors.move([5, 5]);
+        await errors.picture(picture('native', 'errors'));
+      } finally {
+        await errors.close();
+      }
+      for (const what of ['menu', 'dialog', 'errors']) {
         const [ours, theirs, both] = ['native', 'today', 'both'].map((name) => picture(name, what));
         console.log(`${both}: ${sideBySide(ours, theirs, both).toFixed(1)}% differs`);
       }
     };
     // Three at a time.
-    for (let from = 0; from < themes.length; from += 3) await Promise.all(themes.slice(from, from + 3).map(one));
+    for (let from = 0; from < themes.length; from += 3) await all(themes.slice(from, from + 3).map(one));
   } finally {
     await browser.close();
     rmSync(folder, { recursive: true });
   }
 }
 
-await Promise.all([useMenus(), useDialogs(), look()]);
+await all([useMenus(), useDialogs(), useErrors(), look()]);

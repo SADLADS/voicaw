@@ -50,14 +50,18 @@ pub fn image(pixels: Vec<u8>, width: u32, height: u32) -> Option<Arc<RenderImage
 
 /// `--vc-elevation-2`: what lies over the page.
 pub fn lifted(colours: &Colours) -> Vec<BoxShadow> {
-    let shadow = |shade, down: f32, blur: f32| BoxShadow {
+    vec![falls(colours.shadow, 1., 3.), falls(colours.popup_shadow, 12., 32.)]
+}
+
+/// A shadow, so far down.
+pub fn falls(shade: Colour, down: f32, blur: f32) -> BoxShadow {
+    BoxShadow {
         color: colour(shade),
         offset: point(px(0.), px(down)),
         blur_radius: px(blur),
         spread_radius: px(0.),
         inset: false,
-    };
-    vec![shadow(colours.shadow, 1., 3.), shadow(colours.popup_shadow, 12., 32.)]
+    }
 }
 
 /// `--vc-ease-out`: `cubic-bezier(0.23, 1, 0.32, 1)`.
@@ -77,16 +81,25 @@ pub fn ease_out(time: f32) -> f32 {
 
 /// What went wrong with what's on a form or a dialog (`.error-msg`).
 pub fn trouble(words: SharedString, cx: &App) -> Stateful<Div> {
+    trouble_with(None, words, cx)
+}
+
+/// `title`: what didn't happen.
+pub fn trouble_with(title: Option<SharedString>, words: SharedString, cx: &App) -> Stateful<Div> {
     let colours = cx.colours();
     let sign = icon(crate::assets::icon::TRIANGLE_EXCLAMATION)
         .size(px(14.))
         .mt(px(2.))
         .text_color(colour(colours.danger_text));
+    let why = div()
+        .when(title.is_some(), |it| it.text_color(colour(colours.fg_muted)))
+        .child(text(words.clone()));
+    let title = title.map(|title| div().font_weight(gpui::FontWeight::SEMIBOLD).child(text(title)));
     div()
         .id("trouble")
         .named("trouble")
         .role(Role::Alert)
-        .aria_label(words.clone())
+        .aria_label(words)
         .flex()
         .items_start()
         .gap(px(8.))
@@ -101,7 +114,7 @@ pub fn trouble(words: SharedString, cx: &App) -> Stateful<Div> {
         .text_size(px(TEXT_MD))
         .line_height(relative(1.45))
         .child(sign)
-        .child(div().flex_1().min_w_0().child(text(words)))
+        .child(div().flex_1().min_w_0().children(title).child(why))
 }
 
 /// What a button without words says of itself when the pointer rests on it: `.tooltip(tip(...))`.
