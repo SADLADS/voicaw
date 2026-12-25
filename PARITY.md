@@ -5727,7 +5727,7 @@ Verify: `npx vitest run src/components/PendingApproval.test.jsx`
 
 ### `components/NotificationPrompt.jsx`
 
-**missing** · 55 lines · A one-line banner offering to turn on notifications (or, on iPhone/iPad in the browser, explaining they need the Home Screen app).
+**n/a (browser)** · 55 lines · A one-line banner offering to turn on notifications (or, on iPhone/iPad in the browser, explaining they need the Home Screen app).
 
 Needs: `contexts.js`, `i18n/index.js`, `services/pushService.js`
 
@@ -5735,20 +5735,20 @@ Verify: `npx vitest run src/components/NotificationPrompt.test.jsx`; `node e2e/e
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Enable” | 44 | missing | unit |
-| click | button “Dismiss” | 48 | missing | unit |
+| click | button “Enable” | 44 | n/a (browser) | unit |
+| click | button “Dismiss” | 48 | n/a (browser) | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| NotificationPrompt > offers to enable notifications and does it on tap | missing | unit |
-| NotificationPrompt > explains the Home Screen requirement on iPhone/iPad in the browser | missing | unit |
-| NotificationPrompt > stays dismissed | missing | unit |
-| NotificationPrompt > shows nothing when notifications are on, off, blocked or unsupported | missing | unit |
-| Called straight from the click so iOS treats the permission request as user-initiated. | missing | line 23 |
+| NotificationPrompt > offers to enable notifications and does it on tap | n/a (browser) | unit |
+| NotificationPrompt > explains the Home Screen requirement on iPhone/iPad in the browser | n/a (browser) | unit |
+| NotificationPrompt > stays dismissed | n/a (browser) | unit |
+| NotificationPrompt > shows nothing when notifications are on, off, blocked or unsupported | n/a (browser) | unit |
+| Called straight from the click so iOS treats the permission request as user-initiated. | n/a (browser) | line 23 |
 
 ### `components/RecoveryPrompt.jsx`
 
-**missing** · 34 lines · A one-line banner for accounts made before recovery codes, until they set one up.
+**partial** · 34 lines · A one-line banner for accounts made before recovery codes, until they set one up.
 
 Needs: `i18n/index.js`
 
@@ -5756,17 +5756,17 @@ Verify: `npx vitest run src/components/RecoveryPrompt.test.jsx`; `node e2e/error
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Set up” | 24 | missing | unit |
-| click | button “Dismiss” | 27 | missing | unit |
+| click | button “Set up” | 24 | partial | unit |
+| click | button “Dismiss” | 27 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| RecoveryPrompt > asks accounts without a recovery code to set one up, until dismissed | missing | unit |
-| RecoveryPrompt > stays hidden when there is a code, or before the profile says | missing | unit |
+| RecoveryPrompt > asks accounts without a recovery code to set one up, until dismissed | done | unit |
+| RecoveryPrompt > stays hidden when there is a code, or before the profile says | done | unit |
 
 ### `components/TwoFactorAlert.jsx`
 
-**missing** · 48 lines · Wrong two-factor codes were tried for this account (server/twoFactor.js): whoever did knew the password.
+**partial** · 48 lines · Wrong two-factor codes were tried for this account (server/twoFactor.js): whoever did knew the password.
 
 Needs: `hooks/useAuth.js`, `i18n/index.js`, `services/authService.js`, `components/Icon.jsx`
 
@@ -5774,15 +5774,15 @@ Verify: `npx vitest run src/components/TwoFactorAlert.test.jsx`; `node e2e/twofa
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Change password” | 32 | missing | unit |
-| click | button “Dismiss” | 42 | missing | unit |
+| click | button “Change password” | 32 | partial | unit |
+| click | button “Dismiss” | 42 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| TwoFactorAlert > warns about wrong two-factor codes until dismissed, everywhere | missing | unit |
-| TwoFactorAlert > Change password opens the password settings and clears it | missing | unit |
-| TwoFactorAlert > shows nothing without failures, logged out, or while waiting for approval | missing | unit |
-| shown again next time: harmless | missing | line 20 |
+| TwoFactorAlert > warns about wrong two-factor codes until dismissed, everywhere | done | unit |
+| TwoFactorAlert > Change password opens the password settings and clears it | partial | unit |
+| TwoFactorAlert > shows nothing without failures, logged out, or while waiting for approval | done | unit |
+| shown again next time: harmless | done | line 20 |
 
 ### `components/TermsGate.jsx`
 

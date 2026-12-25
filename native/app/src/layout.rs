@@ -13,6 +13,7 @@ use crate::connection::Strip;
 use crate::frame::Page;
 use crate::look::Looks;
 use crate::named::Named;
+use crate::notices::WrongCodes;
 use crate::pages::Pages;
 use crate::rail::{self, Rail};
 use crate::ui::{colour, tip};
@@ -47,6 +48,7 @@ pub struct Layout {
     shown: Option<(Route, Shown)>,
     rail: Entity<Rail>,
     strip: Entity<Strip>,
+    wrong_codes: Entity<WrongCodes>,
     edge: FocusHandle,
     /// While the list's edge is dragged. It's kept once it's let go.
     dragged: Option<Dragged>,
@@ -79,6 +81,7 @@ impl Layout {
             shown: None,
             rail: cx.new(Rail::new),
             strip: cx.new(Strip::new),
+            wrong_codes: cx.new(WrongCodes::new),
             edge: cx.focus_handle().tab_stop(true),
             dragged: None,
         }
@@ -317,6 +320,7 @@ impl Render for Layout {
                     .child(div().named("page").flex_1().min_h_0().w_full().children(page)),
             )
             .child(Self::follow(cx))
+            .child(self.wrong_codes.clone())
             // The pointer stays the arrows it was, wherever it goes, and nothing under it lights up.
             .when(self.dragged.is_some_and(|it| it.width != it.width_before), |it| {
                 let over = div().absolute().inset_0().occlude();

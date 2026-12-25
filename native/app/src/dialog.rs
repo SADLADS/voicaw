@@ -133,7 +133,7 @@ pub fn actions(cx: &App) -> Div {
 impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let close = cx.listener(|_, _, _, cx| cx.emit(DismissEvent));
-        let close = button::close("dialog-close", 32., close, window, cx);
+        let close = button::close("dialog-close", cx.t("common.close"), 32., close, window, cx);
         let colours = cx.colours();
         let title = div()
             .min_w_0()

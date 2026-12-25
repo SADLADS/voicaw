@@ -38,6 +38,9 @@ pub struct Settings {
     /// Of the list beside the rail. None: as wide as it is until somebody drags its edge.
     #[serde(deserialize_with = "or_usual")]
     pub list_width: Option<f32>,
+    /// Whose missing recovery code isn't to be spoken of any more here.
+    #[serde(deserialize_with = "or_usual")]
+    pub no_code_dismissed: Option<i64>,
     /// The addresses of the server chosen on the login screen. None: Voicaw's own.
     #[serde(deserialize_with = "or_usual")]
     server: Option<(String, String)>,

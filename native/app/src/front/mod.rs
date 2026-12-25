@@ -18,6 +18,7 @@ use crate::frame::Page;
 use crate::layout::{Layout, Shown};
 use crate::look::Looks;
 use crate::named::Named;
+use crate::notices::NoRecoveryCode;
 use crate::scroll::{Bar, scrolls};
 use crate::session::{Sessions, State};
 use crate::ui::{TEXT, colour, icon, text};
@@ -86,21 +87,26 @@ impl Front {
 }
 
 /// Every page is empty until it's built (D3, D5 and E in NATIVE.md).
-fn shows(_: &Route, _: &mut Window, cx: &mut App) -> Shown {
-    Shown { page: Page::new(cx.new(|cx| Empty(cx.focus_handle()))), list: None }
+fn shows(route: &Route, _: &mut Window, cx: &mut App) -> Shown {
+    let line = route.is_direct().then(|| cx.new(NoRecoveryCode::new));
+    let page = cx.new(|cx| Empty { focus: cx.focus_handle(), line });
+    Shown { page: Page::new(page), list: None }
 }
 
-struct Empty(FocusHandle);
+struct Empty {
+    focus: FocusHandle,
+    line: Option<Entity<NoRecoveryCode>>,
+}
 
 impl Focusable for Empty {
     fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.0.clone()
+        self.focus.clone()
     }
 }
 
 impl Render for Empty {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().track_focus(&self.0)
+        div().size_full().track_focus(&self.focus).children(self.line.clone())
     }
 }
 

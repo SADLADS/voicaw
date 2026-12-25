@@ -331,6 +331,9 @@ impl Sessions {
         }
         self.ended = why;
         self.state = State::LoggedOut;
+        if cx.settings().no_code_dismissed.is_some() {
+            cx.change_settings(|settings| settings.no_code_dismissed = None);
+        }
         Toasts::of(cx).update(cx, |toasts, cx| toasts.clear(cx));
         Pages::of(cx).update(cx, |pages, cx| pages.clear(cx));
         cx.notify();

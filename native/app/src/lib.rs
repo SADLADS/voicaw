@@ -14,6 +14,7 @@ pub mod look;
 pub mod menu;
 pub mod message_box;
 pub mod named;
+pub mod notices;
 pub mod overlay;
 pub mod pages;
 pub mod pdf;

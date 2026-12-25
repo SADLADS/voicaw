@@ -81,7 +81,7 @@ function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere' })
   return {
     home,
     // Never this computer's own keyring.
-    start: () => startNative({ display, env: { XDG_DATA_HOME: home, DBUS_SESSION_BUS_ADDRESS: bus } }),
+    start: () => startNative({ display, title: ['Voicaw', 'Friends'], env: { XDG_DATA_HOME: home, DBUS_SESSION_BUS_ADDRESS: bus } }),
     done: () => rmSync(home, { recursive: true, force: true }),
   };
 }
@@ -293,8 +293,11 @@ async function gates() {
   const user = await signUp(today.browser, 'theo');
   let accepted = false;
   let stores = false;
+  let tried = 3;
   const change = (path, said) => {
     if (path === '/api/terms/accept') accepted = true;
+    if ('twoFactorFailures' in said) said.twoFactorFailures = tried;
+    if (path === '/api/two-factor/failures/seen') tried = 0;
     if ('termsAccepted' in said) said.termsAccepted = accepted;
     if ('hasRecoveryCode' in said) said.hasRecoveryCode = stores;
   };
@@ -330,6 +333,32 @@ async function gates() {
     await press(app, 'go-on');
     await app.place('bird');
     ok('accepted, the app opens');
+    await app.place('wrong-codes');
+    await app.move([600, 600]);
+    await rest(400);
+    await app.picture(join(out, 'wrong-codes.png'));
+    await press(app, 'dismiss-codes');
+    await app.gone('wrong-codes');
+    await until('the server to be told', () => between.asked.includes('POST /api/two-factor/failures/seen'));
+    ok('wrong two-factor codes are told of until dismissed, which the server is told');
+    // As one from before there were recovery codes.
+    [stores, tried] = [false, 1];
+    app = await start();
+    await app.place('no-code');
+    await app.place('change-password');
+    await app.move([600, 600]);
+    await rest(400);
+    await app.picture(join(out, 'no-code.png'));
+    await press(app, 'change-password');
+    await app.gone('no-code');
+    check(!app.has('wrong-codes'), 'changing the password goes to Settings, and the notice goes');
+    app = await start();
+    await press(app, 'dismiss-code');
+    await app.gone('no-code');
+    app = await start();
+    await app.place('bird');
+    await rest(500);
+    check(!app.has('no-code'), 'no recovery code is said until dismissed, for good');
     accepted = false;
     app = await start();
     await press(app, 'log-out');

@@ -206,7 +206,7 @@ only processes you started, by PID.
   - [x] One scrollbar, and how the wheel scrolls (`app/src/scroll.rs`: `scrolls(id, &handle, Bar::Page, content, window, cx)`
         for what the toolkit lays out, `around` for what draws itself, given a `Place`). A notch glides, as far and as long
         as in Chrome. D3's list of messages needs `Scrolled` for GPUI's `ListState`.
-- [ ] D2 Login, sign-up and the pages before the app (phase 6).
+- [x] D2 Login, sign-up and the pages before the app (phase 6).
   - [x] What forms are made of (`app/src/form.rs`): `field(Field::Line / Lines / Secret, ..)` with `framed` round it, `Check` (its words may
         have links), `Kind::Underlined` buttons. A field is the message box with `voicaw_client::editor::Field` set, so it has the
         same keys, input methods, selecting and screen reader support. A password shows dots, and isn't copied, undone, told to
@@ -216,7 +216,7 @@ only processes you started, by PID.
         out, also when told to by the server.
   - [x] Logging in, two-factor, a forgotten password, a recovery code shown and kept, signing up in every mode, another server.
   - [x] What comes before the app: the terms, waiting for approval, a locked keyring, the server not answering.
-  - [ ] The lines at the top once logged in: no recovery code yet, wrong two-factor codes. (Allowing notifications: a
+  - [x] The lines at the top once logged in: no recovery code yet, wrong two-factor codes. (Allowing notifications: a
         browser's matter.)
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
       Scrolling by moving the mouse after a press of its middle button, as Chrome has on Windows (`scroll.rs`).
@@ -229,6 +229,8 @@ only processes you started, by PID.
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
       chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+      `notices::NoRecoveryCode` goes under a direct message's header, on top of the page without one; its button, and the wrong
+      codes' one, go to their part of Settings once there is one (E).
       The rail's chats with something unread, the last chat and the last direct message kept between starts
       (`utils/lastChat.js`; `History::last_direct` only knows since the start), and leaving a chat that's gone (`Pages::replace`).
       Searching: `Chat::search` finds; still to do is the box's language (people's names, dates as they're shown and
@@ -621,3 +623,4 @@ only processes you started, by PID.
   `--features drive` first, `check.sh` leaves one without. Differs from today's: a missing field is named in words (a browser's
   bubble there), the name has the keyboard at once. Titles are 3 % wider: the toolkit has no letter spacing.
   Not tried: saving the code as a file (the system's own dialog), a login page kept while its window's closed to the tray.
+- 2026-12-25: D2 done: `app/src/notices.rs`, no recovery code yet and wrong two-factor codes, used in `compare/front.mjs`.

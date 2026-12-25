@@ -28,7 +28,7 @@ export async function until(what, check, ms = 10000) {
 /**
  * Starts the app (or an example, `program: 'examples/gallery'`) on a screen of its own.
  * `first(display)` runs before it, once there's a screen.
- * `title` is what its window's called at first.
+ * `title` is what its window's called at first, or a list of what it may be.
  * Parts are named in Rust with `.named("...")`; `click` and the like take a name or [x, y].
  */
 export async function startNative({ program = 'voicaw', args = [], env = {}, size = SIZE, title = 'Voicaw', first, display = process.env.DRIVE_DISPLAY ?? ':87' } = {}) {
@@ -96,10 +96,16 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       });
       execFileSync('convert', ['-size', `${size.width}x${size.height}`, '-depth', '8', 'rgb:-', path], { input: last });
     };
-    await until('a window', () => { alive(); 
-      try { return execFileSync('xwininfo', ['-name', title], { env: own, stdio: ['ignore', 'pipe', 'ignore'] }).includes('IsViewable'); } catch { return false; }
+    const isSeen = (name) => {
+      try { return execFileSync('xwininfo', ['-name', name], { env: own, stdio: ['ignore', 'pipe', 'ignore'] }).includes('IsViewable'); } catch { return false; }
+    };
+    // It may get its next title between being seen and being found.
+    await until('a window', async () => {
+      alive();
+      const seen = [title].flat().find(isSeen);
+      if (!seen) return false;
+      try { await send(`find ${seen}`); return true; } catch (error) { if (Array.isArray(title)) return false; throw error; }
     });
-    await send(`find ${title}`);
     await send(`size ${size.width} ${size.height}`);
     return {
       close, picture, place, display,

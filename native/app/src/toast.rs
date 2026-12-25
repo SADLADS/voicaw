@@ -119,7 +119,8 @@ impl Toast {
     fn draw(&self, window: &mut Window, cx: &mut Context<Toasts>) -> impl IntoElement + use<> {
         let id = self.id;
         let close = cx.listener(move |toasts, _, _, cx| toasts.close(id, cx));
-        let close = button::close(("toast-close", id), 22., close, window, cx);
+        let close =
+            button::close(("toast-close", id), cx.t("common.close"), 22., close, window, cx);
         let retry = self.retry.clone().map(|retry| {
             Button::new(("toast-retry", id), cx.t("errors.tryAgain"))
                 .kind(Kind::Raised)

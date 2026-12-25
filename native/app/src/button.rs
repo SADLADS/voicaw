@@ -39,6 +39,10 @@ pub enum Size {
     Middle,
     /// In a dialog.
     Small,
+    /// In a line on top of a page.
+    Line,
+    /// In a notice over everything.
+    Notice,
     /// In a toast.
     Little,
     /// No bigger than its words, which are as those around it.
@@ -233,6 +237,8 @@ impl RenderOnce for Button {
             Size::Normal => (13., 7., Some(TEXT), Some(FontWeight::MEDIUM)),
             Size::Middle => (14., 7., Some(TEXT_MD), Some(FontWeight::MEDIUM)),
             Size::Small => (9., 5., Some(TEXT_MD), Some(FontWeight::MEDIUM)),
+            Size::Line => (14., 5., Some(TEXT_MD), Some(FontWeight::MEDIUM)),
+            Size::Notice => (14., 7., Some(TEXT_MD), Some(FontWeight::SEMIBOLD)),
             Size::Little => (10., 5., Some(TEXT_SM), Some(FontWeight::SEMIBOLD)),
             Size::Bare => (0., 0., None, None),
         };
@@ -283,6 +289,7 @@ impl RenderOnce for Button {
 /// The × of what can be closed, `side` px across: 32 in a dialog.
 pub fn close(
     id: impl Into<ElementId>,
+    label: SharedString,
     side: f32,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     window: &mut Window,
@@ -295,7 +302,7 @@ pub fn close(
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(cx.t("common.close"))
+        .aria_label(label)
         .track_focus(&focus)
         .relative()
         .flex_none()
