@@ -1,0 +1,208 @@
+//! Encrypted chats: direct messages, notes and groups, read and written as today's app does
+//! (docs/auth-and-encryption.md, docs/group-dms.md). The server's never believed about whose keys are whose, who's
+//! in a group, or who wrote what.
+
+mod contacts;
+mod conversation;
+mod events;
+mod group;
+mod message;
+mod reader;
+mod timeline;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde::Deserialize;
+use serde_json::Value;
+
+pub use contacts::{Contacts, Trust};
+pub use conversation::{Chat, PAGE, Page, Version};
+pub use group::{GroupRow, Opened as Group, Problem};
+pub use message::{Body, Id, Message, Parent, Pin, Reaction};
+pub use timeline::{Change, Timeline};
+
+use crate::account::Session;
+use crate::device::{self, Device};
+use crate::encryption::{EncryptionKey, IdentityKey, PublicKeys, Refused};
+use crate::i18n::Language;
+use crate::server::{Failure, Server};
+
+#[derive(Debug)]
+pub enum Trouble {
+    Server(Failure),
+    Device(device::Trouble),
+    /// This device's own keys don't work: only logging in again helps.
+    NoKeys,
+    /// Somebody's key isn't the one it was. It's in their own chat that it can be looked at and accepted.
+    KeyChanged(String),
+    /// Their keys aren't right: nothing's sent until they are.
+    CantSend(Vec<String>),
+    CantUseKey(Option<String>),
+    /// The list of who's in the group was tampered with.
+    BadLog,
+    /// It's an older list than one that was here already, or another.
+    OldLog,
+    CantReadName,
+    KeepsChanging,
+    /// The message or the emoji can't be encrypted, as it's no such thing.
+    Refused,
+}
+
+pub type Result<T, E = Trouble> = std::result::Result<T, E>;
+
+impl From<Failure> for Trouble {
+    fn from(failure: Failure) -> Self {
+        Self::Server(failure)
+    }
+}
+
+impl From<device::Trouble> for Trouble {
+    fn from(trouble: device::Trouble) -> Self {
+        Self::Device(trouble)
+    }
+}
+
+impl From<Refused> for Trouble {
+    fn from(Refused: Refused) -> Self {
+        Self::Refused
+    }
+}
+
+impl Trouble {
+    /// Somebody else changed it at the same time.
+    fn is_conflict(&self) -> bool {
+        matches!(self, Self::Server(failure) if failure.status == Some(409))
+    }
+
+    pub fn text(&self, language: Language) -> String {
+        let (key, name) = match self {
+            Self::Server(failure) => return failure.text(language, None),
+            Self::CantSend(names) => {
+                return language.text("groups.errors.cantSend", &[("names", &names.join(", "))]);
+            }
+            Self::KeyChanged(name) => ("groups.errors.keyChanged", name.as_str()),
+            Self::CantUseKey(Some(name)) => ("groups.errors.cantUseKey", name.as_str()),
+            Self::CantUseKey(None) => ("groups.errors.cantUseSomeonesKey", ""),
+            Self::NoKeys => ("chat.noKeys", ""),
+            Self::OldLog => ("groups.errors.logRolledBack", ""),
+            Self::CantReadName => ("groups.errors.cantReadName", ""),
+            Self::KeepsChanging => ("groups.errors.keepsChanging", ""),
+            Self::Device(_) | Self::BadLog | Self::Refused => ("errors.text.device", ""),
+        };
+        language.text(key, &[("name", &name)])
+    }
+}
+
+/// Somebody, as the server tells of them. Their keys are only used through [`Contacts`].
+#[derive(Clone, Debug, Deserialize)]
+pub struct Person {
+    pub id: i64,
+    pub username: String,
+    pub display_name: Option<String>,
+    identity_key: Option<String>,
+    encryption_key: Option<String>,
+    encryption_key_signature: Option<String>,
+    /// Their account's gone: what they wrote can be read, but not answered.
+    #[serde(default)]
+    pub deleted_at: Option<i64>,
+    /// When there was last a message between us.
+    #[serde(default)]
+    pub last_timestamp: Option<i64>,
+}
+
+impl Person {
+    pub fn name(&self) -> &str {
+        self.display_name.as_deref().filter(|name| !name.is_empty()).unwrap_or(&self.username)
+    }
+
+    fn keys(&self) -> Option<PublicKeys> {
+        Some(PublicKeys {
+            identity: self.identity_key.clone()?,
+            encryption: self.encryption_key.clone()?,
+            signature: self.encryption_key_signature.clone()?,
+        })
+    }
+}
+
+/// Whoever's logged in, with their keys ready.
+struct Me {
+    id: i64,
+    username: String,
+    identity: IdentityKey,
+    encryption: EncryptionKey,
+    public: PublicKeys,
+}
+
+/// All chats of whoever's logged in. Copies are the same.
+#[derive(Clone)]
+pub struct Chats(Arc<Inner>);
+
+struct Inner {
+    server: Server,
+    me: Me,
+    contacts: Contacts,
+    memory: group::Memory,
+    /// Those that were opened, as they last were.
+    groups: Mutex<HashMap<String, Arc<Group>>>,
+}
+
+impl Chats {
+    /// Reads what's kept of them on this device: not for the window's thread.
+    pub fn new(server: &Server, session: &Session, device: &Arc<Device>) -> Result<Self> {
+        let keys = |Refused| Trouble::NoKeys;
+        let me = Me {
+            id: session.account.id,
+            username: session.account.username.clone(),
+            identity: session.keys.identity().map_err(keys)?,
+            encryption: session.keys.encryption().map_err(keys)?,
+            public: session.keys.public().map_err(keys)?,
+        };
+        Ok(Self(Arc::new(Inner {
+            server: server.clone(),
+            contacts: Contacts::open(device, server.place(), me.id)?,
+            memory: group::Memory::open(device, server.place(), me.id)?,
+            me,
+            groups: Mutex::default(),
+        })))
+    }
+
+    pub fn contacts(&self) -> &Contacts {
+        &self.0.contacts
+    }
+
+    /// Everybody there is, the latest conversation first.
+    pub async fn people(&self) -> Result<Vec<Person>> {
+        Ok(self.0.server.get("dms-list").send().await?)
+    }
+
+    pub async fn groups(&self) -> Result<Vec<GroupRow>> {
+        Ok(self.0.server.get("group-dms").send().await?)
+    }
+
+    fn keep_open(&self, group: Group) -> Arc<Group> {
+        let group = Arc::new(group);
+        let mut groups = self.0.groups.lock().unwrap_or_else(PoisonError::into_inner);
+        groups.insert(group.id.clone(), group.clone());
+        group
+    }
+
+    async fn heavy<T: Send + 'static>(&self, work: impl FnOnce(&Inner) -> T + Send + 'static) -> T {
+        let inner = self.0.clone();
+        crate::server::heavy(move || work(&inner)).await
+    }
+}
+
+/// In seconds, as all times of messages.
+fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.unwrap_or_default().as_secs() as i64
+}
+
+fn read<T: serde::de::DeserializeOwned>(value: &Value) -> Option<T> {
+    T::deserialize(value).ok()
+}
+
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod tests;

@@ -159,12 +159,13 @@ pub(super) fn answer(kind: &str, input: &Input) -> Option<Result<Value>> {
                 (!sent.fits(&row)).into()
             }
             "message.repeated" => {
-                let mut seen = Seen::default();
                 let mut rows = input.0["rows"].as_array().unwrap().clone();
+                let sent = rows.iter().filter_map(|row| {
+                    Some((row["id"].as_i64().unwrap(), row["sent_id"].as_str()?))
+                });
+                let copies = copies(sent);
                 for row in &mut rows {
-                    let Some(id) = row["sent_id"].as_str() else { continue };
-                    let sent = Sent { id: id.into(), at: 0, links: Links::default() };
-                    if seen.is_copy(&sent, row["id"].as_i64().unwrap()) {
+                    if copies.contains(&row["id"].as_i64().unwrap()) {
                         row["misplaced"] = true.into();
                     }
                 }
@@ -209,7 +210,7 @@ pub(super) fn answer(kind: &str, input: &Input) -> Option<Result<Value>> {
                 let copy = KeyCopy {
                     group: input.text("groupId"),
                     epoch: input.number("epoch"),
-                    log_length: input.number("logSeq"),
+                    log_seq: input.number("logSeq"),
                     by: input.number("creatorId"),
                     to: input.number("memberId"),
                 };

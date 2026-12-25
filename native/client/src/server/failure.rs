@@ -32,6 +32,11 @@ pub struct Failure {
 }
 
 impl Failure {
+    /// An answer that isn't what this version of the app can read.
+    pub(crate) fn odd() -> Self {
+        Self::of(Kind::Server)
+    }
+
     pub(super) fn of(kind: Kind) -> Self {
         Self { kind, status: None, answer: Value::Null }
     }

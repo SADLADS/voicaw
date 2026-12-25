@@ -6,6 +6,7 @@ mod address;
 mod older;
 mod reader;
 mod sealing;
+mod uploads;
 
 use std::fmt;
 use std::ops::RangeInclusive;
@@ -19,6 +20,7 @@ pub use address::Address;
 pub use older::Whole;
 pub use reader::{Fetch, Reader};
 pub use sealing::Sealer;
+pub use uploads::uploads_in;
 
 /// Bytes of the file in each piece but the last.
 pub const PIECE: u64 = 256 * 1024;

@@ -1,0 +1,598 @@
+//! Chats on a throwaway server, with today's app as the others in them; and a server that lies.
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::time::timeout;
+
+use super::group::Detail;
+use super::message::Row;
+use super::*;
+use crate::device::Keyring;
+use crate::encryption::{Embed, Kind};
+use crate::server::{Live, News, Presence, wait_for};
+use crate::throwaway::Throwaway;
+use crate::throwaway::chats::Today;
+
+const PASSWORD: &str = "correct horse";
+
+/// The native app with somebody logged in.
+struct Native {
+    folder: PathBuf,
+    server: Server,
+    session: Session,
+    chats: Chats,
+}
+
+impl Drop for Native {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+impl Native {
+    fn new(throwaway: &Throwaway, username: &str) -> Self {
+        let (server, session) = throwaway.log_in(username, PASSWORD).unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "voicaw-chats-{username}-{}-{}",
+            std::process::id(),
+            throwaway.port
+        ));
+        let _ = fs::remove_dir_all(&folder);
+        let chats = Self::chats(&folder, &server, &session);
+        Self { folder, server, session, chats }
+    }
+
+    fn chats(folder: &std::path::Path, server: &Server, session: &Session) -> Chats {
+        let device = Arc::new(Device::open(folder, &Keyring::None).unwrap());
+        Chats::new(server, session, &device).unwrap()
+    }
+
+    /// The app's closed and started.
+    fn start_again(&mut self) {
+        self.chats = Self::chats(&self.folder, &self.server, &self.session);
+    }
+
+    fn befriend(&self, today: &mut Today) {
+        let path = format!("friends/{}", today.id);
+        wait_for(self.server.ask(reqwest::Method::PUT, path).done()).unwrap();
+        today.does(json!(["befriend", self.session.account.id]));
+    }
+
+    fn person(&self, id: i64) -> Person {
+        let people = wait_for(self.chats.people()).unwrap();
+        people.into_iter().find(|person| person.id == id).unwrap()
+    }
+
+    fn direct(&self, id: i64) -> Chat {
+        wait_for(self.chats.direct(self.person(id))).unwrap().unwrap()
+    }
+
+    fn row(&self, group: &str) -> GroupRow {
+        let groups = wait_for(self.chats.groups()).unwrap();
+        groups.into_iter().find(|row| row.id == group).unwrap()
+    }
+
+    /// Once it's connected.
+    fn live(&self) -> (Live, UnboundedReceiver<News>) {
+        let (live, mut news) = Live::start(&self.server, Presence::default());
+        let first = wait_for(async { timeout(Duration::from_secs(10), news.recv()).await });
+        assert!(first.is_ok_and(|first| first.is_some()));
+        (live, news)
+    }
+
+    fn look(&self, group: &str) -> Option<(String, Option<Vec<u8>>)> {
+        let (name, picture) = wait_for(self.chats.group_look(&self.row(group))).unwrap()?;
+        let open = |picture| wait_for(self.chats.group_picture(group, picture)).unwrap();
+        Some((name, picture.map(open)))
+    }
+}
+
+fn page(chat: &Chat) -> Vec<Message> {
+    wait_for(chat.page(None)).unwrap().messages
+}
+
+/// `[id, text]` of each, as `Today::texts`.
+fn texts<'a>(messages: impl IntoIterator<Item = &'a Message>) -> Vec<Value> {
+    let texts = messages.into_iter().filter_map(|message| {
+        let text = message.body.text()?;
+        Some(json!([message.id.stored(), &**text]))
+    });
+    texts.collect()
+}
+
+/// Applies what happens to the chat until this has.
+fn hear(chat: &Chat, news: &mut UnboundedReceiver<News>, timeline: &mut Timeline, until: &str) {
+    wait_for(async {
+        loop {
+            let news = timeout(Duration::from_secs(10), news.recv()).await;
+            let Ok(Some(News::Event { kind, body })) = news else { panic!("no {until}") };
+            if let Some(heard) = chat.hear(&kind, &body, timeline)
+                && let Some(change) = chat.open(heard).await.unwrap()
+            {
+                timeline.apply(change);
+            }
+            if kind == until {
+                return;
+            }
+        }
+    });
+}
+
+fn react(chat: &Chat, message: &Message, emoji: &str) -> Change {
+    wait_for(chat.react(message, emoji)).unwrap()
+}
+
+fn shows_links(chat: &Chat, timeline: &mut Timeline) {
+    let url = "https://example.com/page";
+    let sent = wait_for(chat.send("a-nonce-for-a-link-1", &format!("look: {url}"), None)).unwrap();
+    let embed = Embed {
+        kind: Kind::Article,
+        url: url.into(),
+        title: Some("A page".into()),
+        description: None,
+        colour: Some(0x00_33_66),
+        site: None,
+        image: None,
+        thumbnail: None,
+        video: None,
+    };
+    let change = wait_for(chat.set_embeds(&sent, vec![embed.clone()])).unwrap().unwrap();
+    timeline.sent("a-nonce-for-a-link-1", sent.clone());
+    assert!(timeline.apply(change.clone()));
+    let id = sent.id.stored().unwrap();
+    assert_eq!(timeline.find(id).unwrap().embeds, std::slice::from_ref(&embed));
+    let read = |chat: &Chat| page(chat).into_iter().find(|message| message.id == sent.id).unwrap();
+    assert_eq!(read(chat).embeds, [embed]);
+    // They were of the old text.
+    timeline.apply(wait_for(chat.edit(&sent, "nothing")).unwrap());
+    assert!(!timeline.apply(change));
+    assert!(timeline.find(id).unwrap().embeds.is_empty() && read(chat).embeds.is_empty());
+}
+
+#[test]
+fn messages_that_overtake_each_other() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let notes = ann.chats.notes().unwrap();
+    let stored = |id: i64, nonce: &str| {
+        let draft = notes.draft(nonce, "ok", None);
+        Message { id: Id::Stored(id), nonce: Some(nonce.into()), ..draft }
+    };
+    let seen = |timeline: &Timeline| -> Vec<_> {
+        let messages = timeline.messages().iter();
+        messages.map(|one| (one.id.stored(), one.nonce.as_deref().map(String::from))).collect()
+    };
+    let mut timeline = Timeline::default();
+    timeline.sending(notes.draft("first", "ok", None));
+    timeline.sending(notes.draft("second", "ok", None));
+    timeline.sent("second", stored(2, "second"));
+    let first = (None, Some("first".to_owned()));
+    let second = (Some(2), Some("second".to_owned()));
+    assert_eq!(seen(&timeline), [second.clone(), first]);
+    // The server tells of the first before it answers.
+    let told = Message { nonce: None, ..stored(1, "") };
+    timeline.apply(Change::New(Box::new(told)));
+    timeline.sent("first", stored(1, "first"));
+    assert_eq!(seen(&timeline), [(Some(1), Some("first".to_owned())), second]);
+}
+
+#[test]
+fn direct_messages_and_notes() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    throwaway.register("ben", PASSWORD);
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let me = ann.session.account.id;
+    let chat = ann.direct(ben.id);
+    assert_eq!(chat.trust(), Some(Trust::Trusted));
+    let (_live, mut news) = ann.live();
+
+    // There, and what's come of it, is here at once.
+    let mut timeline = Timeline::default();
+    timeline.sending(chat.draft("a-nonce-of-its-own-1", "hello Zoë 🐴\n*two* lines", None));
+    let sent = chat.send("a-nonce-of-its-own-1", "hello Zoë 🐴\n*two* lines", None);
+    let first = wait_for(sent).unwrap();
+    hear(&chat, &mut news, &mut timeline, "new_dm");
+    timeline.sent("a-nonce-of-its-own-1", first.clone());
+    let id = first.id.stored().unwrap();
+    assert_eq!(timeline.messages().len(), 1);
+    let shown = &timeline.messages()[0];
+    assert_eq!(
+        (shown.id.stored(), shown.nonce.as_deref()),
+        (Some(id), Some("a-nonce-of-its-own-1"))
+    );
+    // Sent again, as after a lost answer: it's the same.
+    let again = chat.send("a-nonce-of-its-own-1", "hello Zoë 🐴\n*two* lines", None);
+    assert_eq!(wait_for(again).unwrap().id, first.id);
+    assert_eq!(ben.texts(&json!(me)), [json!([id, "hello Zoë 🐴\n*two* lines"])]);
+
+    let answer = ben.number(json!(["write", me, "and an answer", id]));
+    hear(&chat, &mut news, &mut timeline, "new_dm");
+    let shown = timeline.find(answer).unwrap().clone();
+    let parent = shown.parent.as_ref().unwrap();
+    assert_eq!((parent.id, parent.by, &parent.body), (id, Some(me), &Some(first.body.clone())));
+    assert_eq!((shown.by, &*shown.by_name, shown.is_misplaced), (ben.id, "ben", false));
+    assert_eq!(wait_for(chat.mark_read(answer)).unwrap(), Some(answer));
+    assert_eq!(wait_for(chat.mark_read(answer)).unwrap(), None);
+
+    // Edits, reactions and pins, from both sides.
+    ben.does(json!(["react", me, id, me, "🎉"]));
+    hear(&chat, &mut news, &mut timeline, "reaction_add");
+    let reaction = &timeline.find(id).unwrap().reactions[0];
+    assert_eq!((reaction.by, &*reaction.emoji), (ben.id, "🎉"));
+    let mine = react(&chat, &shown, "👍");
+    let Change::Reacted { reaction, .. } = &mine else { panic!() };
+    let mine_id = reaction.id;
+    timeline.apply(mine);
+    let read = ben.does(json!(["read", me]));
+    assert_eq!(read[1]["reactions"][0]["emoji"], "👍");
+    timeline.apply(wait_for(chat.unreact(answer, mine_id)).unwrap());
+    assert!(timeline.find(answer).unwrap().reactions.is_empty());
+    let edited = wait_for(chat.edit(timeline.find(id).unwrap(), "hello again")).unwrap();
+    assert!(timeline.apply(edited));
+    let read = ben.does(json!(["read", me]));
+    assert_eq!(
+        (&read[0]["plaintext"], &read[0]["misplaced"]),
+        (&json!("hello again"), &Value::Null)
+    );
+    let lone = ben.number(json!(["write", me, "one"]));
+    ben.does(json!(["edit", me, lone, "one, edited"]));
+    hear(&chat, &mut news, &mut timeline, "new_dm");
+    // Ours is told to this device, too.
+    hear(&chat, &mut news, &mut timeline, "edit_dm");
+    let shown = timeline.find(lone).unwrap();
+    assert_eq!((&shown.body, shown.is_misplaced), (&Body::Text("one, edited".into()), false));
+    let versions = wait_for(chat.versions(shown)).unwrap();
+    let said: Vec<_> = versions.iter().map(|one| (&one.body, one.is_edited)).collect();
+    assert_eq!(said, [(&Body::Text("one".into()), false)]);
+    timeline.apply(wait_for(chat.set_pinned(answer, true)).unwrap());
+    assert_eq!(timeline.find(answer).unwrap().pin.unwrap().by, Some(me));
+    let pinned = wait_for(chat.pins()).unwrap();
+    assert_eq!(texts(&pinned), [json!([answer, "and an answer"])]);
+
+    // The same as asking for all of it.
+    let asked = page(&chat);
+    for (asked, kept) in asked.iter().zip(timeline.messages()) {
+        assert_eq!(
+            (&asked.id, &asked.body, &asked.reactions),
+            (&kept.id, &kept.body, &kept.reactions)
+        );
+        assert_eq!((asked.is_misplaced, asked.is_edited), (false, kept.is_edited));
+    }
+    assert!(asked.iter().any(|message| message.body == Body::Pinned));
+    ben.does(json!(["delete", lone]));
+    hear(&chat, &mut news, &mut timeline, "delete_dm");
+    assert!(timeline.find(lone).is_none());
+
+    shows_links(&chat, &mut timeline);
+
+    // Notes, on this device and today's.
+    let notes = ann.chats.notes().unwrap();
+    let note = wait_for(notes.send("a-nonce-of-its-own-2", "milk", None)).unwrap();
+    react(&notes, &note, "🥛");
+    let mut today = throwaway.todays_app("ann", PASSWORD);
+    let more = today.number(json!(["write", me, "bread"]));
+    let read = today.does(json!(["read", me]));
+    assert_eq!(
+        (&read[0]["plaintext"], &read[0]["reactions"][0]["emoji"]),
+        (&json!("milk"), &json!("🥛"))
+    );
+    assert_eq!(texts(&page(&notes)), [json!([note.id.stored(), "milk"]), json!([more, "bread"])]);
+    assert_eq!(wait_for(notes.mark_read(more)).unwrap(), None);
+}
+
+#[test]
+fn a_long_chat_and_what_was_missed() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let notes = ann.chats.notes().unwrap();
+    let write = |from: usize, to: usize| {
+        for number in from..to {
+            let nonce = format!("a-nonce-for-number-{number}");
+            wait_for(notes.send(&nonce, &number.to_string(), None)).unwrap();
+        }
+    };
+    let numbers = |timeline: &Timeline| -> Vec<usize> {
+        let texts = timeline.messages().iter().map(|message| message.body.text().unwrap().parse());
+        texts.map(Result::unwrap).collect()
+    };
+    write(0, 60);
+    let mut timeline = Timeline::default();
+    let newest = wait_for(notes.page(None)).unwrap();
+    timeline.older(newest.messages, newest.has_more);
+    assert!(timeline.has_more);
+    let older = wait_for(notes.page(timeline.oldest())).unwrap();
+    timeline.older(older.messages, older.has_more);
+    assert!(!timeline.has_more);
+    assert_eq!(numbers(&timeline), (0..60).collect::<Vec<_>>());
+
+    // A few were missed, one's gone, and one's still on its way.
+    write(60, 63);
+    let gone = timeline.messages()[55].id.stored().unwrap();
+    wait_for(notes.delete(gone)).unwrap();
+    timeline.sending(notes.draft("a-nonce-for-later", "100", None));
+    let before = timeline.messages()[40].clone();
+    let missed = wait_for(notes.page(None)).unwrap();
+    let added = timeline.newest(missed.messages, missed.has_more);
+    assert_eq!(added.len(), 3);
+    assert!(Arc::ptr_eq(&before, &timeline.messages()[40]));
+    let there: Vec<_> = (0..63).filter(|number| *number != 55).chain([100]).collect();
+    assert_eq!(numbers(&timeline), there);
+    timeline.not_sent("a-nonce-for-later");
+
+    // More than a page was.
+    write(63, 120);
+    let missed = wait_for(notes.page(None)).unwrap();
+    timeline.newest(missed.messages, missed.has_more);
+    assert!(timeline.has_more);
+    assert_eq!(numbers(&timeline), (70..120).collect::<Vec<_>>());
+}
+
+#[test]
+fn groups() {
+    let throwaway = Throwaway::start();
+    for username in ["ann", "ben", "cat"] {
+        throwaway.register(username, PASSWORD);
+    }
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let mut cat = throwaway.todays_app("cat", PASSWORD);
+    let mut ann = Native::new(&throwaway, "ann");
+    let me = ann.session.account.id;
+    let others = vec![ann.person(ben.id), ann.person(cat.id)];
+
+    ann.befriend(&mut ben);
+    ann.befriend(&mut cat);
+    ben.does(json!(["befriend", cat.id]));
+    cat.does(json!(["befriend", ben.id]));
+
+    // Made here, read there.
+    let id = wait_for(ann.chats.new_group(others, "  The  crew ")).unwrap();
+    let group = json!(id);
+    assert_eq!(ben.does(json!(["look", id])), json!({ "name": "The  crew", "picture": null }));
+    assert_eq!(ben.does(json!(["members", id])), json!([me, ben.id, cat.id]));
+    let chat = wait_for(ann.chats.group(&id)).unwrap();
+    let (_live, mut news) = ann.live();
+    let mut timeline = Timeline::default();
+    let first = wait_for(chat.send("a-nonce-of-its-own-1", "hi all", None)).unwrap();
+    let one = first.id.stored().unwrap();
+    assert!(!first.is_unsigned && !first.is_misplaced);
+    let answer = ben.number(json!(["writeGroup", id, "hi ann", one]));
+    timeline.older(page(&chat), false);
+    ben.does(json!(["editGroup", id, answer, "hi Ann"]));
+    hear(&chat, &mut news, &mut timeline, "group_dm_message_edit");
+    ben.does(json!(["reactGroup", id, one, "🎉"]));
+    hear(&chat, &mut news, &mut timeline, "group_dm_reaction_add");
+    assert_eq!(&*timeline.find(one).unwrap().reactions[0].emoji, "🎉");
+    let shown = timeline.find(answer).unwrap().clone();
+    assert_eq!((&shown.body, shown.is_misplaced), (&Body::Text("hi Ann".into()), false));
+    assert_eq!(shown.parent.as_ref().unwrap().body, Some(first.body.clone()));
+    react(&chat, &shown, "👍");
+    let edit = wait_for(chat.edit(&first, "hi everybody")).unwrap();
+    timeline.apply(edit);
+    let read = cat.does(json!(["readGroup", id]));
+    assert_eq!(read[0]["text"], "hi everybody");
+    assert_eq!((&read[0]["verified"], &read[0]["misplaced"]), (&json!(true), &json!(false)));
+    let reaction = json!({ "emoji": "👍", "signed": true, "verified": true });
+    assert_eq!(read[1]["reactions"], json!([reaction]));
+
+    shows_links(&chat, &mut timeline);
+
+    // Names and pictures.
+    cat.does(json!(["rename", id, "Cats"]));
+    hear(&chat, &mut news, &mut timeline, "group_dm_update");
+    hear(&chat, &mut news, &mut timeline, "group_dm_message_new");
+    let renamed = timeline.messages().last().unwrap().clone();
+    assert_eq!((renamed.by, &renamed.body), (cat.id, &Body::Renamed(Some("Cats".into()))));
+    assert_eq!(ann.look(&id), Some(("Cats".into(), None)));
+    wait_for(ann.chats.set_group_picture(&id, Some(vec![1, 2, 3]))).unwrap();
+    assert_eq!(cat.does(json!(["look", id])), json!({ "name": "Cats", "picture": [1, 2, 3] }));
+    ben.does(json!(["setPicture", id, [4, 5]]));
+    assert_eq!(ann.look(&id), Some(("Cats".into(), Some(vec![4, 5]))));
+    wait_for(ann.chats.rename_group(&id, "Dogs")).unwrap();
+    assert_eq!(ben.does(json!(["look", id])), json!({ "name": "Dogs", "picture": [4, 5] }));
+    let last = page(&chat).pop().unwrap();
+    assert_eq!(last.body, Body::Renamed(Some("Dogs".into())));
+
+    // Whoever's gone can't read on; the next key's made by whoever writes first.
+    let before = chat.as_group().unwrap();
+    let epoch = wait_for(ann.chats.epoch_now(before.clone())).unwrap().0;
+    cat.does(json!(["leave", id]));
+    let group_now = wait_for(ann.chats.open_group(&id)).unwrap();
+    assert!(!group_now.is_still_private(epoch) && before.is_still_private(epoch));
+    assert_eq!(group_now.members().collect::<Vec<_>>(), [me, ben.id]);
+    let later = wait_for(chat.send("a-nonce-of-its-own-2", "without cat", None)).unwrap();
+    assert!(later.epoch > Some(epoch));
+    assert!(ben.texts(&group).contains(&json!([later.id.stored(), "without cat"])));
+    assert!(cat.try_to(json!(["readGroup", id])).is_err());
+    // She's back, by ben's hand, and reads from then on.
+    ben.does(json!(["add", id, cat.id]));
+    let theirs = ben.number(json!(["writeGroup", id, "cat's back"]));
+    assert_eq!(texts(&page(&chat)).last(), Some(&json!([theirs, "cat's back"])));
+    assert_eq!(cat.texts(&group).last(), Some(&json!([theirs, "cat's back"])));
+    assert_eq!(cat.does(json!(["look", id]))["name"], "Dogs");
+    wait_for(ann.chats.remove_from_group(&id, cat.id)).unwrap();
+    wait_for(ann.chats.add_to_group(&id, ann.person(cat.id))).unwrap();
+    let mine = wait_for(chat.send("a-nonce-of-its-own-3", "all here", None)).unwrap();
+    assert_eq!(cat.texts(&group).last(), Some(&json!([mine.id.stored(), "all here"])));
+
+    // Started again, it's all there still, and leaving's the end of it.
+    ann.start_again();
+    let chat = wait_for(ann.chats.group(&id)).unwrap();
+    assert_eq!(chat.as_group().unwrap().name(), Some("Dogs"));
+    assert_eq!(texts(&page(&chat)).last(), Some(&json!([mine.id.stored(), "all here"])));
+    let last = ben.number(json!(["writeGroup", id, "one more"]));
+    assert_eq!(wait_for(chat.mark_read(last)).unwrap(), Some(last));
+    assert_eq!(wait_for(chat.mark_read(last)).unwrap(), None);
+    assert!(wait_for(ann.chats.leaving(&id)).unwrap()["signature"].is_string());
+    wait_for(ann.chats.leave_group(&id)).unwrap();
+    assert!(wait_for(ann.chats.groups()).unwrap().is_empty());
+    assert_eq!(ben.does(json!(["members", id])), json!([ben.id, cat.id]));
+}
+
+fn detail(ann: &Native, group: &str) -> Value {
+    wait_for(ann.server.get(format!("group-dms/{group}")).send()).unwrap()
+}
+
+fn open(ann: &Native, group: &str, detail: &Value) -> Result<Group> {
+    ann.chats.0.open(group, Detail::deserialize(detail).unwrap())
+}
+
+#[test]
+fn a_server_that_lies() {
+    let throwaway = Throwaway::start();
+    for username in ["ann", "ben", "eve"] {
+        throwaway.register(username, PASSWORD);
+    }
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let mut eve = throwaway.todays_app("eve", PASSWORD);
+    let mut ann = Native::new(&throwaway, "ann");
+    let me = ann.session.account.id;
+    let chat = ann.direct(ben.id);
+    let (his, hers) = (ann.person(ben.id), ann.person(eve.id));
+
+    // Eve's keys as Ben's: they're not written to, on this start or the next, until they're accepted.
+    let swapped = Person { id: ben.id, ..hers.clone() };
+    ann.start_again();
+    let refused = wait_for(ann.chats.direct(swapped.clone())).unwrap();
+    assert_eq!(refused.err(), Some(Trust::Changed));
+    // An encryption key that he hasn't signed.
+    let unsigned = Person { encryption_key: hers.encryption_key.clone(), ..his.clone() };
+    assert_eq!(wait_for(ann.chats.direct(unsigned.clone())).unwrap().err(), Some(Trust::Broken));
+    let contacts = ann.chats.contacts();
+    assert!(contacts.accept(&unsigned).is_err());
+    let missing = Person { encryption_key_signature: None, ..his.clone() };
+    assert_eq!(contacts.check([&his, &missing]).unwrap(), [Trust::Trusted, Trust::Broken]);
+    // Compared, and then changed: that's a warning, and accepting it doesn't say it's been compared.
+    contacts.set_verified(ben.id, true).unwrap();
+    assert_eq!(contacts.check([&his, &swapped]).unwrap(), [Trust::Verified, Trust::Changed]);
+    let mine = (me, ann.chats.0.me.public.identity.as_str());
+    assert_eq!(contacts.safety_number(mine, ben.id).unwrap().split(' ').count(), 12);
+    contacts.accept(&swapped).unwrap();
+    assert_eq!(contacts.check([&swapped, &his]).unwrap(), [Trust::Trusted, Trust::Changed]);
+    contacts.accept(&his).unwrap();
+    assert!(contacts.set_verified(999, true).is_err());
+
+    // Messages that are moved, repeated, or said to be another's.
+    let one = ben.number(json!(["write", me, "yes"]));
+    let two = ben.number(json!(["write", me, "no"]));
+    let rows = |path: String| -> Vec<Value> { wait_for(ann.server.get(path).send()).unwrap() };
+    let as_opened = |chat: &Chat, rows: &[Value]| {
+        let rows = rows.iter().map(|row| Row::deserialize(row).unwrap()).collect();
+        wait_for(chat.open_rows(rows)).unwrap()
+    };
+    let mut lie = rows(format!("dm-messages/{}", ben.id));
+    lie[1]["content"] = lie[0]["content"].clone();
+    lie[0]["parent_message_id"] = two.into();
+    let mut timeline = Timeline::default();
+    timeline.older(as_opened(&chat, &lie), false);
+    let [first, copy] = timeline.messages() else { panic!() };
+    assert!(first.is_misplaced && !copy.is_misplaced && timeline.is_misplaced(copy));
+    lie[0]["sender_id"] = me.into();
+    lie[0]["recipient_id"] = ben.id.into();
+    assert_eq!(as_opened(&chat, &lie)[0].body, Body::Unreadable);
+    assert_eq!(page(&chat)[0].id, Id::Stored(one));
+
+    // A group.
+    ann.befriend(&mut eve);
+    eve.does(json!(["befriend", ben.id]));
+    ben.does(json!(["befriend", eve.id]));
+    let id = eve.does(json!(["newGroup", [me, ben.id], "Before"])).as_str().unwrap().to_owned();
+    let old = detail(&ann, &id);
+    let group = wait_for(ann.chats.group(&id)).unwrap();
+    let eves = eve.number(json!(["writeGroup", id, "I'll pay"]));
+    let bens = ben.number(json!(["writeGroup", id, "fine"]));
+    let mut lie = rows(format!("group-dms/{id}/messages"));
+    let honest = as_opened(&group, &lie);
+    assert_eq!(texts(&honest), [json!([eves, "I'll pay"]), json!([bens, "fine"])]);
+    lie[1]["content"] = lie[0]["content"].clone();
+    lie[0]["parent_message_id"] = bens.into();
+    let read = as_opened(&group, &lie);
+    // Hers as his doesn't open, and hers as an answer isn't what she signed.
+    assert_eq!((&read[0].body, &read[1].body), (&Body::Forged, &Body::Unreadable));
+
+    // A poll's end shows its author's poll, with the votes that are signed.
+    let poll = |from: &Value, content: &str| {
+        let mut end = from.clone();
+        end["system"] = "poll_end".into();
+        end["content"] = "".into();
+        end["parent_message_id"] = from["id"].clone();
+        end["parent_content"] = content.into();
+        end["parent_epoch"] = from["epoch"].clone();
+        end["parent_sender_id"] = from["sender_id"].clone();
+        as_opened(&group, &[end]).remove(0).body
+    };
+    let honest = rows(format!("group-dms/{id}/messages"));
+    let theirs = honest[0]["content"].as_str().unwrap();
+    let ended = Body::PollEnded { poll: Some("I'll pay".into()), votes: Vec::new() };
+    assert_eq!(poll(&honest[0], theirs), ended);
+    let ended = Body::PollEnded { poll: None, votes: Vec::new() };
+    assert_eq!(poll(&honest[1], theirs), ended);
+
+    // Taking back that somebody was taken out, or anything else that was there.
+    eve.does(json!(["rename", id, "After"]));
+    eve.does(json!(["remove", id, ben.id]));
+    let new = detail(&ann, &id);
+    let opened = open(&ann, &id, &new).unwrap();
+    assert_eq!(opened.name(), Some("After"));
+    assert!(matches!(open(&ann, &id, &old), Err(Trouble::OldLog)));
+    ann.start_again();
+    assert!(matches!(open(&ann, &id, &old), Err(Trouble::OldLog)));
+    // The older name's left alone, and a plain one never read.
+    let mut lie = new.clone();
+    for field in ["name_ciphertext", "name_epoch", "name_version"] {
+        lie[field] = old[field].clone();
+    }
+    assert_eq!(open(&ann, &id, &lie).unwrap().name(), Some("After"));
+    lie["name_version"] = Value::Null;
+    lie["name"] = "Something else".into();
+    assert_eq!(open(&ann, &id, &lie).unwrap().name(), Some("After"));
+
+    // An entry of the server's own, one changed, one left out.
+    let mut lie = new.clone();
+    let mut extra = lie["log"][1].clone();
+    extra["seq"] = lie["log"].as_array().unwrap().len().into();
+    lie["log"].as_array_mut().unwrap().push(extra);
+    assert!(matches!(open(&ann, &id, &lie), Err(Trouble::BadLog)));
+    let mut lie = new.clone();
+    lie["log"].as_array_mut().unwrap().remove(1);
+    assert!(matches!(open(&ann, &id, &lie), Err(Trouble::BadLog)));
+
+    // Another key for somebody in it: nothing's sent, and nobody's asked to accept what can't be.
+    let mut lie = new.clone();
+    for user in lie["users"].as_array_mut().unwrap() {
+        if user["id"] == eve.id {
+            user["identity_key"] = his.identity_key.clone().into();
+            user["encryption_key"] = his.encryption_key.clone().into();
+            user["encryption_key_signature"] = his.encryption_key_signature.clone().into();
+        }
+    }
+    let opened = open(&ann, &id, &lie).unwrap();
+    let [problem] = &opened.problems[..] else { panic!() };
+    assert_eq!((problem.person, problem.can_accept), (eve.id, false));
+    assert!(opened.epoch_now().is_none());
+    let asked = wait_for(ann.chats.epoch_now(Arc::new(opened)));
+    assert!(matches!(asked, Err(Trouble::CantSend(names)) if names == ["eve"]));
+
+    // A key said to be from another time, or by somebody else.
+    for (field, value) in [("log_seq", json!(1)), ("creator_id", json!(me))] {
+        let mut lie = new.clone();
+        for epoch in lie["epochs"].as_array_mut().unwrap() {
+            epoch[field] = value.clone();
+        }
+        assert!(open(&ann, &id, &lie).unwrap().epoch_now().is_none(), "{field}");
+    }
+
+    // What's kept is sealed.
+    for file in fs::read_dir(&ann.folder).unwrap() {
+        let bytes = fs::read(file.unwrap().path()).unwrap();
+        let has = |text: &str| bytes.windows(text.len()).any(|part| part == text.as_bytes());
+        assert!(!has("After") && !has(his.identity_key.as_deref().unwrap()));
+    }
+}

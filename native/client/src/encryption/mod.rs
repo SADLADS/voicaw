@@ -28,7 +28,7 @@ pub use group::{
     Change, EpochKey, KeyCopy, Log, LogEntry, MAX_MEMBERS, MAX_NAME, Name, NewName, Opened,
     Picture, Record, Signature, SignedName, clean_name, new_record,
 };
-pub use header::{Links, Row, Seen, Sent};
+pub use header::{Links, Row, Sent, copies};
 pub use hybrid::{PostQuantumPublic, PostQuantumSecrets, Wrapping, epoch_context, kem_key_hash};
 pub use key::Key;
 pub use own::{EmojiUsage, OwnKeys, OwnPurpose};
@@ -60,6 +60,19 @@ pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     fill(&mut bytes);
     bytes
+}
+
+/// A new random id, as the server's ids are written.
+pub fn uuid() -> String {
+    let mut id = random::<16>();
+    // It says that it's random.
+    id[6] = id[6] & 0x0f | 0x40;
+    id[8] = id[8] & 0x3f | 0x80;
+    let mut hex = data_encoding::HEXLOWER.encode(&id);
+    for at in [20, 16, 12, 8] {
+        hex.insert(at, '-');
+    }
+    hex
 }
 
 fn fill(bytes: &mut [u8]) {

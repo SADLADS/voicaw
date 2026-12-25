@@ -26,15 +26,15 @@ pub struct KeyCopy<'a> {
     pub group: &'a str,
     pub epoch: i64,
     /// How long the group's log was.
-    pub log_length: i64,
+    pub log_seq: i64,
     pub by: i64,
     pub to: i64,
 }
 
 impl KeyCopy<'_> {
     fn context(&self) -> String {
-        let Self { group, epoch, log_length, by, to } = self;
-        format!("voicaw/group-key/v1|{group}|{epoch}|{log_length}|{by}|{to}")
+        let Self { group, epoch, log_seq, by, to } = self;
+        format!("voicaw/group-key/v1|{group}|{epoch}|{log_seq}|{by}|{to}")
     }
 
     /// `theirs`: the member's encryption key, checked.

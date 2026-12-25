@@ -1,7 +1,7 @@
 //! The line in front of a message's text, inside the encryption: what the sender says about it. Checked against
 //! what the server says, so it can't deliver a message again as a new one, or as an answer or an edit it isn't.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use data_encoding::BASE64URL_NOPAD;
 
@@ -73,13 +73,10 @@ impl Sent {
     }
 }
 
-/// The messages of a chat that are here, by their senders' ids: one that comes twice is a copy the server made.
-#[derive(Default)]
-pub struct Seen(HashMap<String, i64>);
-
-impl Seen {
-    /// Whether another row had this message already.
-    pub fn is_copy(&mut self, sent: &Sent, row: i64) -> bool {
-        *self.0.entry(sent.id.clone()).or_insert(row) != row
-    }
+/// Which messages of a chat are copies the server made of another. `sent`: their ids, and their senders' own ones, the
+/// oldest first; the first of each stays.
+pub fn copies<'a>(sent: impl IntoIterator<Item = (i64, &'a str)>) -> HashSet<i64> {
+    let mut first = HashMap::new();
+    let is_copy = |(id, sent): &(i64, &'a str)| *first.entry(*sent).or_insert(*id) != *id;
+    sent.into_iter().filter(is_copy).map(|(id, _)| id).collect()
 }

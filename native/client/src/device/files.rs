@@ -1,5 +1,6 @@
 //! Files that only this person's account can read, and that are whole or not there at all.
 
+use std::ffi::OsString;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
@@ -41,6 +42,17 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         File::open(folder)?.sync_all()?;
     }
     Ok(())
+}
+
+/// Of the files in a folder. None if there's no such folder.
+pub(super) fn names(folder: &Path) -> io::Result<impl Iterator<Item = OsString> + use<>> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries.collect::<io::Result<Vec<_>>>()?,
+        Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    let is_file = |entry: &fs::DirEntry| entry.file_type().is_ok_and(|kind| kind.is_file());
+    Ok(entries.into_iter().filter(is_file).map(|entry| entry.file_name()))
 }
 
 pub(super) fn remove(path: &Path) -> io::Result<()> {

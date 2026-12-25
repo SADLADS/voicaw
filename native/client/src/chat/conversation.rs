@@ -1,0 +1,438 @@
+//! One chat: asking for its messages, and writing to it.
+
+use std::sync::Arc;
+
+use reqwest::Method;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
+use super::reader::{Reader, Sealed};
+use super::timeline::{Change, Edit};
+use super::{Chats, Group, Person, Result, Trouble, Trust, now, read};
+use crate::attachment::uploads_in;
+use crate::encryption::{Conversation, Embed, Links};
+use crate::server::Failure;
+
+/// Messages are asked for this many at a time.
+pub const PAGE: usize = 50;
+
+/// Copies are the same.
+#[derive(Clone)]
+pub struct Chat {
+    pub(super) chats: Chats,
+    pub(super) with: With,
+}
+
+#[derive(Clone)]
+pub(super) enum With {
+    /// Notes are with oneself.
+    Person {
+        id: i64,
+        key: Arc<Conversation>,
+        trust: Trust,
+    },
+    Group {
+        id: Arc<str>,
+    },
+}
+
+pub struct Page {
+    /// The oldest first.
+    pub messages: Vec<Message>,
+    /// Whether there may be older ones.
+    pub has_more: bool,
+}
+
+/// What a message said before it was edited.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub body: Body,
+    pub is_unsigned: bool,
+    pub at: Option<i64>,
+    pub is_edited: bool,
+}
+
+impl Chats {
+    pub fn notes(&self) -> Result<Chat> {
+        let key = Arc::new(Conversation::notes(&self.0.me.encryption)?);
+        let with = With::Person { id: self.0.me.id, key, trust: Trust::Verified };
+        Ok(Chat { chats: self.clone(), with })
+    }
+
+    /// `Err` with how far their keys can be trusted, if that isn't enough.
+    pub async fn direct(&self, person: Person) -> Result<Result<Chat, Trust>> {
+        let id = person.id;
+        let (trust, key) = self
+            .heavy(move |inner| {
+                let (trust, theirs) = inner.contacts.key_of(&person)?;
+                let key = theirs.map(|theirs| Conversation::with(&inner.me.encryption, &theirs));
+                Ok::<_, Trouble>((trust, key.transpose()?.map(Arc::new)))
+            })
+            .await?;
+        let chat =
+            key.map(|key| Chat { chats: self.clone(), with: With::Person { id, key, trust } });
+        Ok(chat.ok_or(trust))
+    }
+
+    pub async fn group(&self, id: &str) -> Result<Chat> {
+        self.open_group(id).await?;
+        Ok(Chat { chats: self.clone(), with: With::Group { id: id.into() } })
+    }
+}
+
+impl Chat {
+    /// How the server knows it, for what's on screen (`Presence`).
+    pub fn id(&self) -> String {
+        match &self.with {
+            With::Person { id, .. } => id.to_string(),
+            With::Group { id } => format!("group-{id}"),
+        }
+    }
+
+    pub fn trust(&self) -> Option<Trust> {
+        if let With::Person { trust, .. } = &self.with { Some(*trust) } else { None }
+    }
+
+    /// As it last was. None if it isn't a group.
+    pub fn as_group(&self) -> Option<Arc<Group>> {
+        if let With::Group { id } = &self.with { self.chats.0.opened(id) } else { None }
+    }
+
+    fn me(&self) -> i64 {
+        self.chats.0.me.id
+    }
+
+    pub(super) fn is_notes(&self) -> bool {
+        matches!(&self.with, With::Person { id, .. } if *id == self.me())
+    }
+
+    /// What opens messages of these epochs. A group's asked for again if there's a newer key than those here.
+    pub(super) async fn reader(
+        &self,
+        epochs: impl IntoIterator<Item = Option<i64>>,
+    ) -> Result<Reader> {
+        let id = match &self.with {
+            With::Person { id, key, .. } => {
+                return Ok(Reader::Direct { key: key.clone(), me: self.me(), with: *id });
+            }
+            With::Group { id } => id,
+        };
+        let group = match self.chats.0.opened(id) {
+            Some(group) if epochs.into_iter().flatten().all(|epoch| group.key(epoch).is_some()) => {
+                group
+            }
+            _ => self.chats.open_group(id).await?,
+        };
+        Ok(Reader::Group(group))
+    }
+
+    pub(super) async fn open_rows(&self, rows: Vec<Row>) -> Result<Vec<Message>> {
+        let reader = self.reader(rows.iter().flat_map(|row| [row.epoch, row.parent_epoch])).await?;
+        let open = move || rows.into_iter().map(|row| reader.message(row)).collect();
+        Ok(crate::server::heavy(open).await)
+    }
+
+    async fn open_row(&self, row: Value) -> Result<Message> {
+        let row = read(&row).ok_or_else(odd_answer)?;
+        self.open_rows(vec![row]).await?.pop().ok_or(Trouble::Refused)
+    }
+
+    /// The newest messages, or those before one.
+    pub async fn page(&self, before: Option<i64>) -> Result<Page> {
+        let path = match &self.with {
+            With::Person { id, .. } => format!("dm-messages/{id}"),
+            With::Group { id } => format!("group-dms/{id}/messages"),
+        };
+        let before = before.map(|id| format!("&before={id}")).unwrap_or_default();
+        let request = self.chats.0.server.get(format!("{path}?limit={PAGE}{before}"));
+        let rows: Vec<Row> = request.send().await?;
+        let has_more = rows.len() >= PAGE;
+        Ok(Page { messages: self.open_rows(rows).await?, has_more })
+    }
+
+    /// How it's shown until it's stored. `nonce`: the same every time it's tried, so that it's stored once.
+    pub fn draft(&self, nonce: &str, text: &str, reply_to: Option<&Message>) -> Message {
+        let nonce: Arc<str> = nonce.into();
+        let me = &self.chats.0.me;
+        Message {
+            id: Id::Sending(nonce.clone()),
+            nonce: Some(nonce),
+            by: me.id,
+            by_name: me.username.as_str().into(),
+            at: now(),
+            body: Body::Text(text.into()),
+            parent: reply_to.and_then(|message| {
+                Some(Parent {
+                    id: message.id.stored()?,
+                    by: Some(message.by),
+                    by_name: Some(message.by_name.clone()),
+                    body: Some(message.body.clone()),
+                    system: None,
+                })
+            }),
+            is_edited: false,
+            edited_at: None,
+            pin: None,
+            reactions: Vec::new(),
+            embeds: Vec::new(),
+            is_misplaced: false,
+            is_unsigned: false,
+            sent_id: None,
+            content: "".into(),
+            epoch: None,
+        }
+    }
+
+    /// Encrypts it and sends it. In a group the key's renewed first if its members have changed.
+    pub async fn send(&self, nonce: &str, text: &str, reply_to: Option<i64>) -> Result<Message> {
+        let text: Arc<str> = text.into();
+        let links = Links { reply_to, edit_of: None };
+        let mut body = json!({ "replyTo": reply_to, "uploads": uploads_in(&text), "nonce": nonce });
+        let row = match &self.with {
+            With::Person { id, key, .. } => {
+                body["recipient_id"] = (*id).into();
+                body["content"] = key.seal((self.me(), *id), &text, links, now()).into();
+                self.chats.0.server.post("dm-send", &body).send().await?
+            }
+            With::Group { id } => {
+                let mut group = match self.chats.0.opened(id) {
+                    Some(group) => group,
+                    None => self.chats.open_group(id).await?,
+                };
+                let mut is_again = false;
+                loop {
+                    let (epoch, now_open) = self.chats.epoch_now(group).await?;
+                    let text = text.clone();
+                    let content = self.chats.heavy(move |inner| {
+                        let key = now_open.key(epoch).ok_or(Trouble::Refused)?;
+                        Ok::<_, Trouble>(key.seal_message(
+                            inner.me.id,
+                            &inner.me.identity,
+                            &text,
+                            links,
+                            now(),
+                        ))
+                    });
+                    body["content"] = content.await?.into();
+                    body["epoch"] = epoch.into();
+                    let path = format!("group-dms/{id}/messages");
+                    match self.chats.0.server.post(path, &body).send().await.map_err(Trouble::from)
+                    {
+                        // The members changed meanwhile.
+                        Err(trouble) if trouble.is_conflict() && !is_again => {
+                            is_again = true;
+                            group = self.chats.open_group(id).await?;
+                        }
+                        sent => break sent?,
+                    }
+                }
+            }
+        };
+        let mut message = self.open_row(row).await?;
+        message.nonce = Some(nonce.into());
+        Ok(message)
+    }
+
+    /// Of a message that's stored. `Err` for one that's on its way.
+    pub(super) fn sealed(message: &Message) -> Result<Sealed<'_>> {
+        Ok(Sealed {
+            content: &message.content,
+            id: message.id.stored().ok_or(Trouble::Refused)?,
+            by: message.by,
+            epoch: message.epoch,
+            reply_to: message.parent.as_ref().map(|parent| parent.id),
+            is_edited: message.is_edited,
+        })
+    }
+
+    fn path(&self, direct: &str, group: &str, id: i64, rest: &str) -> String {
+        let start = if matches!(self.with, With::Person { .. }) { direct } else { group };
+        format!("{start}/{id}{rest}")
+    }
+
+    /// A new text for one of our own.
+    pub async fn edit(&self, message: &Message, text: &str) -> Result<Change> {
+        let of = Self::sealed(message)?;
+        let (id, epoch) = (of.id, of.epoch);
+        // It still answers what it did.
+        let links = Links { reply_to: of.reply_to, edit_of: Some(id) };
+        let reader = self.reader([epoch]).await?;
+        let sealed: Arc<str> = text.into();
+        let content = self.chats.heavy(move |inner| match &reader {
+            Reader::Direct { key, me, with } => {
+                Ok::<_, Trouble>(key.seal((*me, *with), &sealed, links, now()))
+            }
+            Reader::Group(group) => {
+                let key = epoch.and_then(|epoch| group.key(epoch)).ok_or(Trouble::Refused)?;
+                Ok(key.seal_message(inner.me.id, &inner.me.identity, &sealed, links, now()))
+            }
+        });
+        let content = content.await?;
+        let path = self.path("update-message", "group-dm-messages", id, "");
+        let body = json!({ "content": content, "uploads": uploads_in(text) });
+        self.chats.0.server.ask(Method::PUT, path).with(&body).done().await?;
+        Ok(Change::Edited(Box::new(Edit {
+            message: id,
+            body: Body::Text(text.into()),
+            at: now(),
+            is_misplaced: false,
+            is_unsigned: false,
+            sent_id: None,
+            content: content.into(),
+        })))
+    }
+
+    pub async fn delete(&self, message: i64) -> Result<Change> {
+        let path = self.path("messages", "group-dm-messages", message, "");
+        self.chats.0.server.ask(Method::DELETE, path).done().await?;
+        Ok(Change::Deleted(message))
+    }
+
+    pub async fn react(&self, message: &Message, emoji: &str) -> Result<Change> {
+        let of = Self::sealed(message)?;
+        let (id, by, epoch) = (of.id, of.by, of.epoch);
+        let reader = self.reader([epoch]).await?;
+        let given: Arc<str> = emoji.into();
+        let emoji = given.clone();
+        let content = self.chats.heavy(move |inner| match &reader {
+            Reader::Direct { key, me, with } => {
+                Ok(key.seal_reaction(id, *me, Reader::people(*me, *with, by), &given)?)
+            }
+            Reader::Group(group) => {
+                let key = epoch.and_then(|epoch| group.key(epoch)).ok_or(Trouble::Refused)?;
+                Ok::<_, Trouble>(key.seal_reaction(id, inner.me.id, &inner.me.identity, &given)?)
+            }
+        });
+        let content = content.await?;
+        let server = &self.chats.0.server;
+        let request = match &self.with {
+            With::Person { .. } => {
+                server.post("dm-reactions", &json!({ "messageId": id, "content": content }))
+            }
+            With::Group { .. } => server
+                .post(format!("group-dm-messages/{id}/reactions"), &json!({ "content": content })),
+        };
+        let ReactionRow { id: reaction, timestamp: at, .. } = request.send().await?;
+        let reaction = Reaction { id: reaction, by: self.me(), emoji, at };
+        Ok(Change::Reacted { message: id, reaction })
+    }
+
+    pub async fn unreact(&self, message: i64, reaction: i64) -> Result<Change> {
+        let path = self.path("dm-reactions", "group-dm-reactions", reaction, "");
+        self.chats.0.server.ask(Method::DELETE, path).done().await?;
+        Ok(Change::Unreacted { message, reaction })
+    }
+
+    /// The last pinned first.
+    pub async fn pins(&self) -> Result<Vec<Message>> {
+        let path = match &self.with {
+            With::Person { id, .. } => format!("dm-pins/{id}"),
+            With::Group { id } => format!("group-dms/{id}/pins"),
+        };
+        let rows = self.chats.0.server.get(path).send().await?;
+        self.open_rows(rows).await
+    }
+
+    pub async fn set_pinned(&self, message: i64, is_pinned: bool) -> Result<Change> {
+        let method = if is_pinned { Method::PUT } else { Method::DELETE };
+        let path = self.path("dm-messages", "group-dm-messages", message, "/pin");
+        let pin: PinRow = self.chats.0.server.ask(method, path).send().await?;
+        Ok(Change::Pinned { message, pin: pin.pin() })
+    }
+
+    /// What it said before, the oldest first.
+    pub async fn versions(&self, message: &Message) -> Result<Vec<Version>> {
+        #[derive(Deserialize)]
+        struct Answer {
+            versions: Vec<Row>,
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            content: String,
+            written_at: Option<i64>,
+            #[serde(default)]
+            edited: i64,
+        }
+        let of = Self::sealed(message)?;
+        let path = self.path("dm-messages", "group-dm-messages", of.id, "/edits");
+        let Answer { versions } = self.chats.0.server.get(path).send().await?;
+        let reader = self.reader([of.epoch]).await?;
+        let open = |row: Row| {
+            let is_edited = row.edited != 0;
+            let text = reader.text(&Sealed { content: &row.content, is_edited, ..of });
+            Version {
+                body: text.body,
+                is_unsigned: text.is_unsigned,
+                at: row.written_at,
+                is_edited,
+            }
+        };
+        Ok(versions.into_iter().map(open).collect())
+    }
+
+    /// Up to this message. Gives the oldest that wasn't read until now, where the line goes that says so.
+    pub async fn mark_read(&self, newest: i64) -> Result<Option<i64>> {
+        #[derive(Deserialize)]
+        struct Answer {
+            first_unread_id: Option<i64>,
+        }
+        if self.is_notes() {
+            return Ok(None);
+        }
+        let server = &self.chats.0.server;
+        let request = match &self.with {
+            With::Person { id, .. } => server.ask(Method::POST, format!("dm-mark-read/{id}")),
+            With::Group { id } => {
+                server.post(format!("group-dms/{id}/read"), &json!({ "messageId": newest }))
+            }
+        };
+        let Answer { first_unread_id } = request.send().await?;
+        Ok(first_unread_id)
+    }
+
+    /// Pictures of the links in one of our own. None if there's nothing to show.
+    pub async fn set_embeds(
+        &self,
+        message: &Message,
+        embeds: Vec<Embed>,
+    ) -> Result<Option<Change>> {
+        let of = Self::sealed(message)?;
+        let (id, epoch, content) = (of.id, of.epoch, message.content.clone());
+        let reader = self.reader([epoch]).await?;
+        let stored = content.clone();
+        let sealed = self.chats.heavy(move |inner| {
+            let sealed = match &reader {
+                Reader::Direct { key, me, with } => {
+                    key.seal_previews(id, (*me, *with), &stored, &embeds)
+                }
+                Reader::Group(group) => epoch.and_then(|epoch| group.key(epoch)).and_then(|key| {
+                    key.seal_previews(id, inner.me.id, &inner.me.identity, &stored, &embeds)
+                }),
+            };
+            (sealed, embeds)
+        });
+        let (Some(previews), embeds) = sealed.await else { return Ok(None) };
+        let path = self.path("dm-messages", "group-dm-messages", id, "/link-previews");
+        let body = json!({ "previews": previews });
+        self.chats.0.server.ask(Method::PUT, path).with(&body).done().await?;
+        Ok(Some(Change::Embeds { message: id, content, embeds }))
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct PinRow {
+    pinned_at: Option<i64>,
+    pinned_by: Option<i64>,
+}
+
+impl PinRow {
+    pub fn pin(&self) -> Option<Pin> {
+        self.pinned_at.map(|at| Pin { at, by: self.pinned_by })
+    }
+}
+
+/// The server said something else than it should.
+fn odd_answer() -> Trouble {
+    Trouble::Server(Failure::odd())
+}

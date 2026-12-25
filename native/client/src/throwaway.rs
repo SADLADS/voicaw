@@ -1,6 +1,8 @@
 //! A server of today's for one test (`e2e/start-api.mjs`), with today's app as another device.
 //! On Linux: GitHub's Windows builds don't have the server's packages.
 
+pub(crate) mod chats;
+
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -10,6 +12,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 
 use crate::account::{LogIn, Session, Trouble, log_in};
+
 use crate::server::{Place, Server};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -96,6 +99,11 @@ impl Throwaway {
         // The last line: libraries write some of their own.
         let said = String::from_utf8(done.stdout).unwrap();
         serde_json::from_str(said.trim().lines().last().unwrap()).unwrap()
+    }
+
+    pub(crate) fn register(&self, username: &str, password: &str) {
+        let user = json!({ "username": username, "password": password, "terms": self.terms() });
+        self.today("register", user);
     }
 
     /// What today's app gets when it logs in: the keys, or null.

@@ -4,6 +4,7 @@
 //! Everything here waits for the disk, and [`Device::open`] for the system: not for the window's thread.
 
 mod files;
+mod kept;
 mod lock;
 mod session;
 
@@ -43,10 +44,13 @@ impl Device {
     }
 
     /// Forgets all that's kept here first: for somebody who logs in though the keyring stays locked, or is gone.
+    /// Other people's keys too, so whoever's are changed later is taken as they then are.
     pub fn start_again(folder: &Path, keyring: &Keyring) -> Result<Self, Trouble> {
-        for name in ["session", "key"] {
+        // The key last, as nothing else opens without it.
+        for name in files::names(folder)?.filter(|name| name != "key") {
             files::remove(&folder.join(name))?;
         }
+        files::remove(&folder.join("key"))?;
         Self::open(folder, keyring)
     }
 

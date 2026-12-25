@@ -180,7 +180,7 @@ only processes you started, by PID.
 - [x] C2 Registering and logging in with OPAQUE, two-factor, the login kept safely.
 - [x] C3 Keys kept on this device (Answered, below).
 - [x] C4 Requests and errors, then the websocket with reconnecting (phases 2 and 3).
-- [ ] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
+- [x] C5 Contacts' keys and pins; reading and sending DMs, notes and groups (phase 10's logic).
 - [ ] C6 The encrypted copy on disk and search, faster than today's; permissions and settings
       (the theme chosen, and October's and December's switching themselves on, `utils/theme.js`).
 
@@ -190,6 +190,8 @@ only processes you started, by PID.
       One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
       whether a wheel's notch should glide everywhere, as in Chrome (it jumps now).
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
+      When the keyring's locked: say so, and offer trying again or logging in afresh (`Device::start_again`), which also
+      forgets whose keys were compared: it has to say that.
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
@@ -512,3 +514,10 @@ only processes you started, by PID.
 - 2026-12-24: GitHub's Windows run 51684313189 (`abb9f9e6`): all but one part passes, the overlay's check too. The
   screen reader's got through writing and words, then .NET's old client crashed itself reading the selection. It's in
   Rust now (`app/examples/spoken.rs`), over the interface Narrator and NVDA use.
+- 2026-12-24: C5, chats without their window (`native/client/src/chat/`): other people's keys (the first there is of
+  somebody is kept, another isn't used until it's accepted), DMs, notes and groups, read, written, edited, reacted to,
+  pinned and heard live, and the list of messages (`Timeline`). What's remembered of people and groups is sealed in
+  files. Tested against a throwaway server with today's app as the other people, both ways, and against a server that
+  lies: other keys, a group's older or changed list, moved, repeated and forged messages. Differs from today's on
+  purpose: a group's name from somebody who's left never replaces one of the same version that was here; its members
+  and keys aren't kept on the disk, but asked for again at each start.

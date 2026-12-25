@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod attachment;
+pub mod chat;
 pub mod device;
 pub mod editor;
 pub mod emoji;

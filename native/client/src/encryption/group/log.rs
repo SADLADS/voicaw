@@ -100,6 +100,11 @@ impl Log {
         if log.records.is_empty() { Err(Refused) } else { Ok(log) }
     }
 
+    /// Whether an entry of our own can follow, before it's sent.
+    pub fn follow(&mut self, group: &str, record: &str, signature: &str) -> Result<()> {
+        self.add(group, &LogEntry { number: self.records.len() as i64, record, signature })
+    }
+
     pub fn identity_of(&self, who: i64) -> Option<&str> {
         key_of(&self.identities, who)
     }

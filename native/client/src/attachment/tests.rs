@@ -216,3 +216,14 @@ fn refuses_addresses_that_cannot_be_right() {
         assert_eq!(Opener::new(key, nonce, size).err(), Some(Error::Address));
     }
 }
+
+#[test]
+fn the_uploads_a_message_names() {
+    let one = "![a \\[1\\].png](https://s3.test/uploads/a.bin#v=1&k=K&t=image%2Fpng&s=1)";
+    let video = "![v](https://s3.test/uploads/v.bin#v=2&k=K&n=AAAAAAAAAAAAAAAA&t=video%2Fmp4&s=9&p=poster.bin)";
+    let others =
+        "![gif](https://e.com/cat.gif) ![draft](attachment:3) https://s3.test/uploads/plain.bin";
+    let text = format!("fwd:v1:{{}}\n{one} {video}{one} {others}");
+    assert_eq!(uploads_in(&text), ["a.bin", "v.bin", "poster.bin"]);
+    assert!(uploads_in("").is_empty());
+}

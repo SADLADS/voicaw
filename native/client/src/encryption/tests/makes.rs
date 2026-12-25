@@ -215,7 +215,7 @@ fn group(made: &mut Made, ann: &Person, bob: &Person) {
     let key = random();
     let epoch = EpochKey::new(GROUP, 3, &key);
     let of = json!({ "key": encode(&key), "groupId": GROUP, "epoch": 3 });
-    let copy = KeyCopy { group: GROUP, epoch: 3, log_length: 2, by: ann.id, to: bob.id };
+    let copy = KeyCopy { group: GROUP, epoch: 3, log_seq: 2, by: ann.id, to: bob.id };
     let input = json!({
         "keys": between(bob, ann), "groupId": GROUP, "epoch": 3, "logSeq": 2, "creatorId": ann.id,
         "memberId": bob.id, "probe": epoch.key.seal_as("v1.", "probe", b"It opens"),
