@@ -4118,7 +4118,9 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`, `src/com
 
 ### `components/ContextMenu.jsx`
 
-**missing** · 256 lines · A right-click menu (desktop) or a long press's sheet (phone, 'sheet'): 'items' are { key, label, icon?, hint? (a line under it), danger?, disabled?, checked? (true/false: a choice, ticked when true), onSelect?, submenu?: { title, items } } or { separator: true }.
+**partial** · 256 lines · A right-click menu (desktop) or a long press's sheet (phone, 'sheet'): 'items' are { key, label, icon?, hint? (a line under it), danger?, disabled?, checked? (true/false: a choice, ticked when true), onSelect?, submenu?: { title, items } } or { separator: true }.
+
+Native: `app/src/menu.rs` has all of the computer's; the rest below is the phone's sheet.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `utils/menuPlacement.js`, `hooks/useBackCloses.js`
 
@@ -4126,30 +4128,30 @@ Verify: `npx vitest run src/components/ContextMenu.test.jsx`; `node e2e/channelm
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| keydown, contextmenu | div `.guild-menu` | 158 | missing | menuback.mjs |
-| mouseenter, click | button `.guild-menu-item` | 171 | missing | categorymute.mjs |
-| pointerdown, clickcapture, click, contextmenu | div `.action-sheet-backdrop` | 205 | missing | channelmenu.mjs |
-| click | div `.action-sheet` | 217 | missing | channelmenu.mjs |
-| click | button “Back” | 220 | missing | unit |
-| click | button `.action-sheet-item` | 230 | missing | forward.mjs |
-| key | `ArrowDown` |  | missing | by hand |
-| key | `ArrowUp` |  | missing | by hand |
-| key | `ArrowRight` |  | missing | by hand |
-| key | `ArrowLeft` |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `blur` on window |  | missing | by hand |
-| listens | `resize` on window |  | missing | by hand |
+| keydown, contextmenu | div `.guild-menu` | 158 | done | menuback.mjs |
+| mouseenter, click | button `.guild-menu-item` | 171 | done | categorymute.mjs |
+| pointerdown, clickcapture, click, contextmenu | div `.action-sheet-backdrop` | 205 | n/a (phone) | channelmenu.mjs |
+| click | div `.action-sheet` | 217 | n/a (phone) | channelmenu.mjs |
+| click | button “Back” | 220 | n/a (phone) | unit |
+| click | button `.action-sheet-item` | 230 | n/a (phone) | forward.mjs |
+| key | `ArrowDown` |  | done | by hand |
+| key | `ArrowUp` |  | done | by hand |
+| key | `ArrowRight` |  | done | by hand |
+| key | `ArrowLeft` |  | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (phone) | by hand |
+| listens | `blur` on window |  | partial | written, not checked yet: needs another window |
+| listens | `resize` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ContextMenu and Back > closes a phone's submenu, then the menu | missing | unit |
-| ContextMenu and Back > leaves history alone on a computer | missing | unit |
-| A click outside closes it (the sheet has its backdrop instead). | missing | line 59 |
-| Focused once it's placed (a hidden element can't take the focus). | missing | line 135 |
-| The phone's version: a sheet from the bottom, like a message's actions. | missing | line 199 |
-| A click only counts from a touch that started on the sheet (not the finger lifting from the long press that opened it). | missing | line 201 |
+| ContextMenu and Back > closes a phone's submenu, then the menu | n/a (phone) | unit |
+| ContextMenu and Back > leaves history alone on a computer | n/a (phone) | unit |
+| A click outside closes it (the sheet has its backdrop instead). | done | line 59 |
+| Focused once it's placed (a hidden element can't take the focus). | done | line 135 |
+| The phone's version: a sheet from the bottom, like a message's actions. | n/a (phone) | line 199 |
+| A click only counts from a touch that started on the sheet (not the finger lifting from the long press that opened it). | n/a (phone) | line 201 |
 
 ### `components/guild/ConfirmDialog.jsx`
 

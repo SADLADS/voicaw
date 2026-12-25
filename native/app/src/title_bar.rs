@@ -11,7 +11,7 @@ use crate::assets::icon;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::shell::{NAME, Shell};
-use crate::ui::{colour, icon, text};
+use crate::ui::{colour, icon, text, tip};
 
 pub const HEIGHT: f32 = 32.;
 
@@ -89,7 +89,8 @@ fn button(
         .id(id)
         .group(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
+        .tooltip(tip(label))
         // Under the pointer it's this, not the bar that moves the window.
         .occlude()
         .window_control_area(area)

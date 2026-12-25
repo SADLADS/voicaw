@@ -21,6 +21,10 @@ required-features = ["drive"]
 name = "box"
 required-features = ["drive"]
 
+[[example]]
+name = "pieces"
+required-features = ["drive"]
+
 [dependencies]
 anyhow.workspace = true
 futures.workspace = true

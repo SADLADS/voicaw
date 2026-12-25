@@ -4,6 +4,7 @@ pub mod assets;
 pub mod bench;
 pub mod frame;
 pub mod look;
+pub mod menu;
 pub mod message_box;
 pub mod named;
 pub mod overlay;

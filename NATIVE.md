@@ -189,7 +189,8 @@ only processes you started, by PID.
   - [x] The theme and language of the whole window, from Settings and the system (`app/src/look.rs`: `cx.colours()`,
         `cx.t("...")`; a test finds every key in the code); its own title bar and edges (`title_bar.rs`, `frame.rs`).
         Back, forward and the page's title come with the layout, the inbox with D5's notifications.
-  - [ ] Menus with submenus, and tooltips.
+  - [x] Menus with submenus (`app/src/menu.rs`: `menu::open(label, menu::at(position), entries, window, cx)`), and tooltips
+        (`.tooltip(tip(words))`). The rows of quick reactions above a message's come with the messages.
   - [ ] Dialogs, and asking before something's done.
   - [ ] Toasts, errors in a pane, a list and a form, and the strip when the server can't be reached.
   - [ ] The layout: rail, the column beside it and its resizing, the page; going back and forward.
@@ -549,3 +550,6 @@ only processes you started, by PID.
   with a compositor. Without one (X11) GPUI leaves the window manager's own title bar, so ours has no buttons then.
   Looked at in all six themes. GitHub's run 51694463797 (C6) stopped before any test, as Windows asked about the pretend
   sound card: the clock services wait now while it's installed, and it's tried three times.
+- 2026-12-25: D1, menus and tooltips. `compare/pieces.mjs` uses them with a mouse and a keyboard (submenus, one that fails,
+  a corner of the window, a click elsewhere) and puts them beside the same drawn by Chrome with today's stylesheets, in
+  each theme: the same places and heights, only letters' edges differ. The window's text has today's line height (1.5).

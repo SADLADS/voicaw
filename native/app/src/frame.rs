@@ -1,13 +1,15 @@
 //! All that's in the window: its title bar, the page under it, and its edges, which make it bigger and smaller.
 
 use gpui::{
-    AnyElement, AnyView, Context, CursorStyle, Decorations, Entity, MouseButton, Render,
-    ResizeEdge, Window, div, prelude::*, px,
+    AnyElement, AnyView, Context, CursorStyle, Decorations, DismissEvent, Entity, FocusHandle,
+    Focusable, MouseButton, Render, ResizeEdge, Subscription, Window, div, prelude::*, px,
+    relative,
 };
 use voicaw_client::theme::TEXT_BODY;
 
 use crate::assets::FONT;
 use crate::look::{self, Looks};
+use crate::menu::Menu;
 use crate::title_bar::TitleBar;
 use crate::ui::colour;
 
@@ -19,6 +21,14 @@ const CORNER: f32 = 14.;
 pub struct Frame {
     bar: Entity<TitleBar>,
     page: AnyView,
+    menu: Option<OpenMenu>,
+}
+
+struct OpenMenu {
+    menu: Entity<Menu>,
+    /// Who has the keyboard again afterwards.
+    before: Option<FocusHandle>,
+    _closed: Subscription,
 }
 
 impl Frame {
@@ -30,7 +40,31 @@ impl Frame {
             }
         })
         .detach();
-        Self { bar: cx.new(|cx| TitleBar::new(window, cx)), page }
+        Self { bar: cx.new(|cx| TitleBar::new(window, cx)), page, menu: None }
+    }
+
+    pub fn show_menu(&mut self, menu: Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_menu(window, cx);
+        let before = window.focused(cx);
+        window.focus(&menu.focus_handle(cx), cx);
+        let closed = cx.subscribe_in(&menu, window, |frame, menu, _: &DismissEvent, window, cx| {
+            if frame.menu.as_ref().is_some_and(|open| &open.menu == menu) {
+                frame.close_menu(window, cx);
+            }
+        });
+        self.menu = Some(OpenMenu { menu, before, _closed: closed });
+        cx.notify();
+    }
+
+    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(OpenMenu { menu, before, .. }) = self.menu.take() else { return };
+        // Unless what was picked gave it to something else.
+        if menu.focus_handle(cx).is_focused(window)
+            && let Some(before) = before
+        {
+            window.focus(&before, cx);
+        }
+        cx.notify();
     }
 
     pub fn bar(&self) -> &Entity<TitleBar> {
@@ -95,8 +129,10 @@ impl Render for Frame {
             .text_color(colour(colours.fg))
             .font_family(FONT)
             .text_size(px(TEXT_BODY))
+            .line_height(relative(1.5))
             .child(self.bar.clone())
             .child(div().flex_1().min_h_0().w_full().child(self.page.clone()))
+            .children(self.menu.as_ref().map(|open| open.menu.clone()))
             .children(edges(window))
     }
 }
