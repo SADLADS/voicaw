@@ -280,6 +280,7 @@ impl MessageBox {
     }
 
     fn focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::selecting::let_go(cx);
         // As a browser does with a line that Tab comes to.
         if self.is_one_line() && self.selecting.is_none() && window.last_input_was_keyboard() {
             self.editor.select_all();

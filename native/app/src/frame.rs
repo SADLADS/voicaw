@@ -245,6 +245,9 @@ impl Render for Frame {
             .child(side_buttons())
             // What has a use of its own for it doesn't let it get here.
             .on_key_down(|key, window, cx| {
+                if crate::selecting::key(key, window, cx) {
+                    return;
+                }
                 let held = key.keystroke.modifiers;
                 if key.keystroke.key != "tab" || held.control || held.alt || held.platform {
                     return;

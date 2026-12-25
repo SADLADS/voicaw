@@ -11,7 +11,7 @@ use gpui::{
 use voicaw_client::highlight::{Run, highlight};
 use voicaw_client::theme::{Colour, Colours, Theme};
 
-use super::MessageText;
+use super::{MessageText, lines::Line};
 use crate::assets::{code_font, icon};
 use crate::button::{own_focus, ring};
 use crate::look::Looks;
@@ -184,12 +184,16 @@ impl MessageText {
         number: usize,
         lines: &[Rc<Paragraph>],
         behind: Option<Colour>,
+        (first, all): (usize, &[Line]),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colours = cx.colours();
         let Some(code) = self.codes.get(number) else { return div().into_any_element() };
-        let lines = lines.iter().map(|line| RichText::new(line.clone(), vec![]));
+        let lines = lines.iter().enumerate().map(|(index, line)| {
+            self.line(first + index, all, RichText::new(line.clone(), vec![]), true, cx)
+        });
+        let lines = lines.collect::<Vec<_>>();
         let lines = div()
             .flex_none()
             .flex()

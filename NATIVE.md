@@ -227,7 +227,8 @@ only processes you started, by PID.
   - [x] Drawing it: words in all their styles, quotes, lists, code, spoilers, links, mentions, emoji (`message_text`).
   - [x] Dates and times as Settings has them (`dateFormat.js`), and times in messages that go on counting ("in 7 hours").
   - [x] Code blocks: their colours (highlight.js's own rules, so that they're the same), copying, a bar to scroll sideways.
-  - [ ] Selecting text, over several messages too, and copying it; Tab to links and spoilers; what a screen reader reads.
+  - [x] Selecting text, over several messages too, and copying it.
+  - [ ] Tab to links and spoilers; what a screen reader reads.
         A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
   - [ ] The list: only what's on screen is drawn; rows (picture, name, time, following ones), both displays, day lines;
         `Scrolled` for `ListState`, staying at the end, older ones loaded without a jump, what's kept shown first.
@@ -657,3 +658,11 @@ only processes you started, by PID.
   `VOICAW_HIGHLIGHT=<file> cargo test -p voicaw-client highlight`). Worked out beside everything else: a message shows
   at once, its colours a moment later. Bars go sideways too (`scroll::sideways`). Highlight.js sometimes adds an empty
   line at the end, which we don't.
+- 2026-12-25: GitHub's Windows tests found that Git there ends lines its own way, and `dates.txt` then read as empty:
+  `native/.gitattributes` keeps every text file here as it is.
+- 2026-12-25: D3, selecting: `app/src/selecting.rs`, one selection for the window as in a browser. Lines say where they are
+  as they're drawn (`RichText::selectable`); what's copied is asked of `Said`, so messages that aren't drawn count too.
+  `compare/selecting.mjs`: 18 of 18 copied as Chrome copies them from today's messages. A press that selected something
+  presses nothing. For the list: it implements `Said` (with names and times), and scrolls while the mouse is held past
+  its edge (`is_selecting`). Unlike today: three clicks don't take the line's end along, a link that's dragged selects
+  its text, and selected emoji aren't tinted.

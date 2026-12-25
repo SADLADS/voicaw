@@ -3,10 +3,12 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{
-    App, AvailableSpace, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, LayoutId, PathBuilder, Pixels, Point, Style, TextAlign, Window, fill,
-    point, px, size,
+    App, AvailableSpace, Bounds, ContentMask, CursorStyle, Element, ElementId, Entity,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, PathBuilder,
+    Pixels, Point, Style, TextAlign, Window, fill, point, px, size,
 };
+
+use crate::selecting::Selection;
 
 use super::{
     Object, Paragraph, Spot,
@@ -27,12 +29,22 @@ pub struct Cursor {
     pub colour: Option<Hsla>,
 }
 
+/// It can be selected with the mouse.
+pub struct Selectable {
+    pub selection: Entity<Selection>,
+    /// The item it's in, and which of its lines it is.
+    pub place: (u64, usize),
+    /// Whether the pointer looks like it.
+    pub shows: bool,
+}
+
 /// Draws a paragraph.
 pub struct RichText {
     paragraph: Rc<Paragraph>,
     objects: Vec<Object>,
     misspelled: (Vec<Range<usize>>, Hsla),
-    selected: Option<Selected>,
+    selected: Vec<Selected>,
+    selectable: Option<Selectable>,
     cursor: Option<Cursor>,
 }
 
@@ -40,7 +52,14 @@ impl RichText {
     /// `objects`: one for each `OBJECT` in the paragraph.
     pub fn new(paragraph: Rc<Paragraph>, objects: Vec<Object>) -> Self {
         let misspelled = (Vec::new(), Hsla::default());
-        Self { paragraph, objects, misspelled, selected: None, cursor: None }
+        Self {
+            paragraph,
+            objects,
+            misspelled,
+            selected: Vec::new(),
+            selectable: None,
+            cursor: None,
+        }
     }
 
     /// Where to draw a wavy line, and its colour.
@@ -49,8 +68,13 @@ impl RichText {
         self
     }
 
-    pub fn selected(mut self, selected: Option<Selected>) -> Self {
-        self.selected = selected;
+    pub fn selected(mut self, selected: impl IntoIterator<Item = Selected>) -> Self {
+        self.selected = selected.into_iter().collect();
+        self
+    }
+
+    pub fn selectable(mut self, selectable: Option<Selectable>) -> Self {
+        self.selectable = selectable;
         self
     }
 
@@ -93,10 +117,15 @@ impl RichText {
         }
     }
 
-    fn paint_selected(&self, row: &Row, origin: Point<Pixels>, window: &mut Window) {
+    fn paint_selected(
+        &self,
+        selected: &Selected,
+        row: &Row,
+        origin: Point<Pixels>,
+        window: &mut Window,
+    ) {
         // How much of the end of a line shows as selected.
         const LINE_END: Pixels = px(4.);
-        let Some(selected) = &self.selected else { return };
         let start = selected.range.start.max(row.range.start);
         let end = selected.range.end.min(row.range.end);
         let to_end = selected.goes_on && row.range.end == self.paragraph.text.len();
@@ -121,7 +150,8 @@ impl RichText {
 
 impl Element for RichText {
     type RequestLayoutState = Rc<Shape>;
-    type PrepaintState = Rc<Layout>;
+    /// With where the pointer's on its text.
+    type PrepaintState = (Rc<Layout>, Vec<Hitbox>);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -167,7 +197,7 @@ impl Element for RichText {
         shape: &mut Rc<Shape>,
         window: &mut Window,
         cx: &mut App,
-    ) -> Rc<Layout> {
+    ) -> (Rc<Layout>, Vec<Hitbox>) {
         let layout = self.paragraph.lay_out(shape, Some(bounds.size.width), window, cx);
         self.paragraph.worked.borrow_mut().drawn = Some(bounds);
         for (index, at) in layout.rows.iter().flat_map(|row| &row.objects) {
@@ -175,7 +205,20 @@ impl Element for RichText {
                 object.element.prepaint_at(bounds.origin + *at, window, cx);
             }
         }
-        layout
+        let mut rows = Vec::new();
+        if let Some(Selectable { selection, place, shows }) = &self.selectable {
+            let paragraph = self.paragraph.clone();
+            selection.update(cx, |this, _| this.is_drawn(*place, paragraph, bounds));
+            if *shows {
+                let of_row = |row: &Row| {
+                    let right = row.stops.last().map_or(px(0.), |(_, right)| *right);
+                    let at = Bounds::new(point(px(0.), row.top), size(right, row.height));
+                    window.insert_hitbox(at + bounds.origin, HitboxBehavior::Normal)
+                };
+                rows = layout.rows.iter().map(of_row).collect();
+            }
+        }
+        (layout, rows)
     }
 
     fn paint(
@@ -184,10 +227,13 @@ impl Element for RichText {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut Rc<Shape>,
-        layout: &mut Rc<Layout>,
+        (layout, on_text): &mut (Rc<Layout>, Vec<Hitbox>),
         window: &mut Window,
         cx: &mut App,
     ) {
+        for row in on_text {
+            window.set_cursor_style(CursorStyle::IBeam, row);
+        }
         let seen = window.content_mask().bounds;
         let rows = layout.rows.iter().filter(|row| {
             let top = bounds.top() + row.top;
@@ -197,7 +243,9 @@ impl Element for RichText {
             for (at, colour, radius) in &row.backdrops {
                 window.paint_quad(fill(*at + bounds.origin, *colour).corner_radii(*radius));
             }
-            self.paint_selected(row, bounds.origin, window);
+            for selected in &self.selected {
+                self.paint_selected(selected, row, bounds.origin, window);
+            }
             self.paint_misspelled(row, bounds.origin, window);
             for (at, line) in &row.texts {
                 // It only fails for a glyph that can't be drawn, which then isn't there.

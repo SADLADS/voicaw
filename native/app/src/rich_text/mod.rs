@@ -21,7 +21,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::segment::{Directions, line_breaks};
 
 use crate::assets::{FONT, code_font};
-pub use drawing::{Cursor, RichText, Selected};
+pub use drawing::{Cursor, RichText, Selectable, Selected};
 use rows::Layout;
 use shape::{ObjectSize, Shape};
 
@@ -191,6 +191,10 @@ impl Paragraph {
     fn padding_at(&self, at: usize, edge: impl Fn(&Range<usize>) -> usize) -> Pixels {
         let there = self.backdrops.iter().filter(|one| edge(&one.range) == at);
         there.fold(px(0.), |sum, one| sum + one.padding.width)
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
     }
 
     /// Where it was drawn last.

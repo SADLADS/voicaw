@@ -28,6 +28,7 @@ enum Inline {
     LargeEmoji(String),
     CustomEmoji {
         id: String,
+        name: String,
         size: Pixels,
         is_large: bool,
     },
@@ -226,7 +227,7 @@ fn thing(
         }
         What::CustomEmoji { id, name } => {
             let (size, is_large) = (look.size, texts.is_large);
-            let emoji = Inline::CustomEmoji { id: id.clone(), size, is_large };
+            let emoji = Inline::CustomEmoji { id: id.clone(), name: name.clone(), size, is_large };
             let range = row.object(emoji, look, is_hidden);
             row.targets.push((range.clone(), Target::Hint(format!(":{name}:").into())));
             return range;
@@ -284,6 +285,17 @@ fn thing(
 }
 
 impl Words {
+    /// What's copied for each: icons are only seen.
+    pub fn objects_copied(&self) -> Vec<String> {
+        let copied = self.objects.iter().map(|(object, _)| match object {
+            Inline::LargeEmoji(emoji) => emoji.clone(),
+            Inline::CustomEmoji { name, .. } => format!(":{name}:"),
+            Inline::Icon(..) => String::new(),
+            Inline::File(name) => name.clone(),
+        });
+        copied.collect()
+    }
+
     pub fn draw(&self, texts: &Texts, colours: &Colours, cx: &App) -> RichText {
         let objects = self.objects.iter().map(|(object, is_hidden)| {
             let object = object.draw(texts, colours, cx);
@@ -308,7 +320,7 @@ impl Inline {
                 let below = super::SIZE * EMOJI_BELOW;
                 Object { element: div().child(emoji).into_any_element(), below }
             }
-            Self::CustomEmoji { id, size, is_large } => {
+            Self::CustomEmoji { id, size, is_large, .. } => {
                 let image = img(texts.known.emoji(id)).object_fit(gpui::ObjectFit::Contain);
                 let image = if *is_large {
                     image.size(LARGE_EMOJI).mx(px(1.)).my(px(2.))

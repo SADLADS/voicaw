@@ -4,7 +4,7 @@
 // What formatted.mjs reads.
 #![allow(clippy::print_stdout)]
 
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{
     App, Bounds, Context, Entity, ImageSource, Render, Window, WindowOptions, div, prelude::*, px,
@@ -15,6 +15,7 @@ use voicaw_app::{
     look::{self, Looks},
     message_text::{MessageText, Pressed},
     named::Named,
+    selecting::{self, Place, Said, Selection, selectable},
     ui::colour,
 };
 use voicaw_client::{
@@ -59,7 +60,31 @@ impl Known for Someone {
     }
 }
 
-struct Shown(Entity<MessageText>);
+/// Several, with a line of `===` between them.
+struct Shown(Vec<Entity<MessageText>>, Entity<Selection>);
+
+struct Messages(Vec<Entity<MessageText>>);
+
+impl Said for Messages {
+    fn copied(&self, range: Range<Place>, cx: &mut App) -> String {
+        let (Place { item: first, .. }, Place { item: last, .. }) = (range.start, range.end);
+        let mut text = String::new();
+        for (item, message) in (0..).zip(&self.0) {
+            if item < first || item > last {
+                continue;
+            }
+            let from = if item == first { (range.start.line, range.start.at) } else { (0, 0) };
+            let to = (item == last).then_some((range.end.line, range.end.at));
+            message.update(cx, |message, cx| message.copy(from, to, &mut text, cx));
+        }
+        text
+    }
+    fn all(&self, cx: &mut App) -> Option<Range<Place>> {
+        let (line, at) = self.0.last()?.update(cx, |last, cx| last.end(cx));
+        let item = self.0.len() as u64 - 1;
+        Some(Place::default()..Place { item, line, at })
+    }
+}
 
 impl Render for Shown {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -68,7 +93,14 @@ impl Render for Shown {
             .p(px(16.))
             .bg(colour(cx.colours().bg_subtle))
             .font_family(FONT)
-            .child(div().named("text").child(self.0.clone()))
+            .on_key_down(|event, window, cx| {
+                selecting::key(event, window, cx);
+            })
+            .child(selectable(
+                &self.1,
+                div().named("text").children(self.0.iter().cloned()).into_any_element(),
+                cx,
+            ))
     }
 }
 
@@ -91,10 +123,22 @@ fn main() {
         };
         let shown = move |_: &mut Window, cx: &mut App| {
             cx.new(|cx: &mut Context<Shown>| {
-                let message = cx.new(|cx| MessageText::new(&text, true, Rc::new(Someone), cx));
-                cx.subscribe(&message, |_, _, Pressed(target), _| println!("pressed {target:?}"))
-                    .detach();
-                Shown(message)
+                let texts = text.split("\n===\n");
+                let messages = texts.map(|text| {
+                    let message = cx.new(|cx| MessageText::new(text, true, Rc::new(Someone), cx));
+                    let say =
+                        |_: &mut Shown, _, Pressed(target): &Pressed, _: &mut Context<Shown>| {
+                            println!("pressed {target:?}");
+                        };
+                    cx.subscribe(&message, say).detach();
+                    message
+                });
+                let messages: Vec<_> = messages.collect();
+                let selection = Selection::new(Rc::new(Messages(messages.clone())), cx);
+                for (item, message) in (0..).zip(&messages) {
+                    message.update(cx, |message, cx| message.selectable(&selection, item, cx));
+                }
+                Shown(messages, selection)
             })
         };
         cx.open_window(options, shown).detach_and_log_err(cx);

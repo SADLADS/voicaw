@@ -24,6 +24,7 @@ pub mod pdf;
 pub mod rail;
 pub mod rich_text;
 pub mod scroll;
+pub mod selecting;
 pub mod session;
 pub mod shell;
 pub mod spelling;
