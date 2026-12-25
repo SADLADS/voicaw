@@ -9,6 +9,7 @@ use gpui::{
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
+    known::Known,
     message_box::{
         Around,
         look::{line, object, paragraph},
@@ -38,15 +39,18 @@ impl Names for Someone {
     }
 }
 
-impl Around for Someone {
-    fn label(&self) -> SharedString {
-        "Message".into()
-    }
-    fn time(&self, _: &str, _: Option<char>) -> String {
+impl Known for Someone {
+    fn time(&self, _: i64, _: Option<char>) -> String {
         "in 3 hours".into()
     }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
+    }
+}
+
+impl Around for Someone {
+    fn label(&self) -> SharedString {
+        "Message".into()
     }
     fn clean_links(&self, text: &str) -> String {
         text.to_owned()

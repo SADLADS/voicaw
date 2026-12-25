@@ -14,6 +14,9 @@ use super::{
     shape::{Piece, Shape, Stretch, is_space},
 };
 
+/// How far the emoji font's pictures go below its baseline, of their size.
+const EMOJI_DESCENT: f32 = 91. / 512.;
+
 /// The rows, for one width.
 pub struct Layout {
     width: f32,
@@ -100,6 +103,7 @@ impl Paragraph {
         cx: &App,
     ) -> Rc<Layout> {
         // Whatever is wider than the text comes to the same.
+        let width = width.filter(|_| !self.is_one_row);
         let width = width.map_or(shape.end, |width| f32::from(width).min(shape.end));
         if let Some(layout) = &self.worked.borrow().layout
             && (layout.width - width).abs() < f32::EPSILON
@@ -130,6 +134,9 @@ impl Paragraph {
                     break;
                 }
                 let on_row = range.start.max(start)..range.end.min(end);
+                let look = self.look_at(on_row.start);
+                // The emoji font has its own colours: what isn't to be seen isn't drawn.
+                let is_seen = look.colour.a > 0.;
                 let x = px(shape.x_at(on_row.start) - left);
                 match piece {
                     Piece::Object(index) => {
@@ -156,7 +163,15 @@ impl Paragraph {
                     Piece::Text(stretch) => {
                         let cursor = cursor.get_or_insert_with(|| stretch.line.cursor());
                         let line = cursor.take_until(on_row.end - range.start);
-                        texts.push((point(left_of(&seen, x, line.width()), px(0.)), line));
+                        let mut lower = px(0.);
+                        if let Some(below) = look.picture_below {
+                            lower = below - look.size * EMOJI_DESCENT;
+                            baseline.above = baseline.above.max((look.size - below).round());
+                            baseline.below = baseline.below.max(below);
+                        }
+                        if is_seen {
+                            texts.push((point(left_of(&seen, x, line.width()), lower), line));
+                        }
                     }
                 }
                 if range.end > end {
@@ -168,7 +183,7 @@ impl Paragraph {
             let height = baseline.above + baseline.below;
             for (at, line) in &mut texts {
                 // `paint` puts each font in the middle of the row; they share a baseline.
-                at.y = top + baseline.above - (height + line.ascent - line.descent) / 2.;
+                at.y += top + baseline.above - (height + line.ascent - line.descent) / 2.;
             }
             let lines = backwards.iter().flat_map(|(index, stretch)| {
                 let (at, line) = &texts[*index];

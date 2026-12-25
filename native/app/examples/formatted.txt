@@ -1,0 +1,22 @@
+Hello **bold** *italic* ***both*** ~~gone~~ __under__ and `code **x**` with a [link](https://x.y "Title") https://example.com/a?b=c
+
+Hi <@7>, <@1>, <@99>, <@&3>, <@&4>, <@&99>, <#5> and <#99> at <t:1766534400:R> 🎉 ❤️ <:cat_1:12> done
+# One **heading**
+## Two 🎉 and `code`
+### Three
+A spoiler: ||hidden **bold** 🎉|| here
+> A quote that goes on for long enough to need another row in this window, with **bold** and `code` in it
+> > deeper
+- first
+- second, which goes on for long enough to need another row in this window, or so I hope at least
+  - inner
+    - innermost
+- last
+9. nine
+10. ten
+    11. x
+```
+let a = 1;
+    indented ภาษาไทย
+```
+after **すごい🎉**です สวัสดี שלום

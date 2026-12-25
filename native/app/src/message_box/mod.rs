@@ -22,6 +22,7 @@ use voicaw_client::{
 };
 
 use crate::{
+    known::Known,
     look::Looks,
     rich_text::{Cursor, Paragraph, RichText, Selected, Spot},
     scroll::{Bar, Place, around},
@@ -45,11 +46,9 @@ const BLINK: Duration = Duration::from_millis(500);
 const CHECK_AFTER: Duration = Duration::from_millis(250);
 
 /// What the box can't know by itself, from the chat it's in.
-pub trait Around: Names {
+pub trait Around: Known {
     /// What a screen reader calls the box.
     fn label(&self) -> SharedString;
-    fn time(&self, unix: &str, style: Option<char>) -> String;
-    fn emoji(&self, id: &str) -> ImageSource;
     /// Pasted text, without tracking in its links if that's wanted.
     fn clean_links(&self, text: &str) -> String;
 }
@@ -69,15 +68,18 @@ impl Names for Label {
     }
 }
 
-impl Around for Label {
-    fn label(&self) -> SharedString {
-        self.0.clone()
-    }
-    fn time(&self, unix: &str, _: Option<char>) -> String {
-        unix.into()
+impl Known for Label {
+    fn time(&self, unix: i64, _: Option<char>) -> String {
+        unix.to_string()
     }
     fn emoji(&self, _: &str) -> ImageSource {
         SharedString::default().into()
+    }
+}
+
+impl Around for Label {
+    fn label(&self) -> SharedString {
+        self.0.clone()
     }
     fn clean_links(&self, text: &str) -> String {
         text.into()

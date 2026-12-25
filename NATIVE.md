@@ -224,8 +224,11 @@ only processes you started, by PID.
       `Chat::kept_page` has a chat at once, before the server's answered: show that first. `Chat::follow` keeps it, half
       a second after the last change. Each event is only heard once the one before it's been applied (`Chat::hear`).
   - [x] What a message's text is: markdown with today's own rules, mentions, times, emoji (`voicaw-client`, `formatted`).
-  - [ ] Drawing it: words in all their styles, quotes, lists, code (its colours, copying, scrolling sideways), spoilers,
-        links, mentions, emoji, selecting and copying text.
+  - [x] Drawing it: words in all their styles, quotes, lists, code, spoilers, links, mentions, emoji (`message_text`).
+  - [ ] Dates and times as Settings has them (`dateFormat.js`), and times in messages that go on counting ("in 7 hours").
+  - [ ] Code blocks: their colours (highlight.js's own rules, so that they're the same), copying, a bar to scroll sideways.
+  - [ ] Selecting text, over several messages too, and copying it; Tab to links and spoilers; what a screen reader reads.
+        A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
   - [ ] The list: only what's on screen is drawn; rows (picture, name, time, following ones), both displays, day lines;
         `Scrolled` for `ListState`, staying at the end, older ones loaded without a jump, what's kept shown first.
   - [ ] The unread line, "new messages" bar, back to the newest, jumping to a message, replies' snippet, "(edited)".
@@ -638,3 +641,6 @@ only processes you started, by PID.
   today's parser). 3,000 texts, most put together at random, read as by today's own code (`vectors/formatted.mjs`), but ten
   nonsense ones, listed in the test. The parser sees each emoji as a character of no kind, as JavaScript does, or
   `**すごい🎉**です` wouldn't be bold. Nesting over 40 deep, or a mistake in the parser, shows the message as it was typed.
+- 2026-12-25: D3, drawing it: `app/src/message_text`, on `rich_text`, with who's who from `known::Known` (the message box
+  too). `compare/formatted.mjs` puts it beside today's own component in all six themes, and presses what can be pressed.
+  A heading's bold words are extra bold, not black (Figtree has it, we don't ship it). What's attached is a pill until its step.

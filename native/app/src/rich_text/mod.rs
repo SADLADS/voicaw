@@ -35,12 +35,15 @@ pub struct Look {
     pub underline: bool,
     pub strike: bool,
     pub code: bool,
+    /// Emoji that stand as pictures would, of the look's size: how far below the baseline.
+    pub picture_below: Option<Pixels>,
 }
 
 impl Look {
     pub fn plain(size: Pixels, colour: Hsla) -> Self {
         let weight = FontWeight::NORMAL;
-        Self { size, colour, weight, italic: false, underline: false, strike: false, code: false }
+        let (italic, underline, strike, code, picture_below) = (false, false, false, false, None);
+        Self { size, colour, weight, italic, underline, strike, code, picture_below }
     }
 
     fn font(&self, cx: &App) -> Font {
@@ -135,6 +138,8 @@ pub struct Paragraph {
     /// If any of it goes from right to left.
     directions: Option<Directions>,
     line_height: Pixels,
+    /// However wide that is.
+    is_one_row: bool,
     worked: RefCell<Worked>,
 }
 
@@ -150,7 +155,19 @@ impl Paragraph {
         let breaks = line_breaks(&text);
         let directions = Directions::new(&text);
         let worked = RefCell::default();
-        Self { text, main, looks, backdrops, breaks, directions, line_height, worked }
+        let is_one_row = false;
+        Self { text, main, looks, backdrops, breaks, directions, line_height, is_one_row, worked }
+    }
+
+    /// None of these goes on on another row, if it fits on one.
+    pub fn unbroken(mut self, ranges: &[Range<usize>]) -> Self {
+        let is_inside = |at: usize| ranges.iter().any(|range| range.start < at && at < range.end);
+        self.breaks.retain(|at| !is_inside(*at));
+        self
+    }
+
+    pub fn in_one_row(self) -> Self {
+        Self { is_one_row: true, ..self }
     }
 
     /// `before`: the same line before an edit, if there was one. Its shapes are used again.

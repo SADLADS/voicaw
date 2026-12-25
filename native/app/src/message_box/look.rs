@@ -122,7 +122,7 @@ pub fn called(object: &Kind, around: &dyn Around) -> String {
         Kind::CustomEmoji { name, .. } => format!(":{name}:"),
         Kind::Person { name, .. } | Kind::Role { name, .. } => format!("@{name}"),
         Kind::Channel { name, .. } => format!("#{name}"),
-        Kind::Time { unix, style } => around.time(unix, *style),
+        Kind::Time { unix, style } => around.time(unix.parse().unwrap_or_default(), *style),
     }
 }
 
@@ -160,7 +160,7 @@ pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -
     Object { element: pill.into_any_element(), below: below(height, cx) }
 }
 
-fn attachment(label: String, colours: &Colours, cx: &App) -> Object {
+pub fn attachment(label: String, colours: &Colours, cx: &App) -> Object {
     let size = FONT_SIZE * SMALL;
     let pill = div()
         .max_w(size * 16.)
