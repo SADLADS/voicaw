@@ -8770,6 +8770,7 @@ dependencies = [
  "voicaw-sound",
  "voicaw-video",
  "windows 0.62.2",
+ "zeroize",
 ]
 
 [[package]]

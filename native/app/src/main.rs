@@ -2,29 +2,17 @@
 
 use std::{env, process::ExitCode};
 
-use gpui::{App, Context, FocusHandle, Focusable, Render, Window, div, prelude::*};
+use gpui::{App, prelude::*};
 use voicaw_app::{
     assets::{self, Assets},
     frame::Page,
+    front::Front,
     look,
+    session::Sessions,
     shell::{self, Shell},
 };
 use voicaw_client::settings::Keeping;
 use voicaw_desktop::only::Only;
-
-struct Root(FocusHandle);
-
-impl Focusable for Root {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.0.clone()
-    }
-}
-
-impl Render for Root {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().track_focus(&self.0)
-    }
-}
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
@@ -45,8 +33,9 @@ fn main() -> ExitCode {
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         look::start(settings, cx);
-        let root = cx.new(|cx| Root(cx.focus_handle()));
-        Shell::start(Page::new(root), only, hidden, cx);
+        Sessions::start(shell::folder(), cx);
+        let front = cx.new(Front::new);
+        Shell::start(Page::new(front), only, hidden, cx);
     });
     ExitCode::SUCCESS
 }

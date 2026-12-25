@@ -139,6 +139,7 @@ pub struct Check {
     links: Vec<(Range<usize>, SharedString)>,
     size: f32,
     is_disabled: bool,
+    focus: Option<FocusHandle>,
     change: Option<Change>,
 }
 
@@ -151,6 +152,7 @@ impl Check {
             links: Vec::new(),
             size: TEXT,
             is_disabled: false,
+            focus: None,
             change: None,
         }
     }
@@ -183,6 +185,12 @@ impl Check {
 
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
+        self
+    }
+
+    /// One of the caller's, to give it the keyboard.
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -234,7 +242,8 @@ pub fn open_link(address: &str, cx: &App) {
 
 impl RenderOnce for Check {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let focus = own_focus(self.id.clone(), window, cx).tab_stop(!self.is_disabled);
+        let focus = self.focus.unwrap_or_else(|| own_focus(self.id.clone(), window, cx));
+        let focus = focus.tab_stop(!self.is_disabled);
         let plain = Look::plain(px(self.size), colour(cx.colours().fg));
         let mut looks = Vec::new();
         for (range, _) in &self.links {

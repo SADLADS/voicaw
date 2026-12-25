@@ -5564,7 +5564,7 @@ What stands between opening the app and using it. Needs phases 1, 2, 3, 5.
 
 ### `components/RecoveryCodeDisplay.jsx`
 
-**missing** · 83 lines · Shows a new recovery code once, with copy / save buttons, and only lets the user go on once they say they've kept it.
+**partial** · 83 lines · Shows a new recovery code once, with copy / save buttons, and only lets the user go on once they say they've kept it.
 
 Needs: `i18n/index.js`, `utils/errors.js`, `utils/saveFile.js`
 
@@ -5572,11 +5572,11 @@ Verify: `node e2e/twofactor.mjs`, `node e2e/recovery.mjs`; no test of its own; t
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Copied / Copy” | 56 | missing | by hand |
-| click | button “Save as file” | 57 | missing | by hand |
-| change | checkbox | 63 | missing | by hand |
-| click | button “Please wait…” | 66 | missing | by hand |
-| click | button “Skip for now” | 75 | missing | by hand |
+| click | button “Copied / Copy” | 56 | partial | by hand |
+| click | button “Save as file” | 57 | partial | by hand |
+| change | checkbox | 63 | done | by hand |
+| click | button “Please wait…” | 66 | done | by hand |
+| click | button “Skip for now” | 75 | done | by hand |
 
 ### `services/logout.js`
 
@@ -5610,7 +5610,7 @@ Verify: `npx vitest run src/services/logout.test.js`
 
 ### `components/ServerChoice.jsx`
 
-**missing** · 90 lines · Which server the login screen logs in to, and changing it (utils/server.js): the address is checked, then this device's login data is forgotten and the page reloads onto the new server.
+**partial** · 90 lines · Which server the login screen logs in to, and changing it (utils/server.js): the address is checked, then this device's login data is forgotten and the page reloads onto the new server.
 
 Needs: `i18n/index.js`, `utils/server.js`, `services/logout.js`
 
@@ -5618,22 +5618,22 @@ Verify: `npx vitest run src/components/ServerChoice.test.jsx`; `node e2e/servers
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Change” | 50 | missing | unit |
-| submit | form `.login-server-form` | 58 | missing | servers.mjs |
-| change | input “Server address” | 61 | missing | unit |
-| click | button “Use {{host}}” | 79 | missing | by hand |
-| click | button “Cancel” | 83 | missing | servers.mjs |
+| click | button “Change” | 50 | done | unit |
+| submit | form `.login-server-form` | 58 | done | servers.mjs |
+| change | input “Server address” | 61 | done | unit |
+| click | button “Use {{host}}” | 79 | partial | by hand |
+| click | button “Cancel” | 83 | done | servers.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ServerChoice > shows the server the login screen logs in to | missing | unit |
-| ServerChoice > checks the address, forgets this device's login and reloads onto the new server | missing | unit |
-| ServerChoice > stays put when there is no Voicaw server there | missing | unit |
-| Nothing from another server's account may stay (ids are only unique on one server). | missing | line 20 |
+| ServerChoice > shows the server the login screen logs in to | done | unit |
+| ServerChoice > checks the address, forgets this device's login and reloads onto the new server | done | unit |
+| ServerChoice > stays put when there is no Voicaw server there | partial | unit |
+| Nothing from another server's account may stay (ids are only unique on one server). | done | line 20 |
 
 ### `components/Login.jsx`
 
-**missing** · 404 lines · This account was just suspended while the app was open (ws-client): what to say, once.
+**partial** · 404 lines · This account was just suspended while the app was open (ws-client): what to say, once.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/errors.js`, `utils/ws-client.js`, `services/authService.js`, `components/RecoveryCodeDisplay.jsx`, `components/ServerChoice.jsx`
 
@@ -5641,69 +5641,69 @@ Verify: `npx vitest run src/components/Login.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| submit | form `.mb-3` | 209 | missing | by hand |
-| change | input “Code or backup code” | 210 | missing | unit |
-| click | button “Back to login” | 226 | missing | unit |
-| submit | form `.mb-3` | 245 | missing | by hand |
-| change | input “Username” | 246 | missing | unit |
-| change | input “Recovery code (XXXXX-XXXXX-…)” | 255 | missing | by hand |
-| change | password “New password” | 266 | missing | by hand |
-| change | password “New password again” | 276 | missing | by hand |
-| click | button “Back to login” | 290 | missing | unit |
-| submit | form `.mb-3` | 306 | missing | by hand |
-| change | input “Username” | 307 | missing | unit |
-| change | password “Password” | 315 | missing | by hand |
-| click | button “Forgot password?” | 327 | missing | unit |
-| submit | form | 334 | missing | by hand |
-| change | input “New Username” | 335 | missing | by hand |
-| change | password “New Password” | 344 | missing | by hand |
-| change | input “Invite code or link / Invite code or link (optional)” | 358 | missing | by hand |
-| change | textarea “Tell us why you want to join Voicaw” | 375 | missing | unit |
-| change | checkbox | 389 | missing | by hand |
+| submit | form `.mb-3` | 209 | done | by hand |
+| change | input “Code or backup code” | 210 | done | unit |
+| click | button “Back to login” | 226 | done | unit |
+| submit | form `.mb-3` | 245 | done | by hand |
+| change | input “Username” | 246 | done | unit |
+| change | input “Recovery code (XXXXX-XXXXX-…)” | 255 | done | by hand |
+| change | password “New password” | 266 | done | by hand |
+| change | password “New password again” | 276 | done | by hand |
+| click | button “Back to login” | 290 | done | unit |
+| submit | form `.mb-3` | 306 | done | by hand |
+| change | input “Username” | 307 | done | unit |
+| change | password “Password” | 315 | done | by hand |
+| click | button “Forgot password?” | 327 | done | unit |
+| submit | form | 334 | done | by hand |
+| change | input “New Username” | 335 | done | by hand |
+| change | password “New Password” | 344 | done | by hand |
+| change | input “Invite code or link / Invite code or link (optional)” | 358 | done | by hand |
+| change | textarea “Tell us why you want to join Voicaw” | 375 | done | unit |
+| change | checkbox | 389 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Login - login form > shows a validation error when submitted without username/password | missing | unit |
-| Login - login form > opens the key backup with the OPAQUE exportKey, stores the keys, and logs in | missing | unit |
-| Login - login form > a login answered with the cookie keeps only what it says, no token | missing | unit |
-| Login - login form > refuses to log in if the server publishes different public keys than the backup holds | missing | unit |
-| Login - login form > does not log in if the key backup cannot be opened | missing | unit |
-| Login - login form > shows the same error for a wrong password and an unknown username | missing | unit |
-| Login - login form > shows the server's reason when it refuses, e.g. too many attempts | missing | unit |
-| Login - two-factor > asks for a code, then opens the key backup with the same login | missing | unit |
-| Login - two-factor > goes back to the password when the ticket has expired | missing | unit |
-| Login - account without a recovery code > shows a new code first and stores it only once the user continues | missing | unit |
-| Login - account without a recovery code > can skip if storing the code fails, and is asked again next time | missing | unit |
-| Login - register form > has no invite field while sign-ups are open | missing | unit |
-| Login - register form > needs an invite when sign-ups are invite only, and sends the code from a pasted link | missing | unit |
-| Login - register form > fills in the code from an invite link, optional when sign-ups need approval | missing | unit |
-| Login - register form > asks why they want to join only while sign-ups need approval, and sends it | missing | unit |
-| Login - register form > needs a reason when admins say so, unless an invite skips the wait | missing | unit |
-| Login - register form > says when the server wants a reason | missing | unit |
-| Login - register form > says when an invite doesn't work | missing | unit |
-| Login - register form > enters the app as waiting for approval | missing | unit |
-| Login - register form > explains the username rule before registering a name the server would refuse | missing | unit |
-| Login - register form > generates keys, backs them up with the OPAQUE exportKey, and registers | missing | unit |
-| Login - register form > requires a password of at least 10 characters | missing | unit |
-| Login - register form > alerts the user to log in manually when registration succeeds without a token | missing | unit |
-| Login - register form > shows the server error message when initiateregister fails | missing | unit |
-| Login - forgot password > resets the password with the recovery code, re-encrypting the keys on the device and replacing the code | missing | unit |
-| Login - forgot password > asks for a two-factor code last, after the new code is kept | missing | unit |
-| Login - forgot password > keeps the same new code when the two-factor code is refused | missing | unit |
-| Login - forgot password > shows the server refusing a wrong code | missing | unit |
-| Login - forgot password > checks the code format and that the passwords match before asking the server | missing | unit |
-| Login - forgot password > goes back to the login form | missing | unit |
-| The terms of use a server's config doesn't name others (server/index.js 'termsUrl'). | missing | line 28 |
-| What a new username may be, after lower-casing (the server's rule: server/usernames.js). | missing | line 40 |
-| Logging in, signing up and recovering an account. | missing | line 46 |
-| Accounts from before recovery codes get one now. | missing | line 95 |
-| Push notifications are set up after login (Layout re-syncs the subscription; asking for permission needs a tap, see NotificationPrompt / Settings). | missing | line 120 |
-| Keyed: the same shape as the login form, so React would reuse its username box for the code box, and autoFocus only works on a box that's new. | missing | line 199 |
-| The server's terms of use (voicaw.com/terms/ unless it says): it refuses a sign-up without them. | missing | line 387 |
+| Login - login form > shows a validation error when submitted without username/password | done | unit |
+| Login - login form > opens the key backup with the OPAQUE exportKey, stores the keys, and logs in | done | unit |
+| Login - login form > a login answered with the cookie keeps only what it says, no token | n/a (browser) | unit |
+| Login - login form > refuses to log in if the server publishes different public keys than the backup holds | partial | unit |
+| Login - login form > does not log in if the key backup cannot be opened | partial | unit |
+| Login - login form > shows the same error for a wrong password and an unknown username | done | unit |
+| Login - login form > shows the server's reason when it refuses, e.g. too many attempts | partial | unit |
+| Login - two-factor > asks for a code, then opens the key backup with the same login | done | unit |
+| Login - two-factor > goes back to the password when the ticket has expired | partial | unit |
+| Login - account without a recovery code > shows a new code first and stores it only once the user continues | done | unit |
+| Login - account without a recovery code > can skip if storing the code fails, and is asked again next time | done | unit |
+| Login - register form > has no invite field while sign-ups are open | done | unit |
+| Login - register form > needs an invite when sign-ups are invite only, and sends the code from a pasted link | done | unit |
+| Login - register form > fills in the code from an invite link, optional when sign-ups need approval | partial | unit |
+| Login - register form > asks why they want to join only while sign-ups need approval, and sends it | done | unit |
+| Login - register form > needs a reason when admins say so, unless an invite skips the wait | done | unit |
+| Login - register form > says when the server wants a reason | partial | unit |
+| Login - register form > says when an invite doesn't work | done | unit |
+| Login - register form > enters the app as waiting for approval | done | unit |
+| Login - register form > explains the username rule before registering a name the server would refuse | done | unit |
+| Login - register form > generates keys, backs them up with the OPAQUE exportKey, and registers | done | unit |
+| Login - register form > requires a password of at least 10 characters | done | unit |
+| Login - register form > alerts the user to log in manually when registration succeeds without a token | partial | unit |
+| Login - register form > shows the server error message when initiateregister fails | partial | unit |
+| Login - forgot password > resets the password with the recovery code, re-encrypting the keys on the device and replacing the code | done | unit |
+| Login - forgot password > asks for a two-factor code last, after the new code is kept | done | unit |
+| Login - forgot password > keeps the same new code when the two-factor code is refused | partial | unit |
+| Login - forgot password > shows the server refusing a wrong code | partial | unit |
+| Login - forgot password > checks the code format and that the passwords match before asking the server | partial | unit |
+| Login - forgot password > goes back to the login form | done | unit |
+| The terms of use a server's config doesn't name others (server/index.js 'termsUrl'). | done | line 28 |
+| What a new username may be, after lower-casing (the server's rule: server/usernames.js). | done | line 40 |
+| Logging in, signing up and recovering an account. | done | line 46 |
+| Accounts from before recovery codes get one now. | done | line 95 |
+| Push notifications are set up after login (Layout re-syncs the subscription; asking for permission needs a tap, see NotificationPrompt / Settings). | n/a (browser) | line 120 |
+| Keyed: the same shape as the login form, so React would reuse its username box for the code box, and autoFocus only works on a box that's new. | n/a (browser) | line 199 |
+| The server's terms of use (voicaw.com/terms/ unless it says): it refuses a sign-up without them. | done | line 387 |
 
 ### `components/PendingApproval.jsx`
 
-**missing** · 95 lines · How often the page asks whether the account was approved, in case the websocket missed it.
+**partial** · 95 lines · How often the page asks whether the account was approved, in case the websocket missed it.
 
 Needs: `i18n/index.js`, `utils/errors.js`, `utils/api.js`, `utils/ws-client.js`, `services/authService.js`
 
@@ -5711,19 +5711,19 @@ Verify: `npx vitest run src/components/PendingApproval.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Log out” | 62 | missing | unit |
-| click | button “Withdraw my request” | 66 | missing | unit |
-| submit | form | 70 | missing | by hand |
-| change | password “Password” | 72 | missing | unit |
-| click | button “Cancel” | 86 | missing | by hand |
+| click | button “Log out” | 62 | partial | unit |
+| click | button “Withdraw my request” | 66 | done | unit |
+| submit | form | 70 | done | by hand |
+| change | password “Password” | 72 | done | unit |
+| click | button “Cancel” | 86 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| PendingApproval > says the account waits, and opens the app once approved | missing | unit |
-| PendingApproval > logs out | missing | unit |
-| PendingApproval > withdraws the request with the password, deleting the account | missing | unit |
-| What an account waiting for an admin's approval sees instead of the app (server/signups.js): it opens by itself once approved ('onApproved'). | missing | line 12 |
-| Offline, or declined meanwhile (the websocket logs out then). | missing | line 33 |
+| PendingApproval > says the account waits, and opens the app once approved | done | unit |
+| PendingApproval > logs out | partial | unit |
+| PendingApproval > withdraws the request with the password, deleting the account | done | unit |
+| What an account waiting for an admin's approval sees instead of the app (server/signups.js): it opens by itself once approved ('onApproved'). | done | line 12 |
+| Offline, or declined meanwhile (the websocket logs out then). | partial | line 33 |
 
 ### `components/NotificationPrompt.jsx`
 
@@ -5786,7 +5786,7 @@ Verify: `npx vitest run src/components/TwoFactorAlert.test.jsx`; `node e2e/twofa
 
 ### `components/TermsGate.jsx`
 
-**missing** · 50 lines · Instead of the app, once, for someone who hasn't accepted the current terms of use (from before there were any, or since they changed; server/terms.js): read them, agree, or log out.
+**partial** · 50 lines · Instead of the app, once, for someone who hasn't accepted the current terms of use (from before there were any, or since they changed; server/terms.js): read them, agree, or log out.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/api.js`
 
@@ -5794,14 +5794,14 @@ Verify: `npx vitest run src/components/TermsGate.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | checkbox | 38 | missing | by hand |
-| click | button “Agree and continue” | 42 | missing | unit |
-| click | button “Log out” | 45 | missing | unit |
+| change | checkbox | 38 | done | by hand |
+| click | button “Agree and continue” | 42 | done | unit |
+| click | button “Log out” | 45 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| accepting the terms of use > links the terms and agrees to the version shown, once ticked | missing | unit |
-| accepting the terms of use > stays when it could not be saved, and can log out instead | missing | unit |
+| accepting the terms of use > links the terms and agrees to the version shown, once ticked | done | unit |
+| accepting the terms of use > stays when it could not be saved, and can log out instead | partial | unit |
 
 ### `AuthProvider.jsx`
 

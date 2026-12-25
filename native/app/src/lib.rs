@@ -8,6 +8,7 @@ pub mod dialog;
 pub mod failed;
 pub mod form;
 pub mod frame;
+pub mod front;
 pub mod layout;
 pub mod look;
 pub mod menu;

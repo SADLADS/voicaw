@@ -7,7 +7,7 @@ use gpui::{
     AccessibleAction, App, Bounds, ClipboardEntry, ClipboardItem, Context, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent,
     MouseDownEvent, Pixels, Point, Render, Role, SharedString, Size, Subscription, Task,
-    UTF16Selection, Window, accesskit::ActionData, div, point, prelude::*, px, size,
+    UTF16Selection, Window, WindowId, accesskit::ActionData, div, point, prelude::*, px, size,
 };
 use voicaw_client::{
     editor::{
@@ -147,7 +147,9 @@ pub struct MessageBox {
     misspelled: Misspelled,
     checking: Option<Task<()>>,
     rows: spoken::Rows,
-    _subscriptions: [Subscription; 4],
+    _spelling: Subscription,
+    /// The window it's in, and what it's told by it.
+    window: Option<(WindowId, [Subscription; 3])>,
 }
 
 impl EventEmitter<BoxEvent> for MessageBox {}
@@ -195,16 +197,7 @@ impl MessageBox {
     ) -> Self {
         let focus = cx.focus_handle().tab_stop(field.is_some());
         let spelling = Spelling::shared(cx);
-        let subscriptions = [
-            cx.observe(&spelling, |this, _, cx| this.check_spelling(cx)),
-            cx.on_focus(&focus, window, Self::focused),
-            cx.on_blur(&focus, window, |this, window, cx| {
-                // One line shows its start again.
-                this.across = px(0.);
-                this.blink(window, cx);
-            }),
-            cx.observe_window_activation(window, |this, window, cx| this.blink(window, cx)),
-        ];
+        let checked = cx.observe(&spelling, |this, _, cx| this.check_spelling(cx));
         let mut this = Self {
             editor,
             field,
@@ -226,11 +219,31 @@ impl MessageBox {
             misspelled: Misspelled::default(),
             checking: None,
             rows: spoken::Rows::default(),
-            _subscriptions: subscriptions,
+            _spelling: checked,
+            window: None,
         };
+        this.follow(window, cx);
         this.show_lines();
         this.check_spelling(cx);
         this
+    }
+
+    /// The window may be another than before: it was closed, and what's in it was kept.
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = window.window_handle().window_id();
+        if self.window.as_ref().is_some_and(|(now, _)| *now == id) {
+            return;
+        }
+        let told = [
+            cx.on_focus(&self.focus, window, Self::focused),
+            cx.on_blur(&self.focus, window, |this, window, cx| {
+                // One line shows its start again.
+                this.across = px(0.);
+                this.blink(window, cx);
+            }),
+            cx.observe_window_activation(window, |this, window, cx| this.blink(window, cx)),
+        ];
+        self.window = Some((id, told));
     }
 
     pub fn editor(&self) -> &Editor {
@@ -241,6 +254,17 @@ impl MessageBox {
     pub fn edit(&mut self, window: &Window, cx: &mut Context<Self>, how: impl FnOnce(&mut Editor)) {
         how(&mut self.editor);
         self.changed(true, window, cx);
+    }
+
+    /// A form's done with it. Nothing brings it back.
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.editor.clear_field();
+        self.show_lines();
+        cx.notify();
+    }
+
+    pub fn set_placeholder(&mut self, placeholder: SharedString) {
+        self.placeholder = placeholder;
     }
 
     pub fn set_padding(&mut self, padding: Size<Pixels>) {
@@ -764,6 +788,7 @@ fn seen(editor: &Editor, field: Option<Field>) -> Cow<'_, Content> {
 
 impl Render for MessageBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow(window, cx);
         if self.theme != cx.theme() {
             self.theme = cx.theme();
             self.lines.clear();

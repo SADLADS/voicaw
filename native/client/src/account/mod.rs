@@ -350,6 +350,14 @@ pub struct SignUp<'a> {
     pub terms: Option<&'a str>,
 }
 
+/// Whether somebody new can be called that (`server/usernames.js`, which lower-cases it).
+pub fn is_username(typed: &str) -> bool {
+    let name = typed.to_lowercase();
+    (2..=32).contains(&name.len())
+        && !name.contains("..")
+        && name.bytes().all(|it| matches!(it, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))
+}
+
 /// The code of an invite.
 pub fn invite_code(typed: &str) -> &str {
     let typed = typed.trim();
@@ -635,6 +643,12 @@ mod tests {
         assert_eq!(invite_code(" https://app.voicaw.com/join/Ab12/ "), "Ab12");
         assert_eq!(invite_code("Ab12"), "Ab12");
         assert_eq!(invite_code("https://x/join/a-b"), "https://x/join/a-b");
+        for (name, is_one) in
+            [("Ann.b-c_9", true), ("a", false), ("a..b", false), ("zoë", false), ("a b", false)]
+        {
+            assert_eq!(is_username(name), is_one, "{name}");
+        }
+        assert!(is_username(&"a".repeat(32)) && !is_username(&"a".repeat(33)));
         let secret = AuthenticatorSecret::new();
         assert_eq!(secret.text().len(), 32);
         assert!(secret.link("zoë.b").starts_with("otpauth://totp/Voicaw%3Azo%C3%AB.b?secret="));

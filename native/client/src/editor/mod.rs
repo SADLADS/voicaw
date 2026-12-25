@@ -148,6 +148,13 @@ impl Editor {
         this
     }
 
+    /// A form's done with it: empty, and nothing brings back what was in it. Not for a message.
+    pub fn clear_field(&mut self) {
+        if let Some(field) = self.field {
+            *self = Self::field(field, "", self.max_length);
+        }
+    }
+
     /// What's typed or pasted here, as it goes in, in place of `range`.
     fn plain(&self, range: &Range<usize>, text: &str) -> Content {
         let mut content = match self.field {

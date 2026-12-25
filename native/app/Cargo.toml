@@ -40,6 +40,7 @@ voicaw-desktop.workspace = true
 voicaw-pdf.workspace = true
 voicaw-sound.workspace = true
 voicaw-video.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread"] }

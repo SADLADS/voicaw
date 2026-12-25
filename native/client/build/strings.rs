@@ -1,5 +1,6 @@
 //! Puts the app's text (client/src/i18n, shared with the React app) into the program as one
-//! sorted list per language, so finding a string needs no loading or parsing.
+//! sorted list per language, so finding a string needs no loading or parsing. What only this app
+//! says is in strings/.
 
 use std::{env, error::Error, fmt::Write, fs, path::Path};
 
@@ -33,6 +34,10 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
             println!("cargo:rerun-if-changed={}", path.display());
             flatten("", &serde_json::from_str(&fs::read_to_string(&path)?)?, &mut strings)?;
         }
+        // What only this app says.
+        let ours = format!("strings/{language}.json");
+        println!("cargo:rerun-if-changed={ours}");
+        flatten("", &serde_json::from_str(&fs::read_to_string(ours)?)?, &mut strings)?;
         strings.sort();
         let name = language.replace('-', "_").to_uppercase();
         writeln!(code, "static {name}: &[(&str, &str)] = &{strings:?};")?;

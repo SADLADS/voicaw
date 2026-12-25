@@ -1,0 +1,12 @@
+{
+  "native": {
+    "termsNeeded": "Tick the box to agree to the terms of use.",
+    "locked": {
+      "title": "Your keyring is locked",
+      "text": "This computer's keyring holds the key to your login and your messages here, and it didn't open. Unlock it, then try again.",
+      "afresh": "Or log in again without it. That forgets everything Voicaw keeps on this computer, including which contacts' keys you've checked. Your account and your messages stay.",
+      "logIn": "Log in again"
+    },
+    "noCertificates": "Voicaw can't make a secure connection: this computer has no certificates to check servers with. Install them (often a package called ca-certificates), then start Voicaw again."
+  }
+}

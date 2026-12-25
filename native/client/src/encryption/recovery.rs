@@ -13,6 +13,7 @@ const PROOF_PURPOSE: &str = "voicaw/recovery-auth/v1";
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const LENGTH: usize = 25;
 
+#[derive(Clone)]
 pub struct RecoveryCode(Zeroizing<String>);
 
 impl RecoveryCode {

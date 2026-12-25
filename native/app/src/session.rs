@@ -19,9 +19,12 @@ use voicaw_client::server::{Config, Ended, Live, News, Place, Presence, Server};
 use crate::connection::Connection;
 use crate::look::Looks;
 use crate::pages::Pages;
+use crate::toast::Toasts;
 
 /// Between asking how the account is, while there's no answer.
 const ASKS_AGAIN: Duration = Duration::from_secs(3);
+/// While somebody waits to be let in, in case the connection missed that they were.
+const PENDING_AGAIN: Duration = Duration::from_secs(60);
 /// The same for the server's config, twice as long each time up to the second.
 const CONFIG_AGAIN: (Duration, Duration) = (Duration::from_secs(2), Duration::from_secs(30));
 /// How long the server has to end a login that's over here already.
@@ -37,7 +40,7 @@ pub enum State {
     LoggedOut,
     LoggedIn(Account),
     /// The system has no way to talk to any server: it has no certificates.
-    NoNetwork,
+    NoCertificates,
 }
 
 /// There's one. To be observed.
@@ -178,7 +181,7 @@ impl Sessions {
             let server = making.await;
             let _ = this.update(cx, |this, cx| {
                 let Some(server) = server else {
-                    this.state = State::NoNetwork;
+                    this.state = State::NoCertificates;
                     return cx.notify();
                 };
                 Connection::of(cx).update(cx, |connection, cx| connection.follow(&server, cx));
@@ -203,12 +206,24 @@ impl Sessions {
         self.go_to(place, None, cx);
     }
 
-    /// Somebody's logged in, on the login page.
-    pub fn enter(&mut self, session: Session, cx: &mut Context<Self>) {
-        let Some(server) = &self.server else { return };
-        server.set_login(Some(session.login.clone()));
-        let (place, account) = (server.place().clone(), session.account.clone());
-        self.write(move |member| member.enter(place, session));
+    /// Somebody's logged in, on the login page, which may still have something to show them. Gives who.
+    pub fn keep(&mut self, session: Session) -> Account {
+        let account = session.account.clone();
+        if let Some(server) = &self.server {
+            server.set_login(Some(session.login.clone()));
+            let place = server.place().clone();
+            self.write(move |member| member.enter(place, session));
+        }
+        account
+    }
+
+    /// And on into the app.
+    pub fn enter(&mut self, account: Account, cx: &mut Context<Self>) {
+        // What was found out about them since they were kept.
+        if let Some(login) = self.server.as_ref().and_then(Server::login) {
+            let account = account.clone();
+            self.write(move |member| member.update(&login.session, account));
+        }
         self.entered(account, cx);
     }
 
@@ -218,7 +233,7 @@ impl Sessions {
         self.state = State::LoggedIn(account);
         let (live, mut news) = Live::start(&server, Presence::default());
         Connection::of(cx).update(cx, |connection, _| connection.set_live(Some(Rc::new(live))));
-        Pages::of(cx).update(cx, |pages, cx| pages.start(Route::Friends, cx));
+        self.open_pages(cx);
         let mut logins = server.logins();
         let asks = server.clone();
         self.of_login = vec![
@@ -244,6 +259,15 @@ impl Sessions {
             cx.spawn(async move |this, cx| ask_profile(&asks, this, cx).await),
         ];
         cx.notify();
+    }
+
+    /// Once nothing comes before the app any more.
+    fn open_pages(&self, cx: &mut Context<Self>) {
+        let State::LoggedIn(account) = &self.state else { return };
+        let pages = Pages::of(cx);
+        if account.has_accepted_terms && !account.is_pending && pages.read(cx).now().is_none() {
+            pages.update(cx, |pages, cx| pages.start(Route::Friends, cx));
+        }
     }
 
     fn heard(&mut self, news: News, cx: &mut Context<Self>) {
@@ -274,6 +298,7 @@ impl Sessions {
         if let (Some(login), account) = (login, now.clone()) {
             self.write(move |member| member.update(&login.session, account));
         }
+        self.open_pages(cx);
         cx.notify();
     }
 
@@ -306,6 +331,7 @@ impl Sessions {
         }
         self.ended = why;
         self.state = State::LoggedOut;
+        Toasts::of(cx).update(cx, |toasts, cx| toasts.clear(cx));
         Pages::of(cx).update(cx, |pages, cx| pages.clear(cx));
         cx.notify();
     }
@@ -331,8 +357,12 @@ async fn ask_profile(server: &Server, this: WeakEntity<Sessions>, cx: &mut Async
     loop {
         match account::profile(server).await {
             Ok(account) => {
+                let is_pending = account.is_pending;
                 let _ = this.update(cx, |this, cx| this.change_account(|now| *now = account, cx));
-                return;
+                if !is_pending {
+                    return;
+                }
+                cx.background_executor().timer(PENDING_AGAIN).await;
             }
             Err(failure) if failure.is_login_refused() => {
                 let _ = this.update(cx, |this, cx| this.left(None, cx));

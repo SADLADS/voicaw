@@ -211,15 +211,13 @@ only processes you started, by PID.
         have links), `Kind::Underlined` buttons. A field is the message box with `voicaw_client::editor::Field` set, so it has the
         same keys, input methods, selecting and screen reader support. A password shows dots, and isn't copied, undone, told to
         an input method or kept in memory (what the toolkit and the system keep of a key press can't be wiped).
-  - [ ] Who's logged in (`app/src/session.rs`): the kept login at the start, off the window's thread and after the first picture; the
+  - [x] Who's logged in (`app/src/session.rs`): the kept login at the start, off the window's thread and after the first picture; the
         profile, asked again while the server's silent; its config; every renewed login kept (`Server::logins`); logging
         out, also when told to by the server.
-  - [ ] Logging in, two-factor, a forgotten password, a recovery code shown and kept, signing up in every mode, another server.
-  - [ ] What comes before the app: the terms, waiting for approval, a locked keyring, the server not answering.
+  - [x] Logging in, two-factor, a forgotten password, a recovery code shown and kept, signing up in every mode, another server.
+  - [x] What comes before the app: the terms, waiting for approval, a locked keyring, the server not answering.
   - [ ] The lines at the top once logged in: no recovery code yet, wrong two-factor codes. (Allowing notifications: a
         browser's matter.)
-      When the keyring's locked: say so, and offer trying again or logging in afresh (`Device::start_again`), which also
-      forgets whose keys were compared: it has to say that.
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
       Scrolling by moving the mouse after a press of its middle button, as Chrome has on Windows (`scroll.rs`).
       Times as Settings has them (`utils/dateFormat.js`), also for an error's Details, which are `2026-12-25 17:11:02` so far.
@@ -615,3 +613,11 @@ only processes you started, by PID.
   the whole took as long (194 against 189 ms, 20 starts each), so it's not in. To be measured on a real graphics card (D5).
 - 2026-12-25: D2, what forms are made of. `compare/pieces.mjs forms` types, tabs, submits, copies, resizes and ticks; the pictures are
   within a pixel of today's in all six themes. `compare/box.mjs` still 336 of 336. Not tried: a screen reader on a password.
+- 2026-12-25: D2, who's logged in and the pages before the app: `client/src/member.rs` (what's kept, written in the order it
+  happened), `app/src/session.rs`, `app/src/front/`. There's no page for a server that doesn't answer: whoever was logged in
+  is again at once, as they were kept, and the strip says it. Texts only this app has are in `client/strings/`.
+  `compare/front.mjs` uses the real program against today's server (32 things: every way to sign up and in, suspended,
+  logged out elsewhere, the server gone, a locked keyring), with the pages beside today's in all six themes; build it with
+  `--features drive` first, `check.sh` leaves one without. Differs from today's: a missing field is named in words (a browser's
+  bubble there), the name has the keyboard at once. Titles are 3 % wider: the toolkit has no letter spacing.
+  Not tried: saving the code as a file (the system's own dialog), a login page kept while its window's closed to the tray.

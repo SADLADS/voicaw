@@ -27,6 +27,8 @@ pub enum Kind {
     Link,
     /// Under or beside a form: less than a button, and underlined.
     Underlined,
+    /// To a page on the web.
+    UnderlinedLink,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -91,7 +93,7 @@ impl Kind {
             },
             Self::Raised => raised(colours.fg),
             Self::Quiet => bare(colours.fg_muted, colour(colours.bg_hover), colours.fg),
-            Self::Link => bare(colours.link, none, colours.link),
+            Self::Link | Self::UnderlinedLink => bare(colours.link, none, colours.link),
             Self::Underlined => bare(colours.fg_muted, none, colours.fg),
         }
     }
@@ -110,6 +112,8 @@ pub struct Button {
     size: Size,
     icon: Option<&'static str>,
     is_disabled: bool,
+    is_tall: bool,
+    is_wide: bool,
     focus: Option<FocusHandle>,
     press: Option<Press>,
 }
@@ -124,6 +128,8 @@ impl Button {
             size: Size::default(),
             icon: None,
             is_disabled: false,
+            is_tall: false,
+            is_wide: false,
             focus: None,
             press: None,
         }
@@ -148,6 +154,18 @@ impl Button {
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
         self
+    }
+
+    /// As high as the fields of a form.
+    pub fn tall(mut self) -> Self {
+        self.is_tall = true;
+        self
+    }
+
+    /// As wide as the form, too.
+    pub fn wide(mut self) -> Self {
+        self.is_wide = true;
+        self.tall()
     }
 
     /// One of the caller's, to give it the keyboard. It has its own otherwise.
@@ -228,6 +246,8 @@ impl RenderOnce for Button {
             .flex_none()
             .flex()
             .items_center()
+            .when(self.is_tall, |it| it.min_h(px(42.)))
+            .when(self.is_wide, |it| it.w_full().justify_center())
             .gap(px(6.))
             .px(px(across - border))
             .py(px(down - border))
@@ -239,7 +259,7 @@ impl RenderOnce for Button {
             .when_some(size, |it, size| it.text_size(px(size)))
             .when_some(weight, |it, weight| it.font_weight(weight))
             .whitespace_nowrap()
-            .when(self.kind == Kind::Underlined, |it| it.underline())
+            .when(matches!(self.kind, Kind::Underlined | Kind::UnderlinedLink), |it| it.underline())
             .when(self.is_disabled, |it| it.opacity(0.65))
             .when_some(self.press.filter(|_| !self.is_disabled), |it, press| {
                 it.cursor_pointer()
