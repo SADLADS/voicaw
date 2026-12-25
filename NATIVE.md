@@ -598,3 +598,7 @@ only processes you started, by PID.
   its scrollbars until now (Playwright hides them); with them, `compare/box.mjs` still finds 336 of 336 the same. Not done:
   a middle click on the bar, and pressing the middle button to scroll by moving the mouse. A theme that's changed reaches
   the message box now. GitHub's run 51755933271 passed all the tests on Windows.
+- 2026-12-25: D1 measured: first picture 166 → about 190 ms, 121 → 136 MB. Looked into: the window was empty before. Opening it
+  still takes 130 ms of that (the software renderer here), our own code under 10; the first text and icons take 20, and drawing
+  anything at all the memory (one coloured box costs it too). Loading the fonts on another thread meanwhile was tried:
+  the whole took as long (194 against 189 ms, 20 starts each), so it's not in. To be measured on a real graphics card (D5).
