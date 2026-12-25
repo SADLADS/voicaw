@@ -3,7 +3,7 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{
-    App, AvailableSpace, Bounds, ContentMask, CursorStyle, Element, ElementId, Entity,
+    AnyElement, App, AvailableSpace, Bounds, ContentMask, CursorStyle, Element, ElementId, Entity,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, PathBuilder,
     Pixels, Point, Style, TextAlign, Window, fill, point, px, size,
 };
@@ -38,6 +38,9 @@ pub struct Selectable {
     pub shows: bool,
 }
 
+/// What lies over a stretch of text, as large as it is on a row: the first is given 0, those on more rows what comes after.
+pub type Over = Box<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
+
 /// Draws a paragraph.
 pub struct RichText {
     paragraph: Rc<Paragraph>,
@@ -45,6 +48,9 @@ pub struct RichText {
     misspelled: (Vec<Range<usize>>, Hsla),
     selected: Vec<Selected>,
     selectable: Option<Selectable>,
+    over: Vec<(Range<usize>, Over)>,
+    /// Once they're placed.
+    lying: Vec<AnyElement>,
     cursor: Option<Cursor>,
 }
 
@@ -58,6 +64,8 @@ impl RichText {
             misspelled,
             selected: Vec::new(),
             selectable: None,
+            over: Vec::new(),
+            lying: Vec::new(),
             cursor: None,
         }
     }
@@ -75,6 +83,11 @@ impl RichText {
 
     pub fn selectable(mut self, selectable: Option<Selectable>) -> Self {
         self.selectable = selectable;
+        self
+    }
+
+    pub fn over(mut self, over: Vec<(Range<usize>, Over)>) -> Self {
+        self.over = over;
         self
     }
 
@@ -218,6 +231,25 @@ impl Element for RichText {
                 rows = layout.rows.iter().map(of_row).collect();
             }
         }
+        for (range, over) in &self.over {
+            let mut places = Vec::new();
+            for row in &layout.rows {
+                let (start, end) = (range.start.max(row.range.start), range.end.min(row.range.end));
+                let (Some(from), Some(to)) = (row.x_at(start), row.x_at(end)) else { continue };
+                if start < end {
+                    let on_row = spans(&row.seen, from, to).into_iter();
+                    places.extend(on_row.map(|(left, right)| {
+                        let at = bounds.origin + point(left, row.top);
+                        Bounds::new(at, size(right - left, row.height))
+                    }));
+                }
+            }
+            for (index, place) in places.into_iter().enumerate() {
+                let mut over = over(index, window, cx);
+                over.prepaint_as_root(place.origin, place.size.into(), window, cx);
+                self.lying.push(over);
+            }
+        }
         (layout, rows)
     }
 
@@ -260,6 +292,9 @@ impl Element for RichText {
                     object.element.paint(window, cx);
                 }
             }
+        }
+        for over in &mut self.lying {
+            over.paint(window, cx);
         }
         if let Some(Cursor { spot, colour: Some(colour), .. }) = &self.cursor
             && let Some(bounds) = self.paragraph.cursor(*spot, cx)

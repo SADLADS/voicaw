@@ -43,6 +43,26 @@ def field():
     return None
 
 
+def shown():
+    desktop = Atspi.get_desktop(0)
+    for app in (desktop.get_child_at_index(at) for at in range(desktop.get_child_count())):
+        if app:
+            app.clear_cache()
+            yield from everything(app)
+
+
+def told():
+    """Everything that has a name, or that others are in."""
+    def of(node):
+        level = (node.get_attributes() or {}).get("level")
+        return [node.get_role_name() + (level or ""), node.get_name()]
+    return [of(node) for node in shown()]
+
+
+def named(name):
+    return next(node for node in shown() if node.get_name() == name and node.get_action_iface())
+
+
 def look(node):
     text = node.get_text_iface()
     length = Atspi.Text.get_character_count(text)
@@ -77,7 +97,11 @@ for line in sys.stdin:
     settle()
     try:
         node = field()
-        if command == "heard":
+        if command == "all":
+            answer = told()
+        elif command == "press":
+            answer = named(rest[0]).get_action_iface().do_action(0)
+        elif command == "heard":
             answer = heard[:]
             heard.clear()
         elif node is None:

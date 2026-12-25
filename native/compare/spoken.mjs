@@ -1,5 +1,5 @@
-// What a screen reader gets of the message box, over the accessibility bus as Orca does, in a session of its own:
-// node native/compare/spoken.mjs (after: cargo build --features drive --example box; needs at-spi2-core and its
+// What a screen reader gets of the message box and of a message, over the accessibility bus as Orca does, in a session of its own:
+// node native/compare/spoken.mjs (after: cargo build --features drive --example box --example formatted; needs at-spi2-core and its
 // Python binding, gir1.2-atspi-2.0)
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -110,6 +110,29 @@ try {
   box = await ask('look');
   same('an empty box', [box.text, box.caret], ['', 0]);
   same('what it asks for', box.attributes['placeholder-text'], 'Send a message to Ann Smith');
+
+  await app.close();
+  app = await startNative({
+    program: 'examples/formatted',
+    args: ['dark', '# Title\nHi <@7> <:cat:12>, see [this](https://x.y/) ||no **way**||\n1. one\n2. two\n- three\n> said\n```js\nlet a;\nb\n```'],
+    size: { width: 500, height: 400 },
+    env: { DBUS_SESSION_BUS_ADDRESS: address, XDG_RUNTIME_DIR: folder },
+  });
+  const all = () => ask('all');
+  await until('the message to be there', async () => { const now = await all(); if (now.error) throw new Error(now.error); return now.some(([, name]) => name === 'Title'); });
+  const told = await all();
+  same('a message', told.slice(told.findIndex(([, name]) => name === 'Title')), [
+    ['heading', 'Title'],
+    ['paragraph', 'Hi @Ann Smith :cat:, see this Spoiler, select to reveal'],
+    ['link', 'this'],
+    ['button', 'Spoiler, select to reveal'],
+    ['list', ''], ['list item', ''], ['paragraph', '1. one'], ['list item', ''], ['paragraph', '2. two'],
+    ['list', ''], ['list item', ''], ['paragraph', 'three'],
+    ['block quote', ''], ['paragraph', 'said'],
+    ['static', 'let a;\nb'], ['button', 'Copy code'],
+  ]);
+  await ask('press', 'this');
+  await until('the link', () => app.log().includes('https://x.y/'));
 } finally {
   await app?.close();
   for (const child of children.reverse()) child.kill();

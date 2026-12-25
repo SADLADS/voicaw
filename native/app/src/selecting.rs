@@ -89,7 +89,7 @@ pub fn key(event: &KeyDownEvent, window: &Window, cx: &mut App) -> bool {
             text.into_iter().for_each(|it| cx.write_to_clipboard(ClipboardItem::new_string(it)));
             is_any
         }
-        "a" if selection.read(cx).focus.is_focused(window) => {
+        "a" if selection.read(cx).focus.contains_focused(window, cx) => {
             let said = selection.read(cx).said.clone();
             let Some(all) = said.all(cx) else { return false };
             selection.update(cx, |this, cx| {
@@ -226,7 +226,8 @@ impl Selection {
         })
     }
 
-    fn pressed(this: &Entity<Self>, event: &MouseDownEvent, window: &mut Window, cx: &mut App) {
+    /// The left button on it. An element inside that takes the keyboard when it's pressed has to say so itself.
+    pub fn pressed(this: &Entity<Self>, event: &MouseDownEvent, window: &mut Window, cx: &mut App) {
         this.update(cx, |this, _| this.was_dragged = false);
         if !this.read(cx).is_on_text(event.position) {
             return;

@@ -43,6 +43,46 @@ async function use() {
   }
 }
 
+// Tab comes to each in turn, and Enter presses it.
+async function keys() {
+  const text = 'a [link **bold**](https://x.y/z) ||hidden\nstill|| <#5> <#9>\nhttps://app.voicaw.com/guild/1/5 https://app.voicaw.com/guild/1/6 https://app.voicaw.com/settings/privacy';
+  const app = await startNative({ program: 'examples/formatted', args: ['dark', text], size: { width: 620, height: 200 }, display: ':91' });
+  try {
+    const pressed = () => app.log().split('\n').filter((line) => line.startsWith('pressed'));
+    const [x, y] = await app.place('text');
+    const press = async (key, wanted) => {
+      const before = pressed().length;
+      await app.key(key);
+      await until(wanted, () => pressed().length === before + 1 && pressed().at(-1).includes(wanted));
+    };
+    // The keyboard starts at what was pressed last.
+    await app.click([x + 5, y + 12]);
+    await app.key('Tab');
+    await app.picture(join(out, 'keys-link.png'));
+    await press('Return', 'https://x.y/z');
+    await app.key('Tab');
+    await app.picture(join(out, 'keys-spoiler.png'));
+    await app.key('space');
+    await app.picture(join(out, 'keys-shown.png'));
+    await app.click([x + 5, y + 12]);
+    for (const wanted of ['Channel("5")', 'Channel("5")', 'Page("/guild/1/6")', 'Page("/settings/privacy")']) {
+      if (wanted === 'Channel("5")' && pressed().length === 1) await app.key('Tab');
+      await app.key('Tab');
+      await press('Return', wanted);
+    }
+    await press('ctrl+Return', 'address: "https://app.voicaw.com/settings/privacy"');
+    ok('Tab comes to links, spoilers and channels, and Enter presses them');
+    const count = pressed().length;
+    await app.click([x + 20, y + 60]);
+    await until('the mention', () => pressed().length === count + 1 && pressed().at(-1).includes('Channel("5")'));
+    await app.click([x + 20, y + 12], 2);
+    await until('the link outside', () => pressed().length === count + 2 && pressed().at(-1).includes('https://x.y/z'));
+    ok('a link to a channel is its mention, and the middle button opens a link');
+  } finally {
+    await app.close();
+  }
+}
+
 // A time that goes on counting does so by itself.
 async function counts() {
   const soon = Math.floor(Date.now() / 1000) + 49;
@@ -118,7 +158,7 @@ async function pictures() {
     rmSync(folder, { recursive: true });
   }
 }
-const ended = await Promise.allSettled([pictures(), use(), counts(), code()]);
+const ended = await Promise.allSettled([pictures(), use(), keys(), counts(), code()]);
 for (const { reason } of ended) if (reason) throw reason;
 console.log('all good');
 // Today's component left timers behind.

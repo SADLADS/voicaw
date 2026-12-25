@@ -35,7 +35,7 @@ pub fn lines(blocks: &[Made]) -> Vec<Line> {
 fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
     for (index, block) in blocks.iter().enumerate() {
         match block {
-            Made::Lines { rows, is_paragraph, .. } => {
+            Made::Lines { rows, heading, .. } => {
                 lines.extend(rows.iter().map(|row| Line {
                     paragraph: row.paragraph.clone(),
                     objects: row.objects_copied(),
@@ -43,8 +43,8 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
                     after: 1,
                 }));
                 let next = blocks.get(index + 1);
-                let is_followed = matches!(next, Some(Made::Lines { is_paragraph: true, .. }));
-                let is_apart = *is_paragraph && (!is_item || is_followed);
+                let is_followed = matches!(next, Some(Made::Lines { heading: None, .. }));
+                let is_apart = heading.is_none() && (!is_item || is_followed);
                 if let Some(last) = lines.last_mut().filter(|_| is_apart) {
                     last.after = 2;
                 }
@@ -76,7 +76,23 @@ fn hidden(row: &Words) -> Vec<Range<usize>> {
 }
 
 impl Line {
-    fn length(&self) -> usize {
+    /// What a screen reader says of it. `hidden`: what a spoiler that wasn't opened is called.
+    pub fn spoken(&self, range: Range<usize>, hidden: &str) -> String {
+        let mut text = String::new();
+        let mut at = range.start;
+        for spoiler in self.hidden.iter().filter(|it| it.start < range.end && it.end > range.start)
+        {
+            self.copy(at..spoiler.start, &mut text);
+            if at < spoiler.start || at == range.start {
+                text.push_str(hidden);
+            }
+            at = spoiler.end;
+        }
+        self.copy(at..range.end.max(at), &mut text);
+        text
+    }
+
+    pub fn length(&self) -> usize {
         self.paragraph.text().len()
     }
 

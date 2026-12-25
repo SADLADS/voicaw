@@ -2,6 +2,7 @@
 
 mod code;
 mod lines;
+mod stops;
 mod words;
 
 use std::collections::HashSet;
@@ -11,7 +12,7 @@ use std::slice::Iter;
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, MouseMoveEvent, Pixels,
-    Render, SharedString, Task, Window, div, prelude::*, px,
+    Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
@@ -73,8 +74,8 @@ enum Made {
     Lines {
         rows: Vec<Words>,
         margins: (f32, f32),
-        /// Not a heading.
-        is_paragraph: bool,
+        /// Its level, if it's one.
+        heading: Option<u8>,
     },
     /// An empty line between two blocks.
     Blank(Words),
@@ -184,12 +185,17 @@ impl MessageText {
         }
     }
 
-    fn press(&mut self, target: Target, cx: &mut Context<Self>) {
+    /// `is_outside`: a link is wanted in the browser, whatever it's to.
+    fn press(&mut self, target: Target, is_outside: bool, cx: &mut Context<Self>) {
         match target {
             Target::Hint(_) => {}
             Target::Spoiler(spoiler) => {
                 self.texts.shown.insert(spoiler);
                 self.changed(cx);
+            }
+            Target::Link(link) => {
+                let page = self.texts.known.own_page(&link.address).filter(|_| !is_outside);
+                cx.emit(Pressed(page.map_or(Target::Link(link), Target::Page)));
             }
             target => cx.emit(Pressed(target)),
         }
@@ -223,20 +229,28 @@ impl MessageText {
     ) -> AnyElement {
         let colours = cx.colours();
         match block {
-            Made::Lines { rows, .. } => {
-                let rows = rows.iter().map(|words| self.row(words, path, cx)).collect::<Vec<_>>();
+            Made::Lines { rows, heading, .. } => {
+                let rows = rows.iter().map(|words| self.row(words, *heading, path, window, cx));
+                let rows = rows.collect::<Vec<_>>();
                 div().children(rows).into_any_element()
             }
-            Made::Quote(inside) => self
-                .column(inside, path, window, cx)
-                .pl(px(12.))
-                .border_l(px(4.))
-                .border_color(colour(colours.border_light))
-                .into_any_element(),
+            Made::Quote(inside) => {
+                let id = ("quote", path.line);
+                self.column(inside, path, window, cx)
+                    .id(id)
+                    .role(Role::Blockquote)
+                    .pl(px(12.))
+                    .border_l(px(4.))
+                    .border_color(colour(colours.border_light))
+                    .into_any_element()
+            }
             Made::List { first, items } => {
                 self.list(*first, items, path, window, cx).into_any_element()
             }
-            Made::Blank(row) => self.row(row, path, cx),
+            Made::Blank(row) => {
+                path.line += 1;
+                row.draw(&self.texts, colours, cx).into_any_element()
+            }
             Made::Code(number, lines, behind) => {
                 let at = (path.line, path.lines_of);
                 path.line += lines.len();
@@ -252,13 +266,14 @@ impl MessageText {
         path: &mut Path<'_>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         const ROOM: f32 = 22.5;
         path.lists += usize::from(first.is_none());
         let depth = path.lists;
         let mut number = first.unwrap_or(0);
         let mut below: f32 = 0.;
-        let mut list = div().flex().flex_col().pl(px(ROOM));
+        let mut list =
+            div().id(("list", path.line)).role(Role::List).flex().flex_col().pl(px(ROOM));
         for (index, item) in items.iter().enumerate() {
             let marker = match first {
                 Some(_) => number_before(number),
@@ -268,24 +283,49 @@ impl MessageText {
             let top = item.first().map_or(0., |block| margins(block).0);
             let room = if index == 0 { 0. } else { below.max(top) };
             below = item.last().map_or(0., |block| margins(block).1);
+            let id = ("item", path.line);
+            path.number = first.map(|_| number.saturating_sub(1));
             let inside = self.column(item, path, window, cx).min_h(LINE_HEIGHT);
-            list =
-                list.child(div().pt(px(room)).child(div().relative().child(marker).child(inside)));
+            list = list.child(
+                div()
+                    .id(id)
+                    .role(Role::ListItem)
+                    .pt(px(room))
+                    .child(div().relative().child(marker).child(inside)),
+            );
         }
         path.lists -= usize::from(first.is_none());
         list
     }
 
-    fn row(&self, words: &Words, path: &mut Path<'_>, cx: &mut Context<Self>) -> AnyElement {
+    fn row(
+        &self,
+        words: &Words,
+        heading: Option<u8>,
+        path: &mut Path<'_>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let row = words.draw(&self.texts, cx.colours(), cx);
         let line = path.line;
         path.line += 1;
         let over = self.texts.over.clone();
         let is_pressed =
             matches!(over, Some(Target::Link(_) | Target::Spoiler(_) | Target::Channel(_)));
+        let number = path.number.take();
+        let spoken = window.is_a11y_active().then(|| path.lines_of.get(line)).flatten().map(|it| {
+            let text = it.spoken(0..it.length(), &cx.t("chat.message.spoiler"));
+            number.map_or_else(|| text.clone(), |number| format!("{number}. {text}"))
+        });
+        let stops = self.stops(line, words, path, cx);
         let row = self.line(line, path.lines_of, row, !is_pressed, cx);
+        let row = row.over(stops);
+        let told = div().id(("row", line)).when_some(spoken, |it, spoken| {
+            let it = it.role(heading.map_or(Role::Paragraph, |_| Role::Heading)).aria_label(spoken);
+            it.when_some(heading, |it, level| it.aria_level(level.into()))
+        });
         if words.targets.is_empty() {
-            return row.into_any_element();
+            return told.child(row).into_any_element();
         }
         let hint = match &over {
             Some(Target::Hint(hint)) => Some(hint.clone()),
@@ -299,10 +339,8 @@ impl MessageText {
             targets.iter().find(|(range, _)| range.contains(&at)).map(|(_, target)| target.clone())
         };
         let moved = Rc::new(under);
-        let clicked = moved.clone();
-        div()
-            .id(("row", line))
-            .when(is_pressed, |it| it.cursor_pointer())
+        let (clicked, elsewhere) = (moved.clone(), moved.clone());
+        told.when(is_pressed, |it| it.cursor_pointer())
             .when_some(hint, |it, hint| it.tooltip(tip(hint)))
             .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                 this.point_at(moved(event.position), cx);
@@ -317,7 +355,15 @@ impl MessageText {
                 let is_dragged =
                     this.selecting.as_ref().is_some_and(|(it, _)| it.read(cx).was_dragged());
                 if let Some(target) = clicked(event.position()).filter(|_| !is_dragged) {
-                    this.press(target, cx);
+                    this.press(target, held(event), cx);
+                }
+            }))
+            // The middle button opens a link outside.
+            .on_aux_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if let Some(link @ Target::Link(_)) =
+                    elsewhere(event.position()).filter(|_| event.is_middle_click())
+                {
+                    this.press(link, true, cx);
                 }
             }))
             .child(row)
@@ -330,8 +376,18 @@ struct Path<'a> {
     /// The next line's number, and all of them.
     line: usize,
     lines_of: &'a [Line],
+    /// The number of the item that starts with the next line.
+    number: Option<u32>,
+    /// What the last line ended with, to know if it goes on.
+    goes_on: Option<Target>,
     /// How many lists with bullets it's in.
     lists: usize,
+}
+
+/// Whether a key says that a link is wanted elsewhere.
+fn held(event: &ClickEvent) -> bool {
+    let held = event.modifiers();
+    held.control || held.shift || held.alt || held.platform
 }
 
 /// Above and below a block.
@@ -385,7 +441,7 @@ fn make(
     let made = blocks.iter().map(|block| match block {
         Block::Paragraph(line) => {
             let rows = rows(line, PLAIN, texts, colours);
-            Made::Lines { rows, margins: (0., 0.), is_paragraph: true }
+            Made::Lines { rows, margins: (0., 0.), heading: None }
         }
         Block::Blank => Made::Blank(rows(&Vec::new(), PLAIN, texts, colours).remove(0)),
         Block::Heading(level, line) => {
@@ -396,7 +452,7 @@ fn make(
             });
             let look = Look { size, line_height: (size * 1.3).round(), weight: FontWeight::BOLD };
             let rows = rows(line, look, texts, colours);
-            Made::Lines { rows, margins: (4., 2.), is_paragraph: false }
+            Made::Lines { rows, margins: (4., 2.), heading: Some(*level) }
         }
         Block::Quote(inside) => Made::Quote(make(inside, texts, codes, theme)),
         Block::List { first, items } => {
@@ -438,7 +494,8 @@ impl Render for MessageText {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let made = self.made(cx);
         let blocks = &made.blocks;
-        let mut path = Path { line: 0, lines_of: &made.lines, lists: 0 };
+        let mut path =
+            Path { line: 0, lines_of: &made.lines, number: None, goes_on: None, lists: 0 };
         let above = blocks.first().map_or(0., |block| margins(block).0);
         let below = blocks.last().map_or(0., |block| margins(block).1);
         self.column(blocks, &mut path, window, cx)

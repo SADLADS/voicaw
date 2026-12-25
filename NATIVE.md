@@ -228,7 +228,7 @@ only processes you started, by PID.
   - [x] Dates and times as Settings has them (`dateFormat.js`), and times in messages that go on counting ("in 7 hours").
   - [x] Code blocks: their colours (highlight.js's own rules, so that they're the same), copying, a bar to scroll sideways.
   - [x] Selecting text, over several messages too, and copying it.
-  - [ ] Tab to links and spoilers; what a screen reader reads.
+  - [x] Tab to links and spoilers; what a screen reader reads.
         A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
   - [ ] The list: only what's on screen is drawn; rows (picture, name, time, following ones), both displays, day lines;
         `Scrolled` for `ListState`, staying at the end, older ones loaded without a jump, what's kept shown first.
@@ -666,3 +666,9 @@ only processes you started, by PID.
   presses nothing. For the list: it implements `Said` (with names and times), and scrolls while the mouse is held past
   its edge (`is_selecting`). Unlike today: three clicks don't take the line's end along, a link that's dragged selects
   its text, and selected emoji aren't tinted.
+- 2026-12-25: D3, Tab and screen readers: `message_text/stops.rs` lays what Tab comes to over the text (`RichText::over`); one
+  that goes on over several rows or pieces is one stop. Lines, headings, lists, quotes and code are told to a screen reader,
+  a hidden spoiler only as one (`compare/spoken.mjs`, over the real accessibility bus). `Place::own_page` and `own_channel` know
+  the app's own links; `Pressed(Target::Page)` is for the list to open, `Target::Link` for the browser (Ctrl, Shift or the
+  middle button always). A ring goes round each row's part only on the line a spoiler starts on. For the list: `Known` has to
+  say which channel a link's to, only if they can see it.

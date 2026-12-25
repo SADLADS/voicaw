@@ -2640,7 +2640,7 @@ Verify: `npx vitest run src/utils/guildDisplay.test.js`
 | guildDisplay > finds the code in an invite link or a bare code | missing | unit |
 | guildDisplay > finds the guild and channel in a link to this site's or app.voicaw.com's channel | missing | unit |
 | guildDisplay > shares the server's address from an app whose own address only opens inside it | missing | unit |
-| guildDisplay > opens links to the app's own pages in place | missing | unit |
+| guildDisplay > opens links to the app's own pages in place | done | unit |
 | Its channels grouped for the sidebar: first those without a category, then each category with its channels, all in order. | missing | line 18 |
 | The channel a guild opens on: the last one viewed there (on this device) if it still exists, otherwise the first text channel (then the first list channel). | missing | line 32 |
 | Whether this is the web app in a browser, whose own address can be shared (not the desktop app's voicaw://app or the Android app's https://localhost, which only open inside them). | missing | line 58 |
@@ -7167,7 +7167,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click, keydown | span “Spoiler, select to reveal” | 85 | missing | unit |
+| click, keydown | span “Spoiler, select to reveal” | 85 | done | unit |
 | click, keydown | span `.mention` | 120 | missing | unit |
 | error | img `.emoji` | 168 | missing | unit |
 | click | a | 210 | missing | by hand |

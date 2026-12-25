@@ -44,6 +44,8 @@ pub enum Target {
     /// Hidden so far.
     Spoiler(u16),
     Channel(String),
+    /// A link to a page of the app itself: where in it.
+    Page(String),
     /// It only says something of itself.
     Hint(SharedString),
 }
@@ -108,7 +110,19 @@ pub fn rows(line: &Line, whole: Whole, texts: &Texts, colours: &Colours) -> Vec<
     let plain = Look { weight: whole.weight, ..Look::plain(whole.size, colour(colours.fg)) };
     let mut rows = Vec::new();
     let mut row = Row::default();
-    for Piece { what, style } in line {
+    for (index, Piece { what, style }) in line.iter().enumerate() {
+        // A link that's only its own address, to a channel they can see, is a mention of it.
+        let channel = style.link.as_ref().filter(|link| {
+            let is_it = |piece: Option<&Piece>| {
+                piece.and_then(|it| it.style.link.as_ref()).is_some_and(|it| Arc::ptr_eq(it, link))
+            };
+            let is_alone = !is_it(line.get(index + 1))
+                && !is_it(index.checked_sub(1).and_then(|before| line.get(before)));
+            is_alone && matches!(what, What::Text(text) if *text == link.address)
+        });
+        let channel = channel.and_then(|link| texts.known.linked_channel(&link.address));
+        let mention = channel.map(|id| (What::Channel(id), Style { link: None, ..style.clone() }));
+        let (what, style) = mention.as_ref().map_or((what, style), |(what, style)| (what, style));
         let look = look(style, plain, texts, colours);
         let hidden = style.spoiler.filter(|spoiler| !texts.shown.contains(spoiler));
         let mut done = |row: &mut Row| {

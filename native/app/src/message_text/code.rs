@@ -210,6 +210,8 @@ impl MessageText {
         div()
             .id(group)
             .group(format!("code-{number}"))
+            .role(Role::Code)
+            .aria_label(code.text.clone())
             .relative()
             .max_w(relative(0.9))
             .border_1()

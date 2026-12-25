@@ -20,6 +20,7 @@ use voicaw_app::{
 };
 use voicaw_client::{
     editor::Names,
+    server,
     theme::{Colour, Theme},
 };
 
@@ -54,6 +55,13 @@ impl Known for Someone {
     }
     fn is_my_role(&self, id: &str) -> bool {
         id == "4"
+    }
+    fn own_page(&self, link: &str) -> Option<String> {
+        server::Place::ours().own_page(link)
+    }
+    fn linked_channel(&self, link: &str) -> Option<String> {
+        let channel = server::Place::ours().own_channel(link)?;
+        (channel == ("1", "5")).then(|| "5".into())
     }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
@@ -94,7 +102,11 @@ impl Render for Shown {
             .bg(colour(cx.colours().bg_subtle))
             .font_family(FONT)
             .on_key_down(|event, window, cx| {
-                selecting::key(event, window, cx);
+                let is_done = selecting::key(event, window, cx);
+                // As the window's own frame does.
+                if !is_done && event.keystroke.key == "tab" {
+                    window.focus_next(cx);
+                }
             })
             .child(selectable(
                 &self.1,

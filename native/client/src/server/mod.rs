@@ -5,6 +5,7 @@ mod config;
 mod failure;
 mod live;
 mod login;
+mod own_links;
 mod reach;
 
 use std::sync::{Arc, LazyLock, OnceLock};

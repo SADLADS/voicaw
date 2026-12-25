@@ -21,7 +21,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::segment::{Directions, line_breaks};
 
 use crate::assets::{FONT, code_font};
-pub use drawing::{Cursor, RichText, Selectable, Selected};
+pub use drawing::{Cursor, Over, RichText, Selectable, Selected};
 use rows::Layout;
 use shape::{ObjectSize, Shape};
 
