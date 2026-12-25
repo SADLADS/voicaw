@@ -14,6 +14,7 @@ use gpui::{
 };
 use voicaw_pdf::Part;
 
+use crate::scroll::{self, Bar, Place, Reach, around};
 use crate::{bench, ui};
 pub use drawer::Drawer;
 use drawer::{Drawn, PATIENCE};
@@ -38,8 +39,8 @@ const BESIDE: f32 = 40.;
 const ABOVE: f32 = 5.;
 /// The window's pixels for a point.
 const REAL_SIZE: f32 = 96. / 72.;
-/// A wheel's notch is three lines, and moves a page as far as in a browser.
-const LINE: Pixels = px(100. / 3.);
+/// How much a line of a wheel's notch makes it bigger.
+const BIGGER: f32 = 1. / 6.;
 
 /// What a page (or a part of it) looks like.
 struct Picture {
@@ -56,6 +57,10 @@ pub struct PdfPages {
     seen: Area,
     /// More exact than `seen`, for slow scrolling.
     scrolled: (f64, f64),
+    /// The second of them, for the wheel and the bar.
+    place: Place,
+    /// Where that was the last time.
+    placed: Pixels,
     /// Where this is in the window.
     bounds: Bounds<Pixels>,
     /// At the size they're now.
@@ -90,6 +95,8 @@ impl PdfPages {
             density: 1.,
             seen: Area { left: 0, top: 0, width: 0, height: 0 },
             scrolled: (0., 0.),
+            place: Place::default(),
+            placed: px(0.),
             bounds: Bounds::default(),
             pictures: Vec::new(),
             old: Vec::new(),
@@ -203,8 +210,24 @@ impl PdfPages {
         let half = width as f64 / 2.;
         self.scrolled.0 = (self.scrolled.0 + half).clamp(-most, most) - half;
         self.scrolled.1 = self.scrolled.1.clamp(0., (self.layout.height - height).max(0) as f64);
+        let pixels = |length: f64| px((length / f64::from(self.density)) as f32);
+        self.place.set(Reach {
+            at: pixels(self.scrolled.1),
+            furthest: pixels((self.layout.height - height).max(0) as f64),
+            seen: pixels(height as f64),
+        });
+        self.placed = self.place.get().at;
         let (left, top) = (self.scrolled.0.round() as i64, self.scrolled.1.round() as i64);
         self.seen = Area { left, top, width, height };
+    }
+
+    /// The wheel or the bar moved it.
+    fn follow(&mut self) {
+        let by = self.place.get().at - self.placed;
+        if by != px(0.) {
+            self.scrolled.1 += f64::from(f32::from(by) * self.density);
+            self.stay_inside();
+        }
     }
 
     /// Asks for what's to be drawn, and forgets what's far away.
@@ -285,13 +308,12 @@ impl PdfPages {
     }
 
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let by = event.delta.pixel_delta(LINE);
+        let by = event.delta.pixel_delta(scroll::LINE);
         if event.modifiers.secondary(cx) {
-            let bigger = (f32::from(by.y) / 200.).exp();
+            let bigger = (by.y / scroll::LINE * BIGGER).exp();
             self.zoom_around(Zoom::Scale(self.scale() * bigger), event.position, cx);
         } else {
             self.scrolled.0 -= f64::from(f32::from(by.x) * self.density);
-            self.scrolled.1 -= f64::from(f32::from(by.y) * self.density);
             self.stay_inside();
             cx.notify();
         }
@@ -304,10 +326,10 @@ impl PdfPages {
 }
 
 impl Render for PdfPages {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (this, painted) = (cx.entity(), cx.entity());
-        div()
-            .size_full()
+        let pages = div()
+            .h_full()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scroll))
             .on_pinch(cx.listener(Self::pinch))
@@ -315,11 +337,15 @@ impl Render for PdfPages {
                 canvas(
                     move |bounds, window, cx| {
                         let density = window.scale_factor();
-                        this.update(cx, |this, cx| this.arrange(bounds, density, cx));
+                        this.update(cx, |this, cx| {
+                            this.follow();
+                            this.arrange(bounds, density, cx);
+                        });
                     },
                     move |_, (), window, cx| painted.read(cx).paint(window),
                 )
                 .size_full(),
-            )
+            );
+        around("pages", &self.place, Bar::Page, pages, window, cx).size_full()
     }
 }

@@ -23,6 +23,7 @@ struct Driven {
 }
 
 impl Render for Driven {
+    #[expect(clippy::disallowed_methods, reason = "only to see that the wheel arrives")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = Theme::default().colours();
         println!("state {} {} {:?}", self.clicks, self.right_clicks, self.typed);

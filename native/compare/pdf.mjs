@@ -66,9 +66,17 @@ await open(data('pages'), async ({ app, picture, is, drawn }) => {
   // Fits again when the window's smaller, still on the same page.
   await drawn(() => app.key('a'));
   await drawn(() => app.resize({ width: 700, height: 750 }));
-  await is('12 at 83');
+  // Beside the bar, as PDF.js has it: (700 - 10 - 40) of the window's pixels for 595 points.
+  await is('12 at 82');
   await app.resize({ width: 1100, height: 750 });
   await is('12 at 125');
+  // By the bar's handle: 32 long, at the top of the last page.
+  await drawn(() => app.drag([1095, 693], [1095, 5]));
+  await is('1 at 125');
+  await drawn(() => app.drag([1095, 40], [1095, 375]));
+  await is('6 at 125');
+  await drawn(() => app.wheel([500, 400], 9));
+  await is('7 at 125');
 });
 
 await open(data('stuck'), async ({ app, picture, drawn, is, sharp }) => {

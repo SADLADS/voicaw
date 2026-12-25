@@ -16,6 +16,7 @@ use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_SM, TEXT_MD, TEXT_SM
 use crate::assets::icon;
 use crate::look::Looks;
 use crate::named::Named;
+use crate::scroll::{Bar, scrolls};
 use crate::ui::{colour, ease_out, icon, lifted, text};
 
 /// How near the window's edges it comes.
@@ -428,8 +429,8 @@ impl Menu {
         is_sub: bool,
         entries: &[Entry],
         panel: &Panel,
-        window: &Window,
-        cx: &Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let colours = cx.colours();
         let rows = entries.iter().enumerate().map(|(row, entry)| match entry {
@@ -442,6 +443,7 @@ impl Menu {
                 .bg(colour(colours.border_dark))
                 .into_any_element(),
         });
+        let rows: Vec<_> = rows.collect();
         let bounds = panel.bounds.clone();
         let label = match &self.open {
             Some(open) if is_sub => match &self.entries[open.row] {
@@ -451,14 +453,9 @@ impl Menu {
             _ => self.label.clone(),
         };
         let room = window.viewport_size() - gpui::size(px(2. * MARGIN), px(2. * MARGIN));
-        let list = div()
-            .id(if is_sub { "sub-rows" } else { "rows" })
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll()
-            .track_scroll(&panel.scroll)
-            .children(rows);
+        let list = div().id("inside").flex().flex_col().children(rows);
+        let id = if is_sub { "sub-rows" } else { "rows" };
+        let list = scrolls(id, &panel.scroll, Bar::Page, list, window, cx);
         div()
             .id(if is_sub { "submenu" } else { "menu" })
             .named(if is_sub { "submenu" } else { "menu" })

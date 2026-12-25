@@ -76,6 +76,7 @@ def typing(env, text):
 
         try:
             time.sleep(2)
+            ask("find Voicaw")
             ask("size 629 300")
             for key in ("F5", "ctrl+End"):
                 ask(f"key {key}")

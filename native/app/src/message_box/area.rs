@@ -1,13 +1,14 @@
-//! What the message box's lines are in: it scrolls them, and takes the mouse and typed text.
+//! What the message box's lines are in: it draws them as far down as they're scrolled, and takes the mouse and typed text.
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Display, Edges, Element,
     ElementId, ElementInputHandler, Entity, GlobalElementId, Hitbox, HitboxBehavior,
     InspectorElementId, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Overflow, Pixels, ScrollEvent, Style, Window, point, px,
+    Overflow, Pixels, Style, Window, point, px,
 };
 
-use super::{MAX_HEIGHT, MessageBox, look::LINE_HEIGHT};
+use super::{MAX_HEIGHT, MessageBox};
+use crate::scroll::Reach;
 
 pub struct Area {
     pub message_box: Entity<MessageBox>,
@@ -32,7 +33,8 @@ impl Area {
         let height = bottom.map_or(px(0.), |bottom| bottom + PADDING - bounds.top());
         let furthest = (height - bounds.size.height).max(px(0.));
         self.message_box.update(cx, |this, cx| {
-            this.scrolled = this.scrolled.clamp(px(0.), furthest);
+            let seen = bounds.size.height;
+            this.place.set(Reach { furthest, seen, ..this.place.get() });
             if !std::mem::take(&mut this.reveal) {
                 return;
             }
@@ -40,8 +42,8 @@ impl Area {
             let Some(id) = lines.get(line) else { return };
             let top = window.layout_bounds(*id).top() - bounds.top() + cursor.top();
             let under = top + cursor.size.height + PADDING - bounds.size.height;
-            let shows = this.scrolled.max(under).min(top - PADDING);
-            this.scrolled = shows.clamp(px(0.), furthest);
+            let at = this.place.get().at.max(under).min(top - PADDING);
+            this.place.set(Reach { at, furthest, seen });
         });
     }
 }
@@ -89,7 +91,7 @@ impl Element for Area {
     ) -> Hitbox {
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         self.scroll(bounds, lines, window, cx);
-        let up = point(px(0.), -self.message_box.read(cx).scrolled);
+        let up = point(px(0.), -self.message_box.read(cx).place.get().at);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             window.with_element_offset(up, |window| {
                 for line in self.lines.iter_mut().chain(&mut self.placeholder) {
@@ -142,16 +144,6 @@ impl Element for Area {
         window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
             if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
                 this.update(cx, |this, _| this.selecting = None);
-            }
-        });
-        let (this, area) = (self.message_box.clone(), hitbox.clone());
-        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-            if phase == DispatchPhase::Bubble && area.should_handle_scroll(window) {
-                let by = event.delta.pixel_delta(LINE_HEIGHT).y;
-                this.update(cx, |this, cx| {
-                    this.scrolled -= by;
-                    cx.notify();
-                });
             }
         });
     }

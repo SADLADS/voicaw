@@ -58,6 +58,16 @@ pub fn start(kept: Keeping, cx: &mut App) {
     .detach();
 }
 
+/// For a program that only shows a part of the app: that theme, and nothing's kept.
+pub fn start_with(theme: Theme, cx: &mut App) {
+    let mut settings = Keeping::nowhere();
+    settings.change(|settings| {
+        settings.set_seasons(false, month());
+        settings.set_theme(theme.into());
+    });
+    start(settings, cx);
+}
+
 /// Before the app's gone.
 pub fn save(cx: &App) -> Task<()> {
     let saving = cx.global::<Look>().kept.saving().clone();

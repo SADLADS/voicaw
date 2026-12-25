@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    BoxShadow, Context, Div, Entity, Render, Role, Transformation, Window, div, img, pattern_slash,
-    prelude::*, px, rgb, size,
+    BoxShadow, Context, Div, Entity, Render, Role, ScrollHandle, Transformation, Window, div, img,
+    pattern_slash, prelude::*, px, rgb, size,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::theme::{DURATION_BASE, HEADER_HEIGHT, Theme};
@@ -14,6 +14,7 @@ use crate::button::{own_focus, ring};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pages::Pages;
+use crate::scroll::{Bar, scrolls};
 use crate::ui::{Moves, colour, ease, falls, icon, moving, tip};
 
 pub const WIDTH: f32 = 72.;
@@ -24,13 +25,14 @@ const POPS: Duration = Duration::from_millis(160);
 pub struct Rail {
     pages: Entity<Pages>,
     popped: Option<Instant>,
+    scroll: ScrollHandle,
 }
 
 impl Rail {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let pages = Pages::of(cx);
         cx.observe(&pages, |_, _, cx| cx.notify()).detach();
-        Self { pages, popped: None }
+        Self { pages, popped: None, scroll: ScrollHandle::new() }
     }
 
     /// It looks to the left where the server can't read what's written, and to the right everywhere else.
@@ -202,17 +204,13 @@ fn mark(
 
 impl Render for Rail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("rail")
+        let all = div().id("inside").flex().flex_col().child(self.bird(window, cx));
+        scrolls("rail", &self.scroll, Bar::Hidden, all, window, cx)
             .role(Role::Navigation)
             .aria_label(cx.t("app.sidebar.guilds"))
             .flex_none()
             .w(px(WIDTH))
             .h_full()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll()
             .bg(colour(cx.side_colours().bg_rail))
-            .child(self.bird(window, cx))
     }
 }

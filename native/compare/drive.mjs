@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const native = fileURLToPath(new URL('..', import.meta.url));
 export const SIZE = { width: 1100, height: 750 };
+/** For Chrome: Playwright leaves out its scrollbars otherwise. */
+export const BARS = { ignoreDefaultArgs: ['--hide-scrollbars'] };
 
 /** Waits until `check` gives something, or says what it was waiting for. */
 export async function until(what, check, ms = 10000) {

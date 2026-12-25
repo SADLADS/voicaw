@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyView, App, Context, DismissEvent, Div, Entity, EventEmitter,
-    FocusHandle, Focusable, KeyDownEvent, Render, Role, ScrollHandle, SharedString, Stateful,
-    Subscription, Task, Window, div, prelude::*, px, relative, rgba,
+    Animation, AnimationExt, AnyElement, AnyView, App, Context, DismissEvent, Div, Entity,
+    EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render, Role, ScrollHandle, SharedString,
+    Stateful, Subscription, Task, Window, div, prelude::*, px, relative, rgba,
 };
 use voicaw_client::theme::{DURATION_BASE, DURATION_SLOW};
 
@@ -16,6 +16,7 @@ use crate::button::{self, Button, Kind, Size};
 use crate::look::Looks;
 use crate::menu::Picked;
 use crate::named::Named;
+use crate::scroll::{Bar, scrolls};
 use crate::ui::{colour, ease_out, lifted, text, trouble};
 
 /// How near the window's edges it comes.
@@ -105,15 +106,14 @@ impl Dialog {
 }
 
 /// What's in a dialog, which scrolls if it's too much.
-pub fn body(scroll: &ScrollHandle) -> Stateful<Div> {
-    div()
-        .id("dialog-body")
-        .min_h_0()
-        .overflow_y_scroll()
-        .track_scroll(scroll)
-        .pt(px(8.))
-        .px(px(24.))
-        .pb(px(20.))
+pub fn body(
+    scroll: &ScrollHandle,
+    inside: impl IntoIterator<Item = AnyElement>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let content = div().id("inside").pt(px(8.)).px(px(24.)).pb(px(20.)).children(inside);
+    scrolls("dialog-body", scroll, Bar::Page, content, window, cx)
 }
 
 /// The buttons at the bottom of one.
@@ -284,7 +284,7 @@ impl Asking {
 }
 
 impl Render for Asking {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let message = div()
             .mb(px(16.))
             .text_color(colour(cx.colours().fg_muted))
@@ -301,16 +301,20 @@ impl Render for Asking {
             .disabled(self.doing.is_some())
             .focus(&self.confirm)
             .on_press(cx.listener(|asking, _, window, cx| asking.confirm(window, cx)));
+        let trouble = self.trouble.clone().map(|why| {
+            trouble(why, cx)
+                .mb(px(16.))
+                .text_color(colour(cx.colours().fg_muted))
+                .into_any_element()
+        });
+        let more = self.question.more.clone().map(IntoElement::into_any_element);
+        let inside = [Some(message.into_any_element()), more, trouble].into_iter().flatten();
         div()
             .track_focus(&self.focus)
             .min_h_0()
             .flex()
             .flex_col()
-            .child(body(&self.scroll).child(message).children(self.question.more.clone()).children(
-                self.trouble.clone().map(|why| {
-                    trouble(why, cx).mb(px(16.)).text_color(colour(cx.colours().fg_muted))
-                }),
-            ))
+            .child(body(&self.scroll, inside, window, cx))
             .child(actions(cx).child(cancel).child(confirm))
     }
 }

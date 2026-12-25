@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { launchChrome } from '../../e2e/helpers.mjs';
-import { sideBySide, startNative, until } from './drive.mjs';
+import { BARS, sideBySide, startNative, until } from './drive.mjs';
 
 const size = { width: 760, height: 480 };
 const [out = '.', ...themes] = process.argv.slice(2);
@@ -394,6 +394,71 @@ async function useLayout() {
   }
 }
 
+async function useScrolling() {
+  const app = await startNative({ program, args: ['dark', 'layout'], size, title: 'Friends', display: ':86' });
+  try {
+    /** How far down it is, once it's come to rest. */
+    const down = async (name, top) => top - (await settled(app, name))[1];
+    const is = async (name, top, wanted, about = 0) => {
+      const now = await down(name, top);
+      if (Math.abs(now - wanted) > about) throw new Error(`${name} is ${now} down, not ${wanted}`);
+    };
+    const [, top] = await settled(app, 'friends');
+    const places = [];
+    await app.wheel([150, 200], 1);
+    const ends = Date.now() + 260;
+    while (Date.now() < ends) { places.push(top - (await app.place('friends'))[1]); await new Promise((resolve) => setTimeout(resolve, 5)); }
+    const between = new Set(places.filter((at) => at > 0 && at < 120)).size;
+    if (between < 4) throw new Error(`It does not glide: ${places}`);
+    await is('friends', top, 120);
+    await app.wheel([150, 200], 3);
+    await is('friends', top, 480);
+    await app.wheel([150, 200], -40);
+    await is('friends', top, 0);
+    ok('the wheel glides, a notch as far as in Chrome, and stops at the ends');
+
+    // The list: 40 rows of 34 in what is left of the window; its bar is at its right.
+    const seen = size.height - 32 - 68;
+    const furthest = 40 * 34 - seen;
+    const bar = 72 + 260 - 5;
+    const way = seen - 24;
+    const long = way * seen / (40 * 34);
+    await app.drag([bar, 32 + 12 + 10], [bar, 32 + 12 + 10 + 50]);
+    await is('friends', top, 50 * furthest / (way - long), 1);
+    await app.drag([bar, 32 + 12 + 60], [bar, 700]);
+    await is('friends', top, furthest, 1);
+    await app.click([bar, 32 + 6]);
+    await is('friends', top, furthest - 40, 1);
+    await app.click([bar, 32 + 20]);
+    await is('friends', top, furthest - 40 - seen * .875, 1);
+    ok("the bar's handle is dragged, beside it goes a page, and its arrows a little");
+
+    await app.click('ask');
+    await app.place('confirm');
+    await app.wheel([150, 200], 3);
+    await is('friends', top, furthest - 40 - seen * .875, 1);
+    await app.key('Escape');
+    await app.gone('confirm');
+    ok('nothing scrolls behind a dialog');
+
+    await app.wheel([150, 200], -40);
+    await is('friends', top, 0);
+    await app.click('guild');
+    const [, longTop] = await settled(app, 'long');
+    await app.wheel([600, 200], 1);
+    await is('long', longTop, 120);
+    await is('friends', top, 0);
+    ok('only what is under the pointer scrolls');
+    for (const [key, wanted] of [['Down', 160], ['Next', 510], ['End', 3600], ['Prior', 3250], ['Up', 3210], ['Home', 0]]) {
+      await app.key(key);
+      await is('long', longTop, wanted, 1);
+    }
+    ok('the keyboard scrolls what it is in');
+  } finally {
+    await app.close();
+  }
+}
+
 // Bootstrap's in a layer under the others, as in bootstrap.css.
 const bootstrap = `<style>@layer bootstrap {${readFileSync(join(root, 'node_modules/bootstrap/dist/css/bootstrap.min.css'), 'utf8').replace(/^@charset[^;]*;/, '')}}</style>`;
 const styles = bootstrap + ['node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css', 'client/src/assets/css/christmas.css', 'client/src/assets/css/halloween.css']
@@ -418,12 +483,12 @@ const page = (theme) => `<!doctype html><html data-theme="${theme}" data-bs-them
         <div class="error-state-actions"><button class="error-state-button">${icon('rotate-right')}Try again</button><button class="error-state-link">Details</button></div></div></div></div>
     <div class="toast-stack"><div class="toast" style="animation:none;display:flex"><span class="toast-icon">${icon('triangle-exclamation')}</span><div class="toast-body"><div class="toast-title">Couldn't pin that message</div><div class="toast-text">Something went wrong on Voicaw's side. Try again in a moment. <span style="font-family:'Voicaw Twemoji'">😿</span></div></div><button class="toast-retry">Try again</button><button class="toast-close">×</button></div></div></div>
   <div id="layout" style="position:absolute;inset:32px 0 0;display:none;--vc-app-height:${size.height - 32}px"><div class="sidebar-wrapper"><div class="sidebar-columns"><div class="sidebar d-flex flex-column align-items-center" style="width:72px"><div class="nav-item active"><span class="dot"></span><a class="rail-bird"><span class="rail-logo"></span></a></div></div>
-    <div style="width:var(--vc-sidebar-width)">${['friends', 'direct', 'bot', 'guild'].map((name) => `<div style="height:34px;padding:0 16px">${name}</div>`).join('')}</div></div><div style="height:52px;margin:8px;border-radius:8px;background:var(--vc-bg-elevated)"></div></div>
+    <div style="width:var(--vc-sidebar-width);overflow-y:auto">${['friends', 'direct', 'bot', 'guild', ...Array.from({ length: 36 }, (_, n) => `row ${n}`)].map((name) => `<div style="height:34px;padding:0 16px">${name}</div>`).join('')}</div></div><div style="height:52px;margin:8px;border-radius:8px;background:var(--vc-bg-elevated)"></div></div>
     <div style="flex:1;background:var(--vc-bg-elevated)">Ask</div></div>`;
 
 async function look() {
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-pieces-'));
-  const browser = await launchChrome();
+  const browser = await launchChrome(BARS);
   try {
     const one = async (theme, at) => {
       const picture = (name, what = 'menu') => join(out, `${what}-${theme}-${name}.png`);
@@ -509,5 +574,5 @@ async function look() {
   }
 }
 
-const parts = { menus: useMenus, dialogs: useDialogs, errors: useErrors, layout: useLayout, look };
+const parts = { menus: useMenus, dialogs: useDialogs, errors: useErrors, layout: useLayout, scrolling: useScrolling, look };
 await all((process.env.PARTS?.split(' ') ?? Object.keys(parts)).map((part) => parts[part]()));

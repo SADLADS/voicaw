@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { SIZE, until } from './drive.mjs';
+import { BARS, SIZE, until } from './drive.mjs';
 
 process.env.E2E_WEB_PORT ??= '5287';
 process.env.E2E_API_PORT ??= '3287';
@@ -31,7 +31,7 @@ export async function startToday() {
     }, 60000);
     // Reads the ports when it's imported.
     const { launchChrome } = await import('../../e2e/helpers.mjs');
-    browser = await launchChrome();
+    browser = await launchChrome(BARS);
     // A page of the size the native window has, in a theme that stays (the app picks Halloween's or
     // Christmas's itself in their months).
     const open = async (theme = 'dark', size = SIZE) => {

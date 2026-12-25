@@ -69,6 +69,7 @@ fn main() -> ExitCode {
     let theme = Theme::ALL.into_iter().find(|t| Some(t.name()) == theme.as_deref());
     let theme = theme.unwrap_or_default();
     gpui_platform::application().run(move |cx: &mut App| {
+        voicaw_app::look::start_with(theme, cx);
         let pdf = fs::read(file).expect("the PDF");
         let (drawer, drawn) = Drawer::open(pdf, String::new()).expect("a PDF that opens");
         let options = WindowOptions {

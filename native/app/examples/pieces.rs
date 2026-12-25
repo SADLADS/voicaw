@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
-    MouseDownEvent, Render, Window, WindowOptions, div, point, prelude::*, px, size,
+    MouseDownEvent, Render, ScrollHandle, Window, WindowOptions, div, point, prelude::*, px, size,
 };
 use voicaw_app::{
     assets::{self, Assets, icon},
@@ -24,6 +24,7 @@ use voicaw_app::{
     menu::{self, Entry, Item},
     named::Named,
     pages::{self, Pages},
+    scroll::{Bar, scrolls},
     toast,
     ui::{colour, tip},
 };
@@ -31,7 +32,6 @@ use voicaw_client::{
     pages::Route,
     problem::Problem,
     server::{Live, Login, Place, Presence, Server},
-    settings::Keeping,
     theme::Theme,
 };
 
@@ -286,6 +286,7 @@ impl Render for Errors {
 struct Stand {
     focus: FocusHandle,
     route: Option<Route>,
+    scroll: ScrollHandle,
 }
 
 impl Focusable for Stand {
@@ -295,15 +296,21 @@ impl Focusable for Stand {
 }
 
 impl Render for Stand {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let row = |name: &'static str, route: Route| {
             let row = div().id(name).named(name).h(px(34.)).px(px(16.)).child(name);
             row.on_click(move |_, _, cx| pages::go(route.clone(), cx))
         };
-        let all = div().size_full().track_focus(&self.focus);
+        let is_long = matches!(self.route, Some(Route::Guild { .. }));
+        let all = div().size_full().when(!is_long, |it| it.track_focus(&self.focus));
         match &self.route {
             Some(route) => {
                 let said = format!("{route:?}");
+                let long = is_long.then(|| {
+                    let inside = div().id("inside").track_focus(&self.focus);
+                    let inside = inside.child(div().named("long").h(px(4000.)));
+                    scrolls("long", &self.scroll, Bar::Page, inside, window, cx).h(px(400.))
+                });
                 all.bg(colour(cx.colours().bg_elevated))
                     .on_key_down(move |key, _, _| {
                         println!("picked {} on {said}", key.keystroke.key)
@@ -314,18 +321,27 @@ impl Render for Stand {
                             dialog::ask(question, |_, _| gpui::Task::ready(Ok(())), window, cx);
                         },
                     ))
+                    .children(long)
             }
-            None => all
-                .child(row("friends", Route::Friends))
-                .child(row("direct", Route::Direct(2)))
-                .child(row("bot", Route::Bot(3)))
-                .child(row("guild", Route::Guild { guild: 7, channel: Some(9) })),
+            None => {
+                let many = (0..36).map(|n| div().h(px(34.)).px(px(16.)).child(format!("row {n}")));
+                let rows = div()
+                    .id("inside")
+                    .child(row("friends", Route::Friends))
+                    .child(row("direct", Route::Direct(2)))
+                    .child(row("bot", Route::Bot(3)))
+                    .child(row("guild", Route::Guild { guild: 7, channel: Some(9) }))
+                    .children(many);
+                all.child(scrolls("rows", &self.scroll, Bar::Side, rows, window, cx).size_full())
+            }
         }
     }
 }
 
 fn layout(cx: &mut App) -> Page {
-    let stand = |route, cx: &mut App| cx.new(|cx| Stand { focus: cx.focus_handle(), route });
+    let stand = |route, cx: &mut App| {
+        cx.new(|cx| Stand { focus: cx.focus_handle(), route, scroll: ScrollHandle::new() })
+    };
     let list = stand(None, cx);
     let foot = cx.new(|_| Foot);
     Pages::of(cx).update(cx, |pages, cx| pages.start(Route::Friends, cx));
@@ -350,12 +366,7 @@ fn main() {
     let theme = Theme::ALL.into_iter().find(|theme| theme.name() == wanted).unwrap_or_default();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
-        let mut settings = Keeping::nowhere();
-        settings.change(|settings| {
-            settings.set_seasons(false, (2026, 1));
-            settings.set_theme(theme.into());
-        });
-        look::start(settings, cx);
+        look::start_with(theme, cx);
         cx.set_reduce_motion(std::env::args().any(|arg| arg == "still"));
         let titlebar =
             Some(gpui::TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() });

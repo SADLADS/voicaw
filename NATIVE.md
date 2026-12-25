@@ -185,7 +185,7 @@ only processes you started, by PID.
       (the theme chosen, and October's and December's switching themselves on, `utils/theme.js`).
 
 ### D. The first usable app
-- [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
+- [x] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
   - [x] The theme and language of the whole window, from Settings and the system (`app/src/look.rs`: `cx.colours()`,
         `cx.t("...")`; a test finds every key in the code); its own title bar and edges (`title_bar.rs`, `frame.rs`).
         Back, forward and the page's title come with the layout, the inbox with D5's notifications.
@@ -203,13 +203,14 @@ only processes you started, by PID.
         guilds too), and which page is open (`pages.rs`: `pages::go(Route::Friends, cx)`, back, forward, the title).
         Whoever logs in calls `Pages::start`, whoever logs out `Pages::clear`. Pages that are closed are made again when
         they're gone back to, unless `shows` keeps them.
-  - [ ] One scrollbar, and how the wheel scrolls.
-      One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
-      whether a wheel's notch should glide everywhere, as in Chrome (it jumps now).
+  - [x] One scrollbar, and how the wheel scrolls (`app/src/scroll.rs`: `scrolls(id, &handle, Bar::Page, content, window, cx)`
+        for what the toolkit lays out, `around` for what draws itself, given a `Place`). A notch glides, as far and as long
+        as in Chrome. D3's list of messages needs `Scrolled` for GPUI's `ListState`.
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
       When the keyring's locked: say so, and offer trying again or logging in afresh (`Device::start_again`), which also
       forgets whose keys were compared: it has to say that.
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
+      Scrolling by moving the mouse after a press of its middle button, as Chrome has on Windows (`scroll.rs`).
       Times as Settings has them (`utils/dateFormat.js`), also for an error's Details, which are `2026-12-25 17:11:02` so far.
       `Chat::kept_page` has a chat at once, before the server's answered: show that first. `Chat::follow` keeps it, half
       a second after the last change. Each event is only heard once the one before it's been applied (`Chat::hear`).
@@ -590,3 +591,10 @@ only processes you started, by PID.
   stylesheets in all six themes: the bird, what it wears and the marks look the same, letters are up to a pixel lower.
   On purpose: the bird turns without perspective, a page isn't in the history twice in a row, and Tab reaches everything in
   the window. GitHub's run 51753168563 failed on a test that read sources with Windows' line ends; it's fixed.
+- 2026-12-25: D1, the scrollbar and the wheel, for dialogs, menus, the rail, the message box and PDFs. Chrome 158 was measured
+  first, in a window of its own: a notch is 120 px on Linux and 100 on Windows (as many lines as Windows is set to), gliding for
+  0.2 s, a second one going on at the speed of the first; the bar is 10 px. `compare/pieces.mjs`: the bar is pixel for pixel
+  today's, and is dragged, pressed beside, and moved with its arrows and the keyboard. The comparisons had Chrome without
+  its scrollbars until now (Playwright hides them); with them, `compare/box.mjs` still finds 336 of 336 the same. Not done:
+  a middle click on the bar, and pressing the middle button to scroll by moving the mouse. A theme that's changed reaches
+  the message box now. GitHub's run 51755933271 passed all the tests on Windows.

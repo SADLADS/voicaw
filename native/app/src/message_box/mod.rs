@@ -21,7 +21,9 @@ use voicaw_client::{
 };
 
 use crate::{
+    look::Looks,
     rich_text::{Cursor, Paragraph, RichText, Selected, Spot},
+    scroll::{Bar, Place, around},
     spelling::Spelling,
     ui::{colour, text},
 };
@@ -83,6 +85,7 @@ enum Unit {
 pub struct MessageBox {
     editor: Editor,
     around: Rc<dyn Around>,
+    /// The one its lines are made for.
     theme: Theme,
     placeholder: SharedString,
     lines: Vec<ShownLine>,
@@ -91,7 +94,8 @@ pub struct MessageBox {
     at_row_end: bool,
     /// Where up and down aim for, while only they're pressed.
     aim: Option<Pixels>,
-    scrolled: Pixels,
+    /// How far down it's scrolled.
+    place: Place,
     /// The cursor should be scrolled to.
     reveal: bool,
     selecting: Option<Selecting>,
@@ -117,7 +121,6 @@ impl MessageBox {
         max_length: Option<usize>,
         placeholder: SharedString,
         around: Rc<dyn Around>,
-        theme: Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -132,13 +135,13 @@ impl MessageBox {
         let mut this = Self {
             editor: Editor::with(message, max_length, &*around),
             around,
-            theme,
+            theme: cx.theme(),
             placeholder,
             lines: Vec::new(),
             focus,
             at_row_end: false,
             aim: None,
-            scrolled: px(0.),
+            place: Place::default(),
             reveal: true,
             selecting: None,
             cursor_shows: false,
@@ -161,13 +164,6 @@ impl MessageBox {
     pub fn edit(&mut self, window: &Window, cx: &mut Context<Self>, how: impl FnOnce(&mut Editor)) {
         how(&mut self.editor);
         self.changed(true, window, cx);
-    }
-
-    pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        self.theme = theme;
-        self.lines.clear();
-        self.show_lines();
-        cx.notify();
     }
 
     // ---- showing it
@@ -618,6 +614,11 @@ impl MessageBox {
 
 impl Render for MessageBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.theme != cx.theme() {
+            self.theme = cx.theme();
+            self.lines.clear();
+            self.show_lines();
+        }
         let colours = self.theme.colours();
         let selection = self.editor.selection().range();
         let (cursor_line, spot) = self.cursor_spot();
@@ -658,6 +659,7 @@ impl Render for MessageBox {
                 .into_any_element()
         });
         let this = cx.entity();
+        let area = div().child(area::Area { message_box: this.clone(), lines, placeholder });
         let spoken =
             window.is_a11y_active().then(|| spoken::Spoken::new(self, window.scale_factor()));
         div()
@@ -676,7 +678,7 @@ impl Render for MessageBox {
             .text_size(look::FONT_SIZE)
             .line_height(look::LINE_HEIGHT)
             .text_color(colour(colours.fg))
-            .child(area::Area { message_box: cx.entity(), lines, placeholder })
+            .child(around("lines", &self.place, Bar::Page, area, window, cx))
     }
 }
 

@@ -103,6 +103,7 @@ fn main() {
     let theme = theme.unwrap_or_default();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
+        voicaw_app::look::start_with(theme, cx);
         let spelling = Spelling::shared(cx);
         spelling.update(cx, |it, cx| it.set_language(Some(Language::British), cx));
         let options = WindowOptions {
@@ -112,7 +113,7 @@ fn main() {
         let page = move |window: &mut Window, cx: &mut App| {
             let made = |cx: &mut Context<MessageBox>| {
                 let placeholder = "Send a message to Ann Smith".into();
-                MessageBox::new("", None, placeholder, Rc::new(Someone), theme, window, cx)
+                MessageBox::new("", None, placeholder, Rc::new(Someone), window, cx)
             };
             let message_box = cx.new(made);
             let focus = message_box.read(cx).focus_handle(cx);

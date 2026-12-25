@@ -1,1 +1,5 @@
 allow-unwrap-in-tests = true
+disallowed-methods = [
+    { path = "gpui::StatefulInteractiveElement::overflow_y_scroll", reason = "it jumps and has no bar: voicaw_app::scroll has both" },
+    { path = "gpui::StatefulInteractiveElement::overflow_scroll", reason = "it jumps and has no bar: voicaw_app::scroll has both" },
+]
