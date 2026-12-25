@@ -1,6 +1,7 @@
 //! Talking to the server: which one, asking it things, and what can go wrong.
 
 mod address;
+mod config;
 mod failure;
 mod live;
 mod login;
@@ -18,6 +19,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 
 pub use address::{NotFound, Place};
+pub use config::{Config, SignUps};
 pub use failure::{Failure, Kind};
 pub use live::{Ended, Live, News, Presence};
 pub use login::Login;

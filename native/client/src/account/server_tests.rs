@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::account::{self, AuthenticatorSecret, LogIn, Session, SignUp, Trouble};
 use crate::encryption::RecoveryCode;
-use crate::server::{Kind, Login, NotFound, Place};
+use crate::server::{Config, Kind, Login, NotFound, Place};
 use crate::throwaway::Throwaway;
 
 const PASSWORD: &str = "correct horse Zoë 🐴";
@@ -42,8 +42,10 @@ fn a_new_account_and_its_passwords() {
     assert_eq!(session.account.username, "nadia");
     assert!(session.account.has_recovery_code && session.account.has_accepted_terms);
     server.set_login(Some(session.login.clone()));
-    let profile: Value = block_on(server.get("profile").send()).unwrap();
-    assert_eq!(profile["id"], session.account.id);
+    assert_eq!(block_on(account::profile(&server)).unwrap(), session.account);
+    block_on(account::accept_terms(&server, &terms)).unwrap();
+    let config: Config = block_on(server.get("config").send()).unwrap();
+    assert_eq!(config.terms_version.as_ref(), Some(&terms));
     assert!(matches!(sign_up(new("nadia", PASSWORD, Some(&terms))), Err(Trouble::Server(_))));
     assert_eq!(throwaway.todays_keys("nadia", PASSWORD), published(&session));
 

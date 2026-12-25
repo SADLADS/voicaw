@@ -11,6 +11,7 @@ use crate::server::{Login, Place};
 const PURPOSE: &str = "voicaw/device-session/v1";
 
 /// Somebody's login and keys, and the server they're of.
+#[derive(Clone)]
 pub struct Kept {
     pub place: Place,
     pub session: Session,

@@ -17,7 +17,7 @@ use crate::server::{Failure, Login, Server, heavy};
 pub const SHORTEST_PASSWORD: usize = 10;
 
 /// Somebody who's logged in.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Account {
     pub id: i64,
     pub username: String,
@@ -30,6 +30,7 @@ pub struct Account {
 }
 
 /// All that's to be kept on this device: the keys first, then the login.
+#[derive(Clone)]
 pub struct Session {
     pub account: Account,
     pub login: Login,
@@ -154,11 +155,18 @@ impl From<PublicKeys> for Published {
 
 /// What a finished login, sign-up or recovery answers.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Answer {
+    token: String,
+    #[serde(flatten)]
+    profile: Profile,
+}
+
+/// An account, as the server has it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Profile {
     id: i64,
     username: String,
-    token: String,
     #[serde(default)]
     has_recovery_code: bool,
     #[serde(default)]
@@ -173,20 +181,37 @@ fn yes() -> bool {
     true
 }
 
+impl From<Profile> for Account {
+    fn from(profile: Profile) -> Self {
+        Self {
+            id: profile.id,
+            username: profile.username,
+            has_recovery_code: profile.has_recovery_code,
+            is_pending: profile.pending,
+            has_accepted_terms: profile.terms_accepted,
+            two_factor_failures: profile.two_factor_failures,
+        }
+    }
+}
+
+/// How whoever's logged in is now.
+pub async fn profile(server: &Server) -> Result<Account, Failure> {
+    server.get("profile").send::<Profile>().await.map(Account::from)
+}
+
+/// They've accepted that version of the terms of use.
+pub async fn accept_terms(server: &Server, version: &str) -> Result<(), Failure> {
+    server.post("terms/accept", &json!({ "version": version })).done().await
+}
+
 impl Answer {
     fn session(self, keys: Backup) -> Result<Session> {
-        let login = Login::read(&Zeroizing::new(self.token)).filter(|login| login.user == self.id);
+        let login =
+            Login::read(&Zeroizing::new(self.token)).filter(|login| login.user == self.profile.id);
         Ok(Session {
             login: login.ok_or(Trouble::LoginFailed)?,
             keys,
-            account: Account {
-                id: self.id,
-                username: self.username,
-                has_recovery_code: self.has_recovery_code,
-                is_pending: self.pending,
-                has_accepted_terms: self.terms_accepted,
-                two_factor_failures: self.two_factor_failures,
-            },
+            account: self.profile.into(),
         })
     }
 }

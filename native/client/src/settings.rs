@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::device::files;
 use crate::i18n::Language;
+use crate::server;
 use crate::theme::{Theme, ThemeChoice};
 
 pub(crate) const FILE: &str = "settings.json";
@@ -37,6 +38,9 @@ pub struct Settings {
     /// Of the list beside the rail. None: as wide as it is until somebody drags its edge.
     #[serde(deserialize_with = "or_usual")]
     pub list_width: Option<f32>,
+    /// The addresses of the server chosen on the login screen. None: Voicaw's own.
+    #[serde(deserialize_with = "or_usual")]
+    server: Option<(String, String)>,
     /// Of a newer version of the app: they're left as they are.
     #[serde(flatten)]
     others: Map<String, Value>,
@@ -120,6 +124,19 @@ struct Season {
 }
 
 impl Settings {
+    /// Which server somebody logs in to.
+    pub fn server(&self) -> server::Place {
+        let chosen = self.server.as_ref();
+        chosen
+            .and_then(|(api, socket)| server::Place::new(api, socket))
+            .unwrap_or_else(server::Place::ours)
+    }
+
+    pub fn set_server(&mut self, place: &server::Place) {
+        let addresses = || (place.api().to_string(), place.socket().to_string());
+        self.server = (!place.is_ours()).then(addresses);
+    }
+
     pub fn theme(&self) -> ThemeChoice {
         self.theme
     }
