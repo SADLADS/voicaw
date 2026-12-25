@@ -514,8 +514,6 @@ pub const HAS: [(&str, u32); 7] = {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use serde_json::Value;
 
     use super::*;
@@ -574,10 +572,13 @@ mod tests {
     }
 
     /// `cargo test --release -p voicaw-client how_long -- --ignored --nocapture`; `compare/search.mjs` is today's app's.
+    #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "it measures"]
     #[expect(clippy::print_stderr)]
     fn how_long_a_long_history_takes() {
+        use std::time::Instant;
+
         let folder = std::env::temp_dir().join(format!("voicaw-search-{}", std::process::id()));
         let device = Arc::new(Device::open(&folder, &crate::device::Keyring::None).unwrap());
         let search = Search::new(&device, &Place::ours(), 1, true);

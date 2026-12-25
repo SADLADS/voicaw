@@ -553,3 +553,7 @@ only processes you started, by PID.
 - 2026-12-25: D1, menus and tooltips. `compare/pieces.mjs` uses them with a mouse and a keyboard (submenus, one that fails,
   a corner of the window, a click elsewhere) and puts them beside the same drawn by Chrome with today's stylesheets, in
   each theme: the same places and heights, only letters' edges differ. The window's text has today's line height (1.5).
+- 2026-12-25: The checks. `check.sh` runs its parts side by side and the built tests three at a time: 50 seconds, with the
+  same 139 tests. `check-windows.sh` compiles the tests as well now (not the app's, which need the call library): GitHub's
+  run 51697449887 failed on one that only compiled on Linux. A test's server whose port was taken by another test, which
+  failed one full run, tries another.

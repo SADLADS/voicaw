@@ -29,9 +29,9 @@ impl Drop for Throwaway {
     }
 }
 
-/// Once it answers.
-fn run(port: u16, files: u16) -> Child {
-    let process = Command::new("node")
+/// Once it answers. None if it ended: something else had taken a port.
+fn run(port: u16, files: u16) -> Option<Child> {
+    let mut process = Command::new("node")
         .arg("e2e/start-api.mjs")
         .current_dir(ROOT)
         .env("NODE_NO_WARNINGS", "1")
@@ -42,10 +42,13 @@ fn run(port: u16, files: u16) -> Child {
         .unwrap();
     let since = Instant::now();
     while block_on(server(port).get("config").done()).is_err() {
+        if process.try_wait().unwrap().is_some() {
+            return None;
+        }
         assert!(since.elapsed() < Duration::from_secs(30), "the server doesn't start");
         sleep(Duration::from_millis(50));
     }
-    process
+    Some(process)
 }
 
 /// A device where nobody's logged in.
@@ -57,10 +60,13 @@ fn server(port: u16) -> Server {
 
 impl Throwaway {
     pub(crate) fn start() -> Self {
-        // Two at once, so they're different.
-        let free = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
-        let [port, files] = free.map(|taken| taken.local_addr().unwrap().port());
-        Self { process: run(port, files), port, files }
+        let try_one = || {
+            // Two at once, so they're different. Another test may take one before the server does.
+            let free = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
+            let [port, files] = free.map(|taken| taken.local_addr().unwrap().port());
+            Some(Self { process: run(port, files)?, port, files })
+        };
+        (0..10).find_map(|_| try_one()).expect("a server")
     }
 
     pub(crate) fn stop(&mut self) {
@@ -71,7 +77,7 @@ impl Throwaway {
     /// In the same place, but knowing nobody.
     pub(crate) fn start_again(&mut self) {
         self.stop();
-        self.process = run(self.port, self.files);
+        self.process = run(self.port, self.files).expect("its ports are its own");
     }
 
     pub(crate) fn address(&self) -> String {

@@ -4,7 +4,11 @@
 # Without voicaw-call, whose library is only made for Microsoft's compiler: GitHub's too.
 #   check-windows.sh [other cargo command, such as: build --release -p voicaw-sound --example room]
 set -euo pipefail
-[ $# -gt 0 ] || set -- clippy --workspace --exclude voicaw-call --locked -- -D warnings
+if [ $# -eq 0 ]; then
+  # The tests too, but the app's, which need voicaw-call.
+  "$0" clippy --workspace --exclude voicaw-call --exclude voicaw-app --all-targets --locked -- -D warnings
+  set -- clippy -p voicaw-app --locked -- -D warnings
+fi
 # The target goes before what's for clippy itself.
 command=$1
 shift

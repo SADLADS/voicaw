@@ -133,11 +133,11 @@ async function look() {
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-pieces-'));
   const browser = await launchChrome();
   try {
-    for (const theme of themes) {
+    const one = async (theme, at) => {
       const picture = (name) => join(out, `menu-${theme}-${name}.png`);
-      writeFileSync(join(folder, 'page.html'), page(theme));
+      writeFileSync(join(folder, `${theme}.html`), page(theme));
       const today = await browser.newPage({ viewport: size });
-      await today.goto(`file://${folder}/page.html`);
+      await today.goto(`file://${folder}/${theme}.html`);
       await today.evaluate(async () => {
         const row = document.querySelector('.open').getBoundingClientRect();
         document.querySelector('#sub').style.cssText = `left:${row.right + 10}px;top:${row.top - 6}px`;
@@ -147,7 +147,7 @@ async function look() {
       await today.hover('#sub button:nth-child(3)');
       await today.screenshot({ path: picture('today') });
       await today.close();
-      const app = await startNative({ program, args: [theme], size });
+      const app = await startNative({ program, args: [theme], size, display: `:${91 + at}` });
       try {
         await app.click([300, 100], 3);
         const [x, y] = await settled(app, 'menu');
@@ -159,12 +159,13 @@ async function look() {
         await app.close();
       }
       console.log(`${picture('both')}: ${sideBySide(picture('native'), picture('today'), picture('both')).toFixed(1)}% differs`);
-    }
+    };
+    // Three at a time.
+    for (let from = 0; from < themes.length; from += 3) await Promise.all(themes.slice(from, from + 3).map(one));
   } finally {
     await browser.close();
     rmSync(folder, { recursive: true });
   }
 }
 
-await use();
-await look();
+await Promise.all([use(), look()]);
