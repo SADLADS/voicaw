@@ -4,12 +4,14 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::device::files;
+use crate::i18n::Language;
 use crate::theme::{Theme, ThemeChoice};
 
 pub(crate) const FILE: &str = "settings.json";
@@ -26,9 +28,25 @@ pub struct Settings {
     season: Option<Season>,
     #[serde(deserialize_with = "or_usual")]
     pub privacy: Privacy,
+    /// None: the system's.
+    #[serde(deserialize_with = "or_usual")]
+    pub language: Option<Language>,
+    /// None until there's been one.
+    #[serde(deserialize_with = "or_usual")]
+    pub window: Option<Place>,
     /// Of a newer version of the app: they're left as they are.
     #[serde(flatten)]
     others: Map<String, Value>,
+}
+
+/// Where the window was. If it was as big as its screen, where it was before that.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub is_maximised: bool,
 }
 
 /// Settings -> Privacy. Each is as convenient as it can be until somebody chooses otherwise
@@ -161,8 +179,14 @@ impl Settings {
 
 /// Where they're kept.
 pub struct Keeping {
+    now: Settings,
+    saving: Arc<Saving>,
+}
+
+/// What's still to be written down. It's the same one after each change, so that the last one's always what stays.
+pub struct Saving {
     file: PathBuf,
-    kept: Settings,
+    changed: Mutex<Option<Settings>>,
 }
 
 impl Keeping {
@@ -170,26 +194,51 @@ impl Keeping {
     pub fn open(folder: &Path) -> Self {
         let file = folder.join(FILE);
         let read = files::read(&file).ok().flatten();
-        let kept = read.and_then(|json| serde_json::from_slice(&json).ok()).unwrap_or_default();
-        Self { file, kept }
+        let now = read.and_then(|json| serde_json::from_slice(&json).ok()).unwrap_or_default();
+        Self { now, saving: Arc::new(Saving { file, changed: Mutex::default() }) }
+    }
+
+    /// Without anywhere to keep them.
+    pub fn nowhere() -> Self {
+        Self::open(Path::new(""))
     }
 
     pub fn get(&self) -> &Settings {
-        &self.kept
+        &self.now
     }
 
-    /// Whether anything's different now. It is even if it can't be written down.
-    pub fn change(&mut self, change: impl FnOnce(&mut Settings)) -> io::Result<bool> {
-        let before = self.kept.clone();
-        change(&mut self.kept);
-        if self.kept == before {
-            return Ok(false);
-        }
-        if let Some(folder) = self.file.parent() {
-            files::own_folder(folder)?;
-        }
-        files::write(&self.file, &serde_json::to_vec_pretty(&self.kept)?)?;
-        Ok(true)
+    /// None if nothing's different. Otherwise it is from now on, and is to be saved, on another thread.
+    pub fn change(&mut self, change: impl FnOnce(&mut Settings)) -> Option<Arc<Saving>> {
+        let before = self.now.clone();
+        change(&mut self.now);
+        (self.now != before).then(|| {
+            *self.saving.waiting() = Some(self.now.clone());
+            self.saving.clone()
+        })
+    }
+
+    pub fn saving(&self) -> &Arc<Saving> {
+        &self.saving
+    }
+}
+
+impl Saving {
+    fn waiting(&self) -> MutexGuard<'_, Option<Settings>> {
+        self.changed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Writes down what's changed since the last time, if anything has. Waits for the disk.
+    pub fn save(&self) -> io::Result<()> {
+        // Written by one at a time, and what's changed meanwhile by the next.
+        static WRITING: Mutex<()> = Mutex::new(());
+        let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(changed) = self.waiting().take() else { return Ok(()) };
+        let Some(folder) = self.file.parent().filter(|folder| !folder.as_os_str().is_empty())
+        else {
+            return Ok(());
+        };
+        files::own_folder(folder)?;
+        files::write(&self.file, &serde_json::to_vec_pretty(&changed)?)
     }
 }
 
@@ -229,9 +278,20 @@ mod tests {
     fn they_are_kept() {
         let folder = std::env::temp_dir().join(format!("voicaw-settings-{}", std::process::id()));
         let mut keeping = Keeping::open(&folder);
-        assert!(!keeping.change(|_| {}).unwrap() && !folder.exists());
-        assert!(keeping.change(|settings| settings.privacy.typing = false).unwrap());
-        assert!(!Keeping::open(&folder).get().privacy.typing);
+        assert!(keeping.change(|_| {}).is_none());
+        keeping.saving().save().unwrap();
+        assert!(!folder.exists());
+        let first = keeping.change(|settings| settings.privacy.typing = false).unwrap();
+        let second = keeping.change(|settings| settings.language = Some(Language::Thai)).unwrap();
+        // Whichever comes first writes both.
+        second.save().unwrap();
+        let kept = Keeping::open(&folder);
+        assert!(!kept.get().privacy.typing && kept.get().language == Some(Language::Thai));
+        fs::remove_file(folder.join(FILE)).unwrap();
+        first.save().unwrap();
+        assert!(!folder.join(FILE).exists());
+        let mut nowhere = Keeping::nowhere();
+        nowhere.change(|settings| settings.privacy.typing = false).unwrap().save().unwrap();
         fs::write(folder.join("settings.json"), "{ broken").unwrap();
         assert_eq!(Keeping::open(&folder).get(), &Settings::default());
         fs::remove_dir_all(&folder).unwrap();

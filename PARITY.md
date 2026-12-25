@@ -1630,7 +1630,7 @@ Verify: `npx vitest run src/utils/appUpdate.test.js`
 
 **partial** · 205 lines · The theme, per device (localStorage 'theme': 'light', 'familiar' (Ol' Familiar, Discord's Ash colours), 'halloween', 'christmas', 'slack' (Slack's colours), 'system', or nothing for dark, the default).
 
-Native: `client/src/theme.rs` has every theme's colours and sizes and which one a choice means; saving the choice, following the system live and the seasonal switch aren't there yet.
+Native: `client/src/theme.rs` has every theme's colours and sizes and which one a choice means, `client/src/settings.rs` keeps the choice and has October's and December's themes, and `app/src/look.rs` puts them on the window and follows the system. Choosing one in Settings isn't there yet.
 
 Needs: `utils/android.js`
 
@@ -1644,33 +1644,33 @@ Verify: `npx vitest run src/utils/theme.test.js src/utils/themeTokens.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| theme > is dark by default | missing | unit |
+| theme > is dark by default | done | unit |
 | theme > switches at once and is kept in localStorage only | missing | unit |
 | theme > has Ol’ Familiar: its own colours, dark underneath for Bootstrap | missing | unit |
 | theme > has Halloween: its own colours, dark underneath for Bootstrap | missing | unit |
-| theme > reads the saved choice on start, ignoring anything unknown | missing | unit |
+| theme > reads the saved choice on start, ignoring anything unknown | done | unit |
 | theme > follows the system live when set to match it | missing | unit |
-| theme > ignores system changes when a theme is chosen | missing | unit |
+| theme > ignores system changes when a theme is chosen | done | unit |
 | theme > follows a change made in another tab | missing | unit |
 | theme > has Christmas: its own colours, dark underneath for Bootstrap | missing | unit |
-| seasonal themes > switches to Christmas in December and back on 1 January | missing | unit |
-| seasonal themes > switches when the app is first opened later in the month, and survives a restart | missing | unit |
-| seasonal themes > keeps a theme chosen after the switch, and doesn’t switch again that month | missing | unit |
-| seasonal themes > keeps Christmas after the month if it was chosen again by hand | missing | unit |
-| seasonal themes > leaves a theme already chosen for the season alone afterwards | missing | unit |
-| seasonal themes > does Halloween in October, and comes back each year | missing | unit |
-| seasonal themes > goes from Halloween straight to Christmas when November was skipped | missing | unit |
-| seasonal themes > can be turned off: nothing switches, and turning off puts the usual theme back | missing | unit |
-| seasonal themes > turning them off leaves a theme chosen since the switch | missing | unit |
-| themes > every theme has a block of its own | missing | unit |
-| themes > every theme sets every colour token | missing | unit |
-| themes > a theme's part (Slack's side) only sets colour tokens | missing | unit |
+| seasonal themes > switches to Christmas in December and back on 1 January | done | unit |
+| seasonal themes > switches when the app is first opened later in the month, and survives a restart | done | unit |
+| seasonal themes > keeps a theme chosen after the switch, and doesn’t switch again that month | done | unit |
+| seasonal themes > keeps Christmas after the month if it was chosen again by hand | done | unit |
+| seasonal themes > leaves a theme already chosen for the season alone afterwards | done | unit |
+| seasonal themes > does Halloween in October, and comes back each year | done | unit |
+| seasonal themes > goes from Halloween straight to Christmas when November was skipped | done | unit |
+| seasonal themes > can be turned off: nothing switches, and turning off puts the usual theme back | done | unit |
+| seasonal themes > turning them off leaves a theme chosen since the switch | done | unit |
+| themes > every theme has a block of its own | done | unit |
+| themes > every theme sets every colour token | done | unit |
+| themes > a theme's part (Slack's side) only sets colour tokens | done | unit |
 | Puts the theme on the page (at startup, on every change, and when the system's changes). | missing | line 65 |
 | The Android app: its status and navigation bars' background and icons. | missing | line 72 |
-| The theme chosen in Settings: kept, even over a seasonal one. | missing | line 106 |
-| Turning them off while a seasonal theme they put on is showing puts back the one before; turning them on in October or December switches at once. | missing | line 121 |
-| Switches to the season's theme, or back from the last one when its month is over. | missing | line 140 |
-| Already on it (chosen in Settings): nothing to put back afterwards. | missing | line 152 |
+| The theme chosen in Settings: kept, even over a seasonal one. | done | line 106 |
+| Turning them off while a seasonal theme they put on is showing puts back the one before; turning them on in October or December switches at once. | done | line 121 |
+| Switches to the season's theme, or back from the last one when its month is over. | done | line 140 |
+| Already on it (chosen in Settings): nothing to put back afterwards. | done | line 152 |
 
 ### `i18n/worker.js`
 
@@ -5521,7 +5521,7 @@ Verify: no test of its own; through `src/components/DesktopTitleBar.test.jsx`; o
 
 ### `components/DesktopTitleBar.jsx`
 
-**missing** · 73 lines · The desktop app's title bar (the window has none of its own: electron/main.js), on every page: back and forward (the browser's, as the mouse's side buttons), the page's title with its guild's icon, the inbox once logged in and, but on macOS (whose own buttons sit at its left), minimise, maximise and close.
+**partial** · 73 lines · The desktop app's title bar (the window has none of its own: electron/main.js), on every page: back and forward (the browser's, as the mouse's side buttons), the page's title with its guild's icon, the inbox once logged in and, but on macOS (whose own buttons sit at its left), minimise, maximise and close.
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `hooks/usePageTitle.js`, `components/Inbox.jsx`, `hooks/useDesktopWindow.js`
 
@@ -5531,14 +5531,14 @@ Verify: `npx vitest run src/components/DesktopTitleBar.test.jsx`; `node e2e/titl
 |---|---|---|---|---|
 | click | button “Back” | 35 | missing | titlebar.mjs |
 | click | button “Forward” | 39 | missing | titlebar.mjs |
-| click | button “Minimise” | 52 | missing | unit |
-| click | button `.title-bar-window-button` | 56 | missing | by hand |
-| click | button “Close” | 63 | missing | unit |
+| click | button “Minimise” | 52 | done | unit |
+| click | button `.title-bar-window-button` | 56 | done | by hand |
+| click | button “Close” | 63 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | DesktopTitleBar > shows the page's title, with its guild's icon in a guild, and leaves room for itself | missing | unit |
-| DesktopTitleBar > works the window: minimise, maximise (restore once maximised), close | missing | unit |
+| DesktopTitleBar > works the window: minimise, maximise (restore once maximised), close | done | unit |
 | DesktopTitleBar > has no inbox before logging in | missing | unit |
 | DesktopTitleBar > the inbox lists what notified you, worded as notifications, and opens one | missing | unit |
 | DesktopTitleBar > says so when the inbox is empty | missing | unit |

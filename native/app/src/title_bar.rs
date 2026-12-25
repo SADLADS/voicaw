@@ -1,0 +1,171 @@
+//! The window's own title bar (`DesktopTitleBar.jsx`): the page's title, and minimise, maximise and close. The rest of it
+//! moves the window.
+
+use gpui::{
+    App, Context, Decorations, FontWeight, MouseButton, Render, Role, SharedString, Stateful,
+    Window, WindowControlArea, div, prelude::*, px,
+};
+use voicaw_client::theme::{RADIUS_SM, TEXT_SM};
+
+use crate::assets::icon;
+use crate::look::Looks;
+use crate::named::Named;
+use crate::shell::{NAME, Shell};
+use crate::ui::{colour, icon, text};
+
+pub const HEIGHT: f32 = 32.;
+
+pub struct TitleBar {
+    title: SharedString,
+    /// Pressed, but not moved yet: a click moves nothing.
+    is_pressed: bool,
+}
+
+impl TitleBar {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe_window_activation(window, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_bounds(window, |_, _, cx| cx.notify()).detach();
+        Self { title: NAME.into(), is_pressed: false }
+    }
+
+    /// Also what the system calls the window. Never who a chat's with: it's seen in the taskbar and by whoever a
+    /// screen's shared with.
+    pub fn set_title(&mut self, title: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if self.title != title {
+            window.set_window_title(&title);
+            self.title = title;
+            cx.notify();
+        }
+    }
+
+    fn window_buttons(window: &Window, cx: &Context<Self>) -> impl IntoElement {
+        let is_big = window.is_maximized() || window.is_fullscreen();
+        let maximise = if is_big {
+            (cx.t("app.titleBar.restore"), icon::WINDOW_RESTORE)
+        } else {
+            (cx.t("app.titleBar.maximise"), icon::WINDOW_MAXIMISE)
+        };
+        let controls = window.window_controls();
+        div()
+            .flex()
+            .h_full()
+            .when(controls.minimize, |all| {
+                let words = (cx.t("app.titleBar.minimise"), icon::WINDOW_MINIMISE);
+                let button =
+                    button("minimise", words, WindowControlArea::Min, cx).named("minimise");
+                all.child(on_press(button, |window, _| window.minimize_window()))
+            })
+            .when(controls.maximize, |all| {
+                let button =
+                    button("maximise", maximise, WindowControlArea::Max, cx).named("maximise");
+                all.child(on_press(button, |window, _| {
+                    if window.is_fullscreen() {
+                        window.toggle_fullscreen()
+                    } else {
+                        window.zoom_window()
+                    }
+                }))
+            })
+            .child({
+                let words = (cx.t("app.titleBar.close"), icon::WINDOW_CLOSE);
+                let button = button("close", words, WindowControlArea::Close, cx).named("close");
+                on_press(button, Shell::close)
+            })
+    }
+}
+
+fn button(
+    id: &'static str,
+    (label, path): (SharedString, &'static str),
+    area: WindowControlArea,
+    cx: &Context<TitleBar>,
+) -> Stateful<gpui::Div> {
+    let colours = cx.side_colours();
+    let (behind, front) = match area {
+        WindowControlArea::Close => (colours.danger, colours.on_accent),
+        _ => (colours.bg_hover, colours.fg),
+    };
+    div()
+        .id(id)
+        .group(id)
+        .role(Role::Button)
+        .aria_label(label)
+        // Under the pointer it's this, not the bar that moves the window.
+        .occlude()
+        .window_control_area(area)
+        .w(px(44.))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .hover(|button| button.bg(colour(behind)))
+        .child(
+            icon(path)
+                .size(px(12.))
+                .text_color(colour(colours.fg_muted))
+                .group_hover(id, |icon| icon.text_color(colour(front))),
+        )
+}
+
+/// Windows presses these three itself, by their areas, and shows its layouts over the second.
+fn on_press(
+    button: Stateful<gpui::Div>,
+    press: impl Fn(&mut Window, &mut App) + 'static,
+) -> Stateful<gpui::Div> {
+    if cfg!(windows) { button } else { button.on_click(move |_, window, cx| press(window, cx)) }
+}
+
+impl Render for TitleBar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colours = cx.side_colours();
+        // Where a system insists on its own title bar, that one has the buttons.
+        let has_buttons =
+            cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
+        let side = || div().flex_1().min_w_0().h_full().flex().items_center();
+        div()
+            .id("title-bar")
+            .named("title-bar")
+            .window_control_area(WindowControlArea::Drag)
+            .flex_none()
+            .h(px(HEIGHT))
+            .w_full()
+            .flex()
+            .items_center()
+            .bg(colour(colours.bg_rail))
+            .text_size(px(TEXT_SM))
+            .on_mouse_down(MouseButton::Left, cx.listener(|bar, _, _, _| bar.is_pressed = true))
+            .on_mouse_up(MouseButton::Left, cx.listener(|bar, _, _, _| bar.is_pressed = false))
+            .on_mouse_down_out(cx.listener(|bar, _, _, _| bar.is_pressed = false))
+            .on_mouse_move(cx.listener(|bar, moved: &gpui::MouseMoveEvent, window, _| {
+                if std::mem::take(&mut bar.is_pressed) && moved.dragging() {
+                    window.start_window_move();
+                }
+            }))
+            .when(!cfg!(windows), |bar| {
+                bar.on_click(|click, window, _| {
+                    if click.click_count() == 2 {
+                        window.zoom_window();
+                    }
+                })
+                .on_mouse_down(MouseButton::Right, |press, window, _| {
+                    window.show_window_menu(press.position);
+                })
+            })
+            .child(side())
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .rounded(px(RADIUS_SM))
+                    .text_color(colour(colours.fg))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(!window.is_window_active(), |title| title.opacity(0.6))
+                    .child(text(self.title.clone())),
+            )
+            .child(
+                side()
+                    .justify_end()
+                    .when(has_buttons, |side| side.child(Self::window_buttons(window, cx))),
+            )
+    }
+}

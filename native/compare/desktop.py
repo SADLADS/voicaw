@@ -3,7 +3,7 @@
   docker build -t voicaw-native-desktop native/compare/desktop
   cargo build -p voicaw-desktop --example desktop && cargo build -p voicaw-app
   compare/desktop.py <folder for the pictures>"""
-import os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 from pathlib import Path
 
 INSIDE = 'VOICAW_INSIDE'
@@ -253,6 +253,80 @@ def shell():
     app.wait(5)
 
 
+def size():
+    return [int(number) for number in re.findall(r'(?:Width|Height):\s+(\d+)', ask('xwininfo', '-id', window()))]
+
+
+def drag(start, end, follows):
+    """From one place to another, waiting on the way until the window manager has taken it over: a window that's moved is
+    as far behind from then on. `follows`: whether it has."""
+    ask('xdotool', 'mousemove', *map(str, start), 'mousedown', '1')
+    way = [b - a for a, b in zip(start, end)]
+    first = [a + (b > 0) * 4 - (b < 0) * 4 for a, b in zip(start, way)]
+    ask('xdotool', 'mousemove', *map(str, first))
+    time.sleep(1.5)
+    ask('xdotool', 'mousemove', *[str(a + b) for a, b in zip(first, way)])
+    if follows:
+        until('  it follows', follows)
+    else:
+        time.sleep(1)
+    ask('xdotool', 'mouseup', '1')
+
+
+def title_bar():
+    """Ours, in the place of the window manager's."""
+    settings = Path.home() / '.local/share/voicaw/settings.json'
+    start = lambda: subprocess.Popen(['/voicaw'])
+    ask('xdotool', 'mousemove', '5', '5')
+    maximised = lambda: 'MAXIMIZED_VERT' in ask('xprop', '-id', window() or 'none', '_NET_WM_STATE')
+    settings.unlink(missing_ok=True)
+    app = start()
+    until('it opens for the first time', window)
+    ask('xdotool', 'windowsize', window(), '600', '400')
+    ask('xdotool', 'windowmove', window(), '100', '100')
+    until('where it was put', lambda: place() == [100, 100] and size() == [600, 400])
+    if ask('xprop', '-id', window(), '_NET_FRAME_EXTENTS').split('= ')[-1].strip() != '0, 0, 0, 0':
+        sys.exit('FAIL it has a frame of the window manager too')
+    drag((250, 116), (330, 176), lambda: place() == [180, 160])
+    until('its title bar moves it', lambda: place() == [180, 160])
+    drag((250, 300), (330, 360), None)
+    if place() != [180, 160]:
+        sys.exit('FAIL the page moves it too')
+    drag((779, 400), (829, 400), lambda: size() == [654, 400])
+    until('its right edge makes it wider', lambda: size() == [654, 400] and place() == [180, 160])
+    drag((181, 161), (161, 141), lambda: size() == [678, 424])
+    until('its corner makes it bigger', lambda: size() == [678, 424] and place() == [156, 136])
+    ask('xdotool', 'mousemove', '300', '152', 'click', '--repeat', '2', '--delay', '60', '1')
+    until('a double click maximises it', maximised)
+    time.sleep(.5)
+    look('maximised')
+    ask('xdotool', 'mousemove', str(WIDTH - 66), '16', 'click', '1')
+    until('and its button makes it as it was', lambda: not maximised() and size() == [678, 424])
+    button = lambda from_right: ask('xdotool', 'mousemove', str(place()[0] + size()[0] - from_right), str(place()[1] + 16), 'click', '1')
+    button(110)
+    until('minimises', lambda: not window())
+    start().wait(5)
+    until('comes back', window)
+    button(22)
+    until('closes', lambda: not window())
+    app.terminate()
+    app.wait(5)
+    app = start()
+    until('opens where it was, started again', lambda: window() and size() == [678, 424] and place() == [156, 136])
+    app.terminate()
+    app.wait(5)
+    kept = json.loads(settings.read_text())
+    for theme, language in [('dark', 'en-GB'), ('light', 'ru'), ('familiar', 'ja'), ('halloween', 'th'), ('christmas', None), ('slack', None)]:
+        settings.write_text(json.dumps({**kept, 'theme': theme, 'language': language, 'seasons_are_off': True}))
+        app = start()
+        until(f'opens in {theme}', window)
+        ask('xdotool', 'mousemove', '808', '156')
+        time.sleep(1)
+        look(f'theme-{theme}')
+        app.terminate()
+        app.wait(5)
+
+
 def inside():
     os.environ.update(DISPLAY=':1', XDG_RUNTIME_DIR='/tmp')
     start = lambda *command: subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -272,6 +346,10 @@ def inside():
     app.tell('')
     app.process.wait(5)
     shell()
+    # With a compositor, as most have: without one the app gets the window manager's title bar.
+    start('xfwm4', '--replace', '--compositor=on')
+    time.sleep(2)
+    title_bar()
     print('All fine.')
 
 

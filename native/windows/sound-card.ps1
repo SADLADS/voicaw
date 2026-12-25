@@ -20,14 +20,22 @@ $store.Open('ReadWrite')
 $store.Add((Get-AuthenticodeSignature "$driver/Scream.sys").SignerCertificate)
 $store.Close()
 # It was signed until July 2023, without saying when: Windows would ask about that too, and nobody's there to answer.
-$now = Get-Date
-$clock = [Diagnostics.Stopwatch]::StartNew()
-Set-Date '2023-07-04' | Out-Null
-try {
-  $install = Start-Process "$folder/Install/helpers/devcon-x64.exe" -ArgumentList 'install', "$driver/Scream.inf", '*Scream' -PassThru -NoNewWindow
-  $null = $install.Handle
-  if (-not $install.WaitForExit(60000)) { throw 'Windows is asking something' }
-} finally { Set-Date ($now + $clock.Elapsed) | Out-Null }
+# Whatever sets the clock right meanwhile brings the question back, so those wait, and it's tried again.
+Stop-Service w32time, vmictimesync -Force -ErrorAction SilentlyContinue
+foreach ($try in 1..3) {
+  $now = Get-Date
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  Set-Date '2023-07-04' | Out-Null
+  try {
+    $install = Start-Process "$folder/Install/helpers/devcon-x64.exe" -ArgumentList 'install', "$driver/Scream.inf", '*Scream' -PassThru -NoNewWindow
+    $null = $install.Handle
+    $done = $install.WaitForExit(30000)
+  } finally { Set-Date ($now + $clock.Elapsed) | Out-Null }
+  if ($done) { break }
+  "Try ${try}: Windows is asking something"
+  $install.Kill()
+}
+if (-not $done) { throw 'Windows is asking something' }
 if ($install.ExitCode -ne 0) { throw "devcon ended with $($install.ExitCode)" }
 Start-Service Audiosrv
 foreach ($i in 1..50) {

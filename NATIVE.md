@@ -186,9 +186,14 @@ only processes you started, by PID.
 
 ### D. The first usable app
 - [ ] D1 The window: title bar, sidebar, menus, dialogs, toasts, errors, tooltips (phase 5).
-      `Settings` (`client/src/settings.rs`) has the theme: read it before the window's made, and call `check_season` at the
-      start, each hour and when the window comes forward.
-      With the first text on screen: a check that every key the code asks for exists.
+  - [x] The theme and language of the whole window, from Settings and the system (`app/src/look.rs`: `cx.colours()`,
+        `cx.t("...")`; a test finds every key in the code); its own title bar and edges (`title_bar.rs`, `frame.rs`).
+        Back, forward and the page's title come with the layout, the inbox with D5's notifications.
+  - [ ] Menus with submenus, and tooltips.
+  - [ ] Dialogs, and asking before something's done.
+  - [ ] Toasts, errors in a pane, a list and a form, and the strip when the server can't be reached.
+  - [ ] The layout: rail, the column beside it and its resizing, the page; going back and forward.
+  - [ ] One scrollbar, and how the wheel scrolls.
       One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
       whether a wheel's notch should glide everywhere, as in Chrome (it jumps now).
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
@@ -538,3 +543,9 @@ only processes you started, by PID.
   themes: a setting that can't be read, or a newer version's, doesn't take the others with it.
 - 2026-12-25: B7 done. GitHub's Windows run 51692023498 passed: the message box is read through UI Automation, the overlay
   stays over a window that fills the screen, and the call test passes with its servers started one after the other.
+- 2026-12-25: D1, the window's look and title bar. The theme, language and the window's place are read from Settings
+  before the first picture, and saved without the window waiting for the disk. The bar moves the window, a double click
+  maximises it, its edges and corners resize it, and it opens where it was, also after a restart: `compare/desktop.py`,
+  with a compositor. Without one (X11) GPUI leaves the window manager's own title bar, so ours has no buttons then.
+  Looked at in all six themes. GitHub's run 51694463797 (C6) stopped before any test, as Windows asked about the pretend
+  sound card: the clock services wait now while it's installed, and it's tried three times.

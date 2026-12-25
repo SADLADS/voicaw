@@ -3,14 +3,20 @@
 
 use std::fmt::Display;
 
+use serde::{Deserialize, Serialize};
+
 include!(concat!(env!("OUT_DIR"), "/strings.rs"));
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub enum Language {
     #[default]
+    #[serde(rename = "en-GB")]
     English,
+    #[serde(rename = "ru")]
     Russian,
+    #[serde(rename = "ja")]
     Japanese,
+    #[serde(rename = "th")]
     Thai,
 }
 
@@ -92,6 +98,11 @@ impl Language {
     /// The string as written, in British English if this language doesn't have it.
     fn written(self, key: &str, count: Option<u64>) -> Option<&'static str> {
         self.lookup(key, count).or_else(|| Self::English.lookup(key, count))
+    }
+
+    /// A string with nothing to fill in. None if there's none.
+    pub fn plain(self, key: &str) -> Option<&'static str> {
+        self.written(key, None)
     }
 
     /// A key nobody has shows as itself.

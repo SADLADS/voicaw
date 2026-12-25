@@ -6,20 +6,23 @@ use std::path::PathBuf;
 
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{
-    AnyWindowHandle, App, Bounds, Context, Entity, Global, Render, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, prelude::*, px, size,
+    AnyView, AnyWindowHandle, App, Bounds, Context, Entity, Global, TitlebarOptions, Window,
+    WindowBounds, WindowDecorations, WindowOptions, point, prelude::*, px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use voicaw_client::settings::Place;
 use voicaw_desktop::only::Only;
 use voicaw_desktop::tray::{Asked, SystemWindow, Tray, Unread, Words};
 
 use crate::bench;
+use crate::frame::Frame;
+use crate::look::{self, Looks};
 
 /// Given when it's started with the computer.
 pub const HIDDEN: &str = "--hidden";
 /// What the system knows it by: its .desktop file on Linux, its AppUserModelID on Windows.
 const ID: &str = if cfg!(windows) { "com.voicaw.app" } else { "voicaw" };
-const NAME: &str = "Voicaw";
+pub const NAME: &str = "Voicaw";
 
 /// Where the app keeps what's its own on this computer. None without a home.
 pub fn folder() -> Option<PathBuf> {
@@ -38,12 +41,10 @@ fn in_gaming_mode() -> bool {
             || env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()))
 }
 
-pub struct Shell<V> {
+pub struct Shell {
     /// It stays as it is while there's no window.
-    page: Entity<V>,
+    page: AnyView,
     window: Seen,
-    /// Where the last window was.
-    place: Option<WindowBounds>,
     tray: Option<Tray>,
     close_to_tray: bool,
     _only: Option<Only>,
@@ -55,13 +56,13 @@ enum Seen {
     Open(AnyWindowHandle),
 }
 
-struct Running<V>(Entity<Shell<V>>);
+struct Running(Entity<Shell>);
 
-impl<V: 'static> Global for Running<V> {}
+impl Global for Running {}
 
-impl<V: Render> Shell<V> {
+impl Shell {
     /// Opens the window, unless it's to start `hidden`. It goes on until it's told to quit.
-    pub fn start(page: Entity<V>, only: Option<Only>, hidden: bool, cx: &mut App) {
+    pub fn start(page: AnyView, only: Option<Only>, hidden: bool, cx: &mut App) {
         let (ask, mut asks) = unbounded();
         if let Some(only) = &only {
             let ask = ask.clone();
@@ -73,8 +74,8 @@ impl<V: Render> Shell<V> {
         let words = Words { open: "Open Voicaw".into(), quit: "Quit Voicaw".into() };
         let tray = Tray::new(app, words, move |asked| drop(ask.unbounded_send(asked))).ok();
         let close_to_tray = !in_gaming_mode();
-        let (window, place) = (Seen::Closed, None);
-        let shell = cx.new(|_| Self { page, window, place, tray, close_to_tray, _only: only });
+        let window = Seen::Closed;
+        let shell = cx.new(|_| Self { page, window, tray, close_to_tray, _only: only });
         cx.set_global(Running(shell.clone()));
         cx.set_quit_mode(gpui::QuitMode::Explicit);
         cx.on_window_closed(|cx, closed| {
@@ -82,9 +83,18 @@ impl<V: Render> Shell<V> {
         })
         .detach();
         cx.on_app_quit(|cx| {
-            // Its icon goes before the app does.
-            Self::update(cx, |shell, _| shell.tray = None);
-            async {}
+            let mut window = None;
+            Self::update(cx, |shell, _| {
+                // Its icon goes before the app does.
+                shell.tray = None;
+                if let Seen::Open(open) = shell.window {
+                    window = Some(open);
+                }
+            });
+            if let Some(window) = window {
+                let _ = window.update(cx, |_, window, cx| remember(window, cx));
+            }
+            look::save(cx)
         })
         .detach();
         shell.update(cx, |_, cx| {
@@ -107,7 +117,7 @@ impl<V: Render> Shell<V> {
     }
 
     fn update(cx: &mut App, change: impl FnOnce(&mut Self, &mut Context<Self>)) {
-        cx.global::<Running<V>>().0.clone().update(cx, change);
+        cx.global::<Running>().0.clone().update(cx, change);
     }
 
     pub fn set_unread(&self, unread: Unread) {
@@ -130,25 +140,29 @@ impl<V: Render> Shell<V> {
             }
         }
         self.window = Seen::Opening;
-        let place = self.place.unwrap_or_else(|| WindowBounds::Windowed(first_place(cx)));
         let options = WindowOptions {
-            window_bounds: Some(place),
+            window_bounds: Some(place(cx)),
             window_min_size: Some(size(px(480.), px(400.))),
             app_id: Some(ID.into()),
             // A video goes on smoothly while another window's used, and nothing's drawn without a reason anyway.
             inactive_frame_interval: None,
-            titlebar: Some(TitlebarOptions { title: Some(NAME.into()), ..Default::default() }),
+            // Ours (title_bar.rs) in the place of the system's.
+            titlebar: Some(TitlebarOptions {
+                title: Some(NAME.into()),
+                appears_transparent: true,
+                ..Default::default()
+            }),
+            window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
         };
         let page = self.page.clone();
         let window = cx.open_window(options, |window, cx| {
             window.on_next_frame(|_, _| bench::mark("first-frame"));
             window.on_window_should_close(cx, |window, cx| {
-                let place = window.window_bounds();
-                Self::update(cx, |shell, _| shell.place = Some(place));
+                remember(window, cx);
                 true
             });
-            page
+            cx.new(|cx| Frame::new(page, window, cx))
         });
         cx.spawn(async move |shell, cx| {
             let window = window.await;
@@ -164,6 +178,12 @@ impl<V: Render> Shell<V> {
             })
         })
         .detach();
+    }
+
+    /// As the system's own button would.
+    pub fn close(window: &mut Window, cx: &mut App) {
+        remember(window, cx);
+        window.remove_window();
     }
 
     fn opened(&mut self, window: AnyWindowHandle, cx: &mut Context<Self>) {
@@ -190,8 +210,32 @@ impl<V: Render> Shell<V> {
     }
 }
 
-/// In the middle of the screen, and never bigger than it, or the title bar ends up above its top. It's the
-/// inside of the window: its title bar goes above it, so there's room for one at each end.
+/// The next one opens where this one was.
+fn remember(window: &Window, cx: &mut App) {
+    let (at, is_maximised) = match window.window_bounds() {
+        WindowBounds::Windowed(at) | WindowBounds::Fullscreen(at) => (at, false),
+        WindowBounds::Maximized(at) => (at, true),
+    };
+    let [x, y, width, height] =
+        [at.origin.x, at.origin.y, at.size.width, at.size.height].map(f32::from);
+    let place = Place { x, y, width, height, is_maximised };
+    cx.change_settings(|settings| settings.window = Some(place));
+}
+
+/// Where it was, if there's still a screen there, else as big as it was.
+fn place(cx: &App) -> WindowBounds {
+    let first = first_place(cx);
+    let Some(was) = cx.settings().window.filter(|was| was.width > 0. && was.height > 0.) else {
+        return WindowBounds::Windowed(first);
+    };
+    let at = Bounds::new(point(px(was.x), px(was.y)), size(px(was.width), px(was.height)));
+    let is_seen = cx.displays().iter().any(|screen| screen.visible_bounds().intersects(&at));
+    let at = if is_seen { at } else { Bounds::centered(None, at.size.min(&first.size), cx) };
+    if was.is_maximised { WindowBounds::Maximized(at) } else { WindowBounds::Windowed(at) }
+}
+
+/// In the middle of the screen, and never bigger than it, or the title bar ends up above its top. Where the system
+/// adds its own title bar after all, it goes above this, so there's room for one at each end.
 fn first_place(cx: &App) -> Bounds<gpui::Pixels> {
     const TITLE_BAR: f32 = 40.;
     let wanted = size(px(1280.), px(800.));

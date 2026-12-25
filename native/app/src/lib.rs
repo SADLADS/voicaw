@@ -2,6 +2,8 @@
 
 pub mod assets;
 pub mod bench;
+pub mod frame;
+pub mod look;
 pub mod message_box;
 pub mod named;
 pub mod overlay;
@@ -9,5 +11,6 @@ pub mod pdf;
 pub mod rich_text;
 pub mod shell;
 pub mod spelling;
+pub mod title_bar;
 pub mod ui;
 pub mod video;

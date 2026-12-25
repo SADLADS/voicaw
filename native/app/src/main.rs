@@ -5,17 +5,17 @@ use std::{env, process::ExitCode};
 use gpui::{App, Context, Render, Window, div, prelude::*};
 use voicaw_app::{
     assets::{self, Assets},
+    look,
     shell::{self, Shell},
-    ui::colour,
 };
-use voicaw_client::theme::Theme;
+use voicaw_client::settings::Keeping;
 use voicaw_desktop::only::Only;
 
 struct Root;
 
 impl Render for Root {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(colour(Theme::default().colours().bg_base))
+        div().size_full()
     }
 }
 
@@ -32,10 +32,13 @@ fn main() -> ExitCode {
         // Better twice than not at all.
         Some(Err(_)) | None => None,
     };
+    // The theme's needed for the first picture.
+    let settings = shell::folder().map_or_else(Keeping::nowhere, |folder| Keeping::open(&folder));
     let hidden = arguments.iter().any(|argument| argument == shell::HIDDEN);
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
-        let root = cx.new(|_| Root);
+        look::start(settings, cx);
+        let root = cx.new(|_| Root).into();
         Shell::start(root, only, hidden, cx);
     });
     ExitCode::SUCCESS
