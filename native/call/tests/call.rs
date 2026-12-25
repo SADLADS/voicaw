@@ -4,11 +4,11 @@
 
 use std::f32::consts::TAU;
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
@@ -38,11 +38,20 @@ impl Server {
             || std::env::home_dir().unwrap().join("livekit/livekit-server"),
             PathBuf::from,
         );
-        // A port that was free may be another's by the time the server asks for it: it ends then.
+        // One after another: Windows gives the ports that this one has just looked for to the other test's, and
+        // both servers end, or one is taken for the other.
+        static STARTING: Mutex<()> = Mutex::new(());
+        let _alone = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+        // Another program may still take one before the server asks for it: it ends then.
+        let until = Instant::now() + SOON;
         loop {
             // All at once, or they could be the same.
-            let free = [(); 3].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
-            let [port, tcp, udp] = free.map(|it| it.local_addr().unwrap().port());
+            let [port, tcp, udp] = {
+                let tcp = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
+                let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+                let [port, tcp] = tcp.each_ref().map(|it| it.local_addr().unwrap().port());
+                [port, tcp, udp.local_addr().unwrap().port()]
+            };
             let config = format!(
                 "port: {port}\nbind_addresses: [127.0.0.1]\nkeys: {{ test: {SECRET} }}\n\
                  rtc: {{ tcp_port: {tcp}, udp_port: {udp}, use_external_ip: false, node_ip: 127.0.0.1, enable_loopback_candidate: true }}\n\
@@ -54,7 +63,6 @@ impl Server {
                 .spawn()
                 .unwrap();
             let mut server = Self(server, port);
-            let until = Instant::now() + SOON;
             while server.0.try_wait().unwrap().is_none() {
                 if TcpStream::connect(("127.0.0.1", port)).is_ok() {
                     return server;
@@ -62,6 +70,7 @@ impl Server {
                 assert!(Instant::now() < until, "the server doesn't start");
                 std::thread::sleep(Duration::from_millis(50));
             }
+            assert!(Instant::now() < until, "the server keeps ending");
         }
     }
 

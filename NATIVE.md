@@ -521,3 +521,6 @@ only processes you started, by PID.
   lies: other keys, a group's older or changed list, moved, repeated and forged messages. Differs from today's on
   purpose: a group's name from somebody who's left never replaces one of the same version that was here; its members
   and keys aren't kept on the disk, but asked for again at each start.
+- 2026-12-25: GitHub's Windows run 51688542713 (`16deeb10`) failed in the call test alone: its two servers started side by
+  side and took each other's ports 13 times over, until one ran on ports that weren't all its own. They start one
+  after the other now. The screen reader's check didn't get its turn; the next run has it.
