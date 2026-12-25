@@ -11,6 +11,7 @@ use voicaw_client::theme::Colours;
 
 use super::{Look as Whole, Texts};
 use crate::assets::icon;
+use crate::clock::now;
 use crate::rich_text::{Backdrop, Look, Object, Paragraph, RichText};
 use crate::ui::{colour, icon, text};
 
@@ -253,7 +254,7 @@ fn thing(
         },
         What::Time { unix, style } => {
             let words = colour(colours.fg);
-            (known.time(*unix, *style), (look.colour, words.opacity(0.1)))
+            (texts.dates.timestamp(*unix, *style, now()), (look.colour, words.opacity(0.1)))
         }
     };
     let is_time = matches!(what, What::Time { .. });
@@ -274,7 +275,7 @@ fn thing(
             row.targets.push((range.clone(), Target::Channel(id.clone())));
         }
         What::Time { unix, .. } => {
-            let full = known.time(*unix, Some('F')).into();
+            let full = texts.dates.timestamp(*unix, Some('F'), 0).into();
             row.targets.push((range.clone(), Target::Hint(full)));
         }
         _ => {}

@@ -828,7 +828,7 @@ Native: `i18n.rs`, checked against i18next by `native/vectors/i18n.mjs`.
 
 ### `utils/dateFormat.js`
 
-**missing** · 183 lines · How dates and times are shown, chosen per device in Settings → Date & time (localStorage 'dateFormat').
+**partial** · 183 lines · How dates and times are shown, chosen per device in Settings → Date & time (localStorage 'dateFormat').
 
 Needs: `utils/locale.js`, `i18n/index.js`
 
@@ -836,12 +836,12 @@ Verify: `npx vitest run src/utils/dateFormat.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| dateFormat > formats dates each way | missing | unit |
-| dateFormat > is automatically the browser's way, or British without a language | missing | unit |
-| dateFormat > reads typed dates back, in the order they are shown | missing | unit |
-| dateFormat > formats times in 12 or 24 hours, with seconds if asked | missing | unit |
-| dateFormat > puts both together, and takes unix milliseconds too | missing | unit |
-| dateFormat > writes the month out for day dividers, in the chosen order | missing | unit |
+| dateFormat > formats dates each way | done | unit |
+| dateFormat > is automatically the browser's way, or British without a language | done | unit |
+| dateFormat > reads typed dates back, in the order they are shown | done | unit |
+| dateFormat > formats times in 12 or 24 hours, with seconds if asked | done | unit |
+| dateFormat > puts both together, and takes unix milliseconds too | done | unit |
+| dateFormat > writes the month out for day dividers, in the chosen order | done | unit |
 | The date in words, for the day dividers in chats: 11 September 2026, or September 11, 2026 for month first (the browser's way when automatic; 2026-09-11 when that's chosen). | missing | line 101 |
 | The time alone: 4:37 PM or 16:37 (or the browser's way), with seconds if asked. | missing | line 114 |
 | The day and month in words, without the year: 6 October (or October 6). | missing | line 135 |

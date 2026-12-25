@@ -191,6 +191,14 @@ impl Content {
         self.text.match_indices(OBJECT).map(|(at, _)| at).zip(&self.objects)
     }
 
+    /// The times in it that are told by how far off they are.
+    pub fn counting(&self) -> impl Iterator<Item = i64> {
+        self.objects.iter().filter_map(|object| match object {
+            Object::Time { unix, style: Some('R') } => unix.parse().ok(),
+            _ => None,
+        })
+    }
+
     pub fn slice(&self, range: Range<usize>) -> Self {
         Self { text: self.text[range.clone()].to_owned(), objects: self.objects(range).to_vec() }
     }

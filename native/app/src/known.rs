@@ -14,8 +14,6 @@ pub trait Known: Names {
     fn channel_icon(&self, _id: &str) -> Option<&'static str> {
         None
     }
-    /// A time as its reader wants it.
-    fn time(&self, unix: i64, style: Option<char>) -> String;
     /// The picture of an emoji somebody added.
     fn emoji(&self, id: &str) -> ImageSource;
 }

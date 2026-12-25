@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use gpui::{App, Div, FontWeight, Pixels, div, img, prelude::*, px, size};
 use voicaw_client::{
+    dates::Dates,
     editor::{
         Content, Object as Kind,
         preview::{Block, Line, Style},
@@ -12,6 +13,8 @@ use voicaw_client::{
 };
 
 use crate::{
+    clock::now,
+    look::Looks,
     message_box::Around,
     rich_text::{Backdrop, Baseline, Look, Object, Paragraph, RichText},
     ui::{colour, text},
@@ -114,7 +117,7 @@ pub fn line(text: RichText, block: Option<Block>, colours: &Colours) -> Div {
 }
 
 /// What an object is in words: what its pill says.
-pub fn called(object: &Kind, around: &dyn Around) -> String {
+pub fn called(object: &Kind, dates: Dates) -> String {
     match object {
         Kind::Attachment { name, .. } | Kind::SentAttachment { name, .. } => {
             format!("📎 {}", if name.is_empty() { "attachment" } else { name })
@@ -122,13 +125,15 @@ pub fn called(object: &Kind, around: &dyn Around) -> String {
         Kind::CustomEmoji { name, .. } => format!(":{name}:"),
         Kind::Person { name, .. } | Kind::Role { name, .. } => format!("@{name}"),
         Kind::Channel { name, .. } => format!("#{name}"),
-        Kind::Time { unix, style } => around.time(unix.parse().unwrap_or_default(), *style),
+        Kind::Time { unix, style } => {
+            dates.timestamp(unix.parse().unwrap_or_default(), *style, now())
+        }
     }
 }
 
 pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -> Object {
     let accent = (colour(colours.accent_text), colour(colours.accent_soft));
-    let label = called(object, around);
+    let label = called(object, cx.dates());
     let ((words, behind), weight) = match object {
         Kind::Attachment { .. } | Kind::SentAttachment { .. } => {
             return attachment(label, colours, cx);

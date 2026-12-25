@@ -225,7 +225,7 @@ only processes you started, by PID.
       a second after the last change. Each event is only heard once the one before it's been applied (`Chat::hear`).
   - [x] What a message's text is: markdown with today's own rules, mentions, times, emoji (`voicaw-client`, `formatted`).
   - [x] Drawing it: words in all their styles, quotes, lists, code, spoilers, links, mentions, emoji (`message_text`).
-  - [ ] Dates and times as Settings has them (`dateFormat.js`), and times in messages that go on counting ("in 7 hours").
+  - [x] Dates and times as Settings has them (`dateFormat.js`), and times in messages that go on counting ("in 7 hours").
   - [ ] Code blocks: their colours (highlight.js's own rules, so that they're the same), copying, a bar to scroll sideways.
   - [ ] Selecting text, over several messages too, and copying it; Tab to links and spoilers; what a screen reader reads.
         A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
@@ -644,3 +644,9 @@ only processes you started, by PID.
 - 2026-12-25: D3, drawing it: `app/src/message_text`, on `rich_text`, with who's who from `known::Known` (the message box
   too). `compare/formatted.mjs` puts it beside today's own component in all six themes, and presses what can be pressed.
   A heading's bold words are extra bold, not black (Figtree has it, we don't ship it). What's attached is a pill until its step.
+- 2026-12-25: D3, dates and times: `client/src/dates.rs` writes every one, from `assets/dates.txt`: what Chrome's own
+  tables (Intl) say for 246 languages, made by `assets/dates.mjs` (20 s; again when there's a newer Node). ICU4X was
+  tried: its short dates aren't Chrome's, and it's far larger. `vectors/dates.mjs`: 70 languages, each order and clock,
+  are the same. What's automatic follows the computer's language with its country (today's app only knows Chrome's own
+  list, so an Austrian computer said Januar there, and Jänner here). "In 7 hours" sleeps until it reads differently.
+  Choosing them in Settings comes with Settings (E); an error's Details are written so too.

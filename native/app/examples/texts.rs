@@ -40,9 +40,6 @@ impl Names for Someone {
 }
 
 impl Known for Someone {
-    fn time(&self, _: i64, _: Option<char>) -> String {
-        "in 3 hours".into()
-    }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
     }

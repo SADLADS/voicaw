@@ -32,6 +32,7 @@ async function today(texts) {
     for (const name of ['window', 'document', 'localStorage', 'navigator', 'location', 'HTMLElement', 'Element', 'Node', 'MutationObserver']) {
       Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true });
     }
+    Object.defineProperty(window.navigator, 'language', { value: 'en-GB' });
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
     const load = (path) => vite.ssrLoadModule(path);
     const [React, { createRoot }, { flushSync }, { MemoryRouter }] = await Promise.all([import('react'), import('react-dom/client'), import('react-dom'), import('react-router-dom')]);
@@ -52,7 +53,7 @@ async function today(texts) {
         h(ChannelMentionContext.Provider, { value: channels }, message)))));
       return place.innerHTML
         .replaceAll(/src="\/emoji\/([^"]+)"/g, `src="file://${root}/node_modules/@twemoji/svg/$1"`)
-        .replaceAll('https://s3/emojis/12', bell).replace(/(<time[^>]*>)[^<]*/g, '$1a year ago');
+        .replaceAll('https://s3/emojis/12', bell);
     });
   } finally {
     await vite.close();
@@ -81,6 +82,23 @@ async function use() {
     await app.click(at(90, 36));
     if (pressed().length !== 3) throw new Error(`It pressed nothing: ${pressed()}`);
     ok('and nothing where nothing is');
+  } finally {
+    await app.close();
+  }
+}
+
+// A time that goes on counting does so by itself.
+async function counts() {
+  const soon = Math.floor(Date.now() / 1000) + 49;
+  const app = await startNative({ program: 'examples/formatted', args: ['dark', `It starts <t:${soon}:R>`], size: { width: 620, height: 60 }, display: ':94' });
+  try {
+    const look = async (name) => { await app.picture(join(out, name)); return readFileSync(join(out, name)); };
+    const first = await look('counts-1.png');
+    if (Date.now() / 1000 > soon - 45) throw new Error('It took too long to start');
+    await new Promise((done) => { setTimeout(done, (soon - 44.5) * 1000 - Date.now()); });
+    const second = await look('counts-2.png');
+    if (first.equals(second)) throw new Error('It went on saying the same');
+    ok('a time goes on counting');
   } finally {
     await app.close();
   }
@@ -125,7 +143,7 @@ async function pictures() {
     rmSync(folder, { recursive: true });
   }
 }
-const ended = await Promise.allSettled([pictures(), use()]);
+const ended = await Promise.allSettled([pictures(), use(), counts()]);
 for (const { reason } of ended) if (reason) throw reason;
 console.log('all good');
 // Today's component left timers behind.

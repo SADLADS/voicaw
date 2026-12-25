@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod bench;
 pub mod button;
+pub mod clock;
 pub mod connection;
 pub mod dialog;
 pub mod failed;

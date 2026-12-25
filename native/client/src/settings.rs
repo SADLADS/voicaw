@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::dates;
 use crate::device::files;
 use crate::i18n::Language;
 use crate::server;
@@ -32,6 +33,9 @@ pub struct Settings {
     /// None: the system's.
     #[serde(deserialize_with = "or_usual")]
     pub language: Option<Language>,
+    /// How dates and times are written.
+    #[serde(deserialize_with = "or_usual")]
+    pub dates: dates::Choice,
     /// None until there's been one.
     #[serde(deserialize_with = "or_usual")]
     pub window: Option<Place>,

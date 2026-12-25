@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use gpui::{App, Global, SharedString, Task, WindowAppearance, prelude::*};
 use jiff::Zoned;
+use voicaw_client::dates::Dates;
 use voicaw_client::i18n::{Language, Values};
 use voicaw_client::settings::{Keeping, Settings};
 use voicaw_client::theme::{Colours, Theme};
@@ -17,6 +18,7 @@ struct Look {
     kept: Keeping,
     theme: Theme,
     language: Language,
+    dates: Dates,
 }
 
 impl Global for Look {}
@@ -25,17 +27,15 @@ impl Look {
     fn update(&mut self, cx: &App) {
         let settings = self.kept.get();
         self.theme = settings.theme().resolve(is_light(cx.window_appearance()));
-        self.language = settings.language.unwrap_or_else(system_language);
+        let system: Vec<_> = sys_locale::get_locales().collect();
+        let system = || system.iter().map(String::as_str);
+        self.language = settings.language.unwrap_or_else(|| Language::from_system(system()));
+        self.dates = Dates::new(system(), settings.dates, self.language);
     }
 }
 
 fn is_light(system: WindowAppearance) -> bool {
     matches!(system, WindowAppearance::Light | WindowAppearance::VibrantLight)
-}
-
-fn system_language() -> Language {
-    let wanted: Vec<_> = sys_locale::get_locales().collect();
-    Language::from_system(wanted.iter().map(String::as_str))
 }
 
 fn month() -> (i32, u8) {
@@ -45,7 +45,9 @@ fn month() -> (i32, u8) {
 
 /// Before the first window.
 pub fn start(kept: Keeping, cx: &mut App) {
-    let mut look = Look { kept, theme: Theme::default(), language: Language::default() };
+    let (theme, language) = (Theme::default(), Language::default());
+    let dates = Dates::new([], kept.get().dates, language);
+    let mut look = Look { kept, theme, language, dates };
     look.update(cx);
     cx.set_global(look);
     check_season(cx);
@@ -102,6 +104,8 @@ pub fn follow_system(cx: &mut App) {
 pub trait Looks {
     fn theme(&self) -> Theme;
     fn language(&self) -> Language;
+    /// Every date and time that's shown is written by it.
+    fn dates(&self) -> Dates;
     fn settings(&self) -> &Settings;
     /// All of the window is drawn again if anything's different, and it's kept.
     fn change_settings(&mut self, change: impl FnOnce(&mut Settings));
@@ -139,6 +143,10 @@ impl Looks for App {
 
     fn language(&self) -> Language {
         self.global::<Look>().language
+    }
+
+    fn dates(&self) -> Dates {
+        self.global::<Look>().dates
     }
 
     fn settings(&self) -> &Settings {

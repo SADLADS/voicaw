@@ -7,11 +7,13 @@ use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, Render, Role, SharedString, Subscription,
     Window, div, prelude::*, px, relative,
 };
+use voicaw_client::dates::Moment;
 use voicaw_client::problem::{Problem, Sort};
 use voicaw_client::theme::{RADIUS_MD, TEXT_LG, TEXT_MD, TEXT_SM, TEXT_XS};
 
 use crate::assets::{code_font, icon};
 use crate::button::{Button, Kind, Size};
+use crate::clock::now;
 use crate::connection::Connection;
 use crate::look::Looks;
 use crate::named::Named;
@@ -67,7 +69,8 @@ impl Failed {
                 window.defer(cx, move |window, cx| retry(window, cx));
             }
         };
-        let now = jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string();
+        let (dates, now) = (cx.dates(), Moment::here(now()));
+        let now = format!("{}, {}", dates.date(now), dates.time_with_seconds(now));
         Self {
             shape,
             title: None,

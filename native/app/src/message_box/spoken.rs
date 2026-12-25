@@ -9,6 +9,7 @@ use gpui::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::{
+    dates::Dates,
     editor::{Object, Selection},
     segment::words,
 };
@@ -61,8 +62,8 @@ pub struct Spoken {
 }
 
 impl Spoken {
-    pub fn new(of: &MessageBox, scale: f32) -> Self {
-        let called = |one: &Object| clip(look::called(one, &*of.around));
+    pub fn new(of: &MessageBox, dates: Dates, scale: f32) -> Self {
+        let called = |one: &Object| clip(look::called(one, dates));
         let content = seen(&of.editor, of.field);
         let lines = of.lines.iter().map(|shown| Line {
             range: shown.range.clone(),

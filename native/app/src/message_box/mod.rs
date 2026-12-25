@@ -22,6 +22,7 @@ use voicaw_client::{
 };
 
 use crate::{
+    clock::when_changed,
     known::Known,
     look::Looks,
     rich_text::{Cursor, Paragraph, RichText, Selected, Spot},
@@ -69,9 +70,6 @@ impl Names for Label {
 }
 
 impl Known for Label {
-    fn time(&self, unix: i64, _: Option<char>) -> String {
-        unix.to_string()
-    }
     fn emoji(&self, _: &str) -> ImageSource {
         SharedString::default().into()
     }
@@ -146,6 +144,8 @@ pub struct MessageBox {
     selecting: Option<Selecting>,
     cursor_shows: bool,
     blinking: Option<Task<()>>,
+    /// Until a time in it that goes on counting reads differently.
+    counting: Option<Task<()>>,
     misspelled: Misspelled,
     checking: Option<Task<()>>,
     rows: spoken::Rows,
@@ -218,6 +218,7 @@ impl MessageBox {
             selecting: None,
             cursor_shows: false,
             blinking: None,
+            counting: None,
             misspelled: Misspelled::default(),
             checking: None,
             rows: spoken::Rows::default(),
@@ -796,6 +797,8 @@ impl Render for MessageBox {
             self.lines.clear();
             self.show_lines();
         }
+        let counting = self.editor.content().counting().collect::<Vec<_>>();
+        self.counting = when_changed(counting, cx, |_, cx| cx.notify());
         let colours = self.theme.colours();
         let selection = self.seen_range(&self.editor.selection().range());
         let (cursor_line, spot) = self.cursor_spot();
@@ -846,8 +849,9 @@ impl Render for MessageBox {
         });
         let this = cx.entity();
         let area = div().child(area::Area { message_box: this.clone(), lines, placeholder });
-        let spoken =
-            window.is_a11y_active().then(|| spoken::Spoken::new(self, window.scale_factor()));
+        let spoken = window
+            .is_a11y_active()
+            .then(|| spoken::Spoken::new(self, cx.dates(), window.scale_factor()));
         div()
             .id("message-box")
             .track_focus(&self.focus)

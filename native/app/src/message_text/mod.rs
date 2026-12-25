@@ -7,13 +7,15 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, EventEmitter, FontWeight, MouseMoveEvent, Pixels,
-    Render, SharedString, Window, div, prelude::*, px, relative,
+    Render, SharedString, Task, Window, div, prelude::*, px, relative,
 };
+use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
-use voicaw_client::formatted::{Block, read};
+use voicaw_client::formatted::{Block, What, read};
 use voicaw_client::theme::{Colour, Colours, Theme};
 
 use crate::assets::code_font;
+use crate::clock::when_changed;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::rich_text;
@@ -47,6 +49,7 @@ struct Unknown {
 /// What all of a message's lines are made with.
 struct Texts {
     known: Rc<dyn Known>,
+    dates: Dates,
     unknown: Unknown,
     /// Nothing but emoji.
     is_large: bool,
@@ -73,8 +76,11 @@ pub struct Pressed(pub Target);
 pub struct MessageText {
     blocks: Vec<Block>,
     texts: Texts,
-    /// With the theme it's made for.
-    made: Option<(Theme, Rc<Vec<Made>>)>,
+    /// With the theme it's made for, and how dates were written.
+    made: Option<(Theme, Dates, Rc<Vec<Made>>)>,
+    /// Its times that go on counting, and what waits until one reads differently.
+    counting: Vec<i64>,
+    waiting: Option<Task<()>>,
 }
 
 impl EventEmitter<Pressed> for MessageText {}
@@ -87,27 +93,40 @@ impl MessageText {
             channel: cx.t("chat.mentions.unknownChannel"),
         };
         let (is_large, shown) = (is_only_emoji(text), HashSet::new());
-        let texts =
-            Texts { known, unknown, is_large, tells_everyone, shown, over: None, code: CODE[0] };
-        Self { blocks: read(text), texts, made: None }
+        let texts = Texts {
+            known,
+            dates: cx.dates(),
+            unknown,
+            is_large,
+            tells_everyone,
+            shown,
+            over: None,
+            code: CODE[0],
+        };
+        let blocks = read(text);
+        let mut counting = Vec::new();
+        find_counting(&blocks, &mut counting);
+        Self { blocks, texts, made: None, counting, waiting: None }
     }
 
-    /// Somebody's called something else, or times are written another way.
+    /// Somebody's called something else.
     pub fn changed(&mut self, cx: &mut Context<Self>) {
         self.made = None;
         cx.notify();
     }
 
-    fn made(&mut self, cx: &App) -> Rc<Vec<Made>> {
-        let theme = cx.theme();
-        if let Some((of, made)) = &self.made
-            && *of == theme
+    fn made(&mut self, cx: &mut Context<Self>) -> Rc<Vec<Made>> {
+        let (theme, dates) = (cx.theme(), cx.dates());
+        if let Some((of, with, made)) = &self.made
+            && (*of, *with) == (theme, dates)
         {
             return made.clone();
         }
+        self.texts.dates = dates;
         self.texts.code = CODE[usize::from(theme.is_light())];
         let made = Rc::new(make(&self.blocks, &self.texts, theme.colours()));
-        self.made = Some((theme, made.clone()));
+        self.made = Some((theme, dates, made.clone()));
+        self.waiting = when_changed(self.counting.iter().copied(), cx, Self::changed);
         made
     }
 
@@ -289,6 +308,25 @@ fn margins(block: &Made) -> (f32, f32) {
             (top, items.last().map_or(0., |item| around(item).1))
         }
         Made::Code(_) => (4., 4.),
+    }
+}
+
+/// The times that are told by how far off they are.
+fn find_counting(blocks: &[Block], found: &mut Vec<i64>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(line) | Block::Heading(_, line) => {
+                found.extend(line.iter().filter_map(|piece| match piece.what {
+                    What::Time { unix, style: Some('R') } => Some(unix),
+                    _ => None,
+                }));
+            }
+            Block::Quote(inside) => find_counting(inside, found),
+            Block::List { items, .. } => {
+                items.iter().for_each(|item| find_counting(item, found));
+            }
+            Block::Blank | Block::Code { .. } => {}
+        }
     }
 }
 

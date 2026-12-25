@@ -54,9 +54,6 @@ impl Known for Someone {
     fn is_my_role(&self, id: &str) -> bool {
         id == "4"
     }
-    fn time(&self, _: i64, _: Option<char>) -> String {
-        "a year ago".into()
-    }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
     }
