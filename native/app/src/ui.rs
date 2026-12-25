@@ -1,11 +1,12 @@
 //! The small pieces everything on screen is made of.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyView, App, BoxShadow, Context, Div, HighlightStyle, Hsla, Render, RenderImage, Role,
-    SharedString, Stateful, StyledText, Svg, Window, div, point, prelude::*, px, relative, rgba,
-    svg,
+    AnyView, App, BoxShadow, Context, Div, ElementId, HighlightStyle, Hsla, Render, RenderImage,
+    Role, SharedString, Stateful, StyledText, Svg, Window, div, point, prelude::*, px, relative,
+    rgba, svg,
 };
 use image::{Frame, RgbaImage};
 use voicaw_client::emoji::emoji_ranges;
@@ -64,8 +65,13 @@ pub fn falls(shade: Colour, down: f32, blur: f32) -> BoxShadow {
     }
 }
 
-/// `--vc-ease-out`: `cubic-bezier(0.23, 1, 0.32, 1)`.
+/// `--vc-ease-out`.
 pub fn ease_out(time: f32) -> f32 {
+    ease([0.23, 1., 0.32, 1.], time)
+}
+
+/// CSS's `cubic-bezier`.
+pub fn ease([x1, y1, x2, y2]: [f32; 4], time: f32) -> f32 {
     let bezier = |one: f32, two: f32, at: f32| {
         let rest = 1. - at;
         3. * rest * rest * at * one + 3. * rest * at * at * two + at * at * at
@@ -74,9 +80,56 @@ pub fn ease_out(time: f32) -> f32 {
     let (mut low, mut high) = (0., 1.);
     for _ in 0..12 {
         let middle = (low + high) / 2.;
-        if bezier(0.23, 0.32, middle) < time { low = middle } else { high = middle }
+        if bezier(x1, x2, middle) < time { low = middle } else { high = middle }
     }
-    bezier(1., 1., (low + high) / 2.)
+    bezier(y1, y2, (low + high) / 2.)
+}
+
+/// How something moves to where it's to be, as CSS's `transition`.
+#[derive(Clone, Copy)]
+pub struct Moves {
+    pub lasts: Duration,
+    pub ease: [f32; 4],
+}
+
+struct Moving {
+    from: f32,
+    to: f32,
+    since: Instant,
+}
+
+/// Where it is by now, on its way to `to`. Drawn again until it's there.
+pub fn moving(
+    id: impl Into<ElementId>,
+    to: f32,
+    moves: Moves,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    // Long there already.
+    let start = |_: &mut Window, _: &mut Context<Moving>| {
+        let now = Instant::now();
+        Moving { from: to, to, since: now.checked_sub(moves.lasts).unwrap_or(now) }
+    };
+    let state = window.use_keyed_state(id, cx, start);
+    let is_still = cx.reduce_motion();
+    let (at, is_there) = state.update(cx, |state, _| {
+        let at = |state: &Moving| {
+            let gone = state.since.elapsed().as_secs_f32() / moves.lasts.as_secs_f32();
+            if gone >= 1. || is_still {
+                return state.to;
+            }
+            state.from + (state.to - state.from) * ease(moves.ease, gone)
+        };
+        if state.to != to {
+            *state = Moving { from: at(state), to, since: Instant::now() };
+        }
+        (at(state), is_still || state.since.elapsed() >= moves.lasts)
+    });
+    if !is_there {
+        window.request_animation_frame();
+    }
+    at
 }
 
 /// What went wrong with what's on a form or a dialog (`.error-msg`).

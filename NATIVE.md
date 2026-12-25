@@ -198,7 +198,11 @@ only processes you started, by PID.
         Whoever starts the app calls `Connection::follow(server)` and `set_live`; the strip goes at the top of the page's
         column with the layout; logging out clears the toasts (`Toasts::clear`).
   - [x] Less motion, when the system asks for it (`voicaw_desktop::motion`, `look::check_motion`).
-  - [ ] The layout: rail, the column beside it and its resizing, the page; going back and forward.
+  - [x] The layout (`app/src/layout.rs`: `Layout::new(shows, cx)`, where `shows` gives each route's `Shown`: its page, the
+        list beside the rail and what's under that), the rail (`rail.rs`: the bird and the mark at its side; `item` is for the
+        guilds too), and which page is open (`pages.rs`: `pages::go(Route::Friends, cx)`, back, forward, the title).
+        Whoever logs in calls `Pages::start`, whoever logs out `Pages::clear`. Pages that are closed are made again when
+        they're gone back to, unless `shows` keeps them.
   - [ ] One scrollbar, and how the wheel scrolls.
       One scrollbar for every list, and for the message box and PDFs, which scroll without one so far; and
       whether a wheel's notch should glide everywhere, as in Chrome (it jumps now).
@@ -215,6 +219,8 @@ only processes you started, by PID.
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
       chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+      The rail's chats with something unread, the last chat and the last direct message kept between starts
+      (`utils/lastChat.js`; `History::last_direct` only knows since the start), and leaving a chat that's gone (`Pages::replace`).
       Searching: `Chat::search` finds; still to do is the box's language (people's names, dates as they're shown and
       suggestions, `searchQuery.js`; `voicaw_client::search::split_query` reads it). Logging out: `Chats::forget`.
       Ask them to try a 1080p60 and a 4K video at full size too: on Windows the picture is copied from the graphics card whole
@@ -234,6 +240,7 @@ only processes you started, by PID.
       `check-windows.sh` can't compile the app any more (LiveKit's library is only for Microsoft's compiler): it needs
       another way by then. Still to do in it: cameras, muting, who's speaking, which size of a picture to receive.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
+      The rail's guilds and folders, + to add one, and the guild's name and picture in the title bar (`Pages::title`).
 - [ ] E4 Guilds: events, lists, documents (phase 11).
 - [ ] E5 Settings, admin and developer pages (phase 13).
 - [ ] E6 What `electron/` does: updates, notifications, tray, push to talk, overlay, game
@@ -578,3 +585,8 @@ only processes you started, by PID.
   has the keyboard goes from the screen, the page has it (`frame::Page`), or the dialog that is open: keys would go nowhere otherwise.
 - 2026-12-25: D1, less motion: asked of the system at the start and when the window comes forward (Linux: the portal's
   setting, or GNOME's own; Windows: "Animation effects"), so nothing waits for it. Tested on a D-Bus of its own; on Windows only compiled so far.
+- 2026-12-25: D1, the layout, back and forward. `compare/pieces.mjs`: pages, the mouse's side buttons, the title, a dialog
+  that goes with its page, and the list's edge dragged, double clicked and moved with the keyboard. Beside today's
+  stylesheets in all six themes: the bird, what it wears and the marks look the same, letters are up to a pixel lower.
+  On purpose: the bird turns without perspective, a page isn't in the history twice in a row, and Tab reaches everything in
+  the window. GitHub's run 51753168563 failed on a test that read sources with Windows' line ends; it's fixed.

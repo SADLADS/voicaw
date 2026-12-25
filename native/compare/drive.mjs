@@ -26,9 +26,10 @@ export async function until(what, check, ms = 10000) {
 /**
  * Starts the app (or an example, `program: 'examples/gallery'`) on a screen of its own.
  * `first(display)` runs before it, once there's a screen.
+ * `title` is what its window's called at first.
  * Parts are named in Rust with `.named("...")`; `click` and the like take a name or [x, y].
  */
-export async function startNative({ program = 'voicaw', args = [], env = {}, size = SIZE, first, display = process.env.DRIVE_DISPLAY ?? ':87' } = {}) {
+export async function startNative({ program = 'voicaw', args = [], env = {}, size = SIZE, title = 'Voicaw', first, display = process.env.DRIVE_DISPLAY ?? ':87' } = {}) {
   // One that a check left running would be shared without a word.
   if (existsSync(`/tmp/.X11-unix/X${display.slice(1)}`)) throw new Error(`Screen ${display} is in use: is another check running, or left over? (DRIVE_DISPLAY)`);
   const screen = spawn('Xvfb', [display, '-noreset', '-screen', '0', `${size.width}x${size.height + 200}x24`], { stdio: 'ignore' });
@@ -94,8 +95,9 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       execFileSync('convert', ['-size', `${size.width}x${size.height}`, '-depth', '8', 'rgb:-', path], { input: last });
     };
     await until('a window', () => { alive(); 
-      try { return execFileSync('xwininfo', ['-name', 'Voicaw'], { env: own, stdio: ['ignore', 'pipe', 'ignore'] }).includes('IsViewable'); } catch { return false; }
+      try { return execFileSync('xwininfo', ['-name', title], { env: own, stdio: ['ignore', 'pipe', 'ignore'] }).includes('IsViewable'); } catch { return false; }
     });
+    await send(`find ${title}`);
     await send(`size ${size.width} ${size.height}`);
     return {
       close, picture, place, display,

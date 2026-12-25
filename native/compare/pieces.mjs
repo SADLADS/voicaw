@@ -1,5 +1,6 @@
 // Menus, dialogs and the like of app/examples/pieces.rs, used as a person would, and beside them the same drawn by Chrome with
 // today's stylesheets: node native/compare/pieces.mjs <folder for the pictures> [themes, all six by default]
+// PARTS="layout look" does only those.
 // (after: cargo build --features drive --example pieces)
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -304,10 +305,101 @@ async function useErrors() {
   }
 }
 
+async function useLayout() {
+  const app = await startNative({ program, args: ['dark', 'layout'], size, title: 'Friends', display: ':88' });
+  try {
+    const count = (what) => linesOf(app).filter((line) => line === what).length;
+    const said = (what, times = 1) => until(`"${what}"`, () => count(what) === times)
+      .catch((error) => { throw new Error(`${error.message}; it said:\n${linesOf(app).join('\n')}`); });
+    const title = (wanted) => until(`the title "${wanted}"`, () => {
+      const tree = execFileSync('xwininfo', ['-root', '-children'], { env: { ...process.env, DISPLAY: app.display } }).toString();
+      return tree.includes(`"${wanted}"`);
+    });
+    await app.key('a');
+    await said('picked a on Friends');
+    await title('Friends');
+    await app.click('direct');
+    await app.key('b');
+    await said('picked b on Direct(2)');
+    await title('Direct Messages');
+    await app.click('guild');
+    await title('Voicaw');
+    await app.key('c');
+    await said('picked c on Guild { guild: 7, channel: Some(9) }');
+    ok('a page has the keyboard once it is open, and the window its title, without who it is with');
+
+    await app.click('back');
+    await app.key('d');
+    await said('picked d on Direct(2)');
+    await app.click('page', 8);
+    await app.key('e');
+    await said('picked e on Friends');
+    await app.click('back');
+    await app.key('e');
+    await said('picked e on Friends', 2);
+    await app.click('page', 9);
+    await app.click('forward');
+    await app.key('f');
+    await said('picked f on Guild { guild: 7, channel: Some(9) }');
+    await app.click('bird');
+    await app.key('g');
+    await said('picked g on Direct(2)');
+    ok("back and forward, with the mouse's own buttons too, and the bird goes back to the last conversation");
+
+    await app.click('ask');
+    await app.place('confirm');
+    await app.click('page', 8);
+    await app.gone('confirm');
+    await app.key('h');
+    await said('picked h on Guild { guild: 7, channel: Some(9) }');
+    ok('a dialog goes with its page');
+
+    const width = async () => (await settled(app, 'list'))[2];
+    const wide = async (wanted) => { const is = await width(); if (is !== wanted) throw new Error(`The list is ${is} wide, not ${wanted}`); };
+    await wide(260);
+    // Its middle's on the edge of a pixel.
+    const dragTo = async (x) => { const [left] = await settled(app, 'list-edge'); await app.drag([left + 3, 200], [x, 300]); };
+    await dragTo(302);
+    await wide(230);
+    await dragTo(700);
+    await wide(328);
+    await app.resize({ width: 1000, height: size.height });
+    await wide(328);
+    await dragTo(990);
+    await wide(420);
+    await app.resize(size);
+    await wide(328);
+    await app.resize({ width: 1000, height: size.height });
+    await wide(420);
+    await app.key('i');
+    await said('picked i on Guild { guild: 7, channel: Some(9) }');
+    await app.doubleClick('list-edge');
+    await wide(260);
+    ok("the list's edge is dragged, as far as the page has room, and a double click puts it back");
+    for (let tries = 0; tries < 12; tries += 1) {
+      await app.key('shift+Tab');
+      await app.key('Right');
+      if (await width() !== 260) break;
+    }
+    await wide(270);
+    await app.key('Home');
+    await wide(200);
+    await app.key('End');
+    await wide(420);
+    await app.key('Left');
+    await wide(410);
+    ok('the keyboard moves it too');
+  } finally {
+    await app.close();
+  }
+}
+
 // Bootstrap's in a layer under the others, as in bootstrap.css.
 const bootstrap = `<style>@layer bootstrap {${readFileSync(join(root, 'node_modules/bootstrap/dist/css/bootstrap.min.css'), 'utf8').replace(/^@charset[^;]*;/, '')}}</style>`;
-const styles = bootstrap + ['node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css']
-  .map((file) => `<style>${readFileSync(join(root, file), 'utf8').replaceAll('./files/', `file://${root}/node_modules/@fontsource-variable/figtree/files/`).replaceAll('../fonts/', `file://${root}/client/src/assets/fonts/`)}</style>`).join('');
+const styles = bootstrap + ['node_modules/@fontsource-variable/figtree/index.css', 'client/src/assets/css/twemoji-font.css', 'client/src/assets/css/voicaw.css', 'client/src/assets/css/guilds.css', 'client/src/assets/css/christmas.css', 'client/src/assets/css/halloween.css']
+  .map((file) => `<style>${readFileSync(join(root, file), 'utf8').replaceAll('./files/', `file://${root}/node_modules/@fontsource-variable/figtree/files/`).replaceAll('../fonts/', `file://${root}/client/src/assets/fonts/`)
+    // A mask from another file isn't allowed there.
+    .replace(/'\.\.\/images\/([\w-]+\.svg)'/g, (_, name) => `"data:image/svg+xml;base64,${readFileSync(join(root, 'client/src/assets/images', name)).toString('base64')}"`)}</style>`).join('');
 const icons = JSON.parse(readFileSync(join(root, 'native/assets/icons.json'), 'utf8'));
 const icon = (name) => { const [w, h, path] = icons[name]; return `<svg style="height:1em;width:${name === 'chevron-right' ? '.625em' : 'auto'}" viewBox="0 0 ${w} ${h}"><path fill="currentColor" d="${path}"/></svg>`; };
 const item = (label, { end = '', hint = '', kind = '', off = '' } = {}) => `<button class="guild-menu-item ${kind}" ${off}><span class="context-menu-label">${label}${hint && `<small>${hint}</small>`}</span>${end}</button>`;
@@ -324,7 +416,10 @@ const page = (theme) => `<!doctype html><html data-theme="${theme}" data-bs-them
     <div style="flex:1;display:flex;min-height:0"><div style="width:260px"><div class="inline-error">${icon('triangle-exclamation')}<div class="inline-error-body"><div class="inline-error-title">Couldn't load your conversations</div><div class="inline-error-text">Voicaw took too long to answer.</div><button class="inline-error-retry">Try again</button></div></div></div>
       <div style="flex:1;display:flex"><div class="error-state"><span class="error-state-icon danger">${icon('triangle-exclamation')}</span><h3 class="error-state-title">Couldn't load your messages</h3><p class="error-state-text">Something went wrong on Voicaw's side. Try again in a moment.</p>
         <div class="error-state-actions"><button class="error-state-button">${icon('rotate-right')}Try again</button><button class="error-state-link">Details</button></div></div></div></div>
-    <div class="toast-stack"><div class="toast" style="animation:none;display:flex"><span class="toast-icon">${icon('triangle-exclamation')}</span><div class="toast-body"><div class="toast-title">Couldn't pin that message</div><div class="toast-text">Something went wrong on Voicaw's side. Try again in a moment. <span style="font-family:'Voicaw Twemoji'">😿</span></div></div><button class="toast-retry">Try again</button><button class="toast-close">×</button></div></div></div>`;
+    <div class="toast-stack"><div class="toast" style="animation:none;display:flex"><span class="toast-icon">${icon('triangle-exclamation')}</span><div class="toast-body"><div class="toast-title">Couldn't pin that message</div><div class="toast-text">Something went wrong on Voicaw's side. Try again in a moment. <span style="font-family:'Voicaw Twemoji'">😿</span></div></div><button class="toast-retry">Try again</button><button class="toast-close">×</button></div></div></div>
+  <div id="layout" style="position:absolute;inset:32px 0 0;display:none;--vc-app-height:${size.height - 32}px"><div class="sidebar-wrapper"><div class="sidebar-columns"><div class="sidebar d-flex flex-column align-items-center" style="width:72px"><div class="nav-item active"><span class="dot"></span><a class="rail-bird"><span class="rail-logo"></span></a></div></div>
+    <div style="width:var(--vc-sidebar-width)">${['friends', 'direct', 'bot', 'guild'].map((name) => `<div style="height:34px;padding:0 16px">${name}</div>`).join('')}</div></div><div style="height:52px;margin:8px;border-radius:8px;background:var(--vc-bg-elevated)"></div></div>
+    <div style="flex:1;background:var(--vc-bg-elevated)">Ask</div></div>`;
 
 async function look() {
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-pieces-'));
@@ -348,6 +443,8 @@ async function look() {
       await today.screenshot({ path: picture('today', 'dialog') });
       await today.evaluate(() => { document.querySelector('#dialog').remove(); document.querySelector('#errors').style.display = 'flex'; });
       await today.screenshot({ path: picture('today', 'errors') });
+      await today.evaluate(() => { document.querySelector('#errors').remove(); document.querySelector('#layout').style.display = 'flex'; });
+      await today.screenshot({ path: picture('today', 'layout') });
       await today.close();
       const app = await startNative({ program, args: [theme], size, display: `:${91 + at}` });
       try {
@@ -386,7 +483,20 @@ async function look() {
       } finally {
         await errors.close();
       }
-      for (const what of ['menu', 'dialog', 'errors']) {
+      const layout = await startNative({ program, args: [theme, 'layout', 'still'], size, title: 'Friends', display: `:${91 + at}` });
+      try {
+        await layout.move([740, 460]);
+        await layout.picture(picture('native', 'layout'));
+        await layout.click('bot');
+        await layout.move([740, 460]);
+        await layout.picture(picture('turned', 'layout'));
+        await layout.click('guild');
+        await layout.move('bird');
+        await layout.picture(picture('under', 'layout'));
+      } finally {
+        await layout.close();
+      }
+      for (const what of ['menu', 'dialog', 'errors', 'layout']) {
         const [ours, theirs, both] = ['native', 'today', 'both'].map((name) => picture(name, what));
         console.log(`${both}: ${sideBySide(ours, theirs, both).toFixed(1)}% differs`);
       }
@@ -399,4 +509,5 @@ async function look() {
   }
 }
 
-await all([useMenus(), useDialogs(), useErrors(), look()]);
+const parts = { menus: useMenus, dialogs: useDialogs, errors: useErrors, layout: useLayout, look };
+await all((process.env.PARTS?.split(' ') ?? Object.keys(parts)).map((part) => parts[part]()));

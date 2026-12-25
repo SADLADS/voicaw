@@ -34,6 +34,9 @@ pub struct Settings {
     /// None until there's been one.
     #[serde(deserialize_with = "or_usual")]
     pub window: Option<Place>,
+    /// Of the list beside the rail. None: as wide as it is until somebody drags its edge.
+    #[serde(deserialize_with = "or_usual")]
+    pub list_width: Option<f32>,
     /// Of a newer version of the app: they're left as they are.
     #[serde(flatten)]
     others: Map<String, Value>,

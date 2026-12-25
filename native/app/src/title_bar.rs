@@ -2,21 +2,25 @@
 //! moves the window.
 
 use gpui::{
-    App, Context, Decorations, FontWeight, MouseButton, Render, Role, SharedString, Stateful,
-    Window, WindowControlArea, div, prelude::*, px,
+    App, Context, Decorations, Entity, FontWeight, MouseButton, Render, Role, SharedString,
+    Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 use voicaw_client::theme::{RADIUS_SM, TEXT_SM};
 
 use crate::assets::icon;
+use crate::button::{own_focus, ring};
 use crate::look::Looks;
 use crate::named::Named;
+use crate::pages::Pages;
 use crate::shell::{NAME, Shell};
 use crate::ui::{colour, icon, text, tip};
 
 pub const HEIGHT: f32 = 32.;
 
 pub struct TitleBar {
-    title: SharedString,
+    pages: Entity<Pages>,
+    /// What the system calls the window by now.
+    called: SharedString,
     /// Pressed, but not moved yet: a click moves nothing.
     is_pressed: bool,
 }
@@ -25,17 +29,65 @@ impl TitleBar {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, _, cx| cx.notify()).detach();
-        Self { title: NAME.into(), is_pressed: false }
+        let pages = Pages::of(cx);
+        cx.observe(&pages, |_, _, cx| cx.notify()).detach();
+        Self { pages, called: NAME.into(), is_pressed: false }
     }
 
-    /// Also what the system calls the window. Never who a chat's with: it's seen in the taskbar and by whoever a
-    /// screen's shared with.
-    pub fn set_title(&mut self, title: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if self.title != title {
-            window.set_window_title(&title);
-            self.title = title;
-            cx.notify();
-        }
+    /// Back and forward, on every page.
+    fn moves(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (back, forward) = self.pages.read(cx).can_go();
+        let words = (cx.t("app.titleBar.back"), cx.t("app.titleBar.forward"));
+        let colours = cx.side_colours();
+        let mut move_button =
+            |id: &'static str,
+             label: SharedString,
+             path,
+             can: bool,
+             go: fn(&mut Pages, &mut Context<Pages>)| {
+                let focus = own_focus(id.into(), window, cx).tab_stop(can);
+                div()
+                    .id(id)
+                    .named(id)
+                    .group(id)
+                    .role(Role::Button)
+                    .aria_label(label.clone())
+                    .tooltip(tip(label))
+                    .track_focus(&focus)
+                    .relative()
+                    .occlude()
+                    .w(px(26.))
+                    .h(px(24.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(RADIUS_SM))
+                    // Whoever was typing goes on.
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    })
+                    .child(
+                        icon(path)
+                            .size(px(13.))
+                            .text_color(colour(colours.fg_muted))
+                            .when(can, |it| {
+                                it.group_hover(id, |icon| icon.text_color(colour(colours.fg)))
+                            }),
+                    )
+                    .children(ring(&focus, RADIUS_SM, 0., window, cx))
+                    .when(!can, |it| it.opacity(0.35))
+                    .when(can, |it| {
+                        let pages = self.pages.clone();
+                        it.hover(|it| it.bg(colour(colours.bg_hover)))
+                            .on_click(move |_, _, cx| pages.update(cx, go))
+                    })
+            };
+        div()
+            .flex()
+            .gap(px(2.))
+            .child(move_button("back", words.0, icon::ARROW_LEFT, back, Pages::back))
+            .child(move_button("forward", words.1, icon::ARROW_RIGHT, forward, Pages::forward))
     }
 
     fn window_buttons(window: &Window, cx: &Context<Self>) -> impl IntoElement {
@@ -122,6 +174,11 @@ impl Render for TitleBar {
         // Where a system insists on its own title bar, that one has the buttons.
         let has_buttons =
             cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
+        let title = self.pages.read(cx).title(cx);
+        if self.called != title {
+            window.set_window_title(&title);
+            self.called = title.clone();
+        }
         let side = || div().flex_1().min_w_0().h_full().flex().items_center();
         div()
             .id("title-bar")
@@ -152,7 +209,7 @@ impl Render for TitleBar {
                     window.show_window_menu(press.position);
                 })
             })
-            .child(side())
+            .child(side().pl(px(8.)).child(self.moves(window, cx)))
             .child(
                 div()
                     .min_w_0()
@@ -161,7 +218,7 @@ impl Render for TitleBar {
                     .text_color(colour(colours.fg))
                     .font_weight(FontWeight::SEMIBOLD)
                     .when(!window.is_window_active(), |title| title.opacity(0.6))
-                    .child(text(self.title.clone())),
+                    .child(text(title)),
             )
             .child(
                 side()

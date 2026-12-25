@@ -98,12 +98,17 @@ def wheel(a, b, notches, held=None):
         click(a, b, 5 if int(notches) > 0 else 4, held)
 
 
-def size(width, height):
+def find(title):
+    """The app's window, by what it's called now: it's the same one from then on."""
+    global window
     tree = subprocess.run(["xwininfo", "-root", "-children"], capture_output=True, text=True, check=True).stdout
-    windows = [line.split()[0] for line in tree.splitlines() if '"Voicaw"' in line]
+    windows = [line.split()[0] for line in tree.splitlines() if f'"{title}"' in line]
     if len(windows) != 1:
-        raise ValueError(f"{len(windows)} windows called Voicaw")
+        raise ValueError(f"{len(windows)} windows called {title}")
     window = ctypes.c_ulong(int(windows[0], 16))
+
+
+def size(width, height):
     x.XMoveResizeWindow(display, window, 0, 0, int(width), int(height))
     # There's no window manager here to give it the keyboard.
     x.XSetInputFocus(display, window, 1, 0)
@@ -146,7 +151,7 @@ def time_typing(a, b, width, height, times):
     return json.dumps(took)
 
 
-COMMANDS = {"size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
+COMMANDS = {"find": find, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
             "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")

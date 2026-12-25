@@ -583,7 +583,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `soundPrefs` | Volume and which sounds play | yes | `sounds/sounds.js` | missing | `sounds/sounds.test.js` |
 | localStorage | `pipPrefs` | Corner video settings | yes | `utils/pipPrefs.js` | missing | by hand: change it, reload |
 | localStorage | `pipCorner` | Which corner the players sit in | yes | `hooks/useCornerDrag.js` | missing | `hooks/useCornerDrag.test.jsx` |
-| localStorage | `sidebarWidth` | The left column's width | yes | `utils/sidebarWidth.js` | missing | `utils/sidebarWidth.test.js` |
+| localStorage | `sidebarWidth` | The left column's width | yes | `utils/sidebarWidth.js` | done | `utils/sidebarWidth.test.js` |
 | localStorage | `keyboardHeight` | The phone keyboard's last height | yes | `utils/keyboardHeight.js` | missing | `utils/keyboardHeight.test.js` |
 | localStorage | `videoPrefs` | Video volume | yes | `utils/videoPlayer.js` | missing | `utils/videoPlayer.test.js` |
 | localStorage | `watchPartyVolume` | Watch Together volume | yes | `components/voice/WatchPartyPlayer.jsx` | missing | by hand: change it, reload |
@@ -1492,21 +1492,21 @@ Verify: `npx vitest run src/utils/messageDisplay.test.js`
 
 ### `utils/sidebarWidth.js`
 
-**missing** · 47 lines · The width of the column beside the rail on a computer (DM list, a guild's channel list, Settings' sections): one width for all of them, dragged by its right edge, per device.
+**done** · 47 lines · The width of the column beside the rail on a computer (DM list, a guild's channel list, Settings' sections): one width for all of them, dragged by its right edge, per device.
 
 Verify: `npx vitest run src/utils/sidebarWidth.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `storage` on window |  | missing | by hand |
+| listens | `storage` on window |  | n/a (one window) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| sidebar width > keeps to the limits | missing | unit |
-| sidebar width > leaves room for the page in a narrow window | missing | unit |
-| sidebar width > reads what was stored, or the default | missing | unit |
-| What's left for the page beside it (the rail and the chat) is never squeezed below this. | missing | line 8 |
-| Private mode or storage off: it just isn't remembered. | missing | line 35 |
+| sidebar width > keeps to the limits | done | unit |
+| sidebar width > leaves room for the page in a narrow window | done | unit |
+| sidebar width > reads what was stored, or the default | done | unit |
+| What's left for the page beside it (the rail and the chat) is never squeezed below this. | done | line 8 |
+| Private mode or storage off: it just isn't remembered. | n/a (no private mode) | line 35 |
 
 ### `utils/swallowNextClick.js`
 
@@ -4976,13 +4976,13 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`, `src/
 
 ### `components/SidebarWrapper.jsx`
 
-**missing** · 13 lines · The left side: the sidebars in a row, with 'footer' (the user panel) across the bottom, and 'resizer' (SidebarResizer) on its right edge.
+**done** · 13 lines · The left side: the sidebars in a row, with 'footer' (the user panel) across the bottom, and 'resizer' (SidebarResizer) on its right edge.
 
 Verify: `node e2e/sidebarfade.mjs`, `node e2e/bots.mjs`, `node e2e/themeparts.mjs`, `node e2e/titlebar.mjs`; no test of its own; through `src/components/Layout.test.jsx`
 
 ### `components/SidebarResizer.jsx`
 
-**missing** · 73 lines · The right edge of the column beside the rail (computer only): drag it to make the DM list, channel list and Settings' column wider or narrower, all at once.
+**done** · 73 lines · The right edge of the column beside the rail (computer only): drag it to make the DM list, channel list and Settings' column wider or narrower, all at once.
 
 Needs: `i18n/index.js`, `utils/sidebarWidth.js`
 
@@ -4990,11 +4990,11 @@ Verify: `node e2e/sidebar.mjs`, `node e2e/streamcorner.mjs`; no test of its own;
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerdown, pointermove, pointerup, pointercancel, lostpointercapture, doubleclick, keydown | div “Resize sidebar” | 25 | missing | by hand |
-| key | `ArrowLeft` |  | missing | by hand |
-| key | `ArrowRight` |  | missing | by hand |
-| key | `Home` |  | missing | by hand |
-| key | `End` |  | missing | by hand |
+| pointerdown, pointermove, pointerup, pointercancel, lostpointercapture, doubleclick, keydown | div “Resize sidebar” | 25 | done | by hand |
+| key | `ArrowLeft` |  | done | by hand |
+| key | `ArrowRight` |  | done | by hand |
+| key | `Home` |  | done | by hand |
+| key | `End` |  | done | by hand |
 
 ### `components/StatusEmojiButton.jsx`
 
@@ -5149,7 +5149,7 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `hooks/usePageTitle.js`
 
-**missing** · 94 lines · The browser tab's title, and the desktop app's window title (Electron's window follows the page's &lt;title>).
+**partial** · 94 lines · The browser tab's title, and the desktop app's window title (Electron's window follows the page's &lt;title>).
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/desktop.js`, `utils/groupDisplay.js`
 
@@ -5157,12 +5157,12 @@ Verify: `npx vitest run src/hooks/usePageTitle.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| page titles > web: Discord-style, with who and where | missing | unit |
-| page titles > web: what is not known yet is left out | missing | unit |
+| page titles > web: Discord-style, with who and where | n/a (browser) | unit |
+| page titles > web: what is not known yet is left out | n/a (browser) | unit |
 | page titles > desktop: only the area, never who a chat is with | missing | unit |
 | An in-app page's title (Layout's routes): { desktop, web, guild }. | missing | line 14 |
 | What the desktop app's title bar shows (components/DesktopTitleBar.jsx): { text, guild }, the window's title and the guild it's in, if any. | missing | line 55 |
-| Layout's: the title of whichever page is open. | missing | line 89 |
+| Layout's: the title of whichever page is open. | partial | line 89 |
 
 ### `components/ConnectionStrip.jsx`
 
@@ -5520,7 +5520,7 @@ Verify: `node e2e/titlebar.mjs`, `node e2e/themeparts.mjs`; no test of its own; 
 
 ### `hooks/useDesktopWindow.js`
 
-**missing** · 36 lines · The desktop app's window, for its title bar (components/DesktopTitleBar.jsx): { maximized, fullScreen, focused }, kept up to date.
+**done** · 36 lines · The desktop app's window, for its title bar (components/DesktopTitleBar.jsx): { maximized, fullScreen, focused }, kept up to date.
 
 Needs: `utils/desktop.js`
 
@@ -5528,11 +5528,11 @@ Verify: no test of its own; through `src/components/DesktopTitleBar.test.jsx`; o
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `currententrychange` on nav |  | missing | by hand |
+| listens | `currententrychange` on nav |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Whether the history has somewhere to go back or forward to (the title bar's arrows). | missing | line 21 |
+| Whether the history has somewhere to go back or forward to (the title bar's arrows). | done | line 21 |
 
 ### `components/DesktopTitleBar.jsx`
 
@@ -5544,8 +5544,8 @@ Verify: `npx vitest run src/components/DesktopTitleBar.test.jsx`; `node e2e/titl
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Back” | 35 | missing | titlebar.mjs |
-| click | button “Forward” | 39 | missing | titlebar.mjs |
+| click | button “Back” | 35 | done | titlebar.mjs |
+| click | button “Forward” | 39 | done | titlebar.mjs |
 | click | button “Minimise” | 52 | done | unit |
 | click | button `.title-bar-window-button` | 56 | done | by hand |
 | click | button “Close” | 63 | done | unit |
@@ -10955,7 +10955,7 @@ Verify: `npx vitest run src/components/guild/GuildSettingsDialog.test.jsx`; `nod
 
 ### `components/Sidebar.jsx`
 
-**missing** · 299 lines · Loaded when first opened, not with the app (Memory and start-up in docs/desktop-and-site.md).
+**partial** · 299 lines · Loaded when first opened, not with the app (Memory and start-up in docs/desktop-and-site.md).
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `utils/lastChat.js`, `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `services/guildService.js`, `components/guild/AddGuildDialog.jsx`, `utils/permissions.js` and 12 more
 
@@ -10968,13 +10968,13 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the rail\'s DM button > is the bird while nothing is unread | missing | unit |
+| the rail\'s DM button > is the bird while nothing is unread | done | unit |
 | the rail\'s DM button > keeps the bird, with each chat with unread messages under it (its sender, its count), opening that chat | missing | unit |
 | the rail\'s DM button > shows a group's members' pictures, not its sender's, when it has no picture of its own | missing | unit |
-| the rail\'s DM button > faces left in encrypted chats and Friends, and turns round everywhere else | missing | unit |
-| the rail\'s DM button > turns round as you go between a guild and DMs | missing | unit |
-| the rail\'s DM button > pops on every click, and goes nowhere once on the DM side | missing | unit |
-| clicking where you already are > stays in the open DM instead of going to bare /dm and back | missing | unit |
+| the rail\'s DM button > faces left in encrypted chats and Friends, and turns round everywhere else | done | unit |
+| the rail\'s DM button > turns round as you go between a guild and DMs | done | unit |
+| the rail\'s DM button > pops on every click, and goes nowhere once on the DM side | done | unit |
+| clicking where you already are > stays in the open DM instead of going to bare /dm and back | done | unit |
 | clicking where you already are > stays in the open guild's channel, and still opens another guild | missing | unit |
 | the guild rail voice speaker > is grey where others are in voice, green where you are, and none elsewhere | missing | unit |
 | the guild rail voice speaker > is green as soon as this device joins, and moves above a mention badge | missing | unit |
@@ -10988,7 +10988,7 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 | A folder that's gone (ungrouped on another device) closes its menu and dialog. | missing | line 78 |
 | Helper to check if path is active (starts with) | missing | line 83 |
 | Clicking the DMs or the guild you're already in does nothing (as in Discord): following the link would open bare /dm or /guild/:id, which shows an empty page for a moment before… | missing | line 85 |
-| The bird logo is the DM button. It faces left in the encrypted chats (DMs, group DMs, notes) and Friends, and turns round to face right everywhere else, bot DMs included (they… | missing | line 92 |
+| The bird logo is the DM button. It faces left in the encrypted chats (DMs, group DMs, notes) and Friends, and turns round to face right everywhere else, bot DMs included (they… | done | line 92 |
 
 ### `hooks/useChannelDrag.js`
 
@@ -12506,8 +12506,8 @@ Verify: `npx vitest run src/components/Layout.test.jsx`; `node e2e/streamcorner.
 | Bumped by the DM list's Try again. | missing | line 73 |
 | Check if we are on the DM page | missing | line 77 |
 | Settings: its column of pages goes beside the rail (Settings puts it into 'settingsNavSlot' with a portal), so the user panel sits under it like on other pages; on a phone that's… | missing | line 85 |
-| On a computer the column beside the rail (DM list, channel list, Settings) is one width, dragged by its edge and remembered per device (utils/sidebarWidth.js). | missing | line 91 |
-| The width saved on a wide window can be too much for a narrow one: what's shown is fitted to the window (the page keeps its minimum), and the saved width comes back when it's wide… | missing | line 100 |
+| On a computer the column beside the rail (DM list, channel list, Settings) is one width, dragged by its edge and remembered per device (utils/sidebarWidth.js). | done | line 91 |
+| The width saved on a wide window can be too much for a narrow one: what's shown is fitted to the window (the page keeps its minimum), and the saved width comes back when it's wide… | done | line 100 |
 | Phone: the list and the chat (or Settings' column and page) are two panes, swiped between (hooks/useSwipePanes.js). /settings alone opens on the list (My Account behind it). | missing | line 111 |
 | The corner players, dragged to any corner (bottom right, on a phone top right, until then). | missing | line 120 |
 | Conversations with bots: /dm/b/:dmId (not end-to-end encrypted; BotDm). | missing | line 137 |

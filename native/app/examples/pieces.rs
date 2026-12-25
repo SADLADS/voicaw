@@ -1,5 +1,5 @@
 //! The pieces the window's made of, in the window's own frame, for compare/pieces.mjs to use and photograph:
-//! pieces [theme] [a server's address and port, to show errors instead] [still, for a picture]
+//! pieces [theme] [a server's address and port, to show errors instead, or `layout` for that] [still, for a picture]
 
 // What pieces.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -19,13 +19,16 @@ use voicaw_app::{
     dialog::{self, Question},
     failed::Failed,
     frame::{Frame, Page},
+    layout::{Layout, List, Shown},
     look::{self, Looks},
     menu::{self, Entry, Item},
     named::Named,
+    pages::{self, Pages},
     toast,
     ui::{colour, tip},
 };
 use voicaw_client::{
+    pages::Route,
     problem::Problem,
     server::{Live, Login, Place, Presence, Server},
     settings::Keeping,
@@ -279,6 +282,68 @@ impl Render for Errors {
     }
 }
 
+/// What stands for a page, or for the list beside it.
+struct Stand {
+    focus: FocusHandle,
+    route: Option<Route>,
+}
+
+impl Focusable for Stand {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Stand {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let row = |name: &'static str, route: Route| {
+            let row = div().id(name).named(name).h(px(34.)).px(px(16.)).child(name);
+            row.on_click(move |_, _, cx| pages::go(route.clone(), cx))
+        };
+        let all = div().size_full().track_focus(&self.focus);
+        match &self.route {
+            Some(route) => {
+                let said = format!("{route:?}");
+                all.bg(colour(cx.colours().bg_elevated))
+                    .on_key_down(move |key, _, _| {
+                        println!("picked {} on {said}", key.keystroke.key)
+                    })
+                    .child(div().id("ask").named("ask").w(px(120.)).child("Ask").on_click(
+                        |_, window, cx| {
+                            let question = Question::new("Leave?", "Really?", "Leave");
+                            dialog::ask(question, |_, _| gpui::Task::ready(Ok(())), window, cx);
+                        },
+                    ))
+            }
+            None => all
+                .child(row("friends", Route::Friends))
+                .child(row("direct", Route::Direct(2)))
+                .child(row("bot", Route::Bot(3)))
+                .child(row("guild", Route::Guild { guild: 7, channel: Some(9) })),
+        }
+    }
+}
+
+fn layout(cx: &mut App) -> Page {
+    let stand = |route, cx: &mut App| cx.new(|cx| Stand { focus: cx.focus_handle(), route });
+    let list = stand(None, cx);
+    let foot = cx.new(|_| Foot);
+    Pages::of(cx).update(cx, |pages, cx| pages.start(Route::Friends, cx));
+    let shows = move |route: &Route, _: &mut Window, cx: &mut App| Shown {
+        page: Page::new(stand(Some(route.clone()), cx)),
+        list: Some(List { view: list.clone().into(), foot: Some(foot.clone().into()) }),
+    };
+    Page::new(cx.new(|cx| Layout::new(shows, cx)))
+}
+
+struct Foot;
+
+impl Render for Foot {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().h(px(52.)).m(px(8.)).rounded(px(8.)).bg(colour(cx.side_colours().bg_elevated))
+    }
+}
+
 fn main() {
     let wanted = std::env::args().nth(1).unwrap_or_default();
     let address = std::env::args().nth(2);
@@ -297,13 +362,14 @@ fn main() {
         let options = WindowOptions { titlebar, ..Default::default() };
         let opened = cx.open_window(options, move |window, cx| {
             let page = match &address {
+                Some(address) if address == "layout" => layout(cx),
                 Some(address) => {
                     let errors = cx.new(|cx| Errors::new(address, window, cx));
-                    Page::new(errors, cx)
+                    Page::new(errors)
                 }
                 None => {
                     let pieces = cx.new(|cx| Pieces { focus: cx.focus_handle() });
-                    Page::new(pieces, cx)
+                    Page::new(pieces)
                 }
             };
             cx.new(|cx| Frame::new(page, window, cx))

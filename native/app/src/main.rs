@@ -46,7 +46,7 @@ fn main() -> ExitCode {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         look::start(settings, cx);
         let root = cx.new(|cx| Root(cx.focus_handle()));
-        Shell::start(Page::new(root, cx), only, hidden, cx);
+        Shell::start(Page::new(root), only, hidden, cx);
     });
     ExitCode::SUCCESS
 }

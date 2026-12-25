@@ -9,6 +9,7 @@ pub mod editor;
 pub mod emoji;
 pub mod encryption;
 pub mod i18n;
+pub mod pages;
 pub mod permissions;
 pub mod problem;
 pub mod segment;

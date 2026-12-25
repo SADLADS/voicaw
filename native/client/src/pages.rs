@@ -1,0 +1,171 @@
+//! Which page is open and the ones before it, to go back to (today's app has the browser's addresses for it).
+
+/// Everything that can be open once somebody's logged in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Route {
+    Friends,
+    Notes,
+    /// A person's id.
+    Direct(i64),
+    Group(String),
+    /// A conversation's id, not the bot's.
+    Bot(i64),
+    /// Without a channel, the guild's own first one.
+    Guild {
+        guild: i64,
+        channel: Option<i64>,
+    },
+    Settings,
+}
+
+impl Route {
+    /// On the side of the direct messages, where the bird goes.
+    pub fn is_direct(&self) -> bool {
+        matches!(
+            self,
+            Self::Friends | Self::Notes | Self::Direct(_) | Self::Group(_) | Self::Bot(_)
+        )
+    }
+
+    /// What's written there can't be read by the server. Friends counts as well, as nothing's written there.
+    pub fn is_encrypted(&self) -> bool {
+        self.is_direct() && !matches!(self, Self::Bot(_))
+    }
+}
+
+/// As many as Chrome goes back.
+const MOST: usize = 50;
+
+pub struct History {
+    /// Never empty.
+    routes: Vec<Route>,
+    at: usize,
+}
+
+impl History {
+    pub fn new(first: Route) -> Self {
+        Self { routes: vec![first], at: 0 }
+    }
+
+    pub fn now(&self) -> &Route {
+        &self.routes[self.at]
+    }
+
+    /// Where forward went is forgotten. False when it's open already.
+    pub fn go(&mut self, route: Route) -> bool {
+        if *self.now() == route {
+            return false;
+        }
+        self.routes.truncate(self.at + 1);
+        self.routes.push(route);
+        if self.routes.len() > MOST {
+            self.routes.remove(0);
+        }
+        self.at = self.routes.len() - 1;
+        true
+    }
+
+    /// For a page that's gone, or only leads to another: going back doesn't end up there again.
+    pub fn replace(&mut self, route: Route) -> bool {
+        if *self.now() == route {
+            return false;
+        }
+        self.routes[self.at] = route;
+        // Going back to the same page would look as if nothing happened.
+        for beside in [self.at + 1, self.at] {
+            if beside > 0 && self.routes.get(beside) == Some(&self.routes[beside - 1]) {
+                self.routes.remove(beside);
+                self.at -= usize::from(beside == self.at);
+            }
+        }
+        true
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        self.at > 0
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        self.at + 1 < self.routes.len()
+    }
+
+    pub fn back(&mut self) -> bool {
+        let can = self.can_go_back();
+        self.at -= usize::from(can);
+        can
+    }
+
+    pub fn forward(&mut self) -> bool {
+        let can = self.can_go_forward();
+        self.at += usize::from(can);
+        can
+    }
+
+    /// The last one open of the direct messages.
+    pub fn last_direct(&self) -> Option<&Route> {
+        self.routes[..=self.at].iter().rev().find(|route| route.is_direct())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GUILD: Route = Route::Guild { guild: 7, channel: Some(99) };
+
+    #[test]
+    fn goes_back_and_forward() {
+        let mut history = History::new(Route::Friends);
+        assert!(!history.can_go_back() && !history.back() && !history.forward());
+        assert!(history.go(Route::Direct(2)) && !history.go(Route::Direct(2)));
+        assert!(history.go(GUILD));
+        assert_eq!(history.last_direct(), Some(&Route::Direct(2)));
+        assert!(history.back() && history.back() && !history.back());
+        assert_eq!(history.now(), &Route::Friends);
+        assert!(history.forward());
+        assert_eq!(history.now(), &Route::Direct(2));
+        // Somewhere else from there: the guild's not ahead any more.
+        assert!(history.go(Route::Settings) && !history.can_go_forward());
+        assert!(history.back());
+        assert_eq!(history.now(), &Route::Direct(2));
+    }
+
+    #[test]
+    fn a_page_thats_gone_isnt_gone_back_to() {
+        let mut history = History::new(Route::Friends);
+        for route in [GUILD, Route::Notes] {
+            history.go(route);
+        }
+        history.back();
+        assert!(history.replace(Route::Friends));
+        // Neither the one before nor the one there is there twice.
+        assert_eq!(history.now(), &Route::Friends);
+        assert!(!history.can_go_back());
+        assert!(history.forward());
+        assert_eq!(history.now(), &Route::Notes);
+        history.back();
+        assert!(
+            history.replace(Route::Notes) && !history.can_go_back() && !history.can_go_forward()
+        );
+    }
+
+    #[test]
+    fn only_so_many_are_remembered() {
+        let mut history = History::new(Route::Friends);
+        for person in 0..100 {
+            history.go(Route::Direct(person));
+        }
+        let mut back = 0;
+        while history.back() {
+            back += 1;
+        }
+        assert_eq!((back, history.now()), (MOST - 1, &Route::Direct(50)));
+    }
+
+    #[test]
+    fn the_server_cant_read_all_but_bots_and_guilds() {
+        assert!(Route::Group("a".into()).is_encrypted() && Route::Friends.is_encrypted());
+        assert!(Route::Bot(1).is_direct() && !Route::Bot(1).is_encrypted());
+        assert!(!GUILD.is_direct() && !Route::Settings.is_encrypted());
+    }
+}

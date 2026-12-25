@@ -1,15 +1,19 @@
 //! All that's in the window: its title bar, the page under it, and its edges, which make it bigger and smaller.
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, AnyView, App, Context, CursorStyle, Decorations, DismissEvent, Entity, FocusHandle,
-    Focusable, MouseButton, Render, ResizeEdge, Subscription, Window, deferred, div, prelude::*,
-    px, relative,
+    AnyElement, AnyView, App, Bounds, Context, CursorStyle, Decorations, DismissEvent,
+    DispatchPhase, Entity, FocusHandle, Focusable, MouseButton, MouseUpEvent, NavigationDirection,
+    Pixels, Render, ResizeEdge, Subscription, Window, canvas, deferred, div, prelude::*, px,
+    relative,
 };
 
 use crate::assets::FONT;
 use crate::dialog::Dialog;
 use crate::look::{self, Looks};
 use crate::menu::Menu;
+use crate::pages::{Pages, Turned};
 use crate::title_bar::TitleBar;
 use crate::toast::Toasts;
 use crate::ui::{TEXT, colour};
@@ -23,13 +27,22 @@ const CORNER: f32 = 14.;
 #[derive(Clone)]
 pub struct Page {
     view: AnyView,
-    /// Has the keyboard when nothing else does.
-    focus: FocusHandle,
+    /// Has the keyboard when nothing else does: it may be something else each time.
+    focus: Rc<dyn Fn(&App) -> FocusHandle>,
 }
 
 impl Page {
-    pub fn new<V: Render + Focusable>(view: Entity<V>, cx: &App) -> Self {
-        Self { focus: view.focus_handle(cx), view: view.into() }
+    pub fn new<V: Render + Focusable>(view: Entity<V>) -> Self {
+        let has = view.clone();
+        Self { focus: Rc::new(move |cx| has.focus_handle(cx)), view: view.into() }
+    }
+
+    pub fn focus(&self, cx: &App) -> FocusHandle {
+        (self.focus)(cx)
+    }
+
+    pub fn view(&self) -> &AnyView {
+        &self.view
     }
 }
 
@@ -69,12 +82,22 @@ impl Frame {
         cx.on_focus_lost(window, |frame, window, cx| {
             let focus = match frame.dialogs.last() {
                 Some(open) => open.dialog.read(cx).focus.clone(),
-                None => frame.page.focus.clone(),
+                None => frame.page.focus(cx),
             };
             focus.focus(window, cx);
         })
         .detach();
-        window.focus(&page.focus, cx);
+        window.focus(&page.focus(cx), cx);
+        // Whatever's over a page is about something on it.
+        let pages = Pages::of(cx);
+        cx.subscribe_in(&pages, window, |frame, _, _: &Turned, window, cx| {
+            frame.close_menu(window, cx);
+            while let Some(open) = frame.dialogs.last() {
+                let dialog = open.dialog.clone();
+                frame.close_dialog(&dialog, window, cx);
+            }
+        })
+        .detach();
         Self {
             bar: cx.new(|cx| TitleBar::new(window, cx)),
             page,
@@ -143,10 +166,22 @@ impl Frame {
         }
         cx.notify();
     }
+}
 
-    pub fn bar(&self) -> &Entity<TitleBar> {
-        &self.bar
-    }
+/// The mouse's own buttons for back and forward, wherever it is: over a dialog too.
+fn side_buttons() -> impl IntoElement {
+    let listen = |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        window.on_mouse_event(|event: &MouseUpEvent, phase, _, cx| {
+            let MouseButton::Navigate(direction) = event.button else { return };
+            if phase == DispatchPhase::Capture {
+                Pages::of(cx).update(cx, |pages, cx| match direction {
+                    NavigationDirection::Back => pages.back(cx),
+                    NavigationDirection::Forward => pages.forward(cx),
+                });
+            }
+        });
+    };
+    canvas(|_, _, _| {}, listen).absolute()
 }
 
 /// Windows has its own edges, outside the window.
@@ -207,6 +242,15 @@ impl Render for Frame {
             .font_family(FONT)
             .text_size(px(TEXT))
             .line_height(relative(1.5))
+            .child(side_buttons())
+            // What has a use of its own for it doesn't let it get here.
+            .on_key_down(|key, window, cx| {
+                let held = key.keystroke.modifiers;
+                if key.keystroke.key != "tab" || held.control || held.alt || held.platform {
+                    return;
+                }
+                if held.shift { window.focus_prev(cx) } else { window.focus_next(cx) }
+            })
             .child(self.bar.clone())
             .child(
                 div()
