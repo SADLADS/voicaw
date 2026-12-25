@@ -207,6 +207,18 @@ only processes you started, by PID.
         for what the toolkit lays out, `around` for what draws itself, given a `Place`). A notch glides, as far and as long
         as in Chrome. D3's list of messages needs `Scrolled` for GPUI's `ListState`.
 - [ ] D2 Login, sign-up and the pages before the app (phase 6).
+  - [ ] What forms are made of (`app/src/field.rs`): a text field (one line, several, or a password), a checkbox, a line that's
+        a button, a link inside a text. The field uses `voicaw_client::editor` for moving, words, undoing and composing, but its
+        text stays as typed (no mentions or times), and the message box's `Paragraph` for places. A password: dots,
+        nothing copied, cut or kept as last selected, no undoing, a word is all of it, wiped from memory, and said to
+        a screen reader as a password.
+  - [ ] Who's logged in (`app/src/session.rs`): the kept login at the start, off the window's thread and after the first picture; the
+        profile, asked again while the server's silent; its config; every renewed login kept (`Server::logins`); logging
+        out, also when told to by the server.
+  - [ ] Logging in, two-factor, a forgotten password, a recovery code shown and kept, signing up in every mode, another server.
+  - [ ] What comes before the app: the terms, waiting for approval, a locked keyring, the server not answering.
+  - [ ] The lines at the top once logged in: no recovery code yet, wrong two-factor codes. (Allowing notifications: a
+        browser's matter.)
       When the keyring's locked: say so, and offer trying again or logging in afresh (`Device::start_again`), which also
       forgets whose keys were compared: it has to say that.
 - [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
