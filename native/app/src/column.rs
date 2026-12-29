@@ -180,7 +180,8 @@ impl State {
                 down += self.height(item);
             }
             let is_past = placed.len() + self.top.item == count && down + self.room.1 < self.seen;
-            if !is_past {
+            // One that's seen got higher or lower by itself: at its end it stays there.
+            if !is_past && !(self.follows && self.is_changed) {
                 self.is_changed = false;
                 return self.drawing(placed);
             }
@@ -243,7 +244,9 @@ impl State {
 
 fn measure_if_new(state: &mut State, item: usize, measure: &mut impl FnMut(usize) -> Pixels) {
     let height = measure(item);
-    if state.items[item] != (Item { height: Some(height), is_known: true }) {
+    let before = state.items[item];
+    if before != (Item { height: Some(height), is_known: true }) {
+        state.is_changed |= before.is_known;
         state.measured(item, height);
     }
 }
@@ -505,6 +508,9 @@ mod tests {
         // The last one gets higher.
         test.heights[50] = 90.;
         test.state.changed(50);
+        assert_eq!(test.where_is(50), 280.);
+        // One does without anybody saying so: a picture came.
+        test.heights[48] = 250.;
         assert_eq!(test.where_is(50), 280.);
         // Its room gets lower.
         (test.state.seen, test.state.is_changed) = (px(300.), true);

@@ -1,0 +1,247 @@
+//! A picture's file as what's drawn: no larger than it's shown, and one that moves a frame at a time, so that none holds
+//! more than a few.
+
+use std::io::{BufRead, Cursor, Seek};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::SinkExt;
+use futures::channel::mpsc::{Receiver, channel};
+use futures::executor::block_on;
+use gpui::RenderImage;
+use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
+use image::imageops::{FilterType, resize};
+use image::metadata::{LoopCount, Orientation};
+use image::{
+    AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, Limits,
+    RgbaImage,
+};
+
+use crate::ui;
+
+/// What one may take while it's read: anybody can have sent it.
+const MOST_ACROSS: u32 = 16_384;
+const MOST_BYTES: u64 = 320 * 1024 * 1024;
+/// Those that say they're faster than this mean nothing by it: browsers show them at `USUAL`.
+const FASTEST: Duration = Duration::from_millis(10);
+const USUAL: Duration = Duration::from_millis(100);
+
+/// Width and height.
+pub type Extent = (u32, u32);
+
+pub struct Drawn {
+    pub image: Arc<RenderImage>,
+    /// How big its file says it is.
+    pub natural: Extent,
+}
+
+pub enum Opened {
+    Still(Drawn),
+    /// To be played.
+    Moves,
+}
+
+/// As large as fits into `room` without being larger than it is.
+pub fn fit(natural: Extent, room: (f32, f32)) -> (f32, f32) {
+    let (width, height) = (natural.0 as f32, natural.1 as f32);
+    let scale = (room.0 / width).min(room.1 / height).min(1.);
+    (width * scale, height * scale)
+}
+
+fn limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MOST_ACROSS);
+    limits.max_image_height = Some(MOST_ACROSS);
+    limits.max_alloc = Some(MOST_BYTES);
+    limits
+}
+
+/// For the screen. `slack`: how much larger than `room` it may stay, for the graphics card to make smaller.
+fn drawn(image: RgbaImage, room: Extent, slack: f32) -> Option<Drawn> {
+    let natural = image.dimensions();
+    let (width, height) = fit(natural, (room.0 as f32, room.1 as f32));
+    let (width, height) = (width.round().max(1.) as u32, height.round().max(1.) as u32);
+    let is_near = natural.0 as f32 <= width as f32 * slack;
+    let mut image =
+        if is_near { image } else { resize(&image, width, height, FilterType::Triangle) };
+    for pixel in image.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    let (width, height) = image.dimensions();
+    Some(Drawn { image: ui::image(image.into_raw(), width, height)?, natural })
+}
+
+/// Takes a while. None if it's no picture, or one that nobody could want. `room`: in the screen's pixels.
+pub fn open(file: &[u8], room: Extent) -> Option<Opened> {
+    let format = image::guess_format(file).ok()?;
+    if moves(file, format)? {
+        return Some(Opened::Moves);
+    }
+    let mut reader = ImageReader::with_format(Cursor::new(file), format);
+    reader.limits(limits());
+    let mut decoder = reader.into_decoder().ok()?;
+    let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    image.apply_orientation(turned);
+    drawn(image.into_rgba8(), room, 1.).map(Opened::Still)
+}
+
+/// None if it can't be read, or is of a kind that isn't shown.
+fn moves(file: &[u8], format: ImageFormat) -> Option<bool> {
+    let file = Cursor::new(file);
+    match format {
+        ImageFormat::Gif => {
+            Some(frames(file, format)?.0.take(2).filter(Result::is_ok).count() == 2)
+        }
+        ImageFormat::WebP => Some(WebPDecoder::new(file).ok()?.has_animation()),
+        ImageFormat::Png => PngDecoder::with_limits(file, limits()).ok()?.is_apng().ok(),
+        ImageFormat::Jpeg | ImageFormat::Bmp => Some(false),
+        _ => None,
+    }
+}
+
+type Frames<'a> = (image::Frames<'a>, LoopCount);
+
+/// All of one that moves, once.
+fn frames<'a>(file: impl BufRead + Seek + 'a, format: ImageFormat) -> Option<Frames<'a>> {
+    match format {
+        ImageFormat::Gif => {
+            let mut decoder = GifDecoder::new(file).ok()?;
+            decoder.set_limits(limits()).ok()?;
+            let times = decoder.loop_count();
+            Some((decoder.into_frames(), times))
+        }
+        ImageFormat::WebP => {
+            let mut decoder = WebPDecoder::new(file).ok()?;
+            decoder.set_limits(limits()).ok()?;
+            let times = decoder.loop_count();
+            Some((decoder.into_frames(), times))
+        }
+        ImageFormat::Png => {
+            let decoder = PngDecoder::with_limits(file, limits()).ok()?.apng().ok()?;
+            let times = decoder.loop_count();
+            Some((decoder.into_frames(), times))
+        }
+        _ => None,
+    }
+}
+
+fn lasts(frame: &Frame) -> Duration {
+    let lasts = Duration::from(frame.delay());
+    if lasts <= FASTEST { USUAL } else { lasts }
+}
+
+/// Its frames, each with how long it stays, made on a thread of its own one ahead of what's shown. It ends when nobody
+/// takes them any more.
+pub fn play(file: Arc<Vec<u8>>, room: Extent) -> Receiver<(Drawn, Duration)> {
+    // As large as is made without a second look: a frame is seen for a moment only.
+    const SLACK: f32 = 1.5;
+    let (mut to, from) = channel(0);
+    let mut play = move || {
+        let mut round = 0;
+        loop {
+            let format = image::guess_format(&file).ok()?;
+            let (frames, times) = frames(Cursor::new(&**file), format)?;
+            let mut is_any = false;
+            for frame in frames {
+                let Ok(frame) = frame else { break };
+                let lasts = lasts(&frame);
+                let frame = drawn(frame.into_buffer(), room, SLACK)?;
+                block_on(to.send((frame, lasts))).ok()?;
+                is_any = true;
+            }
+            round += 1;
+            let is_over = matches!(times, LoopCount::Finite(times) if round >= times.get());
+            if is_over || !is_any {
+                return None;
+            }
+        }
+    };
+    // Without one it doesn't move.
+    let _ =
+        std::thread::Builder::new().name("picture".into()).spawn(move || -> Option<()> { play() });
+    from
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::StreamExt;
+    use image::codecs::gif::{GifEncoder, Repeat};
+    use image::{Delay, Rgba};
+
+    use super::*;
+
+    fn one(width: u32, height: u32, shade: [u8; 4]) -> RgbaImage {
+        RgbaImage::from_pixel(width, height, Rgba(shade))
+    }
+
+    fn file(image: &RgbaImage, format: ImageFormat) -> Vec<u8> {
+        let mut file = Cursor::new(Vec::new());
+        image.write_to(&mut file, format).unwrap();
+        file.into_inner()
+    }
+
+    fn gif(shades: &[[u8; 4]], delay: u32, repeat: Repeat) -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut encoder = GifEncoder::new(&mut file);
+        encoder.set_repeat(repeat).unwrap();
+        for shade in shades {
+            let delay = Delay::from_numer_denom_ms(delay, 1);
+            encoder.encode_frame(Frame::from_parts(one(40, 20, *shade), 0, 0, delay)).unwrap();
+        }
+        drop(encoder);
+        file
+    }
+
+    #[test]
+    fn one_is_made_as_large_as_it_is_shown() {
+        let red = file(&one(400, 200, [255, 0, 0, 255]), ImageFormat::Png);
+        let Some(Opened::Still(it)) = open(&red, (100, 100)) else { panic!("a still one") };
+        assert_eq!(it.natural, (400, 200));
+        assert_eq!((it.image.size(0).width.0, it.image.size(0).height.0), (100, 50));
+        assert_eq!(it.image.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
+        let Some(Opened::Still(it)) = open(&red, (4000, 4000)) else { panic!("a still one") };
+        assert_eq!(it.image.size(0).width.0, 400);
+    }
+
+    #[test]
+    fn what_is_no_picture_is_none() {
+        let mut broken = file(&one(40, 20, [1, 2, 3, 255]), ImageFormat::Png);
+        broken.truncate(50);
+        for file in
+            [b"<html>".as_slice(), b"", b"<svg xmlns='http://www.w3.org/2000/svg'/>", &broken]
+        {
+            assert!(open(file, (100, 100)).is_none());
+        }
+        // It says it's enormous.
+        let mut huge = file(&one(1, 1, [1, 2, 3, 255]), ImageFormat::Bmp);
+        huge[18..22].copy_from_slice(&1_000_000_i32.to_le_bytes());
+        huge[22..26].copy_from_slice(&1_000_000_i32.to_le_bytes());
+        assert!(open(&huge, (100, 100)).is_none());
+    }
+
+    #[test]
+    fn one_that_moves_is_played_as_often_as_it_says() {
+        let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+        assert!(matches!(
+            open(&gif(&[red], 50, Repeat::Infinite), (100, 100)),
+            Some(Opened::Still(_))
+        ));
+        let twice = gif(&[red, blue], 50, Repeat::Finite(2));
+        assert!(matches!(open(&twice, (100, 100)), Some(Opened::Moves)));
+        let shown: Vec<_> = block_on(play(Arc::new(twice), (100, 100)).collect());
+        let shades: Vec<_> =
+            shown.iter().map(|(it, _)| it.image.as_bytes(0).unwrap()[0] > 128).collect();
+        assert_eq!(shades, [false, true, false, true]);
+        assert!(shown.iter().all(|(_, lasts)| *lasts == Duration::from_millis(50)));
+        // And one without an end for as long as somebody looks.
+        let forever = Arc::new(gif(&[red, blue], 0, Repeat::Infinite));
+        let some: Vec<_> = block_on(play(forever.clone(), (100, 100)).take(5).collect());
+        assert!(some.iter().all(|(_, lasts)| *lasts == USUAL));
+        let since = std::time::Instant::now();
+        while Arc::strong_count(&forever) > 1 {
+            assert!(since.elapsed() < Duration::from_secs(5), "its thread goes on");
+            std::thread::yield_now();
+        }
+    }
+}

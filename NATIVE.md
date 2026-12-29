@@ -240,8 +240,10 @@ only processes you started, by PID.
         present" is only where a page around a message is loaded, which is guilds: E3.)
   - [x] What's told of between messages (calls, pins, what came of a poll, who came to a group and who left), and reactions.
   - [x] Polls, with their votes; forwards (shown; what's done with them is D4/D5).
-  - [ ] Previews of links (`Embed`), with their pictures.
-  - [ ] Attachments: pictures, videos, sounds, voice messages, other files, and their spoilers.
+  - [x] Previews of links (`Embed`), with their pictures (`app/src/pictures`). Invites' and events' cards come with guilds (E3).
+  - [ ] Attachments: pictures, videos, sounds, voice messages, other files, and their spoilers. Also links' own videos
+        (`Preview::Video`, a card's `video`), and AVIF pictures, which the `image` crate only reads through a C library
+        (`voicaw-decoder` could).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
@@ -296,6 +298,16 @@ only processes you started, by PID.
 ## Questions for the user
 
 - Nothing holds anything up.
+
+- **YouTube links.** Today's app plays the video inside the message, in a small web page of YouTube's. The native app has no
+  web browser in it (that's most of what makes it small and quick), so it shows the video's picture with a play button,
+  and pressing it opens YouTube in the person's own browser. Is that all right? Playing inside the app would mean using
+  the web view that Windows has, and asking for one to be installed on Linux, only for these. Watch Together with
+  YouTube (E2) needs the same answer.
+
+- Found in today's app: with "Show pictures and videos from links straight away" off, a card's small picture waits behind a
+  button that's meant to be 80 px square, but is 43 px wide (`.embed .embed-thumbnail` wins over `.link-media-show` in `dms.css`).
+  The native app looks the same until then. Fix both?
 
 - Found in today's app: a poll's "End poll" is larger than the links beside it, with wide gaps round it, because the
   notice of a poll that ended has the same class name (`.poll-end` in `dms.css`). Is that meant? The native app looks the same
@@ -734,3 +746,13 @@ only processes you started, by PID.
   Found on the way: a message that came while End was still gliding left the list short of its end, and it didn't
   follow any more. A glide to the end now goes on to wherever that is. The `chat` example didn't compile on Windows, which
   only GitHub can tell: its run for `c599c3eb` failed for that alone.
+- 2026-12-29: D3, previews of links. `chat::previews` says what's under a message (its rules recorded from today's own), a card's
+  words are lines of the message like any other, and `app/src/pictures` has the pictures: fetched once they're really
+  drawn (measuring a row for its height isn't seeing it), 6 at a time, decoded off the window's thread at the size
+  they're shown, kept as files up to 64 MB and never on the disk. One that moves is decoded a frame ahead on a thread of
+  its own, which ends when nobody sees it. `voicaw_client::outside` is the only thing that asks other sites, and only public addresses
+  (`safeFetch.js`'s list, recorded): checked on the address it connects to, https only, no referrer, no name of ours.
+  Fetching a page to make previews of what's sent is D4 (`services/linkPreviewService.js`).
+  Different on purpose: a YouTube video opens in the browser (a question above).
+  Found on the way: links were always underlined, today's in chats only under the pointer; and a list at its end
+  didn't stay there when a message in it got higher by itself. `compare/pictures.mjs` checks what a picture can't show.

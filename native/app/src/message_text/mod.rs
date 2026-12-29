@@ -4,6 +4,7 @@ mod code;
 mod head;
 mod lines;
 mod notice;
+mod preview;
 mod stops;
 mod words;
 
@@ -26,6 +27,7 @@ use voicaw_client::theme::{Colour, RADIUS_LG, Theme};
 use crate::clock::when_changed;
 use crate::known::Known;
 use crate::look::Looks;
+use crate::pictures::PictureView;
 use crate::rich_text;
 use crate::selecting::{Place, Selection};
 use crate::ui::{colour, tip};
@@ -112,6 +114,8 @@ enum Made {
     },
     /// What came of a poll, and whether something won.
     Result(Words, bool),
+    /// For a link in it, under all of it.
+    Preview(preview::Ready),
     /// Its number among the message's, its lines, and what's behind them.
     Code(usize, Vec<Rc<rich_text::Paragraph>>, Option<Colour>),
 }
@@ -144,8 +148,11 @@ pub struct MessageText {
     form: Form,
     around: Around,
     texts: Texts,
-    /// With the theme it's made for, and how dates were written.
-    made: Option<(Theme, Dates, Rc<Whole>)>,
+    /// With what it's made for: the theme, how dates are written, and whether other sites' previews are shown.
+    made: Option<(Theme, Dates, bool, Rc<Whole>)>,
+    /// For the links in it, and all their pictures.
+    previews: Vec<preview::Shown>,
+    pictures: Vec<Entity<PictureView>>,
     codes: Vec<Code>,
     colouring: Option<Task<()>>,
     /// What it can be selected in, and which it is there.
@@ -205,6 +212,8 @@ impl MessageText {
             around: Around::default(),
             texts,
             made,
+            previews: Vec::new(),
+            pictures: Vec::new(),
             codes,
             colouring,
             selecting,
@@ -259,8 +268,9 @@ impl MessageText {
 
     fn made(&mut self, cx: &mut Context<Self>) -> Rc<Whole> {
         let (theme, dates) = (cx.theme(), cx.dates());
-        if let Some((of, with, made)) = &self.made
-            && (*of, *with) == (theme, dates)
+        let has_previews = cx.settings().privacy.link_previews;
+        if let Some((of, with, had, made)) = &self.made
+            && (*of, *with, *had) == (theme, dates, has_previews)
         {
             return made.clone();
         }
@@ -280,13 +290,15 @@ impl MessageText {
                 Some(Made::Forward(all))
             }
         };
-        let blocks = match (&self.form, inside) {
+        let mut blocks = match (&self.form, inside) {
             (Form::Notice(told), _) => notice::made(&told(cx), texts, colours),
             (_, Some(inside)) => whole(&[], Some(inside), &self.around, texts, codes, theme),
             (_, None) => whole(&self.blocks, None, &self.around, texts, codes, theme),
         };
+        let previews = self.previews.iter().filter(|_| has_previews);
+        blocks.extend(previews.map(|it| Made::Preview(it.ready(texts, colours))));
         let made = Rc::new(Whole { lines: lines::lines(&blocks), blocks });
-        self.made = Some((theme, dates, made.clone()));
+        self.made = Some((theme, dates, has_previews, made.clone()));
         self.waiting = when_changed(self.counting.iter().copied(), cx, Self::changed);
         made
     }
@@ -295,10 +307,13 @@ impl MessageText {
         if self.texts.over != target {
             // Some look different then.
             let is_drawn = |it: &Option<Target>| {
-                use Target::{Answered, Author, Channel, Pins, Spoiler, Versions};
+                use Target::{Answered, Author, Channel, Link, Pins, Spoiler, Versions};
                 let it = it.as_ref();
                 it.is_some_and(|it| {
-                    matches!(it, Spoiler(_) | Channel(_) | Author | Versions | Answered(_) | Pins)
+                    matches!(
+                        it,
+                        Link(_) | Spoiler(_) | Channel(_) | Author | Versions | Answered(_) | Pins
+                    )
                 })
             };
             let is_changed = is_drawn(&self.texts.over) || is_drawn(&target);
@@ -392,6 +407,15 @@ impl MessageText {
                     .child(words)
                     .child(div().pt(px(10.)).child(under.clone()))
                     .into_any_element()
+            }
+            Made::Preview(ready) => {
+                let words = match ready {
+                    preview::Ready::Card { words, .. } => {
+                        Some(self.column(words, path, window, cx))
+                    }
+                    preview::Ready::Alone(..) => None,
+                };
+                self.preview(ready, words, cx).into_any_element()
             }
             Made::List { first, items } => {
                 self.list(*first, items, path, window, cx).into_any_element()
@@ -561,6 +585,8 @@ fn margins(block: &Made) -> (f32, f32) {
         Made::Result(..) => (4., 0.),
         Made::Forward(_) => (2., 2.),
         Made::Card(..) => (4., 4.),
+        Made::Preview(preview::Ready::Alone(_, preview::Kind::YouTube)) => (10., 10.),
+        Made::Preview(_) => (4., 0.),
         Made::Code(..) => (4., 4.),
     }
 }

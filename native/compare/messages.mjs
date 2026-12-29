@@ -2,15 +2,17 @@
 // component, MessageList), with pictures and compact: node native/compare/messages.mjs <folder for the pictures> [themes, all six by default]
 // (after: cargo build --features drive --example messages)
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { launchChrome } from '../../e2e/helpers.mjs';
 import { BARS, sideBySide, startNative, until } from './drive.mjs';
 import { page as html, todaysList } from './message.mjs';
 
-const size = { width: 620, height: 900 };
+// Those with pictures are higher.
+const sizes = (scene) => ({ width: 620, height: ['previews', 'held'].includes(scene) ? 1380 : 900 });
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -19,21 +21,29 @@ const pointer = [400, 122];
 process.env.NOW = `${Math.floor(Date.now() / 1000)}`;
 const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8')).map((of) => (of.ago ? { ...of, at: process.env.NOW - of.ago } : of));
 // Which messages, and where the new ones start: in the middle of a day, and where one does.
-const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null]];
+const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null]];
 if (process.env.SCENES) scenes.splice(0, scenes.length, ...scenes.filter(([name]) => process.env.SCENES.split(',').includes(name)));
 const lists = [];
-for (const [name, from] of scenes) lists.push(await todaysList(read(name), from));
+for (const [name, from] of scenes) lists.push(await todaysList(read(name === 'held' ? 'previews' : name), from, { youtubeEmbeds: false, linkPreviews: name !== 'held' }));
 const copies = new Map();
 const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DISPLAY: display } }).toString();
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-messages-'));
+// The pictures that messages have, for both: nothing is fetched.
+process.env.PICTURES = join(folder, 'pictures');
+mkdirSync(process.env.PICTURES);
+for (const [name, width, height] of [['wide.png', 800, 500], ['small.png', 100, 60], ['tall.jpg', 300, 900]]) {
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><linearGradient id="g" x2="1" y2="1"><stop stop-color="#e67e22"/><stop offset="1" stop-color="#2980b9"/></linearGradient><rect width="100%" height="100%" fill="url(#g)"/><circle cx="50%" cy="50%" r="20%" fill="#fff"/></svg>`;
+  await sharp(Buffer.from(drawing)).toFile(join(process.env.PICTURES, name));
+}
 const browser = await launchChrome(BARS);
 try {
   const one = async ([theme, display, shown, [scene, from]], index) => {
+    const size = sizes(scene);
     const isPlain = scene === 'messages' && from == null;
     const called = isPlain ? theme : `${theme}-${scene === 'messages' ? 'new' : scene}`;
     const picture = (name) => join(out, `messages-${called}-${display}-${name}.png`);
     const file = join(folder, `${called}-${display}.html`);
-    writeFileSync(file, html(theme, shown).replace('<html ', `<html data-message-display="${display}" `).replace('</style><body>', '#at { padding: 0 !important; }  .message-scroller { height: 900px; } </style><body>').replace('.dm-message-content { margin: 0; }', ''));
+    writeFileSync(file, html(theme, shown.replaceAll('src="https://pictures.test/', `src="file://${process.env.PICTURES}/`).replaceAll('loading="lazy"', '')).replace('<html ', `<html data-message-display="${display}" `).replace('</style><body>', `#at { padding: 0 !important; height: ${size.height}px !important; }  .message-scroller { height: ${size.height}px; } </style><body>`).replace('.dm-message-content { margin: 0; }', ''));
     const copied = {};
     let found;
     const top = new Promise((done) => { found = done; });
@@ -61,7 +71,7 @@ try {
           const at = async (x, y) => app.click([x, y + (await top)]);
           await at(300, 180); await at(300, 226); await at(462, 340);
           await until('a vote', () => pressed() === 'pressed Vote(["aaaaaaa2"])');
-          await app.move([600, 890]);
+          await app.move([600, size.height - 10]);
           await app.picture(picture('chosen'));
           await at(375, 340); await at(300, 180);
           await until('who chose it', () => pressed().endsWith('pressed Voters("aaaaaaa1")'));
@@ -79,7 +89,7 @@ try {
       await page.mouse.move(pointer[0], pointer[1] + lower);
       await page.screenshot({ path: picture('today') });
       // Its first day is above everything that's selected in ours.
-      await page.mouse.move(400, 890);
+      await page.mouse.move(400, size.height - 10);
       copied.todays = await page.evaluate(() => {
         getSelection().selectAllChildren(document.querySelector('.message-scroller'));
         return getSelection().toString().split('\n').slice(1).join('\n');
@@ -95,6 +105,12 @@ try {
     if (['polls', 'votes'].includes(scene)) {
       const lines = plain(copied.ours).split('\n');
       copied.todays = copied.todays.split('\n').filter((line) => lines.includes(plain(line))).join('\n');
+    }
+    // The same of cards; what a video's box says isn't text in ours, and where empty lines are differs.
+    if (['previews', 'held'].includes(scene)) {
+      copied.ours = copied.ours.split('\n').filter(Boolean).join('\n');
+      const lines = plain(copied.ours).split('\n');
+      copied.todays = copied.todays.split('\n').filter((line, at, all) => lines.includes(plain(line)) && all[at - 1] !== 'YouTube video').join('\n');
     }
     if (plain(copied.ours.replace(/🎉$/, '')) !== plain(copied.todays)) throw new Error(`${theme} ${display} copies\n${JSON.stringify(copied.ours)}, not\n${JSON.stringify(copied.todays)}`);
     if (isPlain) copies.set(display, copied.ours);

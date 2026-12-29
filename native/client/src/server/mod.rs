@@ -37,7 +37,7 @@ const NAME: &str = concat!("VoicawDesktop/", env!("CARGO_PKG_VERSION"), " (Linux
 const RENEWED: &str = "x-voicaw-token";
 
 /// Where requests run: one thread is plenty for waiting. What's heavy goes to [`heavy`].
-fn network() -> &'static Runtime {
+pub(crate) fn network() -> &'static Runtime {
     static NETWORK: LazyLock<Runtime> = LazyLock::new(|| {
         Builder::new_multi_thread()
             .worker_threads(1)

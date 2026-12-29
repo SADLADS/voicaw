@@ -2,6 +2,7 @@
 
 use gpui::ImageSource;
 use voicaw_client::editor::Names;
+use voicaw_client::server::Place;
 use voicaw_client::theme::Colour;
 
 pub trait Known: Names {
@@ -29,6 +30,10 @@ pub trait Known: Names {
     /// Only of one that `channel` has a name for.
     fn channel_icon(&self, _id: &str) -> Option<&'static str> {
         None
+    }
+    /// Whose links are the app's own.
+    fn place(&self) -> Place {
+        Place::ours()
     }
     /// The page of the app that a link opens, if it's to one.
     fn own_page(&self, _link: &str) -> Option<String> {

@@ -21,6 +21,7 @@ jiff.workspace = true
 regress.workspace = true
 markdown.workspace = true
 opaque-ke.workspace = true
+percent-encoding.workspace = true
 p256.workspace = true
 postcard.workspace = true
 redb.workspace = true

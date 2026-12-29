@@ -24,6 +24,7 @@ pub mod notices;
 pub mod overlay;
 pub mod pages;
 pub mod pdf;
+pub mod pictures;
 pub mod rail;
 pub mod rich_text;
 pub mod scroll;

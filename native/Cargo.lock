@@ -8829,6 +8829,7 @@ dependencies = [
  "oo7",
  "opaque-ke",
  "p256",
+ "percent-encoding",
  "postcard",
  "redb",
  "regex",

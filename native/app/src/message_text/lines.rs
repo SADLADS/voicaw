@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui::{Context, Entity};
 use voicaw_client::editor::OBJECT;
 
+use super::preview::Ready;
 use super::words::{Target, Words};
 use super::{Made, MessageText};
 use crate::look::Looks;
@@ -68,6 +69,8 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
             Made::Quote(inside) | Made::Forward(inside) | Made::Card(inside, _) => {
                 add(inside, false, lines);
             }
+            Made::Preview(Ready::Card { words, .. }) => add(words, false, lines),
+            Made::Preview(Ready::Alone(..)) => {}
             Made::List { items, .. } => items.iter().for_each(|item| add(item, true, lines)),
             Made::Code(_, code, _) => lines.extend(code.iter().map(|line| Line {
                 paragraph: line.clone(),

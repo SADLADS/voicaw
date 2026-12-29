@@ -1,0 +1,7 @@
+[
+  {"by": 7, "name": "ann", "at": 1766563200, "text": "Look at https://site.test/page", "embeds": [{"type": "article", "url": "https://site.test/page", "color": 15105570, "provider": {"name": "A site"}, "title": "What a page is called, which goes on over more than a line of the card it's in", "description": "What it says of itself.\nThis goes on,   for a while, so that there's more than one line of it beside its picture.", "thumbnail": {"url": "https://pictures.test/wide.png", "width": 800, "height": 500}}]},
+  {"by": 7, "name": "ann", "at": 1766563210, "text": "https://site.test/large", "embeds": [{"type": "link", "url": "https://site.test/large", "title": "With a large one", "image": {"url": "https://pictures.test/wide.png", "width": 800, "height": 500}}]},
+  {"by": 2, "name": "bob", "at": 1766563300, "text": "fwd:v1:{}\nhttps://site.test/tall and https://pictures.test/small.png", "embeds": [{"type": "link", "url": "https://site.test/tall", "provider": {"name": "Only where it is"}, "thumbnail": {"url": "https://pictures.test/tall.jpg"}}]},
+  {"by": 2, "name": "bob", "at": 1766563360, "text": "https://youtu.be/dQw4w9WgXcQ?si=something-that-makes-this-longer-than-there-is-room-for", "reactions": [[1, "👍"]]},
+  {"by": 7, "name": "ann", "at": 1766563400, "text": "After them"}
+]

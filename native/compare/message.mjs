@@ -53,16 +53,17 @@ async function withToday(draw) {
 export function today(texts) {
   return withToday(async ({ load, h, html }) => {
     const { MessageContent } = await load('/src/components/MessageList.jsx');
-    return texts.map((text) => html(h(MessageContent, {
+    return texts.map((text) => `<div class="message">${html(h(MessageContent, {
       msg: { id: 1, plaintext: text, mention_everyone: true, reactions: [] }, user: { id: 1 }, s3Endpoint: 'https://s3',
       reactionNames: { 1: 'Me', 7: 'Ann Smith' }, mentionRoles: { 3: { name: 'Admins', color: '#e67e22' }, 4: { name: 'Mine' } }, myRoleIds: [4],
-    })));
+    }))}</div>`);
   });
 }
 
 // All of today's list (MessageList), of app/examples/messages.json: with pictures, then compact.
-export function todaysList(messages, newFrom = null) {
+export function todaysList(messages, newFrom = null, privacy = {}) {
   return withToday(async ({ load, h, html }) => {
+    localStorage.setItem('privacy', JSON.stringify(privacy));
     const { default: MessageList } = await load('/src/components/MessageList.jsx');
     const { mergeProfiles } = await load('/src/utils/profiles.js');
     const { setMessageDisplay } = await load('/src/utils/messageDisplay.js');
@@ -71,6 +72,7 @@ export function todaysList(messages, newFrom = null) {
     const list = messages.map((of, index) => ({
       id: index + 1, sender_id: of.by, sender_username: of.name, timestamp: of.at, plaintext: of.forged ? forged : of.text, edited: of.edited,
       pinned_at: of.pinned ? 1 : null, unsigned: of.unsigned, unverified: of.forged, misplaced: of.misplaced,
+      link_embeds: of.embeds,
       reactions: (of.reactions ?? []).map(([user_id, emoji], n) => ({ id: n, user_id, emoji })),
       ...(of.call && { system: 'call', content: JSON.stringify(of.call), recipient_id: of.by === 1 ? 7 : 1 }),
       ...(of.pinned_it && { system: 'pin', parent_message_id: 1 }),

@@ -1,5 +1,5 @@
 //! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
-//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [new=an id]
+//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [youtube] [bare] [new=an id]
 
 // What messages.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -21,7 +21,7 @@ use voicaw_app::{
     look::{self, Looks},
     messages::{Event, MessageList},
     named::Named,
-    selecting,
+    pictures, selecting,
     ui::colour,
 };
 use voicaw_client::{
@@ -166,10 +166,19 @@ fn message(id: usize, of: &Value) -> Message {
     let reacted = of["reactions"].as_array().into_iter().flatten().enumerate();
     let reacted = reacted.map(|(n, one)| json!({ "id": n, "by": one[0], "emoji": one[1] }));
     let reacted: Vec<_> = reacted.collect();
+    let embeds = of["embeds"].as_array().into_iter().flatten().map(|one| {
+        let kind = if one["type"] == "article" { "Article" } else { "Link" };
+        json!({
+            "kind": kind, "url": one["url"], "title": one["title"], "description": one["description"],
+            "colour": one["color"], "site": one["provider"]["name"], "image": one["image"],
+            "thumbnail": one["thumbnail"], "video": null,
+        })
+    });
+    let embeds: Vec<_> = embeds.collect();
     let message = json!({
         "id": { "Stored": id }, "by": of["by"], "by_name": of["name"], "at": of["at"], "body": body,
         "is_edited": is("edited"), "pin": is("pinned").then(|| json!({ "at": 1 })), "reactions": reacted,
-        "embeds": [], "is_misplaced": is("misplaced"), "is_unsigned": is("unsigned"),
+        "embeds": embeds, "is_misplaced": is("misplaced"), "is_unsigned": is("unsigned"),
         "parent": of["parent"],
     });
     serde_json::from_value(message).expect("a message")
@@ -180,12 +189,15 @@ fn main() {
     let is_given = |name: &str| given.iter().any(|one| one == name);
     let theme = Theme::ALL.into_iter().find(|theme| is_given(theme.name())).unwrap_or_default();
     let display = if is_given("compact") { Display::Compact } else { Display::Cozy };
-    let is_replies = is_given("replies");
+    let (is_replies, is_held) = (is_given("replies"), is_given("held"));
+    let (is_youtube, is_bare) = (is_given("youtube"), is_given("bare"));
     let file = match () {
         () if is_replies => include_str!("replies.json"),
         () if is_given("notices") => include_str!("notices.json"),
         () if is_given("forwards") => include_str!("forwards.json"),
         () if is_given("polls") => include_str!("polls.json"),
+        () if is_given("previews") || is_given("held") => include_str!("previews.json"),
+        () if is_given("moving") => include_str!("moving.json"),
         () if is_given("votes") => include_str!("votes.json"),
         () => include_str!("messages.json"),
     };
@@ -228,7 +240,32 @@ fn main() {
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         look::start_with(theme, cx);
-        cx.change_settings(|settings| settings.messages = display);
+        cx.change_settings(|settings| {
+            settings.messages = display;
+            settings.privacy.link_previews = !is_bare;
+            settings.privacy.youtube = is_youtube;
+            settings.privacy.link_pictures = !is_held;
+        });
+        // Nothing here is fetched.
+        for file in std::env::var("PICTURES")
+            .ok()
+            .and_then(|it| std::fs::read_dir(it).ok())
+            .into_iter()
+            .flatten()
+        {
+            let file = file.expect("a file").path();
+            let name = file.file_name().expect("its name").to_string_lossy().into_owned();
+            let site = if name == "hqdefault.jpg" {
+                "i.ytimg.com/vi/dQw4w9WgXcQ"
+            } else {
+                "pictures.test"
+            };
+            pictures::keep(
+                &format!("https://{site}/{name}"),
+                std::fs::read(&file).expect("it's read"),
+                cx,
+            );
+        }
         let bounds = Bounds::centered(None, gpui::size(px(620.), px(900.)), cx);
         let options = WindowOptions {
             window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),

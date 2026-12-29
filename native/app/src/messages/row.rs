@@ -9,7 +9,7 @@ use gpui::{
     Animation, AnimationExt, App, ClickEvent, Context, Div, Entity, EventEmitter, Pixels, Render,
     SharedString, Task, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Above, Body, Display, Forward, Message, Poll, Row};
+use voicaw_client::chat::{Above, Body, Display, Forward, Message, Poll, Row, previews};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
@@ -52,6 +52,7 @@ impl MessageRow {
     pub fn new(row: Row, known: Rc<dyn Known>, cx: &mut Context<Self>) -> Self {
         let poll = polled(&row.message, None, &known, cx);
         let text = said(&row.message, poll.as_ref(), &known, cx);
+        show_previews(&text, &row.message, &*known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
         Self { row, known, text, poll, is_for_me, lit: None, selecting: None }
     }
@@ -125,6 +126,7 @@ impl MessageRow {
     pub fn set(&mut self, row: Row, cx: &mut Context<Self>) -> bool {
         let is_other =
             self.row.message.body != row.message.body || self.row.message.by != row.message.by;
+        let has_others = self.row.message.embeds != row.message.embeds;
         self.row = row;
         let before = self.poll.take();
         self.poll = polled(&self.row.message, before, &self.known, cx);
@@ -134,6 +136,9 @@ impl MessageRow {
                 self.selectable(&selection, item, cx);
             }
             self.is_for_me = is_for_me(&self.row.message, &*self.known);
+        }
+        if is_other || has_others {
+            show_previews(&self.text, &self.row.message, &*self.known, cx);
         }
         cx.notify();
         is_other
@@ -172,6 +177,20 @@ fn is_for_me(message: &Message, known: &dyn Known) -> bool {
         return false;
     }
     mentioned(text).any(|person| known.is_me(person))
+}
+
+fn show_previews(
+    text: &Entity<MessageText>,
+    message: &Message,
+    known: &dyn Known,
+    cx: &mut Context<MessageRow>,
+) {
+    let Body::Text(words) = &message.body else { return };
+    // Most have none, and never had.
+    if words.contains("://") {
+        let previews = previews(words, &message.embeds, &known.place());
+        text.update(cx, |text, cx| text.set_previews(previews, cx));
+    }
 }
 
 /// The poll it is, if it's one: the one that was drawn `before`, for what's chosen in it.

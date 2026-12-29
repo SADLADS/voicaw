@@ -13,6 +13,7 @@ pub mod formatted;
 pub mod highlight;
 pub mod i18n;
 pub mod member;
+pub mod outside;
 pub mod pages;
 pub mod permissions;
 pub mod problem;

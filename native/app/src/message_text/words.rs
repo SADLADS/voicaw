@@ -64,6 +64,8 @@ pub enum Target {
     Voters(String),
     EndPoll,
     Link(Arc<Link>),
+    /// A picture under it, by the link in the message.
+    Picture(String),
     /// Hidden so far.
     Spoiler(u16),
     Channel(String),
@@ -210,9 +212,10 @@ fn look(style: &Style, plain: Look, texts: &Texts, colours: &Colours) -> Look {
     look.italic = style.is_italic;
     look.strike = style.is_struck;
     look.underline = style.is_underlined;
-    if style.link.is_some() {
+    if let Some(link) = &style.link {
         look.colour = colour(colours.link);
-        look.underline = true;
+        look.underline |=
+            matches!(&texts.over, Some(Target::Link(over)) if Arc::ptr_eq(over, link));
     }
     if style.is_code {
         look.code = true;

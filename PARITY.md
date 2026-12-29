@@ -1376,7 +1376,7 @@ Verify: no test of its own; through `src/components/PipSettings.test.jsx`; on sc
 
 ### `utils/youtube.js`
 
-**missing** · 17 lines · The YouTube video id of a watch, share, shorts, live or embed link, or null.
+**partial** · 17 lines · The YouTube video id of a watch, share, shorts, live or embed link, or null.
 
 Verify: no test of its own; through `src/components/UrlPreviews.test.jsx`, `src/utils/linkPreviews.test.js`; on screen through `node e2e/embedprivacy.mjs`, `node e2e/youtubeviewer.mjs`
 
@@ -3001,7 +3001,7 @@ Verify: no test of its own; through `src/components/guild/GuildView.test.jsx`, `
 
 ### `utils/linkPreviews.js`
 
-**missing** · 96 lines · Which links in a message get previews, as server/linkPreviews.js 'linksIn' decides for guild messages: not in code, spoilers, &lt;…> (written that way to keep a link plain, as in Discord) or a markdown image (an attachment or a GIF), trailing punctuation dropped, at most MAX\_LINKS, without repeats.
+**partial** · 96 lines · Which links in a message get previews, as server/linkPreviews.js 'linksIn' decides for guild messages: not in code, spoilers, &lt;…> (written that way to keep a link plain, as in Discord) or a markdown image (an attachment or a GIF), trailing punctuation dropped, at most MAX\_LINKS, without repeats.
 
 Needs: `utils/inviteLinks.js`, `utils/youtube.js`
 
@@ -3010,11 +3010,11 @@ Verify: `npx vitest run src/utils/linkPreviews.test.js`
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | linkPreviews > hides a message that is only a GIF site link with its GIF preview | missing | unit |
-| linkPreviews > finds links as the server does (server/test/linkPreviews.test.js) | missing | unit |
-| linkPreviews > tells pictures and videos by their file names | missing | unit |
-| linkPreviews > knows which links the app draws itself | missing | unit |
+| linkPreviews > finds links as the server does (server/test/linkPreviews.test.js) | partial | unit |
+| linkPreviews > tells pictures and videos by their file names | partial | unit |
+| linkPreviews > knows which links the app draws itself | partial | unit |
 | Whether a message is only a link to a GIF site's page with its GIF as a link preview ('gifv', server/gifLinks.js), so its text is left out and only the GIF shows, as Discord does. | missing | line 40 |
-| Links the app draws in its own way (UrlPreviews: YouTube players, guild invite cards and event cards), so a preview made for them isn't shown as well. | missing | line 56 |
+| Links the app draws in its own way (UrlPreviews: YouTube players, guild invite cards and event cards), so a preview made for them isn't shown as well. | partial | line 56 |
 
 ### `utils/mentions.js`
 
@@ -5988,7 +5988,7 @@ Verify: `node e2e/voicemessages.mjs`; no test of its own; through `src/component
 
 ### `components/SiteMediaGate.jsx`
 
-**missing** · 41 lines · Pictures shown since the app was opened, so they stay loaded when the list redraws.
+**partial** · 41 lines · Pictures shown since the app was opened, so they stay loaded when the list redraws.
 
 Needs: `i18n/index.js`, `utils/privacy.js`, `components/Icon.jsx`, `utils/linkPreviews.js`
 
@@ -5996,12 +5996,12 @@ Verify: `node e2e/linkpreviews.mjs`, `node e2e/embedprivacy.mjs`, `node e2e/webh
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Show picture from {{site}}” | 27 | missing | by hand |
-| click | button “Show picture from {{site}}” | 35 | missing | by hand |
+| click | button “Show picture from {{site}}” | 27 | partial | by hand |
+| click | button “Show picture from {{site}}” | 35 | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Another site's picture (a link preview's, an embed's, a link straight to one), held back while Settings → Privacy's "Show link previews" is off (utils/privacy): a box saying which… | missing | line 11 |
+| Another site's picture (a link preview's, an embed's, a link straight to one), held back while Settings → Privacy's "Show link previews" is off (utils/privacy): a box saying which… | partial | line 11 |
 
 ### `components/Attachment.jsx`
 
@@ -6103,7 +6103,7 @@ Verify: `node e2e/youtubeviewer.mjs`, `node e2e/docs.mjs`, `node e2e/draftviewer
 
 ### `components/LinkMedia.jsx`
 
-**missing** · 55 lines · Pictures and videos straight from other sites: a link to one, or a guild link preview's.
+**partial** · 55 lines · Pictures and videos straight from other sites: a link to one, or a guild link preview's.
 
 Needs: `utils/privacy.js`, `utils/mediaBox.js`, `hooks/useMediaCover.js`, `components/VideoPlayer.jsx`, `components/MediaCover.jsx`, `utils/linkPreviews.js`, `components/SiteMediaGate.jsx`, `components/Attachment.jsx`
 
@@ -6111,7 +6111,7 @@ Verify: no test of its own; through `src/components/MessageEmbeds.test.jsx`, `sr
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Opens in the image viewer; a link that isn't a picture after all (or is gone) draws nothing. | missing | line 17 |
+| Opens in the image viewer; a link that isn't a picture after all (or is gone) draws nothing. | partial | line 17 |
 | Our video player; 'poster' (another site's picture) only while the setting is on. | missing | line 34 |
 
 ### `components/RemovableEmbed.jsx`
@@ -6128,7 +6128,7 @@ Verify: `node e2e/linkpreviews.mjs`; no test of its own; through `src/components
 
 ### `components/UrlPreviews.jsx`
 
-**missing** · 131 lines · Videos played since the app was opened, so they stay loaded when the list redraws.
+**partial** · 131 lines · Videos played since the app was opened, so they stay loaded when the list redraws.
 
 Uses, from later phases: `components/guild/InviteEmbed.jsx` (8), `components/events/EventEmbed.jsx` (11). Leave those parts out until then.
 
@@ -6143,25 +6143,25 @@ Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedpri
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| UrlPreviews > finds YouTube video ids in watch, share and shorts links | missing | unit |
-| UrlPreviews > embeds each video once | missing | unit |
-| UrlPreviews > waits for Play before loading anything from YouTube when Settings → Privacy says so | missing | unit |
-| UrlPreviews > shows no YouTube player or other site's media when Settings → Privacy turns link previews off | missing | unit |
+| UrlPreviews > finds YouTube video ids in watch, share and shorts links | partial | unit |
+| UrlPreviews > embeds each video once | partial | unit |
+| UrlPreviews > waits for Play before loading anything from YouTube when Settings → Privacy says so | partial | unit |
+| UrlPreviews > shows no YouTube player or other site's media when Settings → Privacy turns link previews off | partial | unit |
 | UrlPreviews > covers a video in an NSFW channel, loading nothing from YouTube until uncovered | missing | unit |
-| UrlPreviews > leaves links in code, spoilers and &lt;…> alone | missing | unit |
-| links straight to pictures and videos > shows them in encrypted chats, from the site, without a referrer | missing | unit |
+| UrlPreviews > leaves links in code, spoilers and &lt;…> alone | partial | unit |
+| links straight to pictures and videos > shows them in encrypted chats, from the site, without a referrer | partial | unit |
 | links straight to pictures and videos > leaves them to the server's link previews in guilds | missing | unit |
-| links straight to pictures and videos > drops a picture that fails to load | missing | unit |
+| links straight to pictures and videos > drops a picture that fails to load | partial | unit |
 | links straight to pictures and videos > waits for Show (or Play) when Settings → Privacy says so | missing | unit |
-| on a phone > shows the thumbnail in the message and plays the video full screen when tapped | missing | unit |
-| on a phone > closes with X, Escape or the back button | missing | unit |
-| on a phone > keeps to the placeholder when Settings → Privacy says so, and plays full screen from it | missing | unit |
+| on a phone > shows the thumbnail in the message and plays the video full screen when tapped | n/a (phone) | unit |
+| on a phone > closes with X, Escape or the back button | n/a (phone) | unit |
+| on a phone > keeps to the placeholder when Settings → Privacy says so, and plays full screen from it | n/a (phone) | unit |
 | A YouTube player, from youtube-nocookie.com (no cookies until the video is played). | missing | line 22 |
 | Embeds the app makes itself for links in a message (those utils/linkPreviews 'linksIn' finds): Voicaw guild invites and YouTube videos and, in an end-to-end encrypted chat… | missing | line 92 |
 
 ### `components/MessageEmbeds.jsx`
 
-**missing** · 140 lines · Links in embeds open in a new tab, telling the site nothing about where they came from.
+**partial** · 140 lines · Links in embeds open in a new tab, telling the site nothing about where they came from.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/privacy.js`, `hooks/useMediaCover.js`, `components/MediaCover.jsx`, `components/SiteMediaGate.jsx`, `components/Attachment.jsx`, `components/LinkMedia.jsx`, `components/RemovableEmbed.jsx`
 
@@ -6169,10 +6169,10 @@ Verify: `npx vitest run src/components/MessageEmbeds.test.jsx`; `node e2e/linkpr
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageEmbeds (link previews) > draws a page's card, its text as plain text | missing | unit |
+| MessageEmbeds (link previews) > draws a page's card, its text as plain text | partial | unit |
 | MessageEmbeds (link previews) > shows a picture link as the picture and a video link as a player | missing | unit |
-| MessageEmbeds (link previews) > holds other sites' pictures back when Settings → Privacy says so, the text still showing | missing | unit |
-| MessageEmbeds (link previews) > hides link previews, not the sender's own embeds, when Settings → Privacy turns them off | missing | unit |
+| MessageEmbeds (link previews) > holds other sites' pictures back when Settings → Privacy says so, the text still showing | partial | unit |
+| MessageEmbeds (link previews) > hides link previews, not the sender's own embeds, when Settings → Privacy turns them off | partial | unit |
 | MessageEmbeds (link previews) > doesn't hold back a webhook embed's picture that is one of its own files | missing | unit |
 | MessageEmbeds (link previews) > sizes the author and footer icons by the embed's icon\_size, else leaves it to the stylesheet | missing | unit |
 | An image from the embed: another site's ('external': loaded straight from it, no referrer; held back by SiteMediaGate while Settings → Privacy says so) or a file sent with the… | missing | line 17 |
