@@ -2541,6 +2541,12 @@ Verify: `npx vitest run src/services/pdf/pdfPreview.test.js`
 | openPdf > asks for the password, says when it was wrong, and opens with the right one | done | unit |
 | openPdf > gives up when no password is given | done | unit |
 
+### `utils/mediaReachable.js`
+
+**missing** · 32 lines · Whether a media file's data can be had at all, told from one that can't be played.
+
+Verify: `node e2e/videoerrors.mjs`; through `src/components/VideoPlayer.test.jsx`
+
 ### `utils/mediaDimensions.js`
 
 **missing** · 198 lines · Images bigger than this aren't decoded when attached, and without a thumbnail are shown as a file to download rather than in the chat (Attachment.jsx).
@@ -2901,7 +2907,8 @@ Verify: `npx vitest run src/services/attachmentCache.test.js`
 | loadDecryptedAttachment: sizes it trusts > stops a download without a length once it goes past the limit | missing | unit |
 | The same entries once decrypted, readable synchronously so a remounted attachment can render straight away instead of flashing its loading state. | missing | line 8 |
 | The size of each entry's file (decrypted files are held by the browser, in memory or on disk), so a few big ones don't stay for the whole session. | missing | line 11 |
-| Object URLs in use outside the cache (a video playing on in the corner, services/floatingVideo.js): dropped from the cache, they're revoked only once let go. | missing | line 42 |
+| Decrypted files in use (a video in a player, or playing on in the corner), counted by holder: dropped from the cache, they're let go of only once all have, a second after the last. | missing | unit |
+| A decrypted copy that can't be read any more (`discardObjectUrl`): the next load downloads the file again. | missing | unit |
 | Lets the sender reuse the local copy of a file they just uploaded instead of downloading and decrypting it again. | missing | line 65 |
 | No stored file is bigger than the largest File size limit (Settings → Admin): a download claiming more (the server's Content-Length, or the sender's 's=') is refused before… | missing | line 72 |
 | Resolves to an object URL of the decrypted file. | missing | line 130 |
@@ -5948,7 +5955,11 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 | The element in its place, with its source, once there is one (and while it's here). | missing | line 229 |
 | This player's own part in the element's events (while it's here, not elsewhere). | missing | line 247 |
 | Android's WebView gives a video without a poster its own (grey, with a play sign) and keeps it up, like any poster, until the video plays or seeks: a seek to the first instant… | missing | line 257 |
-| iPhones only put the video element itself full screen (with the system's controls). | missing | line 343 |
+| iPhones only put the video element itself full screen (with the system's controls). | n/a (phone) | |
+| It fails: a decrypted copy that can't be read is downloaded again, one played from its address loaded once more after a second, both from the point it had got to and playing only if it was. Once by itself, then only by Retry. | missing | `Attachment.test.jsx`, `VideoPlayer.test.jsx`, videoerrors.mjs |
+| "This video can't play…" only when its data can be had (`utils/mediaReachable.js`), else "Couldn't load this video" with Retry. The native decoder knows which it was: no second request needed. | missing | videoerrors.mjs |
+| A decrypted copy that's stuck waiting for 3 s is checked too. | missing | videoerrors.mjs |
+| Its decrypted file isn't let go of while its chat is open. | missing | videoerrors.mjs |
 | Clicking the picture plays or pauses. On a touch screen, a tap while the controls are hidden only shows them. | missing | line 379 |
 
 ### `components/VoiceMessage.jsx`
