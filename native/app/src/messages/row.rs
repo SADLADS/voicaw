@@ -1,0 +1,222 @@
+//! A message with whose it is and when it was sent (`MessageRow` in `MessageList.jsx`): with a picture, or in a compact
+//! chat on one line.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{
+    Context, Entity, EventEmitter, Pixels, Render, SharedString, Window, div, prelude::*, px,
+};
+use voicaw_client::chat::{Body, Display, Message, Row};
+use voicaw_client::dates::Moment;
+use voicaw_client::formatted::mentioned;
+
+use super::day::day_line;
+use crate::avatar::avatar;
+use crate::known::Known;
+use crate::look::Looks;
+use crate::message_text::{Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
+use crate::selecting::Selection;
+use crate::ui::{colour, text, tip};
+
+const PICTURE: Pixels = px(44.);
+/// What the text is moved over for the picture, or for the time.
+const GUTTER: f32 = 56.;
+const COMPACT_GUTTER: f32 = 72.;
+const SMALL: Pixels = px(11.);
+
+pub struct MessageRow {
+    row: Row,
+    known: Rc<dyn Known>,
+    text: Entity<MessageText>,
+    /// It names them.
+    is_for_me: bool,
+    /// As which of what's selected.
+    selecting: Option<(Entity<Selection>, u64)>,
+}
+
+impl EventEmitter<Pressed> for MessageRow {}
+
+impl MessageRow {
+    pub fn new(row: Row, known: Rc<dyn Known>, cx: &mut Context<Self>) -> Self {
+        let text = said(&row.message, &known, cx);
+        let is_for_me = is_for_me(&row.message, &*known);
+        Self { row, known, text, is_for_me, selecting: None }
+    }
+
+    /// It can be selected, as `item` in what `selection` is of.
+    pub fn selectable(&mut self, selection: &Entity<Selection>, item: u64, cx: &mut Context<Self>) {
+        self.selecting = Some((selection.clone(), item));
+        self.text.update(cx, |text, cx| text.selectable(selection, item, cx));
+    }
+
+    /// Adds what's copied of it, as `MessageText::copy` does. `is_first`: nothing above it is copied too.
+    pub fn copy(
+        &mut self,
+        (from, to): (Spot, Option<Spot>),
+        is_first: bool,
+        into: &mut String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.row.starts_day && !is_first {
+            into.push_str(&cx.dates().long_date(Moment::here(self.row.message.at * 1000)));
+            into.push('\n');
+        }
+        // It may not have been drawn yet.
+        self.dress(cx);
+        self.text.update(cx, |text, cx| text.copy(from, to, into, cx));
+    }
+
+    /// Where its text ends.
+    pub fn end(&mut self, cx: &mut Context<Self>) -> Spot {
+        self.dress(cx);
+        self.text.update(cx, |text, cx| text.end(cx))
+    }
+
+    fn dress(&self, cx: &mut Context<Self>) {
+        let around = self.around(cx.settings().messages == Display::Compact);
+        self.text.update(cx, |text, cx| text.set_around(around, cx));
+    }
+
+    /// The same message, changed or standing elsewhere. Says whether it has another text, which can't be the one that
+    /// was selected any more.
+    pub fn set(&mut self, row: Row, cx: &mut Context<Self>) -> bool {
+        let is_other = self.row.message.body != row.message.body;
+        self.row = row;
+        if is_other {
+            self.text = said(&self.row.message, &self.known, cx);
+            if let Some((selection, item)) = self.selecting.clone() {
+                self.selectable(&selection, item, cx);
+            }
+            self.is_for_me = is_for_me(&self.row.message, &*self.known);
+        }
+        cx.notify();
+        is_other
+    }
+
+    fn around(&self, is_compact: bool) -> Around {
+        let Row { message, goes_on, is_misplaced, .. } = &self.row;
+        let doubt = match message.body {
+            Body::Forged => Some(Doubt::Forged),
+            _ => is_misplaced.then_some(Doubt::Misplaced),
+        };
+        let marks = Marks {
+            is_edited: message.is_edited,
+            has_versions: message.is_edited && message.id.stored().is_some(),
+            is_pinned: message.pin.is_some(),
+            is_unsigned: message.is_unsigned,
+            doubt: doubt.filter(|_| !goes_on),
+        };
+        let person = message.by.to_string();
+        let name = (is_compact || !goes_on).then(|| Name {
+            words: self
+                .known
+                .person(&person)
+                .map_or_else(|| (*message.by_name).to_owned().into(), Into::into),
+            shade: self.known.shade(&person),
+        });
+        let at = (!goes_on).then_some(message.at * 1000);
+        Around { name, at, marks, is_compact }
+    }
+}
+
+fn is_for_me(message: &Message, known: &dyn Known) -> bool {
+    let text = message.body.text().map_or("", |text| text);
+    mentioned(text).any(|person| known.is_me(person))
+}
+
+/// What it says, opened or not.
+fn said(
+    message: &Arc<Message>,
+    known: &Rc<dyn Known>,
+    cx: &mut Context<MessageRow>,
+) -> Entity<MessageText> {
+    let words: SharedString = match &message.body {
+        Body::Text(text) => (**text).to_owned().into(),
+        Body::Forged => cx.t("groups.messages.forged"),
+        _ => cx.t("groups.messages.unreadable"),
+    };
+    let text = cx.new(|cx| MessageText::new(&words, false, known.clone(), cx));
+    cx.subscribe(&text, |_, _, Pressed(target), cx| cx.emit(Pressed(target.clone()))).detach();
+    text
+}
+
+impl Render for MessageRow {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_compact = cx.settings().messages == Display::Compact;
+        self.dress(cx);
+        let (colours, dates) = (cx.colours(), cx.dates());
+        let Row { message, goes_on, is_followed, starts_day, .. } = &self.row;
+        let at = Moment::here(message.at * 1000);
+        let exactly = format!("{}, {}", dates.date(at), dates.time_with_seconds(at));
+        // At the left, under the pointer only: others say it themselves.
+        let time = goes_on.then(|| {
+            div()
+                .id("time")
+                .absolute()
+                .left(px(10.))
+                .top(px(if is_compact { 0. } else { -1. }))
+                .w(if is_compact { px(56.) } else { PICTURE })
+                .flex()
+                .justify_end()
+                .whitespace_nowrap()
+                .text_size(SMALL)
+                .line_height(crate::message_text::LINE_HEIGHT)
+                .text_color(colour(colours.fg_muted))
+                .invisible()
+                .group_hover("message", |it| it.visible())
+                .tooltip(tip(exactly))
+                .child(text(dates.time(at)))
+        });
+        let picture = (!goes_on && !is_compact).then(|| {
+            let person = message.by.to_string();
+            let username = self.known.username(&person);
+            let username = username.unwrap_or_else(|| (*message.by_name).to_owned());
+            div()
+                .id("picture")
+                .absolute()
+                .left(px(10.))
+                .top(px(6.))
+                .cursor_pointer()
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(Pressed(Target::Author))))
+                .child(avatar(message.by, username, self.known.picture(&person), PICTURE))
+        });
+        let (above, below, gutter) = match (is_compact, goes_on, is_followed) {
+            (true, ..) => (1., 1., COMPACT_GUTTER),
+            (false, true, true) => (0., 0., GUTTER + 10.),
+            (false, true, false) => (0., 4., GUTTER + 10.),
+            (false, false, true) => (4., 0., GUTTER + 10.),
+            (false, false, false) => (4., 4., GUTTER + 10.),
+        };
+        let message = div()
+            .group("message")
+            .relative()
+            .when(message.id.stored().is_none(), |it| it.opacity(0.5))
+            .map(|it| {
+                if !self.is_for_me {
+                    return it.hover(|it| it.bg(colour(colours.bg_hover)));
+                }
+                // Laid over itself under the pointer.
+                let tint = || div().absolute().inset_0().bg(colour(colours.action_soft));
+                let bar = div().absolute().left_0().top_0().bottom_0().w(px(2.));
+                it.child(tint())
+                    .child(tint().invisible().group_hover("message", |it| it.visible()))
+                    .child(bar.bg(colour(colours.action)))
+            })
+            .child(
+                div()
+                    .relative()
+                    .mr(px(12.))
+                    .pt(px(above))
+                    .pb(px(below))
+                    .pl(px(gutter))
+                    .pr(px(10.))
+                    .children(picture)
+                    .children(time)
+                    .child(self.text.clone()),
+            );
+        div()
+            .when(*starts_day, |it| it.child(day_line(self.row.message.at * 1000, cx)))
+            .child(message)
+    }
+}

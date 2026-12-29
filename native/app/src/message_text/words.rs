@@ -1,19 +1,24 @@
 //! A line of a message as a paragraph: how its pieces look, and which of them do something.
 
+use std::f32::consts::PI;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, FontWeight, Hsla, Pixels, SharedString, div, img, prelude::*, px, size};
+use gpui::{
+    App, FontWeight, Hsla, Pixels, SharedString, Transformation, div, img, prelude::*, px, radians,
+    size,
+};
 use voicaw_client::editor::OBJECT;
 use voicaw_client::formatted::{Line, Link, Piece, Style, What};
 use voicaw_client::theme::Colours;
 
+use super::head::{Around, SMALL};
 use super::{Look as Whole, Texts};
 use crate::assets::icon;
 use crate::clock::now;
 use crate::rich_text::{Backdrop, Look, Object, Paragraph, RichText};
-use crate::ui::{colour, icon, text};
+use crate::ui::{colour, icon, text, tip};
 
 /// A row of a line that has several, as they were typed.
 pub struct Words {
@@ -24,7 +29,12 @@ pub struct Words {
 }
 
 /// What isn't text in it.
-enum Inline {
+pub(super) enum Inline {
+    Gap(f32),
+    /// When it was sent, left of where the line starts; and to the second, for the pointer.
+    Before(SharedString, SharedString, Hsla),
+    /// What's before it, how wide it is, and what it's called.
+    Pin(Pixels, Pixels, Hsla, SharedString),
     LargeEmoji(String),
     CustomEmoji {
         id: String,
@@ -40,6 +50,10 @@ enum Inline {
 /// What's under the pointer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
+    /// Whose message it is.
+    Author,
+    /// What it said before it was edited.
+    Versions,
     Link(Arc<Link>),
     /// Hidden so far.
     Spoiler(u16),
@@ -59,31 +73,35 @@ const CODE: f32 = 0.875;
 
 /// Between two pieces, what's still being put together.
 #[derive(Default)]
-struct Row {
+pub(super) struct Row {
     text: String,
     looks: Vec<(usize, Look)>,
     /// Those of spoilers lie under the others.
     under: Vec<Backdrop>,
-    backdrops: Vec<Backdrop>,
+    pub backdrops: Vec<Backdrop>,
     whole: Vec<Range<usize>>,
     objects: Vec<(Inline, bool)>,
-    targets: Vec<(Range<usize>, Target)>,
+    pub targets: Vec<(Range<usize>, Target)>,
 }
 
 impl Row {
-    fn add(&mut self, text: &str, look: Look) -> Range<usize> {
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    pub fn add(&mut self, text: &str, look: Look) -> Range<usize> {
         let start = self.text.len();
         self.text.push_str(text);
         self.looks.push((self.text.len(), look));
         start..self.text.len()
     }
 
-    fn object(&mut self, object: Inline, look: Look, is_hidden: bool) -> Range<usize> {
+    pub fn object(&mut self, object: Inline, look: Look, is_hidden: bool) -> Range<usize> {
         self.objects.push((object, is_hidden));
         self.add(OBJECT.encode_utf8(&mut [0; 4]), look)
     }
 
-    fn done(self, plain: Look, line_height: Pixels) -> Words {
+    pub fn done(self, plain: Look, line_height: Pixels) -> Words {
         let backdrops = [self.under, self.backdrops].concat();
         let paragraph = Paragraph::new(self.text.into(), plain, self.looks, backdrops, line_height)
             .unbroken(&self.whole);
@@ -106,10 +124,20 @@ fn plain_backdrop(range: Range<usize>, colour: Hsla) -> Backdrop {
 }
 
 /// `whole`: how what isn't marked looks.
-pub fn rows(line: &Line, whole: Whole, texts: &Texts, colours: &Colours) -> Vec<Words> {
+/// `around`: what's before and after it, on its own rows.
+pub(super) fn rows(
+    line: &Line,
+    whole: Whole,
+    texts: &Texts,
+    colours: &Colours,
+    around: Edges<'_>,
+) -> Vec<Words> {
     let plain = Look { weight: whole.weight, ..Look::plain(whole.size, colour(colours.fg)) };
     let mut rows = Vec::new();
     let mut row = Row::default();
+    if let Some(before) = around.before {
+        before.before(&mut row, texts, colours);
+    }
     for (index, Piece { what, style }) in line.iter().enumerate() {
         // A link that's only its own address, to a channel they can see, is a mention of it.
         let channel = style.link.as_ref().filter(|link| {
@@ -142,8 +170,25 @@ pub fn rows(line: &Line, whole: Whole, texts: &Texts, colours: &Colours) -> Vec<
             finish(&mut row, range, style, hidden, texts, colours);
         }
     }
+    if let Some(after) = around.after {
+        after.after(&mut row, texts, colours);
+    }
     rows.push(row.done(plain, whole.line_height));
     rows
+}
+
+/// What's on a line besides its own text.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Edges<'a> {
+    pub before: Option<&'a Around>,
+    pub after: Option<&'a Around>,
+}
+
+impl Edges<'_> {
+    /// Whether anything's really there.
+    pub fn is_joined(&self) -> bool {
+        self.before.is_some() || self.after.is_some_and(Around::is_marked_after)
+    }
 }
 
 fn look(style: &Style, plain: Look, texts: &Texts, colours: &Colours) -> Look {
@@ -299,15 +344,33 @@ fn thing(
 }
 
 impl Words {
+    pub fn is_any(&self) -> bool {
+        !self.paragraph.text().is_empty()
+    }
+
     /// What's copied for each: icons are only seen.
     pub fn objects_copied(&self) -> Vec<String> {
         let copied = self.objects.iter().map(|(object, _)| match object {
             Inline::LargeEmoji(emoji) => emoji.clone(),
             Inline::CustomEmoji { name, .. } => format!(":{name}:"),
-            Inline::Icon(..) => String::new(),
+            // What's seen apart is copied apart.
+            Inline::Gap(_) => " ".into(),
+            Inline::Before(time, ..) => format!("{time} "),
+            Inline::Pin(..) | Inline::Icon(..) => String::new(),
             Inline::File(name) => name.clone(),
         });
         copied.collect()
+    }
+
+    /// What a screen reader says for each.
+    pub fn objects_spoken(&self) -> Vec<String> {
+        let mut spoken = self.objects_copied();
+        for (said, (object, _)) in spoken.iter_mut().zip(&self.objects) {
+            if let Inline::Pin(.., called) = object {
+                *said = format!(" {called}");
+            }
+        }
+        spoken
     }
 
     pub fn draw(&self, texts: &Texts, colours: &Colours, cx: &App) -> RichText {
@@ -323,6 +386,32 @@ impl Words {
 impl Inline {
     fn draw(&self, texts: &Texts, colours: &Colours, cx: &App) -> Object {
         match self {
+            Self::Gap(wide) => {
+                Object { element: div().w(px(*wide)).h(px(1.)).into_any_element(), below: px(0.) }
+            }
+            Self::Before(time, exactly, shade) => {
+                let tall = px(SMALL * 1.2);
+                let time = div()
+                    .id("time")
+                    .absolute()
+                    .right(px(6.))
+                    .whitespace_nowrap()
+                    .text_size(px(SMALL))
+                    .line_height(tall)
+                    .text_color(*shade)
+                    .tooltip(tip(exactly.clone()))
+                    .child(text(time.clone()));
+                let nowhere = div().relative().w(px(0.)).h(tall).child(time);
+                // As far as its letters go below the line.
+                Object { element: nowhere.into_any_element(), below: px(SMALL * 0.25) }
+            }
+            Self::Pin(gap, side, shade, _) => {
+                let turned = Transformation::rotate(radians(PI / 6.));
+                let pin = icon(icon::THUMBTACK).size(*side).text_color(*shade);
+                let pin = pin.with_transformation(turned);
+                let room = div().ml(*gap).w(*side * 1.25).flex().justify_center().child(pin);
+                Object { element: room.into_any_element(), below: *side * 0.125 }
+            }
             Self::LargeEmoji(emoji) => {
                 let emoji = div()
                     .size(LARGE_EMOJI)

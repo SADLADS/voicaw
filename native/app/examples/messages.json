@@ -1,0 +1,14 @@
+[
+  { "by": 7, "name": "ann", "at": 1766563200, "text": "The first one of the day, from somebody with **a colour**" },
+  { "by": 7, "name": "ann", "at": 1766563260, "text": "goes on with it" },
+  { "by": 7, "name": "ann", "at": 1766563320, "text": "and this one was edited", "edited": true },
+  { "by": 7, "name": "ann", "at": 1766563380, "text": "pinned, and edited too", "edited": true, "pinned": true },
+  { "by": 1, "name": "me", "at": 1766563400, "text": "What I say about it: a longer text, that takes more than one line of a window this wide, so that where the second one starts can be seen", "edited": true, "pinned": true },
+  { "by": 42, "name": "émile", "at": 1766649700, "text": "Another day, and <@1> is told" },
+  { "by": 42, "name": "émile", "at": 1766649760, "text": "- a list\n- of two" },
+  { "by": 2, "name": "bob", "at": 1766649800, "text": "From before they were signed", "unsigned": true },
+  { "by": 2, "name": "bob", "at": 1766649900, "text": "Delivered twice, maybe", "misplaced": true },
+  { "by": 7, "name": "ann", "at": 1766650000, "forged": true },
+  { "by": 7, "name": "ann", "at": 1766650300, "text": "```\ncode first\n```\nthen text" },
+  { "by": 1, "name": "me", "at": 1766650400, "text": "🎉", "pinned": true }
+]

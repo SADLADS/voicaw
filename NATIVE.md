@@ -231,7 +231,7 @@ only processes you started, by PID.
   - [x] Tab to links and spoilers; what a screen reader reads.
         A bare link to a channel drawn as its mention (`parseChannelLink`), links to the app's own pages opened in it.
   - [x] Which rows there are: what goes on with the one above, day lines, and what changed since (`chat::rows`, `chat::steps`).
-  - [ ] How a row looks: picture, name, time (also under the pointer), both displays, "edited", pins, warnings, day lines.
+  - [x] How a row looks: picture, name, time (also under the pointer), both displays, "edited", pins, warnings, day lines.
         Several at once can be selected (`Said`), with names and times as today's copies them.
   - [ ] The list: only what's on screen is drawn; `Scrolled` for `ListState`, staying at the end, older ones loaded without a
         jump, what's kept shown first.
@@ -678,3 +678,11 @@ only processes you started, by PID.
 - 2026-12-25: D3, rows: `client/src/chat/rows.rs`, checked with `messageGroups.test.js`'s cases. `steps` says which rows of
   the list on screen to swap or measure again, so the rest stays where it is. Webhooks', imported and bots' messages (guilds)
   aren't in `Message` yet: their rules for going on come with them. `Settings::messages` is the display (cozy or compact).
+- 2026-12-29: D3, how a row looks: `app/src/messages` (`MessageRow`, day lines with Christmas's lights and Halloween's drips) and
+  `avatar.rs` (a letter, or a picture `Known` gives). The name, time and marks are the first line of the text itself
+  (`message_text/head.rs`, `Around`), so they're selected, copied and spoken with it. `compare/messages.mjs` puts them beside
+  today's own `MessageList` in all six themes, both displays, and compares what's copied: the same, but with the spaces
+  that are seen between a name, a time and the text, which today's leaves out. For later: the tint while it's being
+  replied to and one that couldn't be sent (D4), roles' colours, webhooks and bots (E3), a deleted account's plain picture,
+  and mentions in a forward, which don't count (with forwards).
+- 2026-12-29: `zbus` and `curve25519-dalek` updated for RUSTSEC-2026-0724 and -0620; `deny.toml` excuses one notice now, not two.

@@ -1,6 +1,7 @@
 //! A message's text on screen (`MessageMarkdown` in `MessageList.jsx`, MESSAGE MARKDOWN in `dms.css`).
 
 mod code;
+mod head;
 mod lines;
 mod stops;
 mod words;
@@ -26,9 +27,11 @@ use crate::rich_text;
 use crate::selecting::{Place, Selection};
 use crate::ui::{colour, tip};
 use code::Code;
+pub use head::{Around, Doubt, Marks, Name};
 use lines::Line;
+pub use lines::Spot;
 pub use words::Target;
-use words::{Words, rows};
+use words::{Edges, Words, rows};
 
 pub const SIZE: Pixels = px(15.);
 pub const LINE_HEIGHT: Pixels = px(24.);
@@ -53,11 +56,22 @@ struct Unknown {
     channel: SharedString,
 }
 
+/// What's said of a message, each warning with why.
+struct Said {
+    edited: SharedString,
+    edited_after: SharedString,
+    pinned: SharedString,
+    unsigned: (SharedString, SharedString),
+    forged: (SharedString, SharedString),
+    misplaced: (SharedString, SharedString),
+}
+
 /// What all of a message's lines are made with.
 struct Texts {
     known: Rc<dyn Known>,
     dates: Dates,
     unknown: Unknown,
+    said: Said,
     /// Nothing but emoji.
     is_large: bool,
     /// Whether `@everyone` in it was told to them.
@@ -76,7 +90,11 @@ enum Made {
         margins: (f32, f32),
         /// Its level, if it's one.
         heading: Option<u8>,
+        /// Something else is on its line: what's copied has no empty line after it.
+        is_joined: bool,
     },
+    /// Who it's from and when it was sent.
+    Head(Words),
     /// An empty line between two blocks.
     Blank(Words),
     Quote(Vec<Made>),
@@ -99,6 +117,7 @@ pub struct Pressed(pub Target);
 
 pub struct MessageText {
     blocks: Vec<Block>,
+    around: Around,
     texts: Texts,
     /// With the theme it's made for, and how dates were written.
     made: Option<(Theme, Dates, Rc<Whole>)>,
@@ -126,11 +145,20 @@ impl MessageText {
             role: cx.t("chat.mentions.deletedRole"),
             channel: cx.t("chat.mentions.unknownChannel"),
         };
+        let said = Said {
+            edited: cx.t("chat.message.edited"),
+            edited_after: cx.t("chat.message.editedInline"),
+            pinned: cx.t("chat.message.pinned"),
+            unsigned: (cx.t("chat.message.unsigned"), cx.t("chat.message.unsignedTitle")),
+            forged: (cx.t("chat.message.unverified"), cx.t("chat.message.unverifiedTitle")),
+            misplaced: (cx.t("chat.message.misplaced"), cx.t("chat.message.misplacedTitle")),
+        };
         let (is_large, shown) = (is_only_emoji(text), HashSet::new());
         let texts = Texts {
             known,
             dates: cx.dates(),
             unknown,
+            said,
             is_large,
             tells_everyone,
             shown,
@@ -143,10 +171,28 @@ impl MessageText {
         find(&blocks, &mut counting, &mut codes);
         let (made, waiting, colouring) = (None, None, None);
         let (selecting, selected) = (None, None);
-        let mut this =
-            Self { blocks, texts, made, codes, colouring, selecting, selected, counting, waiting };
+        let mut this = Self {
+            blocks,
+            around: Around::default(),
+            texts,
+            made,
+            codes,
+            colouring,
+            selecting,
+            selected,
+            counting,
+            waiting,
+        };
         this.colour_code(cx);
         this
+    }
+
+    /// Whose it is, when it was sent, and what's said of it.
+    pub fn set_around(&mut self, around: Around, cx: &mut Context<Self>) {
+        if self.around != around {
+            self.around = around;
+            self.changed(cx);
+        }
     }
 
     /// Somebody's called something else.
@@ -164,7 +210,8 @@ impl MessageText {
         }
         self.texts.dates = dates;
         self.texts.code = CODE[usize::from(theme.is_light())];
-        let blocks = make(&self.blocks, &self.texts, &mut self.codes.iter().enumerate(), theme);
+        let codes = &mut self.codes.iter().enumerate();
+        let blocks = whole(&self.blocks, &self.around, &self.texts, codes, theme);
         let made = Rc::new(Whole { lines: lines::lines(&blocks), blocks });
         self.made = Some((theme, dates, made.clone()));
         self.waiting = when_changed(self.counting.iter().copied(), cx, Self::changed);
@@ -174,8 +221,10 @@ impl MessageText {
     fn point_at(&mut self, target: Option<Target>, cx: &mut Context<Self>) {
         if self.texts.over != target {
             // Some look different then.
-            let is_drawn =
-                |it: &Option<Target>| matches!(it, Some(Target::Spoiler(_) | Target::Channel(_)));
+            let is_drawn = |it: &Option<Target>| {
+                use Target::{Author, Channel, Spoiler, Versions};
+                matches!(it, Some(Spoiler(_) | Channel(_) | Author | Versions))
+            };
             let is_changed = is_drawn(&self.texts.over) || is_drawn(&target);
             self.texts.over = target;
             if is_changed {
@@ -247,6 +296,7 @@ impl MessageText {
             Made::List { first, items } => {
                 self.list(*first, items, path, window, cx).into_any_element()
             }
+            Made::Head(row) => self.row(row, None, path, window, cx),
             Made::Blank(row) => {
                 path.line += 1;
                 row.draw(&self.texts, colours, cx).into_any_element()
@@ -310,8 +360,7 @@ impl MessageText {
         let line = path.line;
         path.line += 1;
         let over = self.texts.over.clone();
-        let is_pressed =
-            matches!(over, Some(Target::Link(_) | Target::Spoiler(_) | Target::Channel(_)));
+        let is_pressed = over.as_ref().is_some_and(|over| !matches!(over, Target::Hint(_)));
         let number = path.number.take();
         let spoken = window.is_a11y_active().then(|| path.lines_of.get(line)).flatten().map(|it| {
             let text = it.spoken(0..it.length(), &cx.t("chat.message.spoiler"));
@@ -329,6 +378,7 @@ impl MessageText {
         }
         let hint = match &over {
             Some(Target::Hint(hint)) => Some(hint.clone()),
+            Some(Target::Versions) => Some(cx.t("chat.message.showEdits")),
             Some(Target::Link(link)) => link.title.clone().map(Into::into),
             _ => None,
         };
@@ -403,7 +453,7 @@ fn margins(block: &Made) -> (f32, f32) {
             let top = items.first().map_or(0., |item| around(item).0);
             (top, items.last().map_or(0., |item| around(item).1))
         }
-        Made::Blank(_) => (0., 0.),
+        Made::Head(_) | Made::Blank(_) => (0., 0.),
         Made::Code(..) => (4., 4.),
     }
 }
@@ -430,20 +480,66 @@ fn find(blocks: &[Block], times: &mut Vec<i64>, codes: &mut Vec<Code>) {
     }
 }
 
-/// `codes`: those that are still to come.
+/// All of a message. `codes`: those that are still to come.
+fn whole(
+    blocks: &[Block],
+    around: &Around,
+    texts: &Texts,
+    codes: &mut Enumerate<Iter<Code>>,
+    theme: Theme,
+) -> Vec<Made> {
+    let colours = theme.colours();
+    let line =
+        |row| Made::Lines { rows: vec![row], margins: (0., 0.), heading: None, is_joined: true };
+    let is_text = |block: Option<&Block>| matches!(block, Some(Block::Paragraph(_)));
+    // In a compact chat the text goes on after the name.
+    let is_before = around.is_compact && is_text(blocks.first());
+    let is_after = is_text(blocks.last());
+    let mut made = Vec::with_capacity(blocks.len() + 2);
+    if !is_before && let Some(head) = around.line(texts, colours) {
+        made.push(if around.is_compact { line(head) } else { Made::Head(head) });
+    }
+    let last = blocks.len().saturating_sub(1);
+    for (index, block) in blocks.iter().enumerate() {
+        let edges = Edges {
+            before: (is_before && index == 0).then_some(around),
+            after: (is_after && index == last).then_some(around),
+        };
+        made.push(make_one(block, edges, texts, codes, theme));
+    }
+    if !is_after {
+        let edges = Edges { before: None, after: Some(around) };
+        let rows = rows(&Vec::new(), PLAIN, texts, colours, edges);
+        made.extend(rows.into_iter().filter(Words::is_any).map(line));
+    }
+    made
+}
+
 fn make(
     blocks: &[Block],
     texts: &Texts,
     codes: &mut Enumerate<Iter<Code>>,
     theme: Theme,
 ) -> Vec<Made> {
+    let made = blocks.iter().map(|block| make_one(block, Edges::default(), texts, codes, theme));
+    made.collect()
+}
+
+fn make_one(
+    block: &Block,
+    edges: Edges<'_>,
+    texts: &Texts,
+    codes: &mut Enumerate<Iter<Code>>,
+    theme: Theme,
+) -> Made {
     let colours = theme.colours();
-    let made = blocks.iter().map(|block| match block {
+    match block {
         Block::Paragraph(line) => {
-            let rows = rows(line, PLAIN, texts, colours);
-            Made::Lines { rows, margins: (0., 0.), heading: None }
+            let rows = rows(line, PLAIN, texts, colours, edges);
+            let is_joined = edges.is_joined();
+            Made::Lines { rows, margins: (0., 0.), heading: None, is_joined }
         }
-        Block::Blank => Made::Blank(rows(&Vec::new(), PLAIN, texts, colours).remove(0)),
+        Block::Blank => Made::Blank(rows(&Vec::new(), PLAIN, texts, colours, edges).remove(0)),
         Block::Heading(level, line) => {
             let size = px(match level {
                 1 => 24.,
@@ -451,8 +547,8 @@ fn make(
                 _ => 16.,
             });
             let look = Look { size, line_height: (size * 1.3).round(), weight: FontWeight::BOLD };
-            let rows = rows(line, look, texts, colours);
-            Made::Lines { rows, margins: (4., 2.), heading: Some(*level) }
+            let rows = rows(line, look, texts, colours, edges);
+            Made::Lines { rows, margins: (4., 2.), heading: Some(*level), is_joined: false }
         }
         Block::Quote(inside) => Made::Quote(make(inside, texts, codes, theme)),
         Block::List { first, items } => {
@@ -464,8 +560,7 @@ fn make(
                 codes.next().map(|(number, code)| (number, code.made(theme))).unwrap_or_default();
             Made::Code(number, lines, behind)
         }
-    });
-    made.collect()
+    }
 }
 
 fn number_before(number: u32) -> Div {

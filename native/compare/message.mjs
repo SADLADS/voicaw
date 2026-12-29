@@ -1,4 +1,4 @@
-// A message as today's app shows it: its own component (MessageContent), as HTML, and a page with its styles to put it in.
+// A message as today's app shows it: its own component (MessageContent), or a chat's (MessageList), as HTML, and a page with its styles to put it in.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +11,8 @@ const css = (name) => read(`client/src/assets/css/${name}.css`);
 const icons = JSON.parse(read('native/assets/icons.json'));
 const bell = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${icons.bell[0]} ${icons.bell[1]}"><path d="${icons.bell[2]}"/></svg>`)}`;
 
-// Today's component as HTML.
-export async function today(texts) {
+// Runs `draw` with what loads today's parts and what puts one in a page and gives its HTML.
+async function withToday(draw) {
   const vite = await createServer({
     root: join(root, 'client'), configFile: false, appType: 'custom', logLevel: 'error', esbuild: { jsx: 'automatic' },
     optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
@@ -25,30 +25,62 @@ export async function today(texts) {
     }
     Object.defineProperty(window.navigator, 'language', { value: 'en-GB' });
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+    globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} };
     const load = (path) => vite.ssrLoadModule(path);
     const [React, { createRoot }, { flushSync }, { MemoryRouter }] = await Promise.all([import('react'), import('react-dom/client'), import('react-dom'), import('react-router-dom')]);
-    const { MessageContent } = await load('/src/components/MessageList.jsx');
     const { buildEmojiIndex } = await load('/src/emoji/emojiIndex.js');
     const { EmojiContext } = await load('/src/emoji/emojiContext.js');
     const { ChannelMentionContext } = await load('/src/contexts.js');
     const data = JSON.parse(read('node_modules/@emoji-mart/data/sets/15/twitter.json'));
     const h = React.createElement;
-    return texts.map((text) => {
-      const message = h(MessageContent, {
-        msg: { id: 1, plaintext: text, mention_everyone: true, reactions: [] }, user: { id: 1 }, s3Endpoint: 'https://s3',
-        reactionNames: { 1: 'Me', 7: 'Ann Smith' }, mentionRoles: { 3: { name: 'Admins', color: '#e67e22' }, 4: { name: 'Mine' } }, myRoleIds: [4],
-      });
+    const html = (shown) => {
       const channels = { channels: { 5: { id: 5, guildId: 1, name: 'general', type: 'text' } } };
       const place = window.document.body.appendChild(window.document.createElement('div'));
       flushSync(() => createRoot(place).render(h(MemoryRouter, null, h(EmojiContext.Provider, { value: buildEmojiIndex(data) },
-        h(ChannelMentionContext.Provider, { value: channels }, message)))));
+        h(ChannelMentionContext.Provider, { value: channels }, shown)))));
       return place.innerHTML
         .replaceAll(/src="\/emoji\/([^"]+)"/g, `src="file://${root}/node_modules/@twemoji/svg/$1"`)
         .replaceAll('https://s3/emojis/12', bell);
-    });
+    };
+    return await draw({ load, h, html });
   } finally {
     await vite.close();
   }
+}
+
+// Today's component as HTML.
+export function today(texts) {
+  return withToday(async ({ load, h, html }) => {
+    const { MessageContent } = await load('/src/components/MessageList.jsx');
+    return texts.map((text) => html(h(MessageContent, {
+      msg: { id: 1, plaintext: text, mention_everyone: true, reactions: [] }, user: { id: 1 }, s3Endpoint: 'https://s3',
+      reactionNames: { 1: 'Me', 7: 'Ann Smith' }, mentionRoles: { 3: { name: 'Admins', color: '#e67e22' }, 4: { name: 'Mine' } }, myRoleIds: [4],
+    })));
+  });
+}
+
+// All of today's list (MessageList), of app/examples/messages.json: with pictures, then compact.
+export function todaysList(messages) {
+  return withToday(async ({ load, h, html }) => {
+    const { default: MessageList } = await load('/src/components/MessageList.jsx');
+    const { mergeProfiles } = await load('/src/utils/profiles.js');
+    const { setMessageDisplay } = await load('/src/utils/messageDisplay.js');
+    const forged = JSON.parse(read('client/src/i18n/en-GB/groups.json')).groups.messages.forged;
+    mergeProfiles([{ id: 1, username: 'me', display_name: 'Me' }, { id: 7, username: 'ann', display_name: 'Ann Smith' }, { id: 42, username: 'émile' }, { id: 2, username: 'bob' }]);
+    const list = messages.map((of, index) => ({
+      id: index + 1, sender_id: of.by, sender_username: of.name, timestamp: of.at, plaintext: of.forged ? forged : of.text, reactions: [], edited: of.edited,
+      pinned_at: of.pinned ? 1 : null, unsigned: of.unsigned, unverified: of.forged, misplaced: of.misplaced,
+    }));
+    const nothing = () => {};
+    return ['cozy', 'compact'].map((display) => {
+      setMessageDisplay(display);
+      return html(h(MessageList, {
+        messages: list, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing,
+        reactionNames: { 1: 'Me', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
+      }));
+    });
+  });
 }
 
 export function page(theme, shown) {
@@ -57,6 +89,6 @@ export function page(theme, shown) {
   const bootstrap = `@layer bootstrap{${read('node_modules/bootstrap/dist/css/bootstrap.min.css').replace(/@charset[^;]*;/, '')}}`;
   const light = ['light', 'slack'];
   return `<!doctype html><html lang="en" data-theme="${theme}" data-bs-theme="${light.includes(theme) ? 'light' : 'dark'}"><style>${bootstrap}</style>
-    <style>${read('node_modules/@fortawesome/fontawesome-svg-core/styles.css')}${fonts}${read('node_modules/highlight.js/styles/atom-one-dark.css')}${css('voicaw')}${css('dms')}${css('guilds')}${css('hljs-light')}</style><style>body { margin: 0; overflow: hidden; } #at { box-sizing: border-box; height: 900px; padding: 16px; background: var(--vc-bg-subtle); }
+    <style>${read('node_modules/@fortawesome/fontawesome-svg-core/styles.css')}${fonts}${read('node_modules/highlight.js/styles/atom-one-dark.css')}${css('voicaw')}${css('dms')}${css('guilds')}${css('hljs-light')}${['christmas', 'halloween'].map(css).join('').replaceAll('../images/halloween-drip.svg', `data:image/svg+xml;base64,${Buffer.from(read('client/src/assets/images/halloween-drip.svg')).toString('base64')}`)}</style><style>body { margin: 0; overflow: hidden; } #at { box-sizing: border-box; height: 900px; padding: 16px; background: var(--vc-bg-subtle); }
     .dm-message-content { margin: 0; }</style><body><div id="at">${shown}</div>`;
 }

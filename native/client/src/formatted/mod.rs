@@ -3,6 +3,7 @@
 
 mod addresses;
 mod pieces;
+pub use pieces::mentioned;
 #[cfg(test)]
 mod tests;
 mod tree;

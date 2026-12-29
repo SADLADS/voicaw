@@ -57,6 +57,10 @@ impl MessageText {
             let id = SharedString::from(format!("stop-{number}-{index}"));
             let (role, label) = match &target {
                 Target::Spoiler(_) => (Role::Button, cx.t("chat.message.spoiler")),
+                Target::Author | Target::Versions => {
+                    let text = line.map(|line| line.spoken(range.clone(), ""));
+                    (Role::Button, text.unwrap_or_default().into())
+                }
                 _ => {
                     let text = line.map(|line| line.spoken(range.clone(), ""));
                     (Role::Link, text.unwrap_or_default().into())

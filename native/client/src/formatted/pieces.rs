@@ -99,6 +99,13 @@ fn trim_lines(text: &str) -> String {
 /// The furthest a time can be from 1970, in seconds, either way: as far as JavaScript's dates go.
 const FURTHEST: i64 = 8_640_000_000_000;
 
+/// Whose ids a text has, wherever in it they are.
+pub fn mentioned(text: &str) -> impl Iterator<Item = &str> {
+    static PERSON: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new("<@([0-9]+)>").expect("a pattern"));
+    PERSON.captures_iter(text).map(|found| found.extract::<1>().1[0])
+}
+
 fn mentions(text: &str, style: &Style, line: &mut Line) {
     static MENTION: LazyLock<Regex> = LazyLock::new(|| {
         let pattern = r"<@([0-9]+)>|<@&([0-9]+)>|(^|[^0-9A-Za-z_@])@(everyone|here)(?-u:\b)|<#([0-9]+)>|<t:(-?[0-9]{1,13})(?::([tTdDfFR]))?>";

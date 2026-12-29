@@ -17,6 +17,7 @@ pub struct Line {
     paragraph: Rc<Paragraph>,
     /// What's copied for what isn't text in it.
     objects: Vec<String>,
+    spoken: Vec<String>,
     /// Spoilers that weren't opened.
     hidden: Vec<Range<usize>>,
     /// How many lines on the next one is, as today's app copies it.
@@ -35,23 +36,32 @@ pub fn lines(blocks: &[Made]) -> Vec<Line> {
 fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
     for (index, block) in blocks.iter().enumerate() {
         match block {
-            Made::Lines { rows, heading, .. } => {
+            Made::Lines { rows, heading, is_joined, .. } => {
                 lines.extend(rows.iter().map(|row| Line {
                     paragraph: row.paragraph.clone(),
                     objects: row.objects_copied(),
+                    spoken: row.objects_spoken(),
                     hidden: hidden(row),
                     after: 1,
                 }));
                 let next = blocks.get(index + 1);
                 let is_followed = matches!(next, Some(Made::Lines { heading: None, .. }));
-                let is_apart = heading.is_none() && (!is_item || is_followed);
+                let is_apart = heading.is_none() && !is_joined && (!is_item || is_followed);
                 if let Some(last) = lines.last_mut().filter(|_| is_apart) {
                     last.after = 2;
                 }
             }
+            Made::Head(row) => lines.push(Line {
+                paragraph: row.paragraph.clone(),
+                objects: row.objects_copied(),
+                spoken: row.objects_spoken(),
+                hidden: Vec::new(),
+                after: 1,
+            }),
             Made::Blank(row) => lines.push(Line {
                 paragraph: row.paragraph.clone(),
                 objects: Vec::new(),
+                spoken: Vec::new(),
                 hidden: Vec::new(),
                 after: 0,
             }),
@@ -60,6 +70,7 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
             Made::Code(_, code, _) => lines.extend(code.iter().map(|line| Line {
                 paragraph: line.clone(),
                 objects: Vec::new(),
+                spoken: Vec::new(),
                 hidden: Vec::new(),
                 after: 1,
             })),
@@ -82,13 +93,13 @@ impl Line {
         let mut at = range.start;
         for spoiler in self.hidden.iter().filter(|it| it.start < range.end && it.end > range.start)
         {
-            self.copy(at..spoiler.start, &mut text);
+            self.write(at..spoiler.start, &self.spoken, &mut text);
             if at < spoiler.start || at == range.start {
                 text.push_str(hidden);
             }
             at = spoiler.end;
         }
-        self.copy(at..range.end.max(at), &mut text);
+        self.write(at..range.end.max(at), &self.spoken, &mut text);
         text
     }
 
@@ -97,13 +108,18 @@ impl Line {
     }
 
     fn copy(&self, range: Range<usize>, to: &mut String) {
-        let mut objects = self.objects.iter();
+        self.write(range, &self.objects, to);
+    }
+
+    fn write(&self, range: Range<usize>, objects: &[String], to: &mut String) {
+        let mut objects = objects.iter();
         for (at, c) in self.paragraph.text().char_indices() {
             let object = if c == OBJECT { objects.next() } else { None };
             if !range.contains(&at) || self.hidden.iter().any(|hidden| hidden.contains(&at)) {
                 continue;
             }
             match object {
+                Some(object) if object == " " && to.ends_with([' ', '\n']) => {}
                 Some(object) => to.push_str(object),
                 None => to.push(c),
             }

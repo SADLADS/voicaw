@@ -29,13 +29,15 @@ pub struct Row {
     pub is_misplaced: bool,
     /// It has no picture, name and time of its own: they're those of the one above.
     pub goes_on: bool,
+    /// The one below goes on with it.
+    pub is_followed: bool,
     /// The day's date is above it.
     pub starts_day: bool,
 }
 
 impl PartialEq for Row {
     fn eq(&self, other: &Self) -> bool {
-        let says = |row: &Self| (row.is_misplaced, row.goes_on, row.starts_day);
+        let says = |row: &Self| (row.is_misplaced, row.goes_on, row.is_followed, row.starts_day);
         Arc::ptr_eq(&self.message, &other.message) && says(self) == says(other)
     }
 }
@@ -83,7 +85,7 @@ pub fn rows(
     has_more: bool,
     zone: &TimeZone,
 ) -> Vec<Row> {
-    let mut rows = Vec::with_capacity(messages.len());
+    let mut rows: Vec<Row> = Vec::with_capacity(messages.len());
     let mut before: Option<(&Arc<Message>, _)> = None;
     for message in messages {
         let at = Moment::within(message.at * 1000, zone);
@@ -93,8 +95,12 @@ pub fn rows(
             message: message.clone(),
             is_misplaced: is_misplaced(message),
             goes_on: before.is_some_and(|(before, of)| message.goes_on_from(before, of == day)),
+            is_followed: false,
             starts_day: !is_same_day.unwrap_or(has_more),
         });
+        if let [.., above, row] = &mut *rows {
+            above.is_followed = row.goes_on;
+        }
         before = Some((message, day));
     }
     rows
@@ -206,7 +212,7 @@ mod tests {
         // One at the end.
         let mut more = shared.clone();
         more.push(Arc::new(one(9)));
-        assert_eq!(steps(&old, &make(&more, true)), [Step::Swap(5..5, 1)]);
+        assert_eq!(steps(&old, &make(&more, true)), [Step::Swap(5..5, 1), Step::Changed(4)]);
         // The first goes, and the next one gets its name.
         assert_eq!(steps(&old, &make(&shared[1..], true)), [Step::Swap(0..1, 0), Step::Changed(0)]);
         // One says something else.

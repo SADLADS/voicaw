@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, env, error::Error, fmt::Write, fs, path::Path};
 const ICONS: &str = "../assets/icons.json";
 /// Across, on a screen that has two of them for each.
 const HAT: f64 = 44.;
+const CHRISTMAS: &str = "../../client/src/assets/css/christmas.css";
 /// Today's own.
 const PICTURES: &str = "../../client/src/assets/images";
 
@@ -64,6 +65,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         svgs.insert(name, hat);
         svgs.insert(turned, behind);
     }
+    // What a day's line is made of at Christmas.
+    println!("cargo:rerun-if-changed={CHRISTMAS}");
+    let css = fs::read_to_string(CHRISTMAS)?;
+    let start = css.split_once("--xmas-garland: url(\"data:image/svg+xml,");
+    let garland = start.and_then(|(_, rest)| rest.split_once("\")")).ok_or("no garland")?.0;
+    let garland = garland.replace("%3C", "<").replace("%3E", ">").replace("%23", "#");
+    let garland = garland.replacen("width='176' height='30'", "width='352' height='60'", 1);
+    svgs.insert("garland", garland);
     let mut names = String::from("pub mod icon {\n");
     // Sorted by name, as the lookup expects.
     let mut files = String::from("static ICONS: &[(&str, &str)] = &[\n");

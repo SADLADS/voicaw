@@ -2,6 +2,7 @@
 
 use gpui::ImageSource;
 use voicaw_client::editor::Names;
+use voicaw_client::theme::Colour;
 
 pub trait Known: Names {
     fn is_me(&self, _id: &str) -> bool {
@@ -9,6 +10,17 @@ pub trait Known: Names {
     }
     fn is_my_role(&self, _id: &str) -> bool {
         false
+    }
+    /// Which a picture of somebody without one starts with.
+    fn username(&self, _id: &str) -> Option<String> {
+        None
+    }
+    fn picture(&self, _id: &str) -> Option<ImageSource> {
+        None
+    }
+    /// What their name's written in, by their roles.
+    fn shade(&self, _id: &str) -> Option<Colour> {
+        None
     }
     /// Only of one that `channel` has a name for.
     fn channel_icon(&self, _id: &str) -> Option<&'static str> {

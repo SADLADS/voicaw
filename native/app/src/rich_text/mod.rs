@@ -11,11 +11,11 @@ mod drawing;
 mod rows;
 mod shape;
 
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, App, Bounds, Font, FontStyle, FontWeight, Hsla, Pixels, Point, SharedString, Size,
-    font, point, px, size,
+    AnyElement, App, Bounds, Font, FontFeatures, FontStyle, FontWeight, Hsla, Pixels, Point,
+    SharedString, Size, font, point, px, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::segment::{Directions, line_breaks};
@@ -35,6 +35,8 @@ pub struct Look {
     pub underline: bool,
     pub strike: bool,
     pub code: bool,
+    /// Its numbers are all as wide as each other.
+    pub tabular: bool,
     /// Emoji that stand as pictures would, of the look's size: how far below the baseline.
     pub picture_below: Option<Pixels>,
 }
@@ -42,14 +44,27 @@ pub struct Look {
 impl Look {
     pub fn plain(size: Pixels, colour: Hsla) -> Self {
         let weight = FontWeight::NORMAL;
-        let (italic, underline, strike, code, picture_below) = (false, false, false, false, None);
-        Self { size, colour, weight, italic, underline, strike, code, picture_below }
+        Self {
+            size,
+            colour,
+            weight,
+            italic: false,
+            underline: false,
+            strike: false,
+            code: false,
+            tabular: false,
+            picture_below: None,
+        }
     }
 
     fn font(&self, cx: &App) -> Font {
         let style = if self.italic { FontStyle::Italic } else { FontStyle::Normal };
         let family = if self.code { code_font(cx) } else { FONT.into() };
-        Font { weight: self.weight, style, ..font(family) }
+        let mut font = Font { weight: self.weight, style, ..font(family) };
+        if self.tabular {
+            font.features = FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
+        }
+        font
     }
 }
 

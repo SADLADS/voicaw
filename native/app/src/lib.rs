@@ -1,6 +1,7 @@
 //! The native desktop app's window. Everything that isn't drawing lives in `voicaw-client`.
 
 pub mod assets;
+pub mod avatar;
 pub mod bench;
 pub mod button;
 pub mod clock;
@@ -16,6 +17,7 @@ pub mod look;
 pub mod menu;
 pub mod message_box;
 pub mod message_text;
+pub mod messages;
 pub mod named;
 pub mod notices;
 pub mod overlay;
