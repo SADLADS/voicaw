@@ -22,6 +22,15 @@ pub fn decoder() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("voicaw-decoder{EXE_SUFFIX}")))
 }
 
+/// A file for a decoder to read, without another copy of it.
+pub struct Shared(pub Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for Shared {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 /// Where all that the app plays is heard, and what a call's microphone is told of it.
 #[derive(Clone, Default)]
 pub struct Heard {

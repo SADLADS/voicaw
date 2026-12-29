@@ -57,6 +57,17 @@ impl App {
         })
     }
 
+    /// All of the file, if it's no larger than this. In `timed` work only.
+    pub fn whole(&self, size: u64, most: u64) -> Option<Vec<u8>> {
+        let mut all = vec![0; usize::try_from(size).ok().filter(|_| size <= most)?];
+        let mut at = 0;
+        while at < all.len() {
+            let end = all.len().min(at + PART);
+            at += self.read(at as u64, &mut all[at..end]).ok().filter(|read| *read > 0)?;
+        }
+        Some(all)
+    }
+
     /// The file, as FFmpeg reads it.
     pub fn file(self: &Arc<Self>, size: u64) -> AVIOContextContainer {
         const FAILED: i32 = ffi::AVERROR_EXTERNAL;

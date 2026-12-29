@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{About, Size};
 
-/// The first thing said, answered with an [`Answer::Opened`] or a [`Answer::Unreadable`].
+/// The first thing said, with how many bytes the file has. Answered with an [`Answer::Opened`] or
+/// [`Answer::Drawing`], or an [`Answer::Unreadable`].
 #[derive(Serialize, Deserialize)]
-pub struct Open {
-    /// The file's, in bytes.
-    pub size: u64,
-    pub graphics_card: bool,
+pub enum Open {
+    /// Or a sound.
+    Video { size: u64, graphics_card: bool },
+    /// An AVIF picture. It's asked for each [`Request::Picture`], and begins again after the [`Answer::End`].
+    Drawing { size: u64 },
 }
 
 /// Then these. The first two get an [`Answer`].
@@ -38,6 +40,16 @@ pub enum Answer {
     },
     Opened(About),
     Unreadable,
+    /// `times`: how often they're shown, if not for ever.
+    Drawing {
+        frames: u32,
+        times: Option<u32>,
+    },
+    Frame {
+        natural: Size,
+        size: Size,
+        lasts: Duration,
+    },
     Picture {
         at: Duration,
         size: Size,

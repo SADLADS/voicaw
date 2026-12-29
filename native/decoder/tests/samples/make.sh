@@ -42,3 +42,25 @@ make -i sound.mp3 -f lavfi -i color=red:s=64x64:d=0.04 -map 0 -map 1 -c:a copy -
 # For brighter screens than most, as phones film (HLG). Greys from the left; the fifth is white paper, the last brighter.
 make -f lavfi -i "color=black:s=192x64:r=25:d=0.4,format=yuv420p10,geq=lum='64+876*if(lt(X,32),0,if(lt(X,64),0.440,if(lt(X,96),0.581,if(lt(X,128),0.697,if(lt(X,160),0.752,0.850)))))':cb='512':cr='512',setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv" \
   -c:v libvpx-vp9 -profile:v 2 -lossless 1 hdr.webm
+# AVIF pictures: green, with its top left quarter red and the bottom right one blue; the clear ones are see-through where they
+# would be green. (avifenc 1.2: `docker run --rm -v "$PWD:/w" -w /w debian:trixie-slim`, with libavif-bin; ImageMagick here.)
+if command -v avifenc > /dev/null; then
+  dir="$(mktemp -d)"
+  draw() { convert -size "$1x$2" "xc:$3" -fill red -draw "rectangle 0,0 $(($1 / 2 - 1)),$(($2 / 2 - 1))" \
+    -fill blue -draw "rectangle $(($1 / 2)),$(($2 / 2)) $1,$2" "PNG32:$dir/$4.png"; }
+  draw 160 96 '#00c800' full; draw 160 96 none clear; draw 160 96 yellow two; draw 160 96 '#00c80080' half
+  draw 512 256 none large
+  avif() { avifenc -q 90 --qalpha 90 -s 8 "$@" > /dev/null; }
+  avif "$dir/full.png" still.avif
+  avif -d 10 -y 420 --range limited "$dir/clear.png" clear.avif
+  avif --premultiply "$dir/half.png" multiplied.avif
+  avif --irot 1 --imir 0 "$dir/full.png" turned.avif
+  avif --irot 3 "$dir/clear.png" right.avif
+  avif --imir 1 "$dir/full.png" mirrored.avif
+  avif --clap 80,1,48,1,20,1,0,1 "$dir/full.png" cut.avif
+  avif --clap 100,1,60,1,-30,1,-18,1 "$dir/full.png" corner.avif
+  avif --grid 2x2 "$dir/large.png" tiles.avif
+  avif --fps 5 "$dir/clear.png" "$dir/two.png" "$dir/half.png" moves.avif
+  avif --fps 5 --repetition-count 1 "$dir/clear.png" "$dir/two.png" twice.avif
+  rm -r "$dir"
+fi

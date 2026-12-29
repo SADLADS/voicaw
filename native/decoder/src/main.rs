@@ -1,7 +1,9 @@
-//! Takes videos and sounds apart and decodes them with FFmpeg, for the program that started this one
+//! Takes videos, sounds and AVIF pictures apart and decodes them with FFmpeg, for the program that started this one
 //! (`voicaw_video`), until it's done. It opens no files and no addresses: it's given what it reads.
 
+mod avif;
 mod bright;
+mod drawing;
 mod file;
 mod picture;
 #[cfg(unix)]
@@ -19,6 +21,8 @@ use voicaw_helper::limit_memory;
 use voicaw_video::talk::{Answer, Open, Request};
 use voicaw_video::{About, Picture};
 
+use avif::Avif;
+use drawing::{Drawing, Made};
 use file::App;
 use source::Source;
 
@@ -26,6 +30,8 @@ use source::Source;
 const MEMORY: usize = 6 << 30;
 /// For one picture, or finding the place to go on from. Waiting for the download doesn't count.
 const TIME: Duration = Duration::from_secs(20);
+/// A picture's file.
+const MOST: u64 = 256 << 20;
 
 fn main() -> ExitCode {
     // It would tell what's in the file.
@@ -42,28 +48,70 @@ fn main() -> ExitCode {
 
 fn run() -> io::Result<()> {
     let app = Arc::new(App::new(TIME)?);
-    let open: Open = app.hear()?;
-    let opened = app.timed(|| Source::open(&app, open.size, open.graphics_card));
+    match app.hear()? {
+        Open::Video { size, graphics_card } => video(&app, size, graphics_card),
+        Open::Drawing { size } => drawing(&app, size),
+    }
+}
+
+/// The next thing asked for. None once nobody's there any more.
+fn asked(app: &App) -> io::Result<Option<Request>> {
+    match app.hear() {
+        Ok(request) => Ok(Some(request)),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn drawing(app: &App, size: u64) -> io::Result<()> {
+    let file = app.timed(|| app.whole(size, MOST));
+    let opened = file.as_deref().and_then(Avif::new).zip(Drawing::new());
+    let Some((avif, mut drawing)) = opened else { return app.say(&Answer::Unreadable, &[]) };
+    app.say(&Answer::Drawing { frames: avif.frames.len() as u32, times: avif.times }, &[])?;
+    let mut frames = avif.frames.iter();
+    while let Some(request) = asked(app)? {
+        match request {
+            Request::Picture { .. } => match frames.next() {
+                Some(frame) => match app.timed(|| drawing.make(&avif, frame)) {
+                    Some(Made { natural, size, pixels }) => {
+                        app.say(&Answer::Frame { natural, size, lasts: frame.lasts }, &pixels)?;
+                    }
+                    None => return app.say(&Answer::Unreadable, &[]),
+                },
+                None => {
+                    frames = avif.frames.iter();
+                    drawing.restart();
+                    app.say(&Answer::End, &[])?;
+                }
+            },
+            Request::Fit(most) => drawing.most = most,
+            Request::Sound | Request::Seek(_) => return Err(io::ErrorKind::InvalidInput.into()),
+        }
+    }
+    Ok(())
+}
+
+fn video(app: &Arc<App>, size: u64, graphics_card: bool) -> io::Result<()> {
+    let opened = app.timed(|| Source::open(app, size, graphics_card));
     let Some(mut source) = opened else { return app.say(&Answer::Unreadable, &[]) };
     let About { picture, sound, length } = source.about();
     app.say(&Answer::Opened(About { picture, sound, length }), &[])?;
-    loop {
-        match app.hear() {
-            Ok(Request::Picture { from }) => match app.timed(|| source.picture(from))? {
+    while let Some(request) = asked(app)? {
+        match request {
+            Request::Picture { from } => match app.timed(|| source.picture(from))? {
                 Some(Picture { at, size, pixels }) => {
                     app.say(&Answer::Picture { at, size }, &pixels)?;
                     source.done_with(pixels);
                 }
                 None => app.say(&Answer::End, &[])?,
             },
-            Ok(Request::Sound) => match app.timed(|| source.sound())? {
+            Request::Sound => match app.timed(|| source.sound())? {
                 Some((at, samples)) => app.say(&Answer::Sound { at }, &samples)?,
                 None => app.say(&Answer::End, &[])?,
             },
-            Ok(Request::Seek(to)) => source.seek(to),
-            Ok(Request::Fit(most)) => source.fit(most),
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
-            Err(error) => return Err(error),
+            Request::Seek(to) => source.seek(to),
+            Request::Fit(most) => source.fit(most),
         }
     }
+    Ok(())
 }

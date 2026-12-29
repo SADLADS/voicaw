@@ -13,11 +13,13 @@ use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
 use image::imageops::{FilterType, blur, crop_imm, replace, resize};
 use image::metadata::{LoopCount, Orientation};
 use image::{
-    AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, Limits,
-    RgbaImage,
+    AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage,
 };
 
+use voicaw_video::{Drawing, Size};
+
 use crate::ui;
+use crate::video::{self, Shared};
 
 /// What one may take while it's read: anybody can have sent it.
 const MOST_ACROSS: u32 = 16_384;
@@ -58,10 +60,14 @@ fn limits() -> Limits {
 
 /// For the screen. `slack`: how much larger than `room` it may stay, for the graphics card to make smaller.
 fn drawn(image: RgbaImage, room: Extent, slack: f32) -> Option<Drawn> {
-    let natural = image.dimensions();
+    drawn_of(image.dimensions(), image, room, slack)
+}
+
+/// `natural`: before it was made smaller.
+fn drawn_of(natural: Extent, image: RgbaImage, room: Extent, slack: f32) -> Option<Drawn> {
     let (width, height) = fit(natural, (room.0 as f32, room.1 as f32));
     let (width, height) = (width.round().max(1.) as u32, height.round().max(1.) as u32);
-    let is_near = natural.0 as f32 <= width as f32 * slack;
+    let is_near = image.width() as f32 <= width as f32 * slack;
     let mut image =
         if is_near { image } else { resize(&image, width, height, FilterType::Triangle) };
     for pixel in image.pixels_mut() {
@@ -73,15 +79,49 @@ fn drawn(image: RgbaImage, room: Extent, slack: f32) -> Option<Drawn> {
 
 /// Takes a while. None if it's no picture, or one that nobody could want. `room`: in the screen's pixels.
 pub fn open(file: &[u8], room: Extent) -> Option<Opened> {
+    if is_avif(file) {
+        let mut avif = avif(file)?;
+        if avif.frames() > 1 {
+            return Some(Opened::Moves);
+        }
+        avif.fit(Size { width: room.0, height: room.1 }).ok()?;
+        let (natural, image, _) = image_of(avif.frame().ok()??)?;
+        return drawn_of(natural, image, room, 1.).map(Opened::Still);
+    }
     let format = image::guess_format(file).ok()?;
     if moves(file, format)? {
         return Some(Opened::Moves);
     }
-    drawn(still(file, format)?, room, 1.).map(Opened::Still)
+    drawn(still(file)?, room, 1.).map(Opened::Still)
+}
+
+/// Only `voicaw-decoder` reads those.
+fn is_avif(file: &[u8]) -> bool {
+    let Some((head, rest)) = file.split_first_chunk::<8>() else { return false };
+    let [a, b, c, d, kind @ ..] = *head;
+    let kinds = (u32::from_be_bytes([a, b, c, d]) as usize).saturating_sub(8).min(rest.len());
+    // (What's between isn't one that's looked for.)
+    kind == *b"ftyp"
+        && rest[..kinds].as_chunks().0.iter().any(|kind| [*b"avif", *b"avis"].contains(kind))
+}
+
+fn avif<File: AsRef<[u8]>>(file: File) -> Option<Drawing<Cursor<File>>> {
+    Drawing::open(&video::decoder().ok()?, Cursor::new(file)).ok()
+}
+
+/// How large it is, a frame of it, maybe smaller, and how long that's shown.
+fn image_of(frame: voicaw_video::Frame) -> Option<(Extent, RgbaImage, Duration)> {
+    let image = RgbaImage::from_raw(frame.size.width, frame.size.height, frame.pixels)?;
+    Some(((frame.natural.width, frame.natural.height), image, frame.lasts))
 }
 
 /// All of one, the way up it's meant to be. The first of those that move.
-fn still(file: &[u8], format: ImageFormat) -> Option<RgbaImage> {
+fn still(file: &[u8]) -> Option<RgbaImage> {
+    if is_avif(file) {
+        return Some(image_of(avif(file)?.frame().ok()??)?.1);
+    }
+    let format = image::guess_format(file).ok()?;
+    moves(file, format)?;
     let mut reader = ImageReader::with_format(Cursor::new(file), format);
     reader.limits(limits());
     let mut decoder = reader.into_decoder().ok()?;
@@ -98,9 +138,7 @@ pub fn covered(file: &[u8], size: impl Fn(Extent) -> (f32, f32)) -> Option<Drawn
     const BLUR: f32 = 44.;
     const LARGER: f32 = 1.2;
     const SMALLER: f32 = 8.;
-    let format = image::guess_format(file).ok()?;
-    moves(file, format)?;
-    let image = still(file, format)?;
+    let image = still(file)?;
     let natural = image.dimensions();
     let size = size(natural);
     let (width, height) =
@@ -170,8 +208,7 @@ fn frames<'a>(file: impl BufRead + Seek + 'a, format: ImageFormat) -> Option<Fra
     }
 }
 
-fn lasts(frame: &Frame) -> Duration {
-    let lasts = Duration::from(frame.delay());
+fn stays(lasts: Duration) -> Duration {
     if lasts <= FASTEST { USUAL } else { lasts }
 }
 
@@ -181,37 +218,66 @@ pub fn play(file: Arc<Vec<u8>>, room: Extent) -> Receiver<(Drawn, Duration)> {
     // As large as is made without a second look: a frame is seen for a moment only.
     const SLACK: f32 = 1.5;
     let (mut to, from) = channel(0);
-    let mut play = move || {
-        let mut round = 0;
-        loop {
-            let format = image::guess_format(&file).ok()?;
-            let (frames, times) = frames(Cursor::new(&**file), format)?;
-            let mut is_any = false;
-            for frame in frames {
-                let Ok(frame) = frame else { break };
-                let lasts = lasts(&frame);
-                let frame = drawn(frame.into_buffer(), room, SLACK)?;
-                block_on(to.send((frame, lasts))).ok()?;
-                is_any = true;
-            }
-            round += 1;
-            let is_over = matches!(times, LoopCount::Finite(times) if round >= times.get());
-            if is_over || !is_any {
-                return None;
-            }
-        }
+    let show = move |natural, image, lasts| {
+        let frame = drawn_of(natural, image, room, SLACK)?;
+        block_on(to.send((frame, stays(lasts)))).ok()
+    };
+    let play = move || {
+        if is_avif(&file) { play_avif(file, room, show) } else { play_other(&file, show) }
     };
     // Without one it doesn't move.
-    let _ =
-        std::thread::Builder::new().name("picture".into()).spawn(move || -> Option<()> { play() });
+    let _ = std::thread::Builder::new().name("picture".into()).spawn(play);
     from
+}
+
+/// Until `show` has nobody to show it to.
+fn play_avif(
+    file: Arc<Vec<u8>>,
+    room: Extent,
+    mut show: impl FnMut(Extent, RgbaImage, Duration) -> Option<()>,
+) -> Option<()> {
+    let mut avif = avif(Shared(file))?;
+    avif.fit(Size { width: room.0, height: room.1 }).ok()?;
+    let mut round = 0;
+    while avif.times().is_none_or(|times| round < times) {
+        while let Some(frame) = avif.frame().ok()? {
+            let (natural, image, lasts) = image_of(frame)?;
+            show(natural, image, lasts)?;
+        }
+        round = round.saturating_add(1);
+    }
+    Some(())
+}
+
+fn play_other(
+    file: &[u8],
+    mut show: impl FnMut(Extent, RgbaImage, Duration) -> Option<()>,
+) -> Option<()> {
+    let format = image::guess_format(file).ok()?;
+    let mut round = 0;
+    loop {
+        let (frames, times) = frames(Cursor::new(file), format)?;
+        let mut is_any = false;
+        for frame in frames {
+            let Ok(frame) = frame else { break };
+            let lasts = frame.delay().into();
+            let image = frame.into_buffer();
+            show(image.dimensions(), image, lasts)?;
+            is_any = true;
+        }
+        round += 1;
+        let is_over = matches!(times, LoopCount::Finite(times) if round >= times.get());
+        if is_over || !is_any {
+            return Some(());
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use futures::StreamExt;
     use image::codecs::gif::{GifEncoder, Repeat};
-    use image::{Delay, Rgba};
+    use image::{Delay, Frame, Rgba};
 
     use super::*;
 

@@ -22,7 +22,7 @@ use crate::downloads;
 use crate::look::Looks;
 use crate::pictures::{self, Source};
 use crate::ui::{colour, icon, text, tip, under_pointer};
-use crate::video::{Heard, decoder, speakers};
+use crate::video::{Heard, Shared, decoder, speakers};
 
 const BARS: usize = 40;
 /// Times as fast as it was said.
@@ -442,15 +442,6 @@ fn drags(this: &Entity<Voice>, focus: &FocusHandle, wave: Hitbox, window: &mut W
 /// Digits of one width, so that nothing moves as it counts.
 pub fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
-}
-
-/// A file for a decoder to read, without another copy of it.
-struct Shared(Arc<Vec<u8>>);
-
-impl AsRef<[u8]> for Shared {
-    fn as_ref(&self) -> &[u8] {
-        &self.0
-    }
 }
 
 impl Render for Voice {

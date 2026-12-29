@@ -2,6 +2,7 @@
 //! why. The file stays here: the decoder asks for the parts it needs, so a video plays while it downloads,
 //! and only what's played is downloaded.
 
+mod drawing;
 mod player;
 mod stretch;
 pub mod talk;
@@ -11,6 +12,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::Duration;
 
+pub use drawing::{Drawing, Frame};
 pub use player::{Failed, Fill, Player, Speakers, Status};
 use serde::{Deserialize, Serialize};
 use talk::{Answer, Bytes, Open, Request};
@@ -105,7 +107,7 @@ impl<File: Read + Seek> Video<File> {
     pub fn open(decoder: &Path, mut file: File, graphics_card: bool) -> Result<Self, Error> {
         let size = file.seek(SeekFrom::End(0)).map_err(Error::File)?;
         let mut helper = Helper::start(decoder.as_os_str(), &[]).map_err(Error::Stopped)?;
-        helper.say(&Open { size, graphics_card }, &[]).map_err(Error::Stopped)?;
+        helper.say(&Open::Video { size, graphics_card }, &[]).map_err(Error::Stopped)?;
         match answer(&mut helper, &mut file)? {
             (Answer::Opened(about), _) => Ok(Self { helper, file, about }),
             (Answer::Unreadable, _) => Err(Error::Unreadable),

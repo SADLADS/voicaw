@@ -218,7 +218,7 @@ only processes you started, by PID.
   - [x] What comes before the app: the terms, waiting for approval, a locked keyring, the server not answering.
   - [x] The lines at the top once logged in: no recovery code yet, wrong two-factor codes. (Allowing notifications: a
         browser's matter.)
-- [ ] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
+- [x] D3 The message list: loading history, jumping, unread line, formatting (phase 8).
       Scrolling by moving the mouse after a press of its middle button, as Chrome has on Windows (`scroll.rs`).
       Times as Settings has them (`utils/dateFormat.js`), also for an error's Details, which are `2026-12-25 17:11:02` so far.
       `Chat::kept_page` has a chat at once, before the server's answered: show that first. `Chat::follow` keeps it, half
@@ -245,7 +245,7 @@ only processes you started, by PID.
   - [x] Voice messages: played in the message, with their waveform (`VoiceMessage.jsx`). Recording them is D4.
   - [x] Videos in a message (`VideoPlayer.jsx`): the poster, playing it there, and spoilers; the rest of its controls is E1.
         Also links' own videos (`Preview::Video`, a card's `video`).
-  - [ ] AVIF pictures, which the `image` crate only reads through a C library (`voicaw-decoder` could).
+  - [x] AVIF pictures, which `voicaw-decoder` reads.
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
@@ -784,3 +784,10 @@ only processes you started, by PID.
   plays on when that's closed to the tray. Words with room between their letters were too wide everywhere (each letter was
   rounded up): `spaced.rs` draws them right. Different on purpose: "This video can't be played.", as there's no browser
   here. `compare/clip.mjs` plays them from a store on this computer; another site's was tried once by hand.
+
+- 2026-12-29: D3, AVIF. `decoder/src/avif.rs` takes the file apart itself (FFmpeg's way leaves out what's see-through, how
+  it's turned and what's cut off; the ready-made parsers are MPL), and dav1d in the same locked-in process decodes it:
+  still, moving, in tiles, 10 bits, HDR. One that moves keeps its process while somebody sees it, and only then. What's
+  expected of each sample is what Chromium shows (`compare/avif.mjs`): it cuts only from the top left corner, for one.
+  Colour profiles (ICC) aren't looked at, as with the other kinds of pictures here; browsers do: for E1's viewer.
+  Also `zbus` 5.19.2 and 6.10.0, for RUSTSEC-2026-0740 and -0741, out today.

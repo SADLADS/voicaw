@@ -99,6 +99,7 @@ fn main() {
     let theme = Theme::ALL.into_iter().find(|t| t.name() == wanted).unwrap_or_default();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
+        voicaw_app::look::start_with(theme, cx);
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
             ..Default::default()

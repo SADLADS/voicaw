@@ -14,6 +14,8 @@ command=$1
 shift
 cd "$(dirname "$0")/.."
 native/ffmpeg/build.sh windows
+# Here, as there are no certificates in there.
+(cd native && cargo fetch -q --locked)
 docker build -q -t voicaw-native-windows-check native/windows > /dev/null
 exec docker run --rm -u "$(id -u):$(id -g)" --cpus 3 --memory 6g -e HOME=/tmp \
   -e CARGO_HOME="$HOME/.cargo" -e RUSTUP_HOME="$HOME/.rustup" -e CARGO_BUILD_JOBS=3 \

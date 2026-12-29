@@ -12,6 +12,7 @@ use rsmpeg::error::RsmpegError;
 use rsmpeg::ffi;
 use voicaw_video::{Picture, Size};
 
+use crate::avif::Turn;
 use crate::bright::Bright;
 use crate::source::{Time, duration, time};
 
@@ -25,14 +26,6 @@ const WORTH_IT: i32 = 1280 * 720;
 
 /// The scaler works on this many bytes at once, and may write some past the end.
 const PADDING: usize = 64;
-
-/// How a picture is to be turned: `swap` puts what goes across down first.
-#[derive(Clone, Copy, Default)]
-struct Turn {
-    swap: bool,
-    flip_x: bool,
-    flip_y: bool,
-}
 
 /// It can't do these after all.
 pub struct NoGraphicsCard;
@@ -316,7 +309,7 @@ fn matrix(stream: &AVStreamRef<'_>) -> Option<[i32; 4]> {
     }
 }
 
-fn turned(pixels: Vec<u8>, from: Size, turn: Turn) -> Vec<u8> {
+pub fn turned(pixels: Vec<u8>, from: Size, turn: Turn) -> Vec<u8> {
     let Turn { swap, flip_x, flip_y } = turn;
     if !swap && !flip_x && !flip_y {
         return pixels;
@@ -345,7 +338,7 @@ fn copy_properties(to: &mut AVFrame, from: &AVFrame) {
 }
 
 /// Makes pictures the right size and colours. (`rsmpeg`'s own doesn't do the colours.)
-struct Scaler {
+pub struct Scaler {
     context: NonNull<ffi::SwsContext>,
     bright: Option<Bright>,
     /// What's made on the way.
@@ -355,7 +348,7 @@ struct Scaler {
 
 impl Scaler {
     #[allow(unsafe_code)]
-    fn new() -> Option<Self> {
+    pub fn new() -> Option<Self> {
         // SAFETY: it's a new one, and nobody else's.
         let context = unsafe {
             let context = NonNull::new(ffi::sws_alloc_context())?;
@@ -367,7 +360,7 @@ impl Scaler {
     }
 
     /// As it's shown: blue, green, red and 255. In the memory it's given, if that's enough.
-    fn scale(&mut self, frame: &AVFrame, size: Size, mut pixels: Vec<u8>) -> Option<Vec<u8>> {
+    pub fn scale(&mut self, frame: &AVFrame, size: Size, mut pixels: Vec<u8>) -> Option<Vec<u8>> {
         // A reference of our own to the same picture.
         let mut from = frame.clone();
         if from.format == ffi::AV_PIX_FMT_NV12 {

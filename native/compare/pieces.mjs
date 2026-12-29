@@ -1,7 +1,7 @@
 // Menus, dialogs and the like of app/examples/pieces.rs, used as a person would, and beside them the same drawn by Chrome with
 // today's stylesheets: node native/compare/pieces.mjs <folder for the pictures> [themes, all six by default]
 // PARTS="layout look" does only those.
-// (after: cargo build --features drive --example pieces)
+// (after: cargo build --features drive --example pieces, with LANG=en_GB.UTF-8 TZ=UTC)
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -250,7 +250,7 @@ async function useErrors() {
     const [, after] = await settled(app, 'fix');
     if (after >= before) throw new Error('The details are not there');
     const copied = clipboard(app.display);
-    if (!/^500 · GET \/broken · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(copied)) throw new Error(`Copied: ${copied}`);
+    if (!/^500 · GET \/broken · \d\d\/\d\d\/\d{4}, \d\d:\d\d:\d\d$/.test(copied)) throw new Error(`Copied: ${copied}`);
     ok('what could not be loaded tries again, and has details to copy, without what was asked after the ?');
 
     await app.key('r');
