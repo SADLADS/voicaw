@@ -128,6 +128,16 @@ impl Timeline {
         added
     }
 
+    /// The newest page from the server, where only what this device kept was. Nothing older stays: it may have been
+    /// deleted since.
+    pub fn replace(&mut self, page: Vec<Message>, has_more: bool) {
+        let first = page.first().and_then(|message| message.id.stored()).unwrap_or(i64::MAX);
+        self.newest(page, false);
+        self.messages.retain(|message| message.id.stored().is_none_or(|id| id >= first));
+        self.has_more = has_more;
+        self.look_for_copies();
+    }
+
     /// Shown at once, as on its way.
     pub fn sending(&mut self, message: Message) {
         self.messages.push(Arc::new(message));

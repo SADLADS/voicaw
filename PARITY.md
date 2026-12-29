@@ -3184,7 +3184,7 @@ Verify: `cargo test -p voicaw-core search`; `npx vitest run src/utils/searchQuer
 
 ### `hooks/useOfflineChat.js`
 
-**missing** · 63 lines · How long a chat rests before what changed is saved.
+**partial** · 63 lines · How long a chat rests before what changed is saved.
 
 Needs: `services/offlineCopy.js`
 
@@ -3196,10 +3196,10 @@ Verify: no test of its own; through `src/hooks/useConversation.test.jsx`; on scr
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Keeps the offline copy (services/offlineCopy.js) of chat 'chat' following what its hook shows: 'messages' and 'hasMore' as the hook has them, 'live' while they came from the… | missing | line 7 |
-| Saves what's waiting, after any save still running (one at a time). | missing | line 17 |
-| The chat just opened is saved at once (a reload or a closed tab soon after shouldn't lose it); later changes once they rest. | missing | line 45 |
-| Leaving the chat (or the page) saves what's waiting at once. | missing | line 51 |
+| Keeps the offline copy (services/offlineCopy.js) of chat 'chat' following what its hook shows: 'messages' and 'hasMore' as the hook has them, 'live' while they came from the… | partial | line 7 |
+| Saves what's waiting, after any save still running (one at a time). | partial | line 17 |
+| The chat just opened is saved at once (a reload or a closed tab soon after shouldn't lose it); later changes once they rest. | partial | line 45 |
+| Leaving the chat (or the page) saves what's waiting at once. | partial | line 51 |
 
 ### `utils/messageOrder.js`
 
@@ -3442,7 +3442,7 @@ Verify: `npx vitest run src/sounds/sounds.test.js`
 
 ### `utils/catchUp.js`
 
-**missing** · 91 lines · Chats load their history once, then follow the websocket.
+**partial** · 91 lines · Chats load their history once, then follow the websocket.
 
 Needs: `utils/botComponents.js`
 
@@ -3454,18 +3454,18 @@ Verify: `npx vitest run src/utils/catchUp.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| mergeNewestPage > adds what was missed, keeping the rows already shown as they are | missing | unit |
-| mergeNewestPage > returns the same list when nothing changed | missing | unit |
-| mergeNewestPage > applies missed edits and deletes within the page, keeping its own fields | missing | unit |
-| mergeNewestPage > keeps messages being sent last, and one the page already has becomes the stored row | missing | unit |
-| mergeNewestPage > starts again from the page when more than a page was missed | missing | unit |
-| mergeNewestPage > leaves an empty page alone | missing | unit |
+| mergeNewestPage > adds what was missed, keeping the rows already shown as they are | partial | unit |
+| mergeNewestPage > returns the same list when nothing changed | partial | unit |
+| mergeNewestPage > applies missed edits and deletes within the page, keeping its own fields | partial | unit |
+| mergeNewestPage > keeps messages being sent last, and one the page already has becomes the stored row | partial | unit |
+| mergeNewestPage > starts again from the page when more than a page was missed | partial | unit |
+| mergeNewestPage > leaves an empty page alone | partial | unit |
 | mergeNewestPage > orders by position in guild channels, where imported messages have old times and new ids | missing | unit |
 | message positions > sorts by time, then id, and finds the highest id to mark read | missing | unit |
 | Hidden for less than this, the socket can't have been closed for being silent (the server's heartbeat is 30 s), so switching tabs doesn't fetch anything. | missing | line 10 |
-| A row the server stores (not one being sent, nor a bot's ephemeral reply, kept only here). | missing | line 38 |
-| The rows before the page, as they are (ephemeral ones among them too). | missing | line 57 |
-| The server's fields over this device's own (clientKey...); the same object if none changed. | missing | line 82 |
+| A row the server stores (not one being sent, nor a bot's ephemeral reply, kept only here). | partial | line 38 |
+| The rows before the page, as they are (ephemeral ones among them too). | partial | line 57 |
+| The server's fields over this device's own (clientKey...); the same object if none changed. | partial | line 82 |
 
 ### `services/pushService.js`
 
@@ -3727,7 +3727,7 @@ Verify: `npx vitest run src/services/callNotificationActions.test.js`
 
 ### `hooks/useCatchUp.js`
 
-**missing** · 60 lines · Runs 'fetchNewest' (async) whenever the open chat may have missed messages (utils/catchUp.js), while 'enabled' (its history is loaded from the server).
+**partial** · 60 lines · Runs 'fetchNewest' (async) whenever the open chat may have missed messages (utils/catchUp.js), while 'enabled' (its history is loaded from the server).
 
 Needs: `utils/catchUp.js`
 
@@ -3735,7 +3735,7 @@ Verify: no test of its own; through `src/hooks/useChannel.test.jsx`, `src/hooks/
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The next signal (the socket reopening) tries again. | missing | line 35 |
+| The next signal (the socket reopening) tries again. | partial | line 35 |
 
 ### `android/notifyPage.js`
 
@@ -7170,7 +7170,7 @@ Verify: `node e2e/blockmenu.mjs`, `node e2e/moderation.mjs`; no test of its own;
 
 ### `components/MessageList.jsx`
 
-**missing** · 1340 lines · react-markdown's 'components' must keep a stable identity: a new function each render is a new component type to React, which remounts (and reloads) every attachment on any re-render.
+**partial** · 1340 lines · react-markdown's 'components' must keep a stable identity: a new function each render is a new component type to React, which remounts (and reloads) every attachment on any re-render.
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/privacy.js`, `utils/botComponents.js`, `utils/pollMarkup.js`, `utils/forwardMarkup.js`, `utils/attachmentMarkup.js`, `components/Icon.jsx`, `utils/guildDisplay.js` and 47 more
 
@@ -7199,7 +7199,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | mouseenter, mouseleave, contextmenu, click | div `.each-dm-message-wrapper` | 874 | missing | unit |
 | mousedown, click | button “Add reaction” | 887 | missing | unit |
 | click | button `.icon-button` | 897 | missing | forward.mjs |
-| scroll | div `.message-scroller` | 1304 | missing | unit |
+| scroll | div `.message-scroller` | 1304 | partial | unit |
 | key | `Enter` |  | missing | unit |
 | key | Space |  | missing | by hand |
 | listens | `mousemove` on window |  | missing | by hand |
@@ -7213,15 +7213,15 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | MessageList > highlights the message being replied to until the reply is sent or cancelled | missing | unit |
 | MessageList > shows calls in the chat as notices, not messages | missing | unit |
 | MessageList > shows display names, and a name opens that person's profile card | missing | unit |
-| MessageList > groups someone's messages sent close together under one name | missing | unit |
-| MessageList > compact: no pictures, a short time on the first line, the name on every line | missing | unit |
+| MessageList > groups someone's messages sent close together under one name | partial | unit |
+| MessageList > compact: no pictures, a short time on the first line, the name on every line | partial | unit |
 | MessageList > opens the edit history from "edited", except on bots' messages | missing | unit |
 | MessageList > hides spoilers until clicked, and in reply previews | missing | unit |
 | MessageList > draws role mentions in their colour, and @everyone only when it pinged | missing | unit |
 | MessageList > draws channel mentions as links to the channel, and asks for the rest of the guilds when one is unknown | missing | unit |
 | MessageList > draws a pasted channel link as the channel's mention, and leaves it a link for those who can't see it | missing | unit |
 | MessageList > opens links to the app's own pages in place, and others in a new tab | missing | unit |
-| MessageList > marks messages from the current user as sent and others as received | missing | unit |
+| MessageList > marks messages from the current user as sent and others as received | partial | unit |
 | MessageList > shows edit/delete buttons only for the current user's own hovered message | missing | unit |
 | MessageList > calls handleEdit/handleDelete/handleReply with the message when clicked | missing | unit |
 | MessageList > renders a reply snippet for messages with a parent | missing | unit |
@@ -7232,14 +7232,14 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | MessageList > suggests emoji for a ":shortcode" typed while editing | missing | unit |
 | MessageList > suggests mentions and channels while editing | missing | unit |
 | MessageList > goes back to the bottom when you send a message, not when someone else does | missing | unit |
-| MessageList > keeps following when the content grows under it, and stops when you scroll up | missing | unit |
-| loading older messages > asks for older messages when the top of the list is near | missing | unit |
-| loading older messages > asks again as the user scrolls | missing | unit |
-| loading older messages > stops asking once there is no more history | missing | unit |
+| MessageList > keeps following when the content grows under it, and stops when you scroll up | partial | unit |
+| loading older messages > asks for older messages when the top of the list is near | partial | unit |
+| loading older messages > asks again as the user scrolls | partial | unit |
+| loading older messages > stops asking once there is no more history | partial | unit |
 | loading older messages > falls back to the letter picture when a profile pic fails to load | missing | unit |
 | loading older messages > keeps rendered attachments mounted across re-renders (e.g. hovering a message) | missing | unit |
 | loading older messages > keeps a sent message mounted when its temp id is swapped for the real one | missing | unit |
-| loading older messages > keys rows by message so deleting one does not re-use its row for the next message | missing | unit |
+| loading older messages > keys rows by message so deleting one does not re-use its row for the next message | partial | unit |
 | emoji > renders emoji as Twemoji images (not attachments) | missing | unit |
 | emoji > shows emoji-only messages large | missing | unit |
 | MessageList reactions > groups reactions into chips with counts, marking your own | missing | unit |
@@ -9514,7 +9514,7 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `hooks/useConversation.js`
 
-**missing** · 557 lines · Older history is fetched in pages this size as you scroll up.
+**partial** · 557 lines · Older history is fetched in pages this size as you scroll up.
 
 Needs: `i18n/index.js`, `utils/offlineMode.js`, `services/offlineCopy.js`, `utils/errors.js`, `services/floatingVideo.js`, `utils/catchUp.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`, `services/contactKeys.js`, `services/dmService.js`, `utils/attachmentMarkup.js` and 5 more
 
@@ -9522,39 +9522,39 @@ Verify: `npx vitest run src/hooks/useConversation.test.jsx src/hooks/loadingRace
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useConversation and the offline copy > saves what it showed, and shows it read-only when the server is out of reach | missing | unit |
-| useConversation and the offline copy > says so when nothing was saved | missing | unit |
-| useConversation and the offline copy > doesn't use the copy when the server refuses | missing | unit |
-| useConversation catching up > fetches what the websocket missed when told to (a notification opening the chat) | missing | unit |
-| useConversation catching up > shows a message that came while the chat was loading | missing | unit |
+| useConversation and the offline copy > saves what it showed, and shows it read-only when the server is out of reach | partial | unit |
+| useConversation and the offline copy > says so when nothing was saved | partial | unit |
+| useConversation and the offline copy > doesn't use the copy when the server refuses | partial | unit |
+| useConversation catching up > fetches what the websocket missed when told to (a notification opening the chat) | partial | unit |
+| useConversation catching up > shows a message that came while the chat was loading | partial | unit |
 | useConversation catching up > doesn't fetch from the server while showing the offline copy | missing | unit |
-| keeps a message that came before the first page did | missing | unit |
-| doesn't fetch twice when nothing came | missing | unit |
+| keeps a message that came before the first page did | partial | unit |
+| doesn't fetch twice when nothing came | partial | unit |
 | A decrypted row with its link previews opened ('link\_embeds', drawn as a guild's are; see services/linkPreviewCrypto.js), when its sender's app made some. | missing | line 47 |
-| One DM conversation (with 'chatUser'): checks their keys, loads and pages the history, sends, edits and deletes, and applies live changes from the websocket. | missing | line 57 |
-| Bumped by retry() (an error state's Try again): loads it again. | missing | line 80 |
+| One DM conversation (with 'chatUser'): checks their keys, loads and pages the history, sends, edits and deletes, and applies live changes from the websocket. | partial | line 57 |
+| Bumped by retry() (an error state's Try again): loads it again. | partial | line 80 |
 | Result of checking the contact's keys (see contactKeys): null while unknown, then 'trusted' \| 'verified' \| 'changed' \| 'invalid'. | missing | line 83 |
 | Bumped to re-run the conversation load (e.g. after accepting a changed key). | missing | line 86 |
-| Whose messages 'messages' are (the offline copy's key, 'chatKey'), and whether they came from the offline copy rather than the server. | missing | line 91 |
+| Whose messages 'messages' are (the offline copy's key, 'chatKey'), and whether they came from the offline copy rather than the server. | partial | line 91 |
 | Always the current render's messages, for handlers that run later. | missing | line 97 |
-| The conversation currently being shown, so late responses for a previous one are ignored. | missing | line 101 |
-| Load a conversation: check the contact's keys, derive the conversation key, then fetch the newest page. | missing | line 136 |
+| The conversation currently being shown, so late responses for a previous one are ignored. | partial | line 101 |
+| Load a conversation: check the contact's keys, derive the conversation key, then fetch the newest page. | partial | line 136 |
 | Never use a key straight from the server: only one that's validly signed and matches what this device has seen for this person before. | missing | line 160 |
-| The list can ask again (every scroll event near the top) before this page arrives. | missing | line 233 |
-| Skip anything already shown (e.g. overlapping pages), which would otherwise render twice under the same key. | missing | line 252 |
-| A message from the websocket (already decrypted): ours or theirs in this conversation. | missing | line 266 |
-| The same message delivered again (by its header's id) shows a warning. | missing | line 293 |
+| The list can ask again (every scroll event near the top) before this page arrives. | partial | line 233 |
+| Skip anything already shown (e.g. overlapping pages), which would otherwise render twice under the same key. | partial | line 252 |
+| A message from the websocket (already decrypted): ours or theirs in this conversation. | partial | line 266 |
+| The same message delivered again (by its header's id) shows a warning. | partial | line 293 |
 | Sends 'text' (replying to 'replyTo', a message, if given). | missing | line 299 |
 | Swap the real text in before sending: our own websocket echo of this message is matched to the pending one by plaintext. | missing | line 325 |
 | The websocket echo may already have replaced it, or (a retry of one that did arrive) a reload brought it. | missing | line 333 |
 | An edit clears the previews (the server too); this device makes them again. | missing | line 362 |
 | Makes and stores the link previews for this device's message (stored as 'content'), if it can (services/linkPreviewService.js). | missing | line 367 |
 | A message's earlier versions (EditHistoryDialog), decrypted: { versions: [{ plaintext (null if it can't be read), written\_at, edited }], edited\_at }. | missing | line 397 |
-| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | missing | line 410 |
+| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | partial | line 410 |
 | Searches the conversation on this device (services/searchIndex.js): 'params' from the search box (utils/searchQuery.js), 'options' searchConversation's. -> { total, messages }. | missing | line 430 |
 | Only the text: no replies, reactions or previews. | missing | line 439 |
-| Changes while the chat is still loading, before the listeners below can decrypt them (useCatchUp). | missing | line 451 |
-| another conversation, or a message not loaded here | missing | line 491 |
+| Changes while the chat is still loading, before the listeners below can decrypt them (useCatchUp). | partial | line 451 |
+| another conversation, or a message not loaded here | partial | line 491 |
 
 ### `components/Dm.jsx`
 
@@ -9729,7 +9729,7 @@ Verify: `npx vitest run src/components/group/GroupMembers.test.jsx`; `node e2e/g
 
 ### `hooks/useGroupConversation.js`
 
-**missing** · 643 lines · One group DM: its keys and checked membership (groupKeys.openGroup), history (decrypted with each message's epoch key), sending (with the current epoch, making the next one when the members changed), edits, deletes, reactions and live updates.
+**partial** · 643 lines · One group DM: its keys and checked membership (groupKeys.openGroup), history (decrypted with each message's epoch key), sending (with the current epoch, making the next one when the members changed), edits, deletes, reactions and live updates.
 
 Needs: `i18n/index.js`, `utils/offlineMode.js`, `utils/profiles.js`, `services/offlineCopy.js`, `utils/errors.js`, `services/floatingVideo.js`, `utils/catchUp.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`, `services/groupService.js`, `services/groupCrypto.js` and 8 more
 
@@ -9737,17 +9737,17 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Bumped by retry() (an error state's Try again): loads it again. | missing | line 70 |
+| Bumped by retry() (an error state's Try again): loads it again. | partial | line 70 |
 | Where the unread messages started when the group opened ({ id }; useConversation's). | missing | line 75 |
-| As useConversation's: whose messages these are, and whether from the offline copy (then read-only; the group itself comes from the copy's saved /group-dms/:id in offline mode). | missing | line 77 |
-| The group with fresh keys (after a membership change or a new epoch). | missing | line 103 |
+| As useConversation's: whose messages these are, and whether from the offline copy (then read-only; the group itself comes from the copy's saved /group-dms/:id in offline mode). | partial | line 77 |
+| The group with fresh keys (after a membership change or a new epoch). | partial | line 103 |
 | A message's link previews (services/linkPreviewCrypto.js), for its stored 'content' and text, if its sender signed them: the embeds to show, or null. | missing | line 142 |
 | Skip one that doesn't open. | missing | line 170 |
 | A rename: the name it set ('renamedTo'; null if it doesn't check out against its sender), or a new picture ('pictureChange': 'set' or 'removed'). | missing | line 193 |
 | A pin (server pins.js): only who pinned which message, no content of its own. | missing | line 215 |
 | The quoted message is checked against its author's signature too (the server sends what it was signed with: what it replied to, whether it's an edit); a quote that doesn't check… | missing | line 219 |
-| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | missing | line 340 |
-| The same message delivered again (by its header's id) shows a warning. | missing | line 361 |
+| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | partial | line 340 |
+| The same message delivered again (by its header's id) shows a warning. | partial | line 361 |
 | An edit clears the previews (the server too); this device makes them again. | missing | line 431 |
 | Makes and stores the link previews for this device's message 'msg' (stored as 'content'), if it can (services/linkPreviewService.js). | missing | line 436 |
 | Searches the group on this device (services/searchIndex.js), as useConversation's. | missing | line 474 |

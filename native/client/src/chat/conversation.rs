@@ -43,8 +43,6 @@ pub struct Page {
     pub messages: Vec<Message>,
     /// Whether there may be older ones.
     pub has_more: bool,
-    /// The server can't be reached: it's what this device kept, to be read only.
-    pub is_kept: bool,
 }
 
 /// What the server has between two ids, and when one of them was last edited.
@@ -173,22 +171,14 @@ impl Chat {
         if ranges.len() == asked { Ok(ranges) } else { Err(odd_answer()) }
     }
 
-    /// The newest messages, or those before one. What's kept of them if the server can't be reached.
+    /// The newest messages, or those before one, from the server.
     pub async fn page(&self, before: Option<i64>) -> Result<Page> {
-        match self.rows(before, PAGE).await {
-            Ok(rows) => {
-                let has_more = rows.len() >= PAGE;
-                Ok(Page { messages: self.open_rows(rows).await?, has_more, is_kept: false })
-            }
-            Err(Trouble::Server(failure)) if failure.is_unreachable() => {
-                let kept = self.kept_page(before).await?;
-                kept.ok_or(Trouble::Server(failure))
-            }
-            Err(trouble) => Err(trouble),
-        }
+        let rows = self.rows(before, PAGE).await?;
+        let has_more = rows.len() >= PAGE;
+        Ok(Page { messages: self.open_rows(rows).await?, has_more })
     }
 
-    /// What this device kept, at once. None if it's nothing.
+    /// The same of what this device kept, at once, to be read only. None if it's nothing.
     pub async fn kept_page(&self, before: Option<i64>) -> Result<Option<Page>> {
         let name = self.id();
         self.chats.heavy(move |inner| inner.offline.page(&name, before, PAGE)).await

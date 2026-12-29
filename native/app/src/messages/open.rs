@@ -1,0 +1,360 @@
+//! A chat that's open: what this device kept of it at once, then what the server has, older ones as they're neared, and
+//! what happens to it meanwhile (`hooks/useConversation.js`, `useGroupConversation.js`, `useOfflineChat.js`).
+
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::future::{Either, select};
+use gpui::{
+    App, AsyncApp, Context, Entity, EventEmitter, Render, Role, SharedString, Task, WeakEntity,
+    Window, div, prelude::*, px,
+};
+use voicaw_client::chat::{Chat, Following, Message, PAGE, Page, Timeline, Trouble};
+use voicaw_client::problem::Problem;
+use voicaw_client::server::News;
+
+use super::list::{Event, MessageList};
+use crate::failed::Failed;
+use crate::known::Known;
+use crate::look::Looks;
+use crate::message_text::{Pressed, Target};
+use crate::ui::colour;
+
+/// After something couldn't be asked.
+const AGAIN: Duration = Duration::from_secs(5);
+/// How long a chat rests before what changed is kept.
+const RESTS: Duration = Duration::from_millis(500);
+
+/// What's done one after the other: a message may be edited right after it was sent.
+enum Job {
+    /// Whatever may have been missed is asked for.
+    Newest,
+    Heard(Rc<News>),
+}
+
+/// Whose messages are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum From {
+    /// None yet.
+    Nowhere,
+    /// What this device kept, until the server answers.
+    Kept,
+    Server,
+}
+
+/// All of a chat that's here, and whether there's none before it.
+type Snapshot = (Vec<Arc<Message>>, bool);
+
+type Words = Box<dyn Fn(&App) -> SharedString>;
+
+pub struct OpenChat {
+    chat: Chat,
+    timeline: Timeline,
+    from: From,
+    list: Entity<MessageList>,
+    /// What's said when there's nothing in it.
+    empty: Words,
+    problem: Option<Problem>,
+    failed: Option<Entity<Failed>>,
+    jobs: UnboundedSender<Job>,
+    keeps: UnboundedSender<Snapshot>,
+    _jobs: Task<()>,
+    older: Option<Task<()>>,
+    again: Option<Task<()>>,
+}
+
+impl EventEmitter<Pressed> for OpenChat {}
+
+impl OpenChat {
+    /// `empty`: what's said when there's nothing in it.
+    pub fn new(
+        chat: Chat,
+        known: Rc<dyn Known>,
+        empty: impl Fn(&App) -> SharedString + 'static,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let list = cx.new(|cx| MessageList::new(known, cx));
+        cx.subscribe(&list, Self::told_by_list).detach();
+        let (jobs, given) = unbounded();
+        let (keeps, kept) = unbounded();
+        // On its own: what's waiting is kept when the chat's left, too.
+        cx.background_spawn(keep(chat.follow(), kept, cx.background_executor().clone())).detach();
+        let work = cx.spawn(async move |this, cx| {
+            show_kept(&this, cx).await;
+            work(this, given, cx).await;
+        });
+        let this = Self {
+            chat,
+            timeline: Timeline::default(),
+            from: From::Nowhere,
+            list,
+            empty: Box::new(empty),
+            problem: None,
+            failed: None,
+            jobs,
+            keeps,
+            _jobs: work,
+            older: None,
+            again: None,
+        };
+        this.ask();
+        this
+    }
+
+    /// Whatever the server tells, of this chat or not, in the order it came.
+    pub fn told(&self, news: &Rc<News>) {
+        match &**news {
+            News::Event { kind, .. } if kind == "presence_snapshot" => self.ask(),
+            News::Event { .. } => self.give(Job::Heard(news.clone())),
+            News::LoggedOut(_) => {}
+        }
+    }
+
+    pub fn timeline(&self) -> &Timeline {
+        &self.timeline
+    }
+
+    /// Only what this device kept is shown: nothing can be written.
+    pub fn is_kept(&self) -> bool {
+        self.from == From::Kept
+    }
+
+    fn ask(&self) {
+        self.give(Job::Newest);
+    }
+
+    fn give(&self, job: Job) {
+        // Its reader is there for as long as this is.
+        let _ = self.jobs.unbounded_send(job);
+    }
+
+    fn told_by_list(&mut self, _: Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
+        match event {
+            Event::Pressed(target) => cx.emit(Pressed(Target::clone(target))),
+            Event::NearsStart => {
+                self.older = Some(cx.spawn(async move |this, cx| older(this, cx).await));
+            }
+        }
+    }
+
+    /// What's here is different.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.list.update(cx, |list, cx| list.set(&self.timeline, cx));
+        if self.from == From::Server {
+            let snapshot = (self.timeline.messages().to_vec(), !self.timeline.has_more);
+            // Its reader outlives this.
+            let _ = self.keeps.unbounded_send(snapshot);
+        }
+        cx.notify();
+    }
+
+    fn show_kept(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.from = From::Kept;
+        self.timeline.older(page.messages, page.has_more);
+        self.changed(cx);
+    }
+
+    /// The server's newest ones.
+    fn came(&mut self, page: Page, cx: &mut Context<Self>) {
+        (self.problem, self.failed, self.again) = (None, None, None);
+        if self.from == From::Server {
+            self.timeline.newest(page.messages, page.has_more);
+        } else {
+            self.timeline.replace(page.messages, page.has_more);
+        }
+        self.from = From::Server;
+        self.changed(cx);
+    }
+
+    fn did_not_come(&mut self, trouble: &Trouble, cx: &mut Context<Self>) {
+        let is_unreachable = is_unreachable(trouble);
+        let problem = Problem::chat(trouble, cx.language());
+        if is_unreachable || problem.can_retry {
+            let timer = cx.background_executor().timer(AGAIN);
+            self.again = Some(cx.spawn(async move |this, cx| {
+                timer.await;
+                // Fails when the chat's just been left.
+                let _ = this.update(cx, |this, _| this.ask());
+            }));
+        }
+        let is_shown = match self.from {
+            From::Nowhere => true,
+            // It can still be read, unless it's not theirs to read any more.
+            From::Kept => !is_unreachable && !problem.can_retry,
+            From::Server => false,
+        };
+        if is_shown {
+            let is_not_saved = is_unreachable && self.from == From::Nowhere;
+            let problem = if is_not_saved { Problem::not_saved(cx.language()) } else { problem };
+            if self.problem.as_ref() != Some(&problem) {
+                (self.problem, self.failed) = (Some(problem), None);
+                cx.notify();
+            }
+        }
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        (self.problem, self.failed) = (None, None);
+        self.ask();
+        cx.notify();
+    }
+
+    fn failed(
+        &mut self,
+        problem: Problem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Failed> {
+        let this = cx.weak_entity();
+        self.failed
+            .get_or_insert_with(|| {
+                cx.new(|cx| {
+                    Failed::pane(problem, window, cx)
+                        .title(cx.t("errors.titles.loadMessages"))
+                        .on_retry(move |_, cx| {
+                            let _ = this.update(cx, |this, cx| this.retry(cx));
+                        })
+                })
+            })
+            .clone()
+    }
+}
+
+fn is_unreachable(trouble: &Trouble) -> bool {
+    matches!(trouble, Trouble::Server(failure) if failure.is_unreachable())
+}
+
+/// Before the server's asked: it's there in a moment.
+async fn show_kept(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {
+    let Ok(chat) = this.read_with(cx, |this, _| this.chat.clone()) else { return };
+    // What can't be read from the disk comes from the server.
+    if let Ok(Some(page)) = chat.kept_page(None).await {
+        let _ = this.update(cx, |this, cx| this.show_kept(page, cx));
+    }
+}
+
+/// Until the chat's left.
+async fn work(this: WeakEntity<OpenChat>, mut jobs: UnboundedReceiver<Job>, cx: &mut AsyncApp) {
+    while let Some(job) = jobs.next().await {
+        let done = match job {
+            Job::Newest => newest(&this, cx).await,
+            Job::Heard(news) => heard(&this, &news, cx).await,
+        };
+        let told = this.update(cx, |this, cx| {
+            if let Err(trouble) = done {
+                this.did_not_come(&trouble, cx);
+            }
+        });
+        if told.is_err() {
+            return;
+        }
+    }
+}
+
+async fn newest(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) -> Result<(), Trouble> {
+    let asked = this.read_with(cx, |this, _| {
+        // Somebody's gone up through what's kept: they stay there, so as much is asked for.
+        let is_far = this.from == From::Kept && this.timeline.messages().len() > PAGE;
+        let until = this.timeline.oldest().filter(|_| is_far);
+        (this.chat.clone(), until)
+    });
+    let Ok((chat, until)) = asked else { return Ok(()) };
+    let mut page = chat.page(None).await?;
+    while let Some(until) = until
+        && page.has_more
+        && let Some(first) = page.messages.first().and_then(|message| message.id.stored())
+        && first > until
+    {
+        let mut before = chat.page(Some(first)).await?;
+        before.messages.append(&mut page.messages);
+        page = before;
+    }
+    let _ = this.update(cx, |this, cx| this.came(page, cx));
+    Ok(())
+}
+
+async fn heard(this: &WeakEntity<OpenChat>, news: &News, cx: &mut AsyncApp) -> Result<(), Trouble> {
+    let News::Event { kind, body } = news else { return Ok(()) };
+    let heard = this.read_with(cx, |this, _| {
+        // The page that's asked for once more has it.
+        let is_open = this.from == From::Server;
+        Some((this.chat.hear(kind, body, &this.timeline).filter(|_| is_open)?, this.chat.clone()))
+    });
+    let Ok(Some((heard, chat))) = heard else { return Ok(()) };
+    if let Some(change) = chat.open(heard).await? {
+        let _ = this.update(cx, |this, cx| {
+            if this.timeline.apply(change) {
+                this.changed(cx);
+            }
+        });
+    }
+    Ok(())
+}
+
+async fn older(this: WeakEntity<OpenChat>, cx: &mut AsyncApp) {
+    let asked = |this: &OpenChat| Some((this.chat.clone(), this.timeline.oldest()?, this.from));
+    let Ok(Some((chat, before, from))) = this.read_with(cx, |this, _| asked(this)) else { return };
+    let page = if from == From::Kept {
+        // Nothing before it: that's all that's kept.
+        let nothing = || Page { messages: Vec::new(), has_more: false };
+        chat.kept_page(Some(before)).await.map(|page| page.unwrap_or_else(nothing))
+    } else {
+        chat.page(Some(before)).await
+    };
+    if page.is_err() {
+        cx.background_executor().timer(AGAIN).await;
+    }
+    let _ = this.update(cx, |this, cx| match page {
+        // Unless what it goes before isn't the first any more.
+        Ok(page) if this.timeline.oldest() == Some(before) && this.from == from => {
+            this.timeline.older(page.messages, page.has_more);
+            this.changed(cx);
+        }
+        _ => this.list.update(cx, |list, cx| list.did_not_come(cx)),
+    });
+}
+
+/// At once when the chat's opened, then whenever it rests, and what's left when it's left.
+async fn keep(
+    mut following: Following,
+    mut given: UnboundedReceiver<Snapshot>,
+    executor: gpui::BackgroundExecutor,
+) {
+    // Without room on the disk there's no copy, but the app works on.
+    if let Some((messages, is_all)) = given.next().await {
+        let _ = following.save(messages, is_all).await;
+    }
+    while let Some(mut snapshot) = given.next().await {
+        let rests = || Box::pin(executor.timer(RESTS));
+        while let Either::Left((Some(newer), _)) = select(given.next(), rests()).await {
+            snapshot = newer;
+        }
+        let (messages, is_all) = snapshot;
+        let _ = following.save(messages, is_all).await;
+    }
+}
+
+impl Render for OpenChat {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let inside = if let Some(problem) = self.problem.clone() {
+            self.failed(problem, window, cx).into_any_element()
+        } else if self.from == From::Nowhere {
+            div().into_any_element()
+        } else if self.timeline.messages().is_empty() {
+            div()
+                .id("empty")
+                .role(Role::Paragraph)
+                .py(px(16.))
+                .px(px(20.))
+                .text_color(colour(cx.colours().fg_muted))
+                .child((self.empty)(cx))
+                .into_any_element()
+        } else {
+            self.list.clone().into_any_element()
+        };
+        div().size_full().flex().flex_col().child(inside)
+    }
+}

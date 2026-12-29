@@ -235,7 +235,7 @@ only processes you started, by PID.
         Several at once can be selected (`Said`), with names and times as today's copies them.
   - [x] The list: only what's on screen is drawn (`app/src/column.rs`: GPUI's `ListState` takes what it hasn't measured as
         nothing high), staying at the end, older ones put above without a jump, scrolling while something's selected.
-  - [ ] What's in it: what's kept shown first, then the newest, older ones as they're neared, and what's told of it live.
+  - [x] What's in it: what's kept shown first, then the newest, older ones as they're neared, and what's told of it live.
   - [ ] The unread line, "new messages" bar, back to the newest, jumping to a message, replies' snippet, "(edited)".
   - [ ] Rows that aren't text: calls, pins, polls, forwards, reactions, embeds, attachments (shown; what's done with them is D4/D5).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
@@ -693,3 +693,9 @@ only processes you started, by PID.
   them, pages coming above, is made within 3.6 ms half the time and 9.6 at the longest; while the window's resized 5.5
   and 8.8; at rest there are none. For later: Tab goes only through links on rows that are drawn, and PageUp from the
   message box should scroll it (D4).
+- 2026-12-29: D3, what's in the list: `messages::OpenChat`, given a `Chat` and `told` everything the server tells. One row of jobs
+  (the newest page, then each event), so nothing's lost or out of order while it loads; what's kept shows at once and is replaced
+  by the server's page. `Chat::page` doesn't fall back to what's kept any more. `chat::steps` matches rows by message: with
+  the first and the last one changed at once, the whole list used to be swapped and the place lost. `compare/chat.mjs` uses it with
+  today's app at the other end: live, out of reach, back, slow, never kept. In PARITY.md these are partial until a
+  page shows a chat (D5), which also marks it as read and tells `Presence` which chat is open.

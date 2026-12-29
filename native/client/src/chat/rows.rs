@@ -1,12 +1,13 @@
 //! What a chat's messages look like one under the other: which goes on with the one above it, and where a day starts
 //! (`client/src/utils/messageGroups.js`).
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
 
-use super::message::{Body, Message};
+use super::message::{Body, Id, Message};
 use crate::dates::Moment;
 
 /// How long after somebody's message another one of theirs still goes on with it.
@@ -71,11 +72,13 @@ impl Message {
             && self.parent.is_none()
             && (0..GOES_ON_WITHIN).contains(&(self.at - before.at))
     }
+}
 
-    /// The same one, though it may say something else by now, or be stored since.
-    fn is_same_as(&self, other: &Self) -> bool {
-        self.id == other.id || (self.nonce.is_some() && self.nonce == other.nonce)
-    }
+/// What a message is known by.
+#[derive(PartialEq, Eq, Hash)]
+enum Name<'a> {
+    Id(&'a Id),
+    Nonce(&'a str),
 }
 
 /// `is_misplaced`: of a message of the timeline. The first day's date only shows once nothing older `has_more`.
@@ -106,20 +109,39 @@ pub fn rows(
     rows
 }
 
-/// From the old rows to the new ones: those that stay aren't touched, so what's on screen doesn't move.
+/// From the old rows to the new ones, one step after the other: those that stay aren't touched, wherever others come and
+/// go, so what's on screen doesn't move.
 pub fn steps(old: &[Row], new: &[Row]) -> Vec<Step> {
-    let is_same = |(old, new): (&Row, &Row)| old.message.is_same_as(&new.message);
-    let head = old.iter().zip(new).take_while(|pair| is_same(*pair)).count();
-    let rest = (old[head..].iter().rev()).zip(new[head..].iter().rev());
-    let tail = rest.take_while(|pair| is_same(*pair)).count();
-    let mut steps = Vec::new();
-    if head + tail < old.len().max(new.len()) {
-        steps.push(Step::Swap(head..old.len() - tail, new.len() - tail - head));
+    let mut found = HashMap::new();
+    for (at, row) in new.iter().enumerate() {
+        found.insert(Name::Id(&row.message.id), at);
+        // It may be stored since.
+        if let Some(nonce) = &row.message.nonce {
+            found.insert(Name::Nonce(nonce), at);
+        }
     }
-    let stay = (0..head).map(|at| (at, at));
-    let stay = stay.chain((0..tail).rev().map(|back| (old.len() - 1 - back, new.len() - 1 - back)));
-    let changed = stay.filter(|(before, now)| old[*before] != new[*now]);
-    steps.extend(changed.map(|(_, now)| Step::Changed(now)));
+    let now_at = |row: &Row| {
+        let by_nonce = || found.get(&Name::Nonce(row.message.nonce.as_ref()?));
+        found.get(&Name::Id(&row.message.id)).or_else(by_nonce).copied()
+    };
+    let (mut steps, mut changed) = (Vec::new(), Vec::new());
+    // Those before these are done with. One that's further up now than one that stays is another one.
+    let (mut before, mut now) = (0, 0);
+    let mut swap = |gone: usize, from: usize, to: usize| {
+        if gone > 0 || to > from {
+            steps.push(Step::Swap(from..from + gone, to - from));
+        }
+    };
+    for (at, row) in old.iter().enumerate() {
+        let Some(to) = now_at(row).filter(|to| *to >= now) else { continue };
+        swap(at - before, now, to);
+        if *row != new[to] {
+            changed.push(Step::Changed(to));
+        }
+        (before, now) = (at + 1, to + 1);
+    }
+    swap(old.len() - before, now, new.len());
+    steps.append(&mut changed);
     steps
 }
 
@@ -127,7 +149,7 @@ pub fn steps(old: &[Row], new: &[Row]) -> Vec<Step> {
 mod tests {
     use jiff::civil::date;
 
-    use super::super::message::{Id, Parent};
+    use super::super::message::Parent;
     use super::*;
 
     fn at(day: i8, hour: i8, minute: i8) -> i64 {
@@ -229,6 +251,20 @@ mod tests {
             make(&all, true)
         };
         assert_eq!(steps(&with(sending), &with(stored)), [Step::Changed(5)]);
+        // The first and one between are gone, and one's new: the others stay.
+        let mut others = shared[1..].to_vec();
+        others.remove(1);
+        others.push(Arc::new(one(9)));
+        assert_eq!(
+            steps(&old, &make(&others, true)),
+            [
+                Step::Swap(0..1, 0),
+                Step::Swap(1..2, 0),
+                Step::Swap(3..3, 1),
+                Step::Changed(0),
+                Step::Changed(2),
+            ]
+        );
         // All of them others.
         assert_eq!(steps(&old, &make(&[Arc::new(one(20))], true)), [Step::Swap(0..5, 1)]);
         assert_eq!(steps(&[], &old), [Step::Swap(0..0, 5)]);

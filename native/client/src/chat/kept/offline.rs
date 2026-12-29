@@ -118,7 +118,7 @@ impl Offline {
             serde_json::from_slice(&json).ok()
         };
         let messages = sealed.into_iter().rev().filter_map(open).collect();
-        Ok(Some(Page { messages, has_more, is_kept: true }))
+        Ok(Some(Page { messages, has_more }))
     }
 
     fn save(

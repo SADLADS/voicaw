@@ -476,6 +476,15 @@ fn chats_without_a_connection() {
     };
     let there = all(&chat);
     assert_eq!(there.len(), 70);
+    // The server's page takes the place of what was kept: what's older or gone doesn't stay.
+    let mut shown = Timeline::default();
+    shown.older(there.iter().map(|message| Message::clone(message)).collect(), false);
+    let mut page_now = page(&chat);
+    page_now.remove(7);
+    let expected: Vec<_> = page_now.iter().map(|message| message.id.clone()).collect();
+    shown.replace(page_now, true);
+    let ids: Vec<_> = shown.messages().iter().map(|message| message.id.clone()).collect();
+    assert!(ids == expected && shown.has_more);
     let mut following = chat.follow();
     wait_for(following.save(there[20..].to_vec(), false)).unwrap();
     let kept = |chat: &Chat, before| wait_for(chat.kept_page(before)).unwrap().unwrap();
@@ -483,7 +492,7 @@ fn chats_without_a_connection() {
     assert_eq!((newest.messages.len(), newest.has_more), (50, false));
     wait_for(following.save(there.clone(), true)).unwrap();
     let newest = kept(&chat, None);
-    assert!(newest.has_more && newest.is_kept);
+    assert!(newest.has_more);
     let as_kept = |message: &Message| Message { content: "".into(), ..message.clone() };
     let expected: Vec<_> = there[20..].iter().map(|message| as_kept(message)).collect();
     assert_eq!(newest.messages, expected);
@@ -517,13 +526,14 @@ fn chats_without_a_connection() {
     assert_eq!(wait_for(ann.chats.people()).unwrap().len(), people);
     assert_eq!(wait_for(ann.chats.groups()).unwrap().len(), groups);
     let chat = ann.direct(ben.id);
-    let read = wait_for(chat.page(None)).unwrap();
-    assert!(read.is_kept);
+    let refused = wait_for(chat.page(None));
+    assert!(matches!(refused, Err(Trouble::Server(failure)) if failure.is_unreachable()));
+    let read = kept(&chat, None);
     assert_eq!(read.messages.last().unwrap().id, Id::Stored(first + 69));
     assert_eq!(find(&chat).unwrap().first[0].id, first + 3);
     let group = wait_for(ann.chats.group(&id)).unwrap();
     assert_eq!(group.as_group().unwrap().name(), Some("Us"));
-    assert_eq!(texts(&page(&group)), [json!([mine.id.stored(), "in the group"])]);
+    assert_eq!(texts(&kept(&group, None).messages), [json!([mine.id.stored(), "in the group"])]);
     let refused = wait_for(chat.send("a-nonce-of-its-own-2", "nobody hears it", None));
     assert!(matches!(refused, Err(Trouble::Server(failure)) if failure.is_unreachable()));
 
