@@ -12,6 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::stretch::Stretch;
 use crate::{About, Error, Picture, RATE, Size, Sound, Stopper, Video};
 
 /// Seconds of sound decoded ahead, and how many it starts with.
@@ -74,6 +75,8 @@ struct State {
     /// `fit` or its picture isn't the decoder's yet.
     fit_changed: bool,
     volume: f32,
+    /// Times as fast as it is.
+    speed: f64,
     closed: bool,
 
     about: Option<About>,
@@ -88,6 +91,7 @@ struct State {
     sound: VecDeque<[f32; 2]>,
     /// When the first of those is.
     sound_at: f64,
+    stretch: Stretch,
     /// All of it's been decoded.
     sound_done: bool,
     heard: Heard,
@@ -115,6 +119,7 @@ impl State {
             fit: None,
             fit_changed: false,
             volume: 1.,
+            speed: 1.,
             closed: false,
             about: None,
             failed: None,
@@ -124,6 +129,7 @@ impl State {
             running: false,
             sound: VecDeque::new(),
             sound_at: 0.,
+            stretch: Stretch::default(),
             sound_done: false,
             heard: Heard::NotYet,
             first_sound: true,
@@ -143,9 +149,9 @@ impl State {
         if !self.running {
             return self.at;
         }
-        let time = self.at + now.saturating_duration_since(self.since).as_secs_f64();
+        let time = self.at + now.saturating_duration_since(self.since).as_secs_f64() * self.speed;
         // Sound that runs out stops the clock (`fill`). Without any, it waits for the pictures.
-        let silent = self.sound_done && self.sound.is_empty() || self.heard != Heard::Now;
+        let silent = self.is_silent() || self.heard != Heard::Now;
         if silent && self.has_picture() && !self.pictures_done {
             time.min(self.last_picture + NEXT_WITHIN).max(self.at)
         } else {
@@ -163,44 +169,96 @@ impl State {
         self.running = false;
     }
 
+    /// There's no more sound.
+    fn is_silent(&self) -> bool {
+        self.sound_done && self.sound.is_empty() && self.stretch.made() == 0
+    }
+
     fn drop_sound(&mut self, count: usize) {
+        if self.stretch.is_on() {
+            self.stretch.skip(count as f64);
+            self.drop_stretched();
+            return;
+        }
         let count = count.min(self.sound.len());
         self.sound.drain(..count);
         self.sound_at += seconds(count);
     }
 
+    fn drop_stretched(&mut self) {
+        // All of it once nothing more is made of it.
+        let is_over = self.sound_done && self.stretch.is_past(self.sound.len());
+        let done = self.stretch.done(self.sound.len());
+        let done = if is_over { self.sound.len() } else { done };
+        self.sound.drain(..done);
+        self.sound_at += seconds(done);
+    }
+
+    /// When what the speakers get next is.
+    fn next_sound(&self) -> f64 {
+        if self.sound.is_empty() {
+            return self.sound_at - seconds(self.stretch.made()) * self.speed;
+        }
+        self.sound_at + self.stretch.next(self.speed) / f64::from(RATE)
+    }
+
+    /// As much of `into` as there is sound for.
+    fn play_into(&mut self, into: &mut [[f32; 2]]) -> usize {
+        if self.speed == 1. && !self.stretch.is_on() {
+            let count = into.len().min(self.sound.len());
+            for (into, sample) in into.iter_mut().zip(self.sound.drain(..count)) {
+                *into = sample;
+            }
+            self.sound_at += seconds(count);
+            return count;
+        }
+        for (count, into) in into.iter_mut().enumerate() {
+            if self.stretch.made() == 0 {
+                let sound = self.sound.make_contiguous();
+                if !self.stretch.step(sound, self.speed, self.sound_done) {
+                    return count;
+                }
+                self.drop_stretched();
+            }
+            *into = self.stretch.take().unwrap_or_default();
+        }
+        into.len()
+    }
+
     /// What the speakers play next, heard after `delay` seconds.
     fn fill(&mut self, into: &mut [[f32; 2]], delay: f64, now: Instant) {
-        if !self.running || self.sound.is_empty() {
+        if !self.running || self.sound.is_empty() && self.stretch.made() == 0 {
             return;
         }
+        // In the file's time.
+        let delay = delay * self.speed;
         if self.first_sound {
             self.first_sound = false;
-            self.set_time(self.sound_at - delay, now);
+            self.set_time(self.next_sound() - delay, now);
         }
-        let mut off = self.sound_at - delay - self.time(now);
+        let mut off = self.next_sound() - delay - self.time(now);
         // The speakers were away for a while.
         if off < -FAR_OFF {
             self.drop_sound((-off * f64::from(RATE)) as usize);
-            off = self.sound_at - delay - self.time(now);
+            off = self.next_sound() - delay - self.time(now);
         }
-        let count = into.len().min(self.sound.len());
-        for (into, [left, right]) in into.iter_mut().zip(self.sound.drain(..count)) {
-            *into = [left * self.volume, right * self.volume];
+        let count = self.play_into(into);
+        for sample in into.iter_mut().take(count) {
+            *sample = sample.map(|side| side * self.volume);
         }
         if count > 0 {
             let time = self.time(now);
             self.set_time(time + if off.abs() > FAR_OFF { off } else { off / 10. }, now);
         }
-        self.sound_at += seconds(count);
-        if self.sound.is_empty() && !self.sound_done {
+        let is_out = count < into.len() || self.sound.is_empty() && self.stretch.made() == 0;
+        if is_out && !self.sound_done {
             self.stop(now);
         }
     }
 
     /// Starts the clock once there's enough to go on.
     fn run_if_ready(&mut self, now: Instant) {
-        let heard = self.sound_done && self.sound.is_empty()
+        let heard = self.is_silent()
             || self.heard != Heard::NotYet
                 && (self.sound_done || seconds(self.sound.len()) >= SOUND_FIRST);
         let seen = !self.first_picture || self.pictures_done || !self.pictures.is_empty();
@@ -214,7 +272,7 @@ impl State {
     /// Sound nobody heard.
     fn drop_unheard(&mut self, now: Instant) {
         if self.running && self.heard != Heard::Now {
-            let late = (self.time(now) - self.sound_at) * f64::from(RATE);
+            let late = (self.time(now) - self.next_sound()) * f64::from(RATE);
             self.drop_sound(late.max(0.) as usize);
         }
     }
@@ -244,7 +302,7 @@ impl State {
 
     fn is_over(&self, now: Instant) -> bool {
         let time = self.time(now);
-        let heard = self.sound_done && self.sound.is_empty() && time >= self.sound_at;
+        let heard = self.is_silent() && time >= self.sound_at;
         let seen = !self.has_picture()
             || self.pictures_done && self.pictures.is_empty() && time >= self.last_picture;
         self.running && heard && seen
@@ -256,6 +314,7 @@ impl State {
         self.ended = false;
         self.set_time(to, now);
         self.sound.clear();
+        self.stretch = Stretch::default();
         self.sound_at = to;
         self.sound_done = !self.about.is_some_and(|about| about.sound);
         self.pictures_done = !self.has_picture();
@@ -370,6 +429,15 @@ impl Player {
     /// 0 to 1.
     pub fn set_volume(&self, volume: f32) {
         self.change(|state, _| state.volume = volume.clamp(0., 1.));
+    }
+
+    /// Times as fast as it is, at the same pitch: 0.25 to 4.
+    pub fn set_speed(&self, speed: f64) {
+        self.change(|state, now| {
+            let time = state.time(now);
+            state.set_time(time, now);
+            state.speed = speed.clamp(0.25, 4.);
+        });
     }
 
     pub fn status(&self) -> Status {
@@ -512,7 +580,7 @@ impl<File: Read + Seek> Thread<File> {
         }
         state.drop_unheard(now);
         state.run_if_ready(now);
-        if !state.sound_done && seconds(state.sound.len()) < SOUND_AHEAD {
+        if !state.sound_done && seconds(state.sound.len()) < SOUND_AHEAD * state.speed.max(1.) {
             return Work::Sound;
         }
         let time = state.time(now);
@@ -528,12 +596,15 @@ impl<File: Read + Seek> Thread<File> {
         }
         if state.running {
             if !state.sound_done {
-                wait.push(seconds(state.sound.len()) - SOUND_AHEAD / 2.);
+                let ahead = SOUND_AHEAD / 2. * state.speed.max(1.);
+                wait.push((seconds(state.sound.len()) - ahead) / state.speed);
             }
             // Dropping one that nobody looked at, when the next is due.
-            wait.extend(state.pictures.get(1).map(|next| next.at.as_secs_f64() - time));
+            wait.extend(
+                state.pictures.get(1).map(|next| (next.at.as_secs_f64() - time) / state.speed),
+            );
             if state.sound_done && state.pictures_done {
-                wait.push(state.sound_at.max(state.last_picture) - time);
+                wait.push((state.sound_at.max(state.last_picture) - time) / state.speed);
             }
         }
         let soonest = wait.into_iter().min_by(f64::total_cmp);

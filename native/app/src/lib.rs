@@ -37,3 +37,4 @@ pub mod title_bar;
 pub mod toast;
 pub mod ui;
 pub mod video;
+pub mod voice;

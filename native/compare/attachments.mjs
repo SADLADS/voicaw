@@ -4,13 +4,12 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { encryptChunkedAttachment } from '../../client/src/services/chunkedAttachment.js';
 import { startNative, until } from './drive.mjs';
+import { startStore } from './store.mjs';
 
 const [out = '.'] = process.argv.slice(2);
 const size = { width: 620, height: 760 };
@@ -19,35 +18,10 @@ const ok = (what) => console.log(`  ok   ${what}`);
 const make = (colour, width, height) => execFileSync('convert', ['-size', `${width}x${height}`, `xc:${colour}`, 'png:-']);
 
 // The store: what's asked of it, and one that's held back until it's let go.
-const files = new Map();
-const asked = [];
 let letGo;
 const mayGo = new Promise((done) => { letGo = done; });
-const store = createServer(async ({ url, headers }, answer) => {
-  asked.push({ url, headers });
-  const file = files.get(url);
-  if (!file) return answer.writeHead(404).end();
-  answer.writeHead(200, { 'Content-Length': file.length });
-  if (!url.includes('large')) return answer.end(file);
-  answer.write(file.subarray(0, file.length / 2));
-  await mayGo;
-  return answer.end(file.subarray(file.length / 2));
-}).listen(0, '127.0.0.1');
-await once(store, 'listening');
-const at = `http://127.0.0.1:${store.address().port}`;
-
-async function add(name, file, about, small) {
-  const { data, key, nonce, poster } = await encrypted(file, small);
-  files.set(`/uploads/${name}.bin`, data);
-  if (poster) files.set(`/uploads/${name}-small.bin`, poster);
-  const parts = new URLSearchParams({ v: 2, k: key, n: nonce, s: file.length, ...about, ...(poster && { p: `${name}-small.bin` }) });
-  return `${at}/uploads/${name}.bin#${parts}`;
-}
-async function encrypted(file, small) {
-  const { blob, poster, ...rest } = await encryptChunkedAttachment(new Blob([file]), small && new Blob([small]));
-  const bytes = async (it) => it && Buffer.from(await it.arrayBuffer());
-  return { ...rest, data: await bytes(blob), poster: await bytes(poster) };
-}
+const store = await startStore((url) => url.includes('large') && mayGo);
+const { at, files, asked, add } = store;
 
 const large = Buffer.alloc(700_000, 'a file ');
 const shown = await add('shown', make('#ff00ff', 200, 100), { t: 'image/png', w: 200, h: 100 });

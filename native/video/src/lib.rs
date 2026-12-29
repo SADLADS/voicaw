@@ -3,6 +3,7 @@
 //! and only what's played is downloaded.
 
 mod player;
+mod stretch;
 pub mod talk;
 
 use std::fmt;

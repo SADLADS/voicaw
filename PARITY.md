@@ -2338,7 +2338,7 @@ Verify: `npx vitest run src/services/chunkedAttachment.test.js`
 
 ### `services/voiceMessage.js`
 
-**missing** · 227 lines · Voice messages (as Discord's): recorded on the device (MediaRecorder), sent as an ordinary encrypted attachment, its own message, with its length and a waveform in the attachment URL ('vm=1&d=…&wf=…', see attachmentCrypto.js).
+**partial** · 227 lines · Voice messages (as Discord's): recorded on the device (MediaRecorder), sent as an ordinary encrypted attachment, its own message, with its length and a waveform in the attachment URL ('vm=1&d=…&wf=…', see attachmentCrypto.js).
 
 Needs: `voice/audioSettings.js`, `services/chunkedAttachment.js`
 
@@ -2355,11 +2355,11 @@ Verify: `npx vitest run src/services/voiceMessage.test.js`
 | voice messages > scales loudness to the loudest, linearly, leaving near-silence flat | missing | unit |
 | voice messages > turns the loudness into a fixed-length waveform | missing | unit |
 | voice messages > keeps one level per 100 ms of recording when the timer runs late | missing | unit |
-| voice messages > draws any number of bars from a waveform | missing | unit |
+| voice messages > draws any number of bars from a waveform | done | unit |
 | voice messages > puts the length and waveform in the attachment URL, and reads them back | missing | unit |
 | voice messages > doesn't take a malformed waveform | missing | unit |
 | voice messages > is a voice message only alone, and says so in previews | missing | unit |
-| voice messages > finds the length of a recording whose file doesn't say | missing | unit |
+| voice messages > finds the length of a recording whose file doesn't say | partial | unit |
 | How often the level is measured while recording. | missing | line 15 |
 | What this browser records in, the first it has: Opus in WebM (Chrome, Android, Firefox), Opus in Ogg (Firefox), AAC in MP4 (Safari). | missing | line 20 |
 | A recording whose loudest moment is quieter than this (about -36 dB) isn't stretched to the full height: near-silence stays a flat line rather than its noise drawn as speech. | missing | line 33 |
@@ -5978,7 +5978,7 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 
 ### `components/VoiceMessage.jsx`
 
-**missing** · 221 lines · The voice message playing, so starting another pauses it.
+**partial** · 221 lines · The voice message playing, so starting another pauses it.
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `services/voiceMessage.js`, `components/Icon.jsx`
 
@@ -5986,19 +5986,19 @@ Verify: `node e2e/voicemessages.mjs`; no test of its own; through `src/component
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Play voice message / Pause voice message” | 147 | missing | voicemessages.mjs |
-| pointerdown, pointermove, pointerup, pointercancel, keydown | span “Voice message position” | 157 | missing | by hand |
-| click | button “Playback speed {{rate}}×” | 183 | missing | by hand |
-| click | button “Download {{name}}” | 193 | missing | by hand |
-| loadedmetadata, play, pause, ended, timeupdate, error | audio | 203 | missing | by hand |
-| key | `ArrowRight` |  | missing | by hand |
+| click | button “Play voice message / Pause voice message” | 147 | done | `compare/voice.mjs` |
+| pointerdown, pointermove, pointerup, pointercancel, keydown | span “Voice message position” | 157 | done | `compare/voice.mjs` |
+| click | button “Playback speed {{rate}}×” | 183 | done | `compare/voice.mjs` |
+| click | button “Download {{name}}” | 193 | partial | the same as a file's (`compare/attachments.mjs`), not pressed there |
+| loadedmetadata, play, pause, ended, timeupdate, error | audio | 203 | done | `compare/voice.mjs` |
+| key | `ArrowRight` |  | done | `compare/voice.mjs` |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A voice message in a message (as Discord's): play/pause, its waveform (filled as it plays; click or drag on it to go there, ← → keys), the time, and the speed (1×, 1.5×, 2×). | missing | line 14 |
-| While findDuration is reading to the end: its times aren't where it's playing. | missing | line 30 |
-| The file loaded: find its length (a recording may not say), then play if asked to. | missing | line 66 |
-| Goes to 'fraction' of the way through (before it's loaded: once it is, and it plays). | missing | line 103 |
+| A voice message in a message (as Discord's): play/pause, its waveform (filled as it plays; click or drag on it to go there, ← → keys), the time, and the speed (1×, 1.5×, 2×). | done | line 14 |
+| While findDuration is reading to the end: its times aren't where it's playing. | n/a (native: nothing is read through first) | line 30 |
+| The file loaded: find its length (a recording may not say), then play if asked to. | done | line 66 |
+| Goes to 'fraction' of the way through (before it's loaded: once it is, and it plays). | done | line 103 |
 
 ### `components/SiteMediaGate.jsx`
 
@@ -6086,7 +6086,7 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | An encrypted video: nothing but its poster is downloaded until it's played. | missing | line 248 |
 | Streaming failed (not the video itself): download it whole instead. | missing | line 277 |
 | The player lets go of a streaming URL once nothing plays it (it may play on in the corner after this message has gone). | missing | line 288 |
-| A voice message (services/voiceMessage.js): downloaded and decrypted whole when it's first played (a minute is about 360 KB). | missing | line 304 |
+| A voice message (services/voiceMessage.js): downloaded and decrypted whole when it's first played (a minute is about 360 KB). | done | line 304 |
 | An encrypted book or PDF ('kind' 'epub' or 'pdf'): its cover or first page (the thumbnail, 'p=', small, loaded straight away), and the file itself downloaded and decrypted whole… | partial | line 319 |
 | What an encrypted image shows in the chat, synchronously if it's at hand: the file itself if it's already decrypted (the sender's own, or opened in the viewer), else its thumbnail. | missing | line 377 |
 | A big image has a thumbnail ('p=') and shows that: the file itself downloads only when it's opened in the viewer, saved or copied. | partial | line 383 |

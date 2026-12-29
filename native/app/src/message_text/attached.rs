@@ -16,6 +16,7 @@ use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Source};
 use crate::ui::{TEXT, colour, icon, text, tip, under_pointer};
+use crate::voice::Voice;
 
 /// Between a row's middle and its baseline: half of how high small letters are.
 pub(super) const MIDDLE: f32 = 3.75;
@@ -27,6 +28,7 @@ pub(super) struct Attached {
     shown: Shown,
     /// It, or the smaller one of what it is.
     picture: Option<Entity<PictureView>>,
+    voice: Option<Entity<Voice>>,
     /// What's told of saving it.
     status: Option<Status>,
 }
@@ -82,7 +84,11 @@ impl Attached {
             })
             .detach();
         }
-        Self { address: address.to_owned(), name, shown, picture, status }
+        let voice = match &shown {
+            Shown::Voice(it) => Some(cx.new(|_| Voice::new(it.clone(), name.clone()))),
+            _ => None,
+        };
+        Self { address: address.to_owned(), name, shown, picture, voice, status }
     }
 
     /// By itself on its row, however little it takes of it.
@@ -305,6 +311,9 @@ fn in_words(bytes: u64, cx: &gpui::App) -> SharedString {
 
 impl Render for Attached {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(voice) = &self.voice {
+            return voice.clone().into_any_element();
+        }
         let has_failed = self.picture.as_ref().is_some_and(|it| it.read(cx).has_failed());
         match (&self.shown, &self.picture) {
             (Shown::Picture(it), _) if has_failed => {
@@ -315,7 +324,7 @@ impl Render for Attached {
             (Shown::Picture(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_), Some(picture)) => {
                 picture.clone().into_any_element()
             }
-            // Videos and voice messages are only files so far.
+            // Videos are only files so far.
             (shown, _) => match sealed(shown).cloned() {
                 Some(it) => self.file(&it, false, window, cx),
                 None => self.missing(cx),

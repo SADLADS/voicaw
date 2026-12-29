@@ -276,6 +276,33 @@ fn waits_for_a_slow_download_and_tries_a_failed_one_again() {
 }
 
 #[test]
+fn plays_faster_with_its_sound() {
+    let desk = Desk::default();
+    let player = player("h264.mp4", &desk, &Trouble::default());
+    player.set_speed(2.);
+    let began = Instant::now();
+    player.play();
+    let seen = look(&player, |status| status.ended);
+    let played = began.elapsed();
+    assert!((ms(550)..ms(1000)).contains(&played), "{played:?}");
+    // The tone's at 500 ms, picture 13 at 520: half as far apart.
+    let tone = desk.tone(began).unwrap();
+    let (at, number) = seen.iter().find(|(_, number)| *number >= 13).unwrap();
+    let apart = (*at - tone).as_secs_f64() * 1000. - (number * 40 - 500) as f64 / 2.;
+    assert!(apart.abs() < 30., "{apart} ms apart");
+
+    // Changed on the way: 1 s as it is, then 2 s in one and a third.
+    let long = playing(long_sound(), &desk, &Trouble::default());
+    let began = Instant::now();
+    long.play();
+    look(&long, |status| status.at >= ms(1000));
+    long.set_speed(1.5);
+    look(&long, |status| status.ended);
+    let played = began.elapsed();
+    assert!((ms(2250)..ms(2800)).contains(&played), "{played:?}");
+}
+
+#[test]
 fn plays_sound_alone_and_refuses_the_rest() {
     let desk = Desk::default();
     let sound = player("sound.ogg", &desk, &Trouble::default());

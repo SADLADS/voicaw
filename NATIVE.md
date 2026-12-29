@@ -242,7 +242,7 @@ only processes you started, by PID.
   - [x] Polls, with their votes; forwards (shown; what's done with them is D4/D5).
   - [x] Previews of links (`Embed`), with their pictures (`app/src/pictures`). Invites' and events' cards come with guilds (E3).
   - [x] Attachments: pictures and their spoilers, GIFs, books and PDFs with their fronts, other files, saving them.
-  - [ ] Voice messages: played in the message, with their waveform (`VoiceMessage.jsx`). Only a file so far.
+  - [x] Voice messages: played in the message, with their waveform (`VoiceMessage.jsx`). Recording them is D4.
   - [ ] Videos in a message (`VideoPlayer.jsx`): the poster, playing it there, and spoilers; the rest of its controls is E1.
         Only a file so far. Also links' own videos (`Preview::Video`, a card's `video`).
   - [ ] AVIF pictures, which the `image` crate only reads through a C library (`voicaw-decoder` could).
@@ -768,3 +768,12 @@ only processes you started, by PID.
   copy of the picture: the same to look at in all six themes, and it costs nothing while it's shown. Different on
   purpose: a file is one line when it's copied (its name). `compare/attachments.mjs` has today's code encrypt files, a store on
   this computer, and something that stands in for the desktop's Save dialog. NSFW covers come with guilds (E3).
+- 2026-12-29: D3, voice messages (`voice.rs`). The player can now go faster or slower at the same pitch, with its pictures
+  (`Player::set_speed`, `video/src/stretch.rs`), so E1's video controls have it too: written here, as FFmpeg's own way needs
+  another of its libraries. One that another one stops lets go of its decoder and remembers where it was, so there's never
+  more than one process for them. Drawn again only when a bar fills or a second passes. `video::Heard` (a global) is where
+  the app's sounds go: calls (E2) must use the same `Playing`, so that a microphone doesn't hear them; the speakers chosen
+  in Settings aren't used, as today. `compare/voice.mjs` plays them. Not heard by anybody yet: polaris has no speakers, so
+  how twice as fast sounds is only known from its test (the pitch stays, nothing clicks). Different: a recording that
+  doesn't say how long it is, in its file or its message, gets its length once it has played to its end (today's reads it
+  through first; the app's own always say).

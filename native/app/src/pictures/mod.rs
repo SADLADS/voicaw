@@ -22,7 +22,7 @@ use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::look::Looks;
 use crate::ui::{colour, ease, falls, icon, spaced, text, tip, under_pointer};
 use decode::{Drawn, Extent, Opened, fit};
-pub use files::{Source, keep};
+pub use files::{Source, file, keep};
 
 /// How it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,7 +177,7 @@ impl PictureView {
     }
 
     fn load(&self, cx: &mut Context<Self>) -> Task<()> {
-        let coming = files::file(&self.of.source, cx);
+        let coming = file(&self.of.source, cx);
         let instead = self.of.source.instead();
         let (room, shape, is_covered) = (self.room, self.shape, self.is_covered);
         let open = move |file: Arc<Vec<u8>>| match is_covered {
@@ -193,7 +193,7 @@ impl PictureView {
             };
             let mut found = opened(coming.await, cx).await;
             if let Some(instead) = instead.filter(|_| found.is_none()) {
-                let coming = cx.update(|cx| files::file(&instead, cx));
+                let coming = cx.update(|cx| file(&instead, cx));
                 found = opened(coming.await, cx).await;
             }
             match found {

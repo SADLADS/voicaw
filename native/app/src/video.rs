@@ -21,6 +21,15 @@ pub fn decoder() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("voicaw-decoder{EXE_SUFFIX}")))
 }
 
+/// Where all that the app plays is heard, and what a call's microphone is told of it.
+#[derive(Clone, Default)]
+pub struct Heard {
+    pub sound: Sound,
+    pub playing: Playing,
+}
+
+impl gpui::Global for Heard {}
+
 /// Opens speakers for a player: the chosen ones, or else the system's. What's played is taken out of what
 /// a call's microphone hears.
 pub fn speakers(sound: Sound, chosen: Option<String>, playing: Playing) -> voicaw_video::Speakers {

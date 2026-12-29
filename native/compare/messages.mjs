@@ -21,7 +21,7 @@ const pointer = [400, 122];
 process.env.NOW = `${Math.floor(Date.now() / 1000)}`;
 const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8')).map((of) => (of.ago ? { ...of, at: process.env.NOW - of.ago } : of));
 // Which messages, and where the new ones start: in the middle of a day, and where one does.
-const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null], ['attachments', null], ['gifs', null], ['gates', null]];
+const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null], ['attachments', null], ['voices', null], ['gifs', null], ['gates', null]];
 if (process.env.SCENES) scenes.splice(0, scenes.length, ...scenes.filter(([name]) => process.env.SCENES.split(',').includes(name)));
 const lists = [];
 for (const [name, from] of scenes) lists.push(await todaysList(read({ held: 'previews', gates: 'gifs' }[name] ?? name), from, { youtubeEmbeds: false, linkPreviews: !['held', 'gates'].includes(name), gifs: name !== 'gates' }));
@@ -108,13 +108,18 @@ try {
     }
     // The same of cards; what a video's box says isn't text in ours, and where empty lines are differs.
     // Of a file only its name's copied, in its line; today's has it, its size and its buttons on lines of their own.
-    if (['attachments', 'gifs', 'gates'].includes(scene)) {
+    if (['attachments', 'voices', 'gifs', 'gates'].includes(scene)) {
       copied.ours = copied.ours.replaceAll('\n', '');
       copied.todays = copied.todays.split('\n').filter((line) => !/^((\d+ pages? · )?[\d.]+ [KM]?B|Read|Open|Spoiler|Show|GIF from KLIPY|Picture from .*)$/i.test(line.trim())).join('');
     } else if (['previews', 'held'].includes(scene)) {
       copied.ours = copied.ours.split('\n').filter(Boolean).join('\n');
       const lines = plain(copied.ours).split('\n');
       copied.todays = copied.todays.split('\n').filter((line, at, all) => lines.includes(plain(line)) && all[at - 1] !== 'YouTube video').join('\n');
+    }
+    // Of a voice message ours has its name, and today's its time and speed.
+    if (scene === 'voices') {
+      copied.ours = copied.ours.replaceAll(/(one|two|three|four)\.webm/g, '');
+      copied.todays = copied.todays.replaceAll(/(1:05|0:04|1:02:05|0:00)1×/g, '');
     }
     if (plain(copied.ours.replace(/🎉$/, '')) !== plain(copied.todays)) throw new Error(`${theme} ${display} copies\n${JSON.stringify(copied.ours)}, not\n${JSON.stringify(copied.todays)}`);
     if (isPlain) copies.set(display, copied.ours);

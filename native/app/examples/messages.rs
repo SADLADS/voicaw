@@ -1,5 +1,5 @@
 //! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
-//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [attachments] [gifs] [gates]
+//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [attachments] [voices] [gifs] [gates]
 //! [youtube] [bare] [new=an id]
 
 // What messages.mjs reads.
@@ -203,6 +203,7 @@ fn main() {
         () if is_given("polls") => include_str!("polls.json"),
         () if is_given("previews") || is_given("held") => include_str!("previews.json"),
         () if is_given("moving") => include_str!("moving.json"),
+        () if is_given("voices") => include_str!("voices.json"),
         () if is_given("attachments") => include_str!("attachments.json"),
         () if is_given("gifs") || is_given("gates") => include_str!("gifs.json"),
         () if is_given("votes") => include_str!("votes.json"),
