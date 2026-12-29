@@ -5,7 +5,7 @@
 #   check-windows.sh [other cargo command, such as: build --release -p voicaw-sound --example room]
 set -euo pipefail
 if [ $# -eq 0 ]; then
-  # The tests too, but the app's, which need voicaw-call.
+  # The tests too, but the app's and its examples, which need voicaw-call: only GitHub compiles those.
   "$0" clippy --workspace --exclude voicaw-call --exclude voicaw-app --all-targets --locked -- -D warnings
   set -- clippy -p voicaw-app --locked -- -D warnings
 fi

@@ -58,6 +58,11 @@ pub enum Target {
     Answered(i64),
     /// All that's pinned in the chat.
     Pins,
+    /// For these answers of the poll it is, by their ids. For none: not any more.
+    Vote(Vec<String>),
+    /// Who chose this answer.
+    Voters(String),
+    EndPoll,
     Link(Arc<Link>),
     /// Hidden so far.
     Spoiler(u16),

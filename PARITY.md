@@ -2296,7 +2296,7 @@ Verify: `npx vitest run src/utils/pollMarkup.test.js`
 
 ### `utils/forwardMarkup.js`
 
-**missing** · 53 lines · A forwarded message (as Discord's forwards): its whole text is 'fwd:v1:' + a JSON header on the first line, then the original message's text exactly as it was: fwd:v1:{"t":1730000000} look at this ![photo.jpg](https://…/uploads/&lt;uuid>.bin#v=2&k=…) 't' is when the original was sent (unix s).
+**partial** · 53 lines · A forwarded message (as Discord's forwards): its whole text is 'fwd:v1:' + a JSON header on the first line, then the original message's text exactly as it was: fwd:v1:{"t":1730000000} look at this ![photo.jpg](https://…/uploads/&lt;uuid>.bin#v=2&k=…) 't' is when the original was sent (unix s).
 
 Needs: `utils/botComponents.js`, `utils/pollMarkup.js`
 
@@ -2304,10 +2304,10 @@ Verify: `npx vitest run src/utils/forwardMarkup.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| forwardMarkup > keeps the original text as it was, after a header line | missing | unit |
-| forwardMarkup > isn't fooled by other text | missing | unit |
+| forwardMarkup > keeps the original text as it was, after a header line | partial | unit |
+| forwardMarkup > isn't fooled by other text | partial | unit |
 | forwardMarkup > forwards what can be, and a forward as its original | missing | unit |
-| forwardMarkup > reads as "Forwarded" in plain text, and its mentions never ping | missing | unit |
+| forwardMarkup > reads as "Forwarded" in plain text, and its mentions never ping | partial | unit |
 | What forwarding 'msg' sends ({ content, at }), or null when it can't be forwarded: not sent yet (pending, failed), a bot's ephemeral reply or "thinking", a system row, nothing… | missing | line 39 |
 
 ### `services/chunkedAttachment.js`
@@ -2767,7 +2767,7 @@ Verify: no test of its own; through `src/components/MessageActionSheet.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A reaction's name for "…reacted by": a custom emoji's name, or a Unicode emoji's shortcode ('thumbsup', from the emoji index, null until it's loaded or for one it doesn't know). | partial | line 21 |
+| A reaction's name for "…reacted by": a custom emoji's name, or a Unicode emoji's shortcode ('thumbsup', from the emoji index, null until it's loaded or for one it doesn't know). | missing | line 21 |
 
 ### `services/historyImport/importService.js`
 
@@ -6794,7 +6794,7 @@ Verify: `node e2e/polls.mjs`, `node e2e/hiddenpolls.mjs`; no test of its own; th
 
 ### `components/Poll.jsx`
 
-**missing** · 340 lines · The current time (unix s), redrawn every minute until 'endsAt' and once right at it.
+**partial** · 340 lines · The current time (unix s), redrawn every minute until 'endsAt' and once right at it.
 
 Needs: `i18n/index.js`, `utils/errors.js`, `utils/pollMarkup.js`, `components/guild/ConfirmDialog.jsx`, `components/MessageReactions.jsx`, `components/PollVoters.jsx`
 
@@ -6803,33 +6803,33 @@ Verify: `npx vitest run src/components/Poll.test.jsx`; `node e2e/openpolls.mjs`,
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Remove the answer {{answer}}” | 172 | missing | by hand |
-| click | button “✓” | 199 | missing | by hand |
-| click | button “{{answer}}: {{count}} votes, your vote. Show who voted / {{answer}}: {{count}} votes. Show who voted” | 231 | missing | by hand |
+| click | button “✓” | 199 | partial | by hand |
+| click | button “{{answer}}: {{count}} votes, your vote. Show who voted / {{answer}}: {{count}} votes. Show who voted” | 231 | partial | by hand |
 | submit, click, keydown | form `.poll-add-answer` | 250 | missing | openpolls.mjs |
 | change | input “Add an answer” | 251 | missing | by hand |
-| click | button “End poll” | 275 | missing | openpolls.mjs |
-| click | button “Show results” | 278 | missing | unit |
-| click | button “Remove vote” | 281 | missing | unit |
-| click | button “Back to vote” | 284 | missing | polls.mjs |
-| click | button “Vote” | 289 | missing | unit |
+| click | button “End poll” | 275 | partial | openpolls.mjs |
+| click | button “Show results” | 278 | partial | unit |
+| click | button “Remove vote” | 281 | partial | unit |
+| click | button “Back to vote” | 284 | partial | polls.mjs |
+| click | button “Vote” | 289 | partial | unit |
 | touchstart, contextmenu, click | span | 300 | missing | by hand |
 | touchstart, contextmenu, click | span | 312 | missing | by hand |
 | touchstart, contextmenu, click | span | 326 | missing | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| a poll with hidden results > shows its author only how many voted, with no way to the results | missing | unit |
-| a poll with hidden results > marks your own vote once you voted, and nothing about the others | missing | unit |
-| a poll with hidden results > shows the results once it has closed | missing | unit |
+| a poll with hidden results > shows its author only how many voted, with no way to the results | partial | unit |
+| a poll with hidden results > marks your own vote once you voted, and nothing about the others | partial | unit |
+| a poll with hidden results > shows the results once it has closed | partial | unit |
 | a poll with hidden results > asks the server for the votes when it closes, again until they come, not showing wrong results | missing | unit |
 | Calls 'reveal' (async, whether it's done) once 'waiting', and again ever less often until it is (this device's clock may be ahead of the server's, or the connection gone). | missing | line 39 |
-| A poll message (utils/pollMarkup.js), in two phases like Discord's: - voting: tapping answers only selects them (one, or several in a multiple-choice poll); Vote sends the choice,… | missing | line 63 |
+| A poll message (utils/pollMarkup.js), in two phases like Discord's: - voting: tapping answers only selects them (one, or several in a multiple-choice poll); Vote sends the choice,… | partial | line 63 |
 | Your own vote can be here before the server's count has it. | missing | line 100 |
 | The answer being typed in (an open poll), and why it can't be added. | missing | line 108 |
 | Only while voting, like adding: not on the results (Remove vote first). | missing | line 117 |
 | Already reported (the composer's error line); the choice stays for another try. | missing | line 144 |
 | Not ticked (it would look voted for): it's picked like any other answer. | missing | line 157 |
-| not the message's own click handling | missing | line 168 |
+| not the message's own click handling | partial | line 168 |
 | It's portalled out of the message, but React still passes its events up to the message: a long press in it mustn't open the message's actions. | missing | line 324 |
 
 ### `components/PollEndNotice.jsx`

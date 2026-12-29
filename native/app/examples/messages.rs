@@ -1,5 +1,5 @@
 //! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
-//! [compact] [how many] [replies] [notices] [new=an id]
+//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [new=an id]
 
 // What messages.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -184,9 +184,19 @@ fn main() {
     let file = match () {
         () if is_replies => include_str!("replies.json"),
         () if is_given("notices") => include_str!("notices.json"),
+        () if is_given("forwards") => include_str!("forwards.json"),
+        () if is_given("polls") => include_str!("polls.json"),
+        () if is_given("votes") => include_str!("votes.json"),
         () => include_str!("messages.json"),
     };
     let mut file: Vec<Value> = serde_json::from_str(file).expect("the messages");
+    // Some are of a while before now, as the script has it.
+    let now: i64 = std::env::var("NOW").ok().and_then(|now| now.parse().ok()).unwrap_or_default();
+    for of in &mut file {
+        if let Some(ago) = of["ago"].as_i64() {
+            of["at"] = json!(now - ago);
+        }
+    }
     let all = file.clone();
     for of in &mut file {
         if of["ended"].is_string() || of["pinned_it"].is_i64() {

@@ -65,7 +65,9 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
                 hidden: Vec::new(),
                 after: 0,
             }),
-            Made::Quote(inside) => add(inside, false, lines),
+            Made::Quote(inside) | Made::Forward(inside) | Made::Card(inside, _) => {
+                add(inside, false, lines);
+            }
             Made::List { items, .. } => items.iter().for_each(|item| add(item, true, lines)),
             Made::Code(_, code, _) => lines.extend(code.iter().map(|line| Line {
                 paragraph: line.clone(),

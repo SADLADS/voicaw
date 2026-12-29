@@ -9,12 +9,13 @@ use gpui::{
     Animation, AnimationExt, App, ClickEvent, Context, Div, Entity, EventEmitter, Pixels, Render,
     SharedString, Task, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Above, Body, Display, Message, Row};
+use voicaw_client::chat::{Above, Body, Display, Forward, Message, Poll, Row};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
 use super::day::{LINE_ABOVE, LINE_BELOW, day_line, new_line};
 use super::notice::{lines, notice};
+use super::poll::{Closed, PollCard};
 use super::reactions::reactions;
 use super::snippet::{answered, snippet};
 use crate::avatar::avatar;
@@ -35,6 +36,8 @@ pub struct MessageRow {
     row: Row,
     known: Rc<dyn Known>,
     text: Entity<MessageText>,
+    /// Under its text, if it's a poll.
+    poll: Option<Entity<PollCard>>,
     /// It names them.
     is_for_me: bool,
     /// Somebody's just been brought to it: which time that was, and since when.
@@ -47,9 +50,10 @@ impl EventEmitter<Pressed> for MessageRow {}
 
 impl MessageRow {
     pub fn new(row: Row, known: Rc<dyn Known>, cx: &mut Context<Self>) -> Self {
-        let text = said(&row.message, &known, cx);
+        let poll = polled(&row.message, None, &known, cx);
+        let text = said(&row.message, poll.as_ref(), &known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
-        Self { row, known, text, is_for_me, lit: None, selecting: None }
+        Self { row, known, text, poll, is_for_me, lit: None, selecting: None }
     }
 
     /// It can be selected, as `item` in what `selection` is of.
@@ -99,7 +103,7 @@ impl MessageRow {
 
     /// Something hidden in it was opened.
     pub fn is_opened(&self, cx: &App) -> bool {
-        self.text.read(cx).is_opened()
+        self.text.read(cx).is_opened() || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used())
     }
 
     /// Where its text ends.
@@ -122,8 +126,10 @@ impl MessageRow {
         let is_other =
             self.row.message.body != row.message.body || self.row.message.by != row.message.by;
         self.row = row;
+        let before = self.poll.take();
+        self.poll = polled(&self.row.message, before, &self.known, cx);
         if is_other {
-            self.text = said(&self.row.message, &self.known, cx);
+            self.text = said(&self.row.message, self.poll.as_ref(), &self.known, cx);
             if let Some((selection, item)) = self.selecting.take() {
                 self.selectable(&selection, item, cx);
             }
@@ -161,12 +167,39 @@ impl MessageRow {
 
 fn is_for_me(message: &Message, known: &dyn Known) -> bool {
     let text = message.body.text().map_or("", |text| text);
+    // Those in one that was sent on were of the first.
+    if Forward::read(text).is_some() {
+        return false;
+    }
     mentioned(text).any(|person| known.is_me(person))
+}
+
+/// The poll it is, if it's one: the one that was drawn `before`, for what's chosen in it.
+fn polled(
+    message: &Arc<Message>,
+    before: Option<Entity<PollCard>>,
+    known: &Rc<dyn Known>,
+    cx: &mut Context<MessageRow>,
+) -> Option<Entity<PollCard>> {
+    let poll = Poll::read(message.body.text()?)?;
+    if let Some(card) = before {
+        card.update(cx, |card, cx| card.set(message.clone(), &poll, cx));
+        return Some(card);
+    }
+    let card = cx.new(|_| PollCard::new(message.clone(), &poll, known.clone()));
+    cx.subscribe(&card, |_, _, Pressed(target), cx| cx.emit(Pressed(target.clone()))).detach();
+    // What's said above it changes too.
+    cx.subscribe(&card, |this, _, _: &Closed, cx| {
+        this.text.update(cx, |text, cx| text.changed(cx));
+    })
+    .detach();
+    Some(card)
 }
 
 /// What it says, opened or not.
 fn said(
     message: &Arc<Message>,
+    poll: Option<&Entity<PollCard>>,
     known: &Rc<dyn Known>,
     cx: &mut Context<MessageRow>,
 ) -> Entity<MessageText> {
@@ -174,6 +207,11 @@ fn said(
         let (message, of) = (message.clone(), known.clone());
         let told = move |cx: &App| lines(&message, &of, cx);
         return heard(cx.new(|cx| MessageText::notice(told, known.clone(), cx)), cx);
+    }
+    if let Some(card) = poll.cloned() {
+        let under = card.clone().into();
+        let told = move |cx: &App| card.read(cx).lines(cx);
+        return heard(cx.new(|cx| MessageText::card(told, under, known.clone(), cx)), cx);
     }
     let words: SharedString = match &message.body {
         Body::Text(text) => (**text).to_owned().into(),

@@ -5,6 +5,7 @@ mod list;
 mod new_line;
 mod notice;
 mod open;
+mod poll;
 mod reactions;
 mod row;
 mod snippet;

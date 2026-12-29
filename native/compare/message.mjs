@@ -85,8 +85,8 @@ export function todaysList(messages, newFrom = null) {
     return ['cozy', 'compact'].map((display) => {
       setMessageDisplay(display);
       return html(h(MessageList, {
-        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
-        reactionNames: { 1: 'Me', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
+        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, onVote: nothing, onEndPoll: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
+        reactionNames: { 1: 'Me', 2: 'bob', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
       }));
     });
   });

@@ -1,0 +1,4 @@
+[
+  {"by": 2, "name": "bob", "ago": 7500, "text": "poll:v1:{\"q\": \"Several, for a while yet?\", \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}], \"multi\": true, \"d\": 259200}", "reactions": [[1, "poll:aaaaaaa1"], [2, "poll:aaaaaaa1"], [7, "poll:aaaaaaa2"]]},
+  {"by": 7, "name": "ann", "ago": 6900, "text": "poll:v1:{\"q\": \"Over\", \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}], \"x\": 1766563300}", "reactions": [[2, "poll:aaaaaaa2"], [7, "poll:aaaaaaa2"]]}
+]

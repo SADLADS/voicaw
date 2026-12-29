@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::Reaction;
 use crate::editor::from_utf16;
 use crate::editor::words::is_space;
+use crate::i18n::Language;
 
 const START: &str = "poll:v1:";
 const MOST_OPTIONS: usize = 20;
@@ -183,6 +184,18 @@ impl Poll {
             options,
         })
     }
+
+    /// "3 days left".
+    pub fn time_left(seconds: i64, language: Language) -> String {
+        let (key, unit) = match seconds {
+            86400.. => ("chat.poll.timeLeft.days", 86400),
+            3600.. => ("chat.poll.timeLeft.hours", 3600),
+            60.. => ("chat.poll.timeLeft.minutes", 60),
+            _ => return language.text("chat.poll.timeLeft.lessThanMinute", &[]),
+        };
+        language.plural_text(key, (seconds / unit).unsigned_abs(), &[])
+    }
+
     /// When it closes, or did. All of these are in seconds.
     pub fn ends_at(&self, sent_at: Option<i64>) -> Option<i64> {
         let by_itself =
@@ -280,7 +293,6 @@ mod tests {
 
     use super::*;
     use crate::chat::{CallLog, Called, reacted};
-    use crate::i18n::Language;
 
     fn recorded() -> Value {
         serde_json::from_str(include_str!("../../../vectors/data/polls.json")).unwrap()
@@ -318,6 +330,14 @@ mod tests {
                 "share": tally.share(votes), "chips": chips,
             });
             assert_eq!(&ours, case);
+        }
+    }
+
+    #[test]
+    fn how_long_is_left_is_said_as_in_todays_app() {
+        for case in recorded()["left"].as_array().unwrap() {
+            let ours = Poll::time_left(case[0].as_i64().unwrap(), Language::English);
+            assert_eq!(ours, case[1]);
         }
     }
 

@@ -2,9 +2,11 @@
 //! spoken as a message's are.
 
 use gpui::{Div, FontWeight, IntoElement, div, prelude::*, px};
+use voicaw_client::dates::Moment;
 use voicaw_client::formatted::{What, as_emoji};
 use voicaw_client::theme::Colours;
 
+use super::head::exactly;
 use super::words::{Inline, Row, Target, Words};
 use super::{Made, Texts};
 use crate::assets::icon;
@@ -31,6 +33,9 @@ pub enum Kind {
     Result {
         is_won: bool,
     },
+    /// A poll's, and what's said under it.
+    Question,
+    Hint,
 }
 
 pub type Line = (Kind, Vec<Part>);
@@ -43,7 +48,14 @@ pub(super) fn made(lines: &[Line], texts: &Texts, colours: &Colours) -> Vec<Made
         }
         Made::Lines {
             rows: vec![words],
-            margins: (if index == 0 { 0. } else { 4. }, 0.),
+            margins: (
+                match kind {
+                    _ if index == 0 => 0.,
+                    Kind::Hint => 2.,
+                    _ => 4.,
+                },
+                0.,
+            ),
             heading: None,
             is_joined: true,
         }
@@ -55,10 +67,14 @@ fn words(kind: Kind, parts: &[Part], texts: &Texts, colours: &Colours) -> Words 
     let (size, line_height) = match kind {
         Kind::Small | Kind::Link => (13., 19.5),
         Kind::Usual | Kind::Result { .. } => (14., 21.),
+        Kind::Question => (16., 26.),
+        Kind::Hint => (12., 19.),
     };
     let fg = colour(colours.fg);
-    let is_result = matches!(kind, Kind::Result { .. });
-    let plain = Look::plain(px(size), if is_result { fg } else { colour(colours.fg_muted) });
+    let is_plain = matches!(kind, Kind::Result { .. } | Kind::Question);
+    let plain = Look::plain(px(size), if is_plain { fg } else { colour(colours.fg_muted) });
+    let plain =
+        if kind == Kind::Question { Look { weight: FontWeight::SEMIBOLD, ..plain } } else { plain };
     let strong = Look { weight: FontWeight::BOLD, colour: fg, ..plain };
     let mut row = Row::default();
     for part in parts {
@@ -96,6 +112,38 @@ fn words(kind: Kind, parts: &[Part], texts: &Texts, colours: &Colours) -> Words 
         }
     }
     row.done(plain, px(line_height))
+}
+
+fn alone(row: Row, plain: Look, line_height: f32) -> Made {
+    let rows = vec![row.done(plain, px(line_height))];
+    Made::Lines { rows, margins: (0., 0.), heading: None, is_joined: true }
+}
+
+/// Over a message that was sent on.
+pub(super) fn forwarded(label: &str, colours: &Colours) -> Made {
+    const SIZE: f32 = 13.;
+    let plain = Look { italic: true, ..Look::plain(px(SIZE), colour(colours.fg_muted)) };
+    let mut row = Row::default();
+    row.object(Inline::Icon(icon::SHARE, px(SIZE), plain.colour), plain, false);
+    row.object(Inline::Gap(4.), plain, false);
+    row.add(label, plain);
+    alone(row, plain, 21.)
+}
+
+/// Under it: when that was, in seconds.
+pub(super) fn first_sent(at: i64, texts: &Texts, colours: &Colours) -> Made {
+    const SIZE: f32 = 12.;
+    let plain = Look::plain(px(SIZE), colour(colours.fg_muted));
+    let at = at.saturating_mul(1000);
+    let mut row = Row::default();
+    row.object(Inline::Gap(5.), plain, false);
+    let range = row.add(&texts.dates.date_and_time(Moment::here(at)), plain);
+    row.targets.push((range, Target::Hint(exactly(texts, at))));
+    let mut line = alone(row, plain, 19.);
+    if let Made::Lines { margins, .. } = &mut line {
+        margins.0 = 2.;
+    }
+    line
 }
 
 /// Around what came of a poll.

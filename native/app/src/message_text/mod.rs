@@ -13,13 +13,15 @@ use std::rc::Rc;
 use std::slice::Iter;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, MouseMoveEvent,
-    Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
+    AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight,
+    MouseMoveEvent, Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*,
+    px,
 };
+use voicaw_client::chat::Forward;
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read};
-use voicaw_client::theme::{Colour, Theme};
+use voicaw_client::theme::{Colour, RADIUS_LG, Theme};
 
 use crate::clock::when_changed;
 use crate::known::Known;
@@ -100,6 +102,10 @@ enum Made {
     /// An empty line between two blocks.
     Blank(Words),
     Quote(Vec<Made>),
+    /// Another message that was sent on.
+    Forward(Vec<Made>),
+    /// In a frame, with what's under it there.
+    Card(Vec<Made>, AnyView),
     List {
         first: Option<u32>,
         items: Vec<Vec<Made>>,
@@ -119,13 +125,23 @@ struct Whole {
 /// What's told of between messages, in lines, as things are called now.
 type Told = Box<dyn Fn(&App) -> Vec<notice::Line>>;
 
+/// What it is.
+enum Form {
+    Message,
+    /// Another one that was sent on, and when that was sent, in seconds.
+    Forward(Option<i64>),
+    /// It's this, in a frame with something under it.
+    Card(Told, AnyView),
+    /// It's this instead of a message.
+    Notice(Told),
+}
+
 /// It was pressed. What's hidden is shown by itself.
 pub struct Pressed(pub Target);
 
 pub struct MessageText {
     blocks: Vec<Block>,
-    /// It's this instead of a message.
-    told: Option<Told>,
+    form: Form,
     around: Around,
     texts: Texts,
     /// With the theme it's made for, and how dates were written.
@@ -163,6 +179,9 @@ impl MessageText {
             misplaced: (cx.t("chat.message.misplaced"), cx.t("chat.message.misplacedTitle")),
         };
         let (is_large, shown) = (is_only_emoji(text), HashSet::new());
+        let forward = Forward::read(text);
+        let text = forward.as_ref().map_or(text, |it| it.text);
+        let form = forward.as_ref().map_or(Form::Message, |it| Form::Forward(it.at));
         let texts = Texts {
             known,
             dates: cx.dates(),
@@ -182,7 +201,7 @@ impl MessageText {
         let (selecting, selected) = (None, None);
         let mut this = Self {
             blocks,
-            told: None,
+            form,
             around: Around::default(),
             texts,
             made,
@@ -203,7 +222,17 @@ impl MessageText {
         known: Rc<dyn Known>,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self { told: Some(Box::new(told)), ..Self::new("", false, known, cx) }
+        Self { form: Form::Notice(Box::new(told)), ..Self::new("", false, known, cx) }
+    }
+
+    /// A message that's more than text: `told`, and `under` it, in a frame.
+    pub fn card(
+        told: impl Fn(&App) -> Vec<notice::Line> + 'static,
+        under: AnyView,
+        known: Rc<dyn Known>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self { form: Form::Card(Box::new(told), under), ..Self::new("", false, known, cx) }
     }
 
     pub fn is_empty(&mut self, cx: &mut Context<Self>) -> bool {
@@ -237,11 +266,24 @@ impl MessageText {
         }
         self.texts.dates = dates;
         self.texts.code = CODE[usize::from(theme.is_light())];
-        let blocks = if let Some(told) = &self.told {
-            notice::made(&told(cx), &self.texts, theme.colours())
-        } else {
-            let codes = &mut self.codes.iter().enumerate();
-            whole(&self.blocks, &self.around, &self.texts, codes, theme)
+        let (texts, colours) = (&self.texts, theme.colours());
+        let codes = &mut self.codes.iter().enumerate();
+        let inside = match &self.form {
+            Form::Message | Form::Notice(_) => None,
+            Form::Card(told, under) => {
+                Some(Made::Card(notice::made(&told(cx), texts, colours), under.clone()))
+            }
+            Form::Forward(at) => {
+                let mut all = vec![notice::forwarded(&cx.t("chat.forward.label"), colours)];
+                all.extend(make(&self.blocks, texts, codes, theme));
+                all.extend(at.map(|at| notice::first_sent(at, texts, colours)));
+                Some(Made::Forward(all))
+            }
+        };
+        let blocks = match (&self.form, inside) {
+            (Form::Notice(told), _) => notice::made(&told(cx), texts, colours),
+            (_, Some(inside)) => whole(&[], Some(inside), &self.around, texts, codes, theme),
+            (_, None) => whole(&self.blocks, None, &self.around, texts, codes, theme),
         };
         let made = Rc::new(Whole { lines: lines::lines(&blocks), blocks });
         self.made = Some((theme, dates, made.clone()));
@@ -325,6 +367,30 @@ impl MessageText {
                     .pl(px(12.))
                     .border_l(px(4.))
                     .border_color(colour(colours.border_light))
+                    .into_any_element()
+            }
+            Made::Forward(inside) => {
+                let below = inside.last().map_or(0., |block| margins(block).1);
+                self.column(inside, path, window, cx)
+                    .pt(px(2.))
+                    .pb(px(2. + below))
+                    .pl(px(10.))
+                    .border_l(px(3.))
+                    .border_color(colour(colours.border_light))
+                    .into_any_element()
+            }
+            Made::Card(inside, under) => {
+                let words = self.column(inside, path, window, cx);
+                div()
+                    .w_full()
+                    .max_w(px(440.))
+                    .p(px(12.))
+                    .border_1()
+                    .border_color(colour(colours.border_dark))
+                    .rounded(px(RADIUS_LG))
+                    .bg(colour(colours.bg_card))
+                    .child(words)
+                    .child(div().pt(px(10.)).child(under.clone()))
                     .into_any_element()
             }
             Made::List { first, items } => {
@@ -493,6 +559,8 @@ fn margins(block: &Made) -> (f32, f32) {
         }
         Made::Head(_) | Made::Blank(_) => (0., 0.),
         Made::Result(..) => (4., 0.),
+        Made::Forward(_) => (2., 2.),
+        Made::Card(..) => (4., 4.),
         Made::Code(..) => (4., 4.),
     }
 }
@@ -519,9 +587,10 @@ fn find(blocks: &[Block], times: &mut Vec<i64>, codes: &mut Vec<Code>) {
     }
 }
 
-/// All of a message. `codes`: those that are still to come.
+/// All of a message: `blocks`, or `inside` by itself. `codes`: those that are still to come.
 fn whole(
     blocks: &[Block],
+    inside: Option<Made>,
     around: &Around,
     texts: &Texts,
     codes: &mut Enumerate<Iter<Code>>,
@@ -538,6 +607,7 @@ fn whole(
     if !is_before && let Some(head) = around.line(texts, colours) {
         made.push(if around.is_compact { line(head) } else { Made::Head(head) });
     }
+    made.extend(inside);
     let last = blocks.len().saturating_sub(1);
     for (index, block) in blocks.iter().enumerate() {
         let edges = Edges {

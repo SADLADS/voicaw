@@ -118,6 +118,7 @@ pub struct Button {
     is_disabled: bool,
     is_tall: bool,
     is_wide: bool,
+    least: Option<f32>,
     focus: Option<FocusHandle>,
     press: Option<Press>,
 }
@@ -134,6 +135,7 @@ impl Button {
             is_disabled: false,
             is_tall: false,
             is_wide: false,
+            least: None,
             focus: None,
             press: None,
         }
@@ -170,6 +172,12 @@ impl Button {
     pub fn wide(mut self) -> Self {
         self.is_wide = true;
         self.tall()
+    }
+
+    /// However short its words are.
+    pub fn at_least(mut self, width: f32) -> Self {
+        self.least = Some(width);
+        self
     }
 
     /// One of the caller's, to give it the keyboard. It has its own otherwise.
@@ -254,6 +262,7 @@ impl RenderOnce for Button {
             .items_center()
             .when(self.is_tall, |it| it.min_h(px(42.)))
             .when(self.is_wide, |it| it.w_full().justify_center())
+            .when_some(self.least, |it, least| it.min_w(px(least)).justify_center())
             .gap(px(6.))
             .px(px(across - border))
             .py(px(down - border))

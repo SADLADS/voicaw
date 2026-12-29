@@ -239,12 +239,14 @@ only processes you started, by PID.
   - [x] The line where what's new starts, jumping to a message, what an answer answers above it, "(edited)". (The bar "Jump to
         present" is only where a page around a message is loaded, which is guilds: E3.)
   - [x] What's told of between messages (calls, pins, what came of a poll, who came to a group and who left), and reactions.
-  - [ ] Polls, with their votes; forwards (shown; what's done with them is D4/D5).
+  - [x] Polls, with their votes; forwards (shown; what's done with them is D4/D5).
   - [ ] Previews of links (`Embed`), with their pictures.
   - [ ] Attachments: pictures, videos, sounds, voice messages, other files, and their spoilers.
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
+      Polls: `Target::Vote`, `EndPoll` (after asking) and `Voters` (who chose what, `PollVoters`) are only told so far; adding an
+      answer, taking one out, and not pressing twice while a vote is on its way are still to do.
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
@@ -294,6 +296,10 @@ only processes you started, by PID.
 ## Questions for the user
 
 - Nothing holds anything up.
+
+- Found in today's app: a poll's "End poll" is larger than the links beside it, with wide gaps round it, because the
+  notice of a poll that ended has the same class name (`.poll-end` in `dms.css`). Is that meant? The native app looks the same
+  until then.
 
 - Found in today's app: `™` (and maybe other plain signs Twemoji draws in dark ink) is nearly
   invisible on the dark themes, because the emoji font draws it. Should both apps show it as
@@ -719,3 +725,12 @@ only processes you started, by PID.
   made-up polls (`vectors/polls.mjs`). Different on purpose: a pin's time and a reaction's count aren't copied. A long line
   about a group that wraps isn't centred on its second row. `Known::other` is who a direct chat is with (D5), `Target::Pins` the
   list of pins (D5).
+- 2026-12-29: D3, polls and forwards. A forward is a frame round the text it has (`Made::Forward`), so it's selected and copied with
+  it; what it mentions doesn't count as mentioning anybody. A poll is a message whose question is its text and whose answers
+  are `messages/poll.rs` under it, in one frame (`MessageText::card`). What's chosen in it stays while it's edited or scrolled
+  away. How long is left is said again just when it reads differently. Different on purpose: copying takes a poll's
+  question, not its buttons and counts; the tick is an icon, not a letter of whichever font has it. Hidden results that the
+  server holds back are with guilds (E3).
+  Found on the way: a message that came while End was still gliding left the list short of its end, and it didn't
+  follow any more. A glide to the end now goes on to wherever that is. The `chat` example didn't compile on Windows, which
+  only GitHub can tell: its run for `c599c3eb` failed for that alone.

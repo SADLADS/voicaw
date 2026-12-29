@@ -39,4 +39,5 @@ const calls = [...contents, '{', ''].flatMap((content) => [[true, false], [true,
   const log = app.parseCallLog({ system: 'call', content });
   return [content, mine, group, log && app.callLogText(log, { meId: mine ? 1 : 2, callerId: 1, caller: 'Ann', callee: 'Bob', group })];
 }));
-writeFileSync(new URL('data/polls.json', import.meta.url), `${JSON.stringify({ cases, calls })}\n`);
+const left = [-5, 0, 59, 60, 119, 120, 3599, 3600, 7199, 7200, 86399, 86400, 172799, 172800, 1209600].map((seconds) => [seconds, app.timeLeft(seconds)]);
+writeFileSync(new URL('data/polls.json', import.meta.url), `${JSON.stringify({ cases, calls, left })}\n`);

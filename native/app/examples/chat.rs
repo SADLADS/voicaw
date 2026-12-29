@@ -70,7 +70,11 @@ async fn open(given: &[String]) -> (Server, Chat) {
     let LogIn::Done(session) = log_in(&server, username, password).await.expect("a login") else {
         panic!("it asks for a code");
     };
-    let device = Device::open(&PathBuf::from(folder), &Keyring::None).expect("a device");
+    #[cfg(target_os = "linux")]
+    let keyring = Keyring::None;
+    #[cfg(windows)]
+    let keyring = Keyring;
+    let device = Device::open(&PathBuf::from(folder), &keyring).expect("a device");
     let device = Arc::new(device);
     server.set_login(Some(session.login.clone()));
     let id: i64 = id.parse().expect("an id");

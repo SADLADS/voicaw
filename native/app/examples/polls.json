@@ -1,0 +1,4 @@
+[
+  {"by": 7, "name": "ann", "at": 1766563200, "text": "poll:v1:{\"q\": \"Lunch?\", \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}, {\"id\": \"aaaaaaa3\", \"t\": \"A longer answer, that takes more than one line of a window that's no wider than this is, so it wraps\"}]}"},
+  {"by": 1, "name": "me", "ago": 7000, "text": "poll:v1:{\"q\": \"Mine, and nobody sees\", \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}], \"h\": true, \"d\": 10800, \"open\": true, \"r\": \"rrrrrrr1\"}", "reactions": [[1, "poll:aaaaaaa2"], [2, "poll:aaaaaaa1"], [2, "poll:+{\"i\":\"bbbbbbb1\",\"r\":\"rrrrrrr1\",\"t\":\"Cake 🍰\"}"]]}
+]

@@ -127,6 +127,8 @@ struct Glide {
     since: Instant,
     lasts: f32,
     ease: [f32; 4],
+    /// Wherever that is by then: more may come on the way.
+    is_to_end: bool,
 }
 
 impl Glide {
@@ -137,7 +139,14 @@ impl Glide {
         // Ease-in-out, but it starts as fast as it was.
         let slope = if by == 0. { 0. } else { (speed * lasts / by).clamp(-1000., 1000.) };
         let along = 0.42 / slope.hypot(1.);
-        Self { by, done: 0., since: now, lasts, ease: [along, slope * along, 0.58, 1.] }
+        Self {
+            by,
+            done: 0.,
+            since: now,
+            lasts,
+            ease: [along, slope * along, 0.58, 1.],
+            is_to_end: false,
+        }
     }
 
     fn at(&self, now: Instant) -> f32 {
@@ -188,12 +197,17 @@ impl<S: Scrolled> Scrolling<S> {
         let now = Instant::now();
         let at = glide.at(now);
         let by = at - std::mem::replace(&mut glide.done, at);
-        if at == glide.by {
-            self.glide = None;
-        } else {
+        let (is_there, is_to_end) = (at == glide.by, glide.is_to_end);
+        self.source.clone().scroll_by(px(by), cx);
+        if is_there {
+            let reach = self.source.reach(cx);
+            let left = f32::from(reach.furthest - reach.at);
+            let goes_on = is_to_end && left > 0.;
+            self.glide = goes_on.then(|| Glide { is_to_end, ..Glide::new(left, 0., now) });
+        }
+        if self.glide.is_some() {
             window.request_animation_frame();
         }
-        self.source.clone().scroll_by(px(by), cx);
     }
 
     /// Whether there's anything more that way.
@@ -219,7 +233,9 @@ impl<S: Scrolled> Scrolling<S> {
             self.glide = None;
             self.source.clone().scroll_by(by, cx);
         } else {
-            self.glide = (by != px(0.)).then(|| Glide::new(by.into(), speed, now));
+            let is_to_end = to >= reach.furthest;
+            self.glide =
+                (by != px(0.)).then(|| Glide { is_to_end, ..Glide::new(by.into(), speed, now) });
         }
         cx.notify();
     }

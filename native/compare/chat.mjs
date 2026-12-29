@@ -138,7 +138,14 @@ try {
   await does('write', ann, 'to nothing', short);
   await does('delete', short);
   await shows('one to a message that goes', last('and more', 'to nothing'));
-  await until('the end', () => app.has('answered'));
+  // It was on its way to the end when more came: it goes on to the new one, all of it in sight.
+  let still = 0;
+  await until('the end', async () => {
+    const before = still;
+    still = app.has('answered') ? (await app.place('answered'))[1] : 0;
+    return still > 0 && still === before && still < 530;
+  });
+  console.log('  ok   on the way to the end, it goes on to what came meanwhile');
   await app.click([300, (await app.place('answered'))[1] + 10]);
   await until('being told it is not there', () => app.log().includes('not found\n'));
   console.log('  ok   one that is gone is said not to be there');
