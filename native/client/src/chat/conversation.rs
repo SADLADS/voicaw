@@ -10,7 +10,8 @@ use super::kept::Following;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
 use super::reader::{Reader, Sealed};
 use super::timeline::{Change, Edit};
-use super::{Chats, Group, Person, Result, Trouble, Trust, now, read};
+use super::unsent::Outgoing;
+use super::{Chats, Group, Person, Result, Trouble, Trust, nonce, now, read};
 use crate::attachment::uploads_in;
 use crate::encryption::{Conversation, Embed, Links};
 use crate::server::Failure;
@@ -270,6 +271,47 @@ impl Chat {
         let mut message = self.open_row(row).await?;
         message.nonce = Some(nonce.into());
         Ok(message)
+    }
+
+    /// What of it couldn't be sent. `here`: all that's in it.
+    pub fn unsent(&self, here: &[Arc<Message>]) -> Vec<Arc<Message>> {
+        self.chats.0.unsent.of(&self.id(), here)
+    }
+
+    /// Tells whenever something couldn't be sent, or is sent after all, here or in another chat.
+    pub fn unsent_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.chats.0.unsent.changes()
+    }
+
+    /// To be sent, or sent again, and how it's shown meanwhile. `newest`: the last that's stored in the chat.
+    pub fn outgoing(
+        &self,
+        text: &str,
+        reply_to: Option<&Message>,
+        newest: Option<i64>,
+    ) -> (Outgoing, Message) {
+        let nonce: Arc<str> = nonce().into();
+        let message = self.draft(&nonce, text, reply_to);
+        (Outgoing::new(message.clone(), nonce, newest), message)
+    }
+
+    /// One that couldn't be sent, which it isn't any more. It may have arrived after all.
+    pub fn take_unsent(&self, nonce: &str) -> Option<(Outgoing, Message)> {
+        let one = self.chats.0.unsent.take(&self.id(), nonce)?;
+        let message = one.sending(now());
+        Some((one, message))
+    }
+
+    /// Sends it, or keeps it as one that couldn't be.
+    pub async fn send_or_keep(&self, one: Outgoing) -> Result<Message> {
+        let message = one.message();
+        let text = message.body.text().cloned().unwrap_or_default();
+        let reply_to = message.parent.as_ref().map(|parent| parent.id);
+        let sent = self.send(one.nonce(), &text, reply_to).await;
+        if sent.is_err() {
+            self.chats.0.unsent.keep(&self.id(), one);
+        }
+        sent
     }
 
     /// Of a message that's stored. `Err` for one that's on its way.

@@ -247,7 +247,18 @@ only processes you started, by PID.
         Also links' own videos (`Preview::Video`, a card's `video`).
   - [x] AVIF pictures, which `voicaw-decoder` reads.
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
-      Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
+  - [x] Sending from an open chat; what couldn't be sent, with Retry and Delete.
+  - [ ] The composer (`Composer.jsx`): the box with what's answered and errors over it, its buttons, Enter and Escape, what was
+        typed kept per chat (`draftStore.js`), who's typing and telling so, reading only what's kept. `Told::NotSent` and
+        `Told::NotFound` (`chat.pane.jumpFailed`) are said there.
+  - [ ] Editing in place, a message's menu and buttons, copying it, deleting (after asking), pinning, forwarding.
+  - [ ] Reactions: pressing one, the "+", who it was under the pointer, all of them (`ReactionsDialog`).
+  - [ ] The emoji picker, and suggestions while typing (`EditorSuggestions`).
+  - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
+  - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
+  - [ ] Polls: making one, voting and the rest; the timestamps dialog.
+  - [ ] The rest of the box, below.
+
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
       Polls: `Target::Vote`, `EndPoll` (after asking) and `Voters` (who chose what, `PollVoters`) are only told so far; adding an
       answer, taking one out, and not pressing twice while a vote is on its way are still to do.
@@ -791,3 +802,8 @@ only processes you started, by PID.
   expected of each sample is what Chromium shows (`compare/avif.mjs`): it cuts only from the top left corner, for one.
   Colour profiles (ICC) aren't looked at, as with the other kinds of pictures here; browsers do: for E1's viewer.
   Also `zbus` 5.19.2 and 6.10.0, for RUSTSEC-2026-0740 and -0741, out today.
+- 2026-12-29: D4, sending: `OpenChat::send` shows a message at once and brings the list to it. `chat::Unsent` (in `Chats`, so it
+  goes with the login) keeps what couldn't be sent, by chat, in the order it was written: a try goes on when the chat's left, and
+  one whose answer was lost is forgotten once it turns up. `Target::Retry` and `Discard` are pressed in the row. What's pressed in
+  a list is now told with its message. `compare/pair.mjs` is what `chat.mjs` and the new `writing.mjs` (seconds, not a minute)
+  share: today's app at the other end of a line that can be cut. Partial in PARITY.md until the composer's on a page (D5).

@@ -77,6 +77,9 @@ pub enum Target {
     Channel(String),
     /// A link to a page of the app itself: where in it.
     Page(String),
+    /// It couldn't be sent: once more, or never.
+    Retry,
+    Discard,
     /// It only says something of itself.
     Hint(SharedString),
 }
@@ -154,7 +157,7 @@ pub(super) fn rows(
     colours: &Colours,
     around: Edges<'_>,
 ) -> Vec<Words> {
-    let plain = Look { weight: whole.weight, ..Look::plain(whole.size, colour(colours.fg)) };
+    let plain = Look { weight: whole.weight, ..Look::plain(whole.size, texts.front(colours)) };
     let mut rows = Vec::new();
     let mut row = Row::default();
     if let Some(before) = around.before {

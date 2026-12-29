@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, App, ClickEvent, Context, Div, Entity, EventEmitter, Pixels, Render,
-    SharedString, Task, Window, div, prelude::*, px,
+    Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Above, Body, Display, Forward, Message, Poll, Row, previews};
+use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Poll, Row, previews};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
@@ -18,12 +18,14 @@ use super::notice::{lines, notice};
 use super::poll::{Closed, PollCard};
 use super::reactions::reactions;
 use super::snippet::{answered, snippet};
+use crate::assets::icon;
 use crate::avatar::avatar;
+use crate::button::{Button, Kind, Size};
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::{Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
 use crate::selecting::Selection;
-use crate::ui::{colour, text, tip, under_pointer};
+use crate::ui::{colour, icon, text, tip, under_pointer};
 
 const PICTURE: Pixels = px(44.);
 /// What the text is moved over for the picture, or for the time.
@@ -55,6 +57,10 @@ impl MessageRow {
         show_previews(&text, &row.message, &*known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
         Self { row, known, text, poll, is_for_me, lit: None, selecting: None }
+    }
+
+    pub fn message(&self) -> &Arc<Message> {
+        &self.row.message
     }
 
     /// It can be selected, as `item` in what `selection` is of.
@@ -118,7 +124,11 @@ impl MessageRow {
             return;
         }
         let around = self.around(cx.settings().messages == Display::Compact);
-        self.text.update(cx, |text, cx| text.set_around(around, cx));
+        let is_failed = matches!(self.row.message.id, Id::Unsent(_));
+        self.text.update(cx, |text, cx| {
+            text.set_around(around, cx);
+            text.set_failed(is_failed, cx);
+        });
     }
 
     /// The same message, changed or standing elsewhere. Says whether it has another text, which can't be the one that
@@ -300,11 +310,13 @@ impl Render for MessageRow {
             (false, false, true) => (4., 0., GUTTER + 10.),
             (false, false, false) => (4., 4., GUTTER + 10.),
         };
+        let is_sending = matches!(message.id, Id::Sending(_));
+        let unsent = matches!(message.id, Id::Unsent(_)).then(|| self.unsent(cx));
         let message = div()
             .group("message")
             .relative()
             .child(under_pointer())
-            .when(message.id.stored().is_none(), |it| it.opacity(0.5))
+            .when(is_sending, |it| it.opacity(0.5))
             .map(|it| {
                 if !self.is_for_me {
                     return it.hover(|it| it.bg(colour(colours.bg_hover)));
@@ -345,6 +357,7 @@ impl Render for MessageRow {
                     .children(picture)
                     .children(time)
                     .child(self.text.clone())
+                    .children(unsent)
                     .children(reactions.map(|it| it.pb(px(4.)))),
             );
         self.over(cx).child(message)
@@ -362,6 +375,44 @@ impl MessageRow {
             Some(day) => div().child(day_line(day, cx).mt(LINE_ABOVE + shared)),
             None => div(),
         }
+    }
+
+    /// Under one that couldn't be sent.
+    fn unsent(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colours = cx.colours();
+        let does = |name: &'static str, words: SharedString, target: Target| {
+            Button::new(name, words).kind(Kind::Link).size(Size::Bare).called(name).on_press(
+                cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(Pressed(target.clone()))),
+            )
+        };
+        let label = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                // A little wider than high.
+                div().w(px(14.4)).flex().justify_center().child(
+                    icon(icon::TRIANGLE_EXCLAMATION)
+                        .size(px(11.52))
+                        .text_color(colour(colours.danger_text)),
+                ),
+            )
+            .child(text(cx.t("chat.message.notSent")));
+        div()
+            .id("unsent")
+            .role(Role::Status)
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(10.))
+            .gap_y(px(4.))
+            .mt(px(2.))
+            .text_size(px(12.8))
+            .line_height(px(19.2))
+            .text_color(colour(colours.danger_text))
+            .child(label)
+            .child(does("retry", cx.t("chat.message.retry"), Target::Retry))
+            .child(does("discard", cx.t("common.delete"), Target::Discard))
     }
 
     /// What the one above leaves between itself and this.

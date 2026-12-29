@@ -12,7 +12,9 @@ use gpui::{
     App, AsyncApp, Context, Entity, EventEmitter, Render, Role, SharedString, Task, WeakEntity,
     Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Chat, Following, Message, PAGE, Page, Timeline, Trouble, changes};
+use voicaw_client::chat::{
+    Chat, Following, Id, Message, Outgoing, PAGE, Page, Timeline, Trouble, changes,
+};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 
@@ -36,7 +38,10 @@ const FINDS_WITHIN: Duration = Duration::from_secs(20);
 const OPENS: Duration = Duration::from_millis(50);
 
 pub enum Told {
-    Pressed(Target),
+    /// Of this message.
+    Pressed(Arc<Message>, Target),
+    /// Something couldn't be sent. It's kept at the end of the chat.
+    NotSent(Trouble),
     /// It's marked as read, so less is unread now.
     Read,
     /// A message somebody wanted to be brought to isn't there.
@@ -83,6 +88,9 @@ pub struct OpenChat {
     new_line: NewLine,
     /// Who came to the group and who left, and how much of its log that's from.
     changes: (usize, Vec<Arc<Message>>),
+    /// What couldn't be sent, under all of it.
+    unsent: Vec<Arc<Message>>,
+    _unsent: Task<()>,
     /// The newest one of somebody else's that was marked as read.
     read_to: Option<i64>,
     again: Option<Task<()>>,
@@ -108,6 +116,13 @@ impl OpenChat {
             show_kept(&this, cx).await;
             work(this, given, cx).await;
         });
+        let mut changes = chat.unsent_changes();
+        let unsent = cx.spawn(async move |this, cx| {
+            // Fails when the chat's been left.
+            while changes.changed().await.is_ok()
+                && this.update(cx, |this: &mut Self, cx| this.changed(cx)).is_ok()
+            {}
+        });
         let this = Self {
             chat,
             timeline: Timeline::default(),
@@ -123,6 +138,8 @@ impl OpenChat {
             finding: None,
             new_line: NewLine::default(),
             changes: (0, Vec::new()),
+            unsent: Vec::new(),
+            _unsent: unsent,
             read_to: None,
             again: None,
         };
@@ -148,6 +165,46 @@ impl OpenChat {
         self.from == From::Kept
     }
 
+    pub fn unsent(&self) -> &[Arc<Message>] {
+        &self.unsent
+    }
+
+    /// Shows it at once, on its way. `reply_to`: of what's here.
+    pub fn send(&mut self, text: &str, reply_to: Option<&Message>, cx: &mut Context<Self>) {
+        let stored = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
+        self.send_one(self.chat.outgoing(text, reply_to, stored), cx);
+    }
+
+    fn send_one(&mut self, (one, shown): (Outgoing, Message), cx: &mut Context<Self>) {
+        self.timeline.sending(shown);
+        self.changed(cx);
+        self.list.update(cx, |list, cx| list.to_end(cx));
+        let (chat, nonce) = (self.chat.clone(), one.nonce().clone());
+        // It goes on when the chat's left.
+        cx.spawn(async move |this, cx| {
+            let sent = chat.send_or_keep(one).await;
+            let _ = this.update(cx, |this, cx| {
+                match sent {
+                    Ok(message) => this.timeline.sent(&nonce, message),
+                    Err(trouble) => {
+                        this.timeline.not_sent(&nonce);
+                        cx.emit(Told::NotSent(trouble));
+                    }
+                }
+                this.changed(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn unsent_pressed(&mut self, message: &Message, is_retry: bool, cx: &mut Context<Self>) {
+        let Id::Unsent(nonce) = &message.id else { return };
+        // It may just have arrived after all.
+        if let Some(one) = self.chat.take_unsent(nonce).filter(|_| is_retry) {
+            self.send_one(one, cx);
+        }
+    }
+
     fn ask(&self) {
         self.give(Job::Newest);
     }
@@ -159,8 +216,12 @@ impl OpenChat {
 
     fn told_by_list(&mut self, _: Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
         match event {
-            Event::Pressed(Target::Answered(message)) => self.find(*message, cx),
-            Event::Pressed(target) => cx.emit(Told::Pressed(Target::clone(target))),
+            Event::Pressed(_, Target::Answered(message)) => self.find(*message, cx),
+            Event::Pressed(message, Target::Retry) => self.unsent_pressed(message, true, cx),
+            Event::Pressed(message, Target::Discard) => self.unsent_pressed(message, false, cx),
+            Event::Pressed(message, target) => {
+                cx.emit(Told::Pressed(message.clone(), target.clone()));
+            }
             // They come already.
             Event::NearsStart if self.finding.is_some() => {}
             Event::NearsStart => {
@@ -180,7 +241,10 @@ impl OpenChat {
         }
         let new_from = self.new_line.from;
         self.look_who_came();
-        self.list.update(cx, |list, cx| list.set(&self.timeline, &self.changes.1, new_from, cx));
+        self.unsent = self.chat.unsent(self.timeline.messages());
+        self.list.update(cx, |list, cx| {
+            list.set(&self.timeline, &self.unsent, &self.changes.1, new_from, cx);
+        });
         if self.from == From::Server {
             let snapshot = (self.timeline.messages().to_vec(), !self.timeline.has_more);
             // Its reader outlives this.
@@ -458,7 +522,10 @@ impl Render for OpenChat {
             self.failed(problem, window, cx).into_any_element()
         } else if self.from == From::Nowhere {
             div().into_any_element()
-        } else if self.timeline.messages().is_empty() && self.changes.1.is_empty() {
+        } else if self.timeline.messages().is_empty()
+            && self.changes.1.is_empty()
+            && self.unsent.is_empty()
+        {
             div()
                 .id("empty")
                 .role(Role::Paragraph)

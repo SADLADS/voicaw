@@ -13,6 +13,8 @@ pub enum Id {
     Stored(i64),
     /// It's on its way: by what the server will know its retries by.
     Sending(Arc<str>),
+    /// It couldn't be sent: by the same.
+    Unsent(Arc<str>),
     /// Somebody came or left, not a message: which in the group's log.
     Change(usize),
 }

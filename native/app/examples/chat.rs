@@ -7,7 +7,8 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, Bounds, Context, Entity, ImageSource, Render, Window, WindowOptions, div, prelude::*, px,
+    App, Bounds, Context, Entity, FocusHandle, ImageSource, KeyDownEvent, Render, Window,
+    WindowOptions, div, prelude::*, px,
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
@@ -46,12 +47,22 @@ impl Known for Someone {
     }
 }
 
-struct Shown(Entity<OpenChat>);
+/// With how many were written.
+struct Shown(Entity<OpenChat>, FocusHandle, usize);
 
 impl Render for Shown {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
+            .track_focus(&self.1)
+            // The next one is written.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "f2" {
+                    this.2 += 1;
+                    let text = format!("mine {}", this.2);
+                    this.0.update(cx, |chat, cx| chat.send(&text, None, cx));
+                }
+            }))
             .bg(colour(cx.colours().bg_subtle))
             .text_color(colour(cx.colours().fg))
             .font_family(FONT)
@@ -102,15 +113,18 @@ fn main() {
                 cx.subscribe(&chat, |_, told, _| match told {
                     Told::Read => println!("read"),
                     Told::NotFound => println!("not found"),
-                    Told::Pressed(_) => (),
+                    Told::NotSent(_) => println!("not sent"),
+                    Told::Pressed(..) => (),
                 })
                 .detach();
                 cx.observe(&chat, |chat, cx| {
                     let chat = chat.read(cx);
                     let texts = chat.timeline().messages().iter();
                     let texts: Vec<_> = texts.filter_map(|one| one.body.text()).collect();
+                    let unsent = chat.unsent().iter().filter_map(|one| one.body.text());
+                    let unsent: Vec<_> = unsent.collect();
                     let (kept, more) = (chat.is_kept(), chat.timeline().has_more);
-                    println!("shown {}", serde_json::json!([kept, more, texts]));
+                    println!("shown {}", serde_json::json!([kept, more, texts, unsent]));
                 })
                 .detach();
                 chat
@@ -130,7 +144,13 @@ fn main() {
                         }),
                         ..Default::default()
                     },
-                    |_, cx| cx.new(|_| Shown(shown)),
+                    |window, cx| {
+                        cx.new(|cx| {
+                            let focus = cx.focus_handle();
+                            focus.focus(window, cx);
+                            Shown(shown, focus, 0)
+                        })
+                    },
                 )
             });
             window.await.expect("a window");

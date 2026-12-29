@@ -35,7 +35,8 @@ const FIRST: u64 = 1 << 32;
 pub enum Event {
     /// Older ones are wanted soon. Told once, until it's given others.
     NearsStart,
-    Pressed(Target),
+    /// Of this message.
+    Pressed(Arc<Message>, Target),
 }
 
 /// What all of them are as high as they are by.
@@ -78,16 +79,19 @@ impl MessageList {
     }
 
     /// What the chat has now. What stays doesn't move.
-    /// `changes`: who came and went. `new_from`: what's new starts there.
+    /// `unsent`: what couldn't be sent, for its end. `changes`: who came and went. `new_from`: what's new starts there.
     pub fn set(
         &mut self,
         timeline: &Timeline,
+        unsent: &[Arc<Message>],
         changes: &[Arc<Message>],
         new_from: Option<i64>,
         cx: &mut Context<Self>,
     ) {
+        let mut all = with_changes(timeline.messages(), changes, timeline.has_more);
+        all.extend_from_slice(unsent);
         let new = rows(
-            &with_changes(timeline.messages(), changes, timeline.has_more),
+            &all,
             |message| timeline.is_misplaced(message),
             timeline.has_more,
             new_from,
@@ -182,8 +186,11 @@ impl MessageList {
         }
         let (row, known) = (self.rows[at].clone(), self.known.clone());
         let view = cx.new(|cx| MessageRow::new(row, known, cx));
-        cx.subscribe(&view, |_, _, Pressed(target), cx| cx.emit(Event::Pressed(target.clone())))
-            .detach();
+        cx.subscribe(&view, |_, view, Pressed(target), cx| {
+            let message = view.read(cx).message().clone();
+            cx.emit(Event::Pressed(message, target.clone()));
+        })
+        .detach();
         self.views[at] = Some(view.clone());
         self.number_view(at, cx);
         view

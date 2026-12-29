@@ -2452,13 +2452,15 @@ Verify: `npx vitest run src/services/draftStore.test.js`
 
 ### `services/unsentStore.js`
 
-**missing** · 43 lines · Messages that couldn't be sent, by chat id (ChatPane's 'chatId'): they stay at the end of their chat with Retry and Delete, also after going elsewhere in the app and back (see useUnsentMessages).
+**partial** · 43 lines · Messages that couldn't be sent, by chat id (ChatPane's 'chatId'): they stay at the end of their chat with Retry and Delete, also after going elsewhere in the app and back (see useUnsentMessages).
 
 Verify: no test of its own; through `src/services/logout.test.js`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
+Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`; not on a page yet.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The chat's unsent messages, oldest first (the same array until they change). | missing | line 13 |
+| The chat's unsent messages, oldest first (the same array until they change). | partial | line 13 |
 
 ### `services/forwardStore.js`
 
@@ -7322,7 +7324,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | Group DMs: sent before messages were signed (the sender can't be verified), or a signature that doesn't match the sender. | missing | line 730 |
 | DMs and groups: its header doesn't fit this row (delivered again, or moved). | missing | line 738 |
 | Without a header to carry it, "edited" goes after the text. | missing | line 790 |
-| Couldn't be sent (kept by ChatPane's useUnsentMessages until it's sent or deleted). | missing | line 808 |
+| Couldn't be sent (kept by ChatPane's useUnsentMessages until it's sent or deleted). | partial | line 808 |
 | A "poll ended" row (PollEndNotice) as a message you can react and reply to, as Discord's poll results: the hover menu (quick reactions, Add Reaction, Reply), the reactions under… | missing | line 840 |
 | How close to the top (in viewport heights) to start fetching older history, so it's usually in place before the user gets there. | missing | line 923 |
 | redraws when Settings → Date & time changes | missing | line 935 |
@@ -7887,19 +7889,21 @@ Verify: `npx vitest run src/hooks/useNewDivider.test.jsx`
 
 ### `hooks/useUnsentMessages.js`
 
-**missing** · 109 lines · Sending in a chat (ChatPane), keeping what couldn't be sent.
+**partial** · 109 lines · Sending in a chat (ChatPane), keeping what couldn't be sent.
 
 Needs: `services/unsentStore.js`
 
 Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
+Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`; not on a page yet.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Right after 'chatId' changes, 'messages' are still the last chat's until the chat hook replaces them: they don't count until then. | missing | line 26 |
-| Sends ({ text, replyTo, localAttachments, resolveText }, as sendMessage takes them). | missing | line 53 |
-| Ids only grow: anything saved after this was sent has a higher one. | missing | line 67 |
-| The text as sent: with its attachments' links once they're uploaded. | missing | line 69 |
-| Sends it again (throws if that fails too; it's kept again). | missing | line 77 |
+| Right after 'chatId' changes, 'messages' are still the last chat's until the chat hook replaces them: they don't count until then. | partial | line 26 |
+| Sends ({ text, replyTo, localAttachments, resolveText }, as sendMessage takes them). | partial | line 53 |
+| Ids only grow: anything saved after this was sent has a higher one. | partial | line 67 |
+| The text as sent: with its attachments' links once they're uploaded. | partial | line 69 |
+| Sends it again (throws if that fails too; it's kept again). | partial | line 77 |
 
 ### `services/pollService.js`
 
@@ -7943,7 +7947,7 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 | Emptied (or only whitespace left): the same as cancelling. | missing | line 348 |
 | Sends a poll, then tells the server when it closes (for its "poll ended" row). | missing | line 366 |
 | Also after a retry (it's kept if it can't be sent). | missing | line 371 |
-| A message that couldn't be sent (useUnsentMessages): Retry sends it again, Delete forgets it. | missing | line 384 |
+| A message that couldn't be sent (useUnsentMessages): Retry sends it again, Delete forgets it. | partial | line 384 |
 | The author ends their poll now: an edit that stamps the time (see pollMarkup's endPoll), so it's closed for everyone at once, then the server posts its "poll ended" row. | missing | line 396 |
 | The hover and right-click menus' delete: asks first (with the message shown), unless Shift is held. | missing | line 417 |
 | "Remove previews" on a guild message (useChannel), for its author or a moderator, while it has some: the server's, a bot's, or the app's own (YouTube players, invite cards). | missing | line 434 |
@@ -9594,7 +9598,7 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | Dm > fetches and displays decrypted messages for a valid conversation | missing | unit |
 | Dm > optimistically shows a pending message then marks it sent once the server responds | missing | unit |
 | Dm > keeps a message that could not be sent, also after leaving the chat, and retries it with the same nonce | missing | unit |
-| Dm > stops showing a message as unsent once it turns up after all (the answer was lost) | missing | unit |
+| Dm > stops showing a message as unsent once it turns up after all (the answer was lost) | partial | unit |
 | Dm > deletes a message that could not be sent without asking the server | missing | unit |
 | Dm > appends an incoming new\_dm websocket event for the active conversation | missing | unit |
 | Dm > saves an edit, encrypted | missing | unit |

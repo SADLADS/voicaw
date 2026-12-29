@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::slice::Iter;
 
 use gpui::{
-    AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight,
+    AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
     MouseMoveEvent, Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*,
     px,
 };
@@ -23,7 +23,7 @@ use voicaw_client::chat::Forward;
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read};
-use voicaw_client::theme::{Colour, RADIUS_LG, Theme};
+use voicaw_client::theme::{Colour, Colours, RADIUS_LG, Theme};
 
 use crate::clip::Clip;
 use crate::clock::when_changed;
@@ -83,6 +83,8 @@ struct Texts {
     said: Said,
     /// Nothing but emoji.
     is_large: bool,
+    /// It couldn't be sent.
+    is_failed: bool,
     /// Whether `@everyone` in it was told to them.
     tells_everyone: bool,
     /// The spoilers that were opened.
@@ -92,6 +94,13 @@ struct Texts {
     attached: HashMap<String, (Entity<Attached>, bool)>,
     /// The colour of code in a line.
     code: Colour,
+}
+
+impl Texts {
+    /// What isn't marked.
+    fn front(&self, colours: &Colours) -> Hsla {
+        colour(if self.is_failed { colours.danger_text } else { colours.fg })
+    }
 }
 
 /// A block, its lines ready to be drawn.
@@ -202,6 +211,7 @@ impl MessageText {
             unknown,
             said,
             is_large,
+            is_failed: false,
             tells_everyone,
             shown,
             over: None,
@@ -261,6 +271,14 @@ impl MessageText {
 
     pub fn is_opened(&self) -> bool {
         !self.texts.shown.is_empty()
+    }
+
+    /// Whether it's one that couldn't be sent.
+    pub fn set_failed(&mut self, is_failed: bool, cx: &mut Context<Self>) {
+        if self.texts.is_failed != is_failed {
+            self.texts.is_failed = is_failed;
+            self.changed(cx);
+        }
     }
 
     /// Whose it is, when it was sent, and what's said of it.

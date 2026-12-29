@@ -21,7 +21,7 @@ const pointer = [400, 122];
 process.env.NOW = `${Math.floor(Date.now() / 1000)}`;
 const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8')).map((of) => (of.ago ? { ...of, at: process.env.NOW - of.ago } : of));
 // Which messages, and where the new ones start: in the middle of a day, and where one does.
-const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null], ['attachments', null], ['voices', null], ['videos', null], ['gifs', null], ['gates', null]];
+const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['unsent', null], ['previews', null], ['held', null], ['attachments', null], ['voices', null], ['videos', null], ['gifs', null], ['gates', null]];
 if (process.env.SCENES) scenes.splice(0, scenes.length, ...scenes.filter(([name]) => process.env.SCENES.split(',').includes(name)));
 const lists = [];
 for (const [name, from] of scenes) lists.push(await todaysList(read({ held: 'previews', gates: 'gifs' }[name] ?? name), from, { youtubeEmbeds: false, linkPreviews: !['held', 'gates'].includes(name), gifs: name !== 'gates' }));

@@ -84,7 +84,7 @@ struct Shown {
 impl Shown {
     fn told(&mut self, list: &Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
         match event {
-            Event::Pressed(target) => println!("pressed {target:?}"),
+            Event::Pressed(_, target) => println!("pressed {target:?}"),
             Event::NearsStart => {
                 println!("asked");
                 let list = list.clone();
@@ -95,7 +95,7 @@ impl Shown {
                         let page = this.older.split_off(this.older.len().saturating_sub(PAGE));
                         let page = page.into_iter().map(Arc::unwrap_or_clone).collect();
                         this.timeline.older(page, !this.older.is_empty());
-                        list.update(cx, |list, cx| list.set(&this.timeline, &[], None, cx));
+                        list.update(cx, |list, cx| list.set(&this.timeline, &[], &[], None, cx));
                     });
                 })
                 .detach();
@@ -122,7 +122,7 @@ impl Shown {
             }
             _ => return,
         }
-        self.list.update(cx, |list, cx| list.set(&self.timeline, &[], None, cx));
+        self.list.update(cx, |list, cx| list.set(&self.timeline, &[], &[], None, cx));
     }
 }
 
@@ -180,8 +180,13 @@ fn message(id: usize, of: &Value) -> Message {
         })
     });
     let embeds: Vec<_> = embeds.collect();
+    let id = match of["status"].as_str() {
+        Some("pending") => json!({ "Sending": format!("n{id}") }),
+        Some("failed") => json!({ "Unsent": format!("n{id}") }),
+        _ => json!({ "Stored": id }),
+    };
     let message = json!({
-        "id": { "Stored": id }, "by": of["by"], "by_name": of["name"], "at": of["at"], "body": body,
+        "id": id, "by": of["by"], "by_name": of["name"], "at": of["at"], "body": body,
         "is_edited": is("edited"), "pin": is("pinned").then(|| json!({ "at": 1 })), "reactions": reacted,
         "embeds": embeds, "is_misplaced": is("misplaced"), "is_unsigned": is("unsigned"),
         "parent": of["parent"],
@@ -207,6 +212,7 @@ fn main() {
         () if is_given("voices") => include_str!("voices.json"),
         () if is_given("attachments") => include_str!("attachments.json"),
         () if is_given("gifs") || is_given("gates") => include_str!("gifs.json"),
+        () if is_given("unsent") => include_str!("unsent.json"),
         () if is_given("votes") => include_str!("votes.json"),
         () => include_str!("messages.json"),
     };
@@ -311,7 +317,7 @@ fn main() {
                 let mut timeline = Timeline::default();
                 let page = messages.split_off(messages.len().saturating_sub(PAGE));
                 timeline.older(page, !messages.is_empty());
-                list.update(cx, |list, cx| list.set(&timeline, &[], new_from, cx));
+                list.update(cx, |list, cx| list.set(&timeline, &[], &[], new_from, cx));
                 let focus = cx.focus_handle();
                 focus.focus(window, cx);
                 let older = messages.into_iter().map(Arc::new).collect();

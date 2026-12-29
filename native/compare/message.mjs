@@ -79,7 +79,7 @@ export function todaysList(messages, newFrom = null, privacy = {}) {
     mergeProfiles([{ id: 1, username: 'me', display_name: 'Me' }, { id: 7, username: 'ann', display_name: 'Ann Smith' }, { id: 42, username: 'émile' }, { id: 2, username: 'bob' }]);
     const list = messages.map((of, index) => ({
       id: index + 1, sender_id: of.by, sender_username: of.name, timestamp: of.at, plaintext: of.forged ? forged : of.text, edited: of.edited,
-      pinned_at: of.pinned ? 1 : null, unsigned: of.unsigned, unverified: of.forged, misplaced: of.misplaced,
+      status: of.status, pinned_at: of.pinned ? 1 : null, unsigned: of.unsigned, unverified: of.forged, misplaced: of.misplaced,
       link_embeds: of.embeds,
       reactions: (of.reactions ?? []).map(([user_id, emoji], n) => ({ id: n, user_id, emoji })),
       ...(of.call && { system: 'call', content: JSON.stringify(of.call), recipient_id: of.by === 1 ? 7 : 1 }),
@@ -95,7 +95,7 @@ export function todaysList(messages, newFrom = null, privacy = {}) {
     return ['cozy', 'compact'].map((display) => {
       setMessageDisplay(display);
       return html(h(ConfigContext.Provider, { value: { s3Endpoint: 'https://s3' } }, h(ReaderContext.Provider, { value: {} }, h(ImageViewerContext.Provider, { value: {} }, h(MessageList, {
-        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, onVote: nothing, onEndPoll: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
+        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, onRetrySend: nothing, onVote: nothing, onEndPoll: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
         reactionNames: { 1: 'Me', 2: 'bob', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
       })))));
     });

@@ -17,10 +17,12 @@ mod reactions;
 mod reader;
 mod rows;
 mod timeline;
+mod unsent;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use data_encoding::BASE64URL_NOPAD;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -38,10 +40,11 @@ pub use poll::{Added, Choice, Poll, Tally};
 pub use reactions::{Reacted, reacted};
 pub use rows::{Above, Display, Row, Step, rows, steps};
 pub use timeline::{Change, Timeline};
+pub use unsent::{Outgoing, Unsent};
 
 use crate::account::Session;
 use crate::device::{self, Device};
-use crate::encryption::{EncryptionKey, IdentityKey, PublicKeys, Refused};
+use crate::encryption::{EncryptionKey, IdentityKey, PublicKeys, Refused, random};
 use crate::i18n::Language;
 use crate::server::{Failure, Server};
 
@@ -164,6 +167,7 @@ struct Inner {
     search: Arc<Search>,
     /// Those that were opened, as they last were.
     groups: Mutex<HashMap<String, Arc<Group>>>,
+    unsent: Unsent,
 }
 
 impl Chats {
@@ -192,6 +196,7 @@ impl Chats {
             memory: group::Memory::open(device, place, me.id)?,
             me,
             groups: Mutex::default(),
+            unsent: Unsent::default(),
         })))
     }
 
@@ -260,6 +265,11 @@ impl Chats {
 }
 
 /// In seconds, as all times of messages.
+/// What the server knows one message by, however often it's sent.
+fn nonce() -> String {
+    BASE64URL_NOPAD.encode(&random::<16>())
+}
+
 fn now() -> i64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     since.unwrap_or_default().as_secs() as i64
