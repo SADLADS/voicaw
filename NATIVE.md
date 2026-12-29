@@ -243,8 +243,8 @@ only processes you started, by PID.
   - [x] Previews of links (`Embed`), with their pictures (`app/src/pictures`). Invites' and events' cards come with guilds (E3).
   - [x] Attachments: pictures and their spoilers, GIFs, books and PDFs with their fronts, other files, saving them.
   - [x] Voice messages: played in the message, with their waveform (`VoiceMessage.jsx`). Recording them is D4.
-  - [ ] Videos in a message (`VideoPlayer.jsx`): the poster, playing it there, and spoilers; the rest of its controls is E1.
-        Only a file so far. Also links' own videos (`Preview::Video`, a card's `video`).
+  - [x] Videos in a message (`VideoPlayer.jsx`): the poster, playing it there, and spoilers; the rest of its controls is E1.
+        Also links' own videos (`Preview::Video`, a card's `video`).
   - [ ] AVIF pictures, which the `image` crate only reads through a C library (`voicaw-decoder` could).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
@@ -269,9 +269,9 @@ only processes you started, by PID.
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
       `Target::Picture` opens the viewer, `Target::Document` its reader. `downloads.rs` saves; still to do there: saying that
       it's saved, with Open, Show in folder and Delete (`DownloadsPopup.jsx`), and the dialog's title, which GPUI writes in English.
-      Videos: `app/src/video.rs` shows the pictures and `Player` does the rest; still to do there: the controls
-      (`VideoControls.jsx`), the corner and window of its own, speed, the poster, saying what `failed` says, and
-      the download (`Reader`'s `download` must give up when the network does, not wait for ever).
+      Videos: `app/src/clip.rs` plays them in messages; still to do there: the controls (`VideoControls.jsx`: the bar, the
+      time, the volume that's kept, hiding them and the pointer), full screen (also by double click), and the corner and
+      window of its own. The sender's own, before it's sent, comes with sending (D4).
       PDFs: `app/src/pdf` shows and zooms the pages; still to do there: selecting, copying, finding and links
       over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
       all around it (bar, contents, password, the place it was left).
@@ -777,3 +777,10 @@ only processes you started, by PID.
   how twice as fast sounds is only known from its test (the pitch stays, nothing clicks). Different: a recording that
   doesn't say how long it is, in its file or its message, gets its length once it has played to its end (today's reads it
   through first; the app's own always say).
+- 2026-12-29: D3, videos (`clip.rs`). `attachment::Remote` reads a file from a server in parts, encrypted or not, and
+  fetches the next one ahead once it's really played, so a jump in the network isn't seen; it asks once more after a
+  second, and stops at once when nobody wants it any more. `VideoView` has a decoder only while it plays: one that another one
+  stops, or another site's that only shows how it begins, stays as a picture. It's not bound to a window any more, so it
+  plays on when that's closed to the tray. Words with room between their letters were too wide everywhere (each letter was
+  rounded up): `spaced.rs` draws them right. Different on purpose: "This video can't be played.", as there's no browser
+  here. `compare/clip.mjs` plays them from a store on this computer; another site's was tried once by hand.

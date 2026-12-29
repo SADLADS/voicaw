@@ -5,6 +5,7 @@
 mod address;
 mod older;
 mod reader;
+mod remote;
 mod sealing;
 mod shown;
 mod store;
@@ -21,6 +22,8 @@ use zeroize::Zeroizing;
 pub use address::Address;
 pub use older::Whole;
 pub use reader::{Fetch, Reader};
+pub(crate) use remote::Remote;
+pub use remote::{Stream, Want, Wanted, wanted};
 pub use sealing::Sealer;
 pub use shown::{Shown, shown};
 pub use store::{Failed, Progress, Store, Stored, safe_name};

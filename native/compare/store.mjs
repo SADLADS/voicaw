@@ -11,6 +11,12 @@ export async function startStore(held = () => null) {
     asked.push({ url, headers });
     const file = files.get(url);
     if (!file) return answer.writeHead(404).end();
+    const [, from, to] = headers.range?.match(/^bytes=(\d+)-(\d+)$/) ?? [];
+    if (from) {
+      const part = file.subarray(Number(from), Number(to) + 1);
+      await held(url);
+      return answer.writeHead(206, { 'Content-Length': part.length, 'Content-Range': `bytes ${from}-${Number(from) + part.length - 1}/${file.length}` }).end(part);
+    }
     answer.writeHead(200, { 'Content-Length': file.length });
     const waits = held(url);
     if (!waits) return answer.end(file);

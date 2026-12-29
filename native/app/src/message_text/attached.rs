@@ -12,6 +12,7 @@ use super::words::Target;
 use super::{MessageText, Pressed};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
+use crate::clip::Clip;
 use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Source};
@@ -29,6 +30,7 @@ pub(super) struct Attached {
     /// It, or the smaller one of what it is.
     picture: Option<Entity<PictureView>>,
     voice: Option<Entity<Voice>>,
+    video: Option<Entity<Clip>>,
     /// What's told of saving it.
     status: Option<Status>,
 }
@@ -88,12 +90,19 @@ impl Attached {
             Shown::Voice(it) => Some(cx.new(|_| Voice::new(it.clone(), name.clone()))),
             _ => None,
         };
-        Self { address: address.to_owned(), name, shown, picture, voice, status }
+        let video = match &shown {
+            Shown::Video(it) => Some(cx.new(|cx| Clip::stored(it.clone(), name.clone(), cx))),
+            _ => None,
+        };
+        Self { address: address.to_owned(), name, shown, picture, voice, video, status }
     }
 
     /// By itself on its row, however little it takes of it.
     pub fn is_alone(&self) -> bool {
-        matches!(self.shown, Shown::Picture(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_))
+        matches!(
+            self.shown,
+            Shown::Picture(_) | Shown::Video(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_)
+        )
     }
 
     pub fn is_waiting(&self) -> bool {
@@ -111,7 +120,7 @@ impl Attached {
             Some(Status::Failed) => cx.t("media.attachment.downloadFailed"),
             _ if has_failed => cx.t("media.attachment.downloadFailed"),
             _ => {
-                let size = it.size.map(|size| in_words(size, cx)).unwrap_or_default();
+                let size = it.size.map(|size| downloads::in_words(size, cx)).unwrap_or_default();
                 match it.pages.filter(|_| matches!(self.shown, Shown::Pdf(_))) {
                     Some(pages) => {
                         cx.t_count("media.pdf.pagesAndSize", pages.into(), &[("size", &size)])
@@ -286,33 +295,13 @@ fn sealed(shown: &Shown) -> Option<&Arc<Address>> {
     }
 }
 
-/// How large a file is (`formatBytes.js`).
-fn in_words(bytes: u64, cx: &gpui::App) -> SharedString {
-    if bytes < 1024 {
-        return cx.t_with("media.size.bytes", &[("size", &bytes.to_string())]);
-    }
-    let units = [
-        "media.size.kilobytes",
-        "media.size.megabytes",
-        "media.size.gigabytes",
-        "media.size.terabytes",
-    ];
-    let (mut value, mut unit) = (bytes as f64 / 1024., 0);
-    while value >= 1024. && unit < units.len() - 1 {
-        value /= 1024.;
-        unit += 1;
-    }
-    let digits = usize::from(value < 10.);
-    // As JavaScript rounds: what's in the middle goes up.
-    let scale = if digits == 1 { 10. } else { 1. };
-    let size = format!("{:.digits$}", (value * scale).round() / scale);
-    cx.t_with(units[unit], &[("size", &size)])
-}
-
 impl Render for Attached {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(voice) = &self.voice {
             return voice.clone().into_any_element();
+        }
+        if let Some(video) = &self.video {
+            return video.clone().into_any_element();
         }
         let has_failed = self.picture.as_ref().is_some_and(|it| it.read(cx).has_failed());
         match (&self.shown, &self.picture) {
@@ -324,7 +313,6 @@ impl Render for Attached {
             (Shown::Picture(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_), Some(picture)) => {
                 picture.clone().into_any_element()
             }
-            // Videos are only files so far.
             (shown, _) => match sealed(shown).cloned() {
                 Some(it) => self.file(&it, false, window, cx),
                 None => self.missing(cx),

@@ -5938,7 +5938,7 @@ Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on 
 
 ### `components/VideoPlayer.jsx`
 
-**missing** · 487 lines · Where the player is: its chat and message (from the page around it: the chat's 'data-chat-id' / 'data-chat-name', the row's 'data-msg-id') and the page's address in the app ('location': the router's, null outside one), for the corner's Go to message.
+**partial** · 487 lines · Where the player is: its chat and message (from the page around it: the chat's 'data-chat-id' / 'data-chat-name', the row's 'data-msg-id') and the page's address in the app ('location': the router's, null outside one), for the corner's Go to message.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/videoPlayer.js`, `services/floatingVideo.js`, `utils/mediaBox.js`, `components/Icon.jsx`, `services/attachmentCache.js`, `utils/formatBytes.js`, `components/VideoControls.jsx`, `hooks/useMediaState.js`, `utils/pipPrefs.js`, `services/videoWindow.js`
 
@@ -5946,16 +5946,16 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| keydown, pointerdown, pointermove, pointerleave | span `.video-player` | 395 | missing | video.mjs |
-| click, doubleclick | span `.video-surface` | 420 | missing | video.mjs |
-| click | button “Play {{name}}” | 424 | missing | by hand |
-| click | button “Retry” | 450 | missing | by hand |
+| keydown, pointerdown, pointermove, pointerleave | span `.video-player` | 395 | partial | space, k and arrows: `compare/clip.mjs` |
+| click, doubleclick | span `.video-surface` | 420 | partial | click: `compare/clip.mjs` |
+| click | button “Play {{name}}” | 424 | done | `compare/clip.mjs` |
+| click | button “Retry” | 450 | done | `compare/clip.mjs` |
 | click | button “Bring back” | 464 | missing | by hand |
 | listens | `fullscreenchange` on document |  | missing | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A video in a message, Discord style: the poster (or first frame) with a play button and its length, and, once played, our own controls (seek bar showing what's loaded, time,… | missing | line 49 |
+| A video in a message, Discord style: the poster (or first frame) with a play button and its length, and, once played, our own controls (seek bar showing what's loaded, time,… | partial | line 49 |
 | The router's location (none in a test without one): read while this page is the one shown. | missing | line 69 |
 | Its video is elsewhere: the element it holds, or, newly shown (back in its chat), the one with its file (it hasn't taken that back yet, and its own new element mustn't take the… | missing | line 91 |
 | Lets the playing video go on in the corner (or a window). | missing | line 121 |
@@ -5970,11 +5970,11 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 | This player's own part in the element's events (while it's here, not elsewhere). | missing | line 247 |
 | Android's WebView gives a video without a poster its own (grey, with a play sign) and keeps it up, like any poster, until the video plays or seeks: a seek to the first instant… | missing | line 257 |
 | iPhones only put the video element itself full screen (with the system's controls). | n/a (phone) | |
-| It fails: a decrypted copy that can't be read is downloaded again, one played from its address loaded once more after a second, both from the point it had got to and playing only if it was. Once by itself, then only by Retry. | missing | `Attachment.test.jsx`, `VideoPlayer.test.jsx`, videoerrors.mjs |
-| "This video can't play…" only when its data can be had (`utils/mediaReachable.js`), else "Couldn't load this video" with Retry. The native decoder knows which it was: no second request needed. | missing | videoerrors.mjs |
+| It fails: a decrypted copy that can't be read is downloaded again, one played from its address loaded once more after a second, both from the point it had got to and playing only if it was. Once by itself, then only by Retry. | done | `compare/clip.mjs`; `attachment/remote.rs` tests |
+| "This video can't play…" only when its data can be had (`utils/mediaReachable.js`), else "Couldn't load this video" with Retry. The native decoder knows which it was: no second request needed. | done | `decoder/tests/player.rs` |
 | A decrypted copy that's stuck waiting for 3 s is checked too. | missing | videoerrors.mjs |
 | Its decrypted file isn't let go of while its chat is open. | missing | videoerrors.mjs |
-| Clicking the picture plays or pauses. On a touch screen, a tap while the controls are hidden only shows them. | missing | line 379 |
+| Clicking the picture plays or pauses. On a touch screen, a tap while the controls are hidden only shows them. | done | `compare/clip.mjs` |
 
 ### `components/VoiceMessage.jsx`
 
@@ -6082,8 +6082,8 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | Which reader a file opens in, if any: 'epub', 'pdf' or null. | partial | line 116 |
 | An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | partial | line 130 |
 | An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | partial | line 162 |
-| A video (VideoPlayer), likewise; covered, it's its poster (blurred), without controls. | missing | line 180 |
-| An encrypted video: nothing but its poster is downloaded until it's played. | missing | line 248 |
+| A video (VideoPlayer), likewise; covered, it's its poster (blurred), without controls. | done | line 180 |
+| An encrypted video: nothing but its poster is downloaded until it's played. | done | line 248 |
 | Streaming failed (not the video itself): download it whole instead. | missing | line 277 |
 | The player lets go of a streaming URL once nothing plays it (it may play on in the corner after this message has gone). | missing | line 288 |
 | A voice message (services/voiceMessage.js): downloaded and decrypted whole when it's first played (a minute is about 360 KB). | done | line 304 |

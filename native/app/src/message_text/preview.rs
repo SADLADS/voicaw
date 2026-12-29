@@ -16,6 +16,7 @@ use super::words::{Row, Target, Words};
 use super::{Made, MessageText, Pressed, Texts};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
+use crate::clip::Clip;
 use crate::look::Looks;
 use crate::pictures::{Chosen, Picture, PictureView, Shape};
 use crate::rich_text::Look;
@@ -30,13 +31,15 @@ pub(super) enum Shown {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Picture,
+    Video,
     YouTube,
 }
 
 pub(super) struct Card {
     embed: Embed,
     link: Arc<Link>,
-    picture: Option<Entity<PictureView>>,
+    /// Or a video.
+    picture: Option<AnyView>,
     thumbnail: Option<Entity<PictureView>>,
 }
 
@@ -64,7 +67,7 @@ impl Shown {
             Self::Card(card) => Ready::Card {
                 words: card.words(texts, colours),
                 bar: card.embed.colour.map(|it| Colour(it << 8 | 0xff)),
-                picture: card.picture.clone().map(Into::into),
+                picture: card.picture.clone(),
                 thumbnail: card.thumbnail.clone().map(Into::into),
             },
         }
@@ -123,6 +126,17 @@ impl MessageText {
             pictures.push(view.clone());
             view
         };
+        let videos_before = std::mem::take(&mut self.videos);
+        let mut videos = Vec::new();
+        let mut video =
+            |file: Media, link: &str, poster: Option<String>, cx: &mut Context<Self>| {
+                let is_it = |one: &&Entity<Clip>| one.read(cx).is_of_site(&file.url);
+                let view = videos_before.iter().find(is_it).cloned();
+                let view =
+                    view.unwrap_or_else(|| cx.new(|cx| Clip::of_site(file, link, poster, cx)));
+                videos.push(view.clone());
+                view
+            };
         let mut shown = Vec::with_capacity(previews.len());
         for preview in previews {
             shown.push(match preview {
@@ -131,7 +145,15 @@ impl MessageText {
                     let mut part = |file: Option<Media>, shape, cx: &mut _| {
                         file.map(|file| picture(file, &link.address, shape, cx))
                     };
+                    // A video has the picture as its poster.
+                    let film = embed.video.take().map(|mut file| {
+                        let image = embed.image.take();
+                        file.width = file.width.or(image.as_ref().and_then(|it| it.width));
+                        file.height = file.height.or(image.as_ref().and_then(|it| it.height));
+                        AnyView::from(video(file, &link.address, image.map(|it| it.url), cx))
+                    });
                     let wide = part(embed.image.take(), Shape::Wide, cx);
+                    let wide = film.or(wide.map(Into::into));
                     let small = part(embed.thumbnail.take(), Shape::Small, cx);
                     Shown::Card(Box::new(Card { embed, link, picture: wide, thumbnail: small }))
                 }
@@ -153,11 +175,14 @@ impl MessageText {
                     .detach();
                     Shown::Alone(view.into(), Kind::YouTube)
                 }
-                // Not made yet (E1, E3).
-                Preview::Video { .. } | Preview::Invite(_) | Preview::Event { .. } => continue,
+                Preview::Video { link, file } => {
+                    Shown::Alone(video(file, &link, None, cx).into(), Kind::Video)
+                }
+                // Not made yet (E3).
+                Preview::Invite(_) | Preview::Event { .. } => continue,
             });
         }
-        (self.previews, self.pictures) = (shown, pictures);
+        (self.previews, self.pictures, self.videos) = (shown, pictures, videos);
         self.changed(cx);
     }
 

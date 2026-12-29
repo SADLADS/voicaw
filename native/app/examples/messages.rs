@@ -1,5 +1,5 @@
 //! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
-//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [attachments] [voices] [gifs] [gates]
+//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [attachments] [voices] [videos] [gifs] [gates]
 //! [youtube] [bare] [new=an id]
 
 // What messages.mjs reads.
@@ -176,7 +176,7 @@ fn message(id: usize, of: &Value) -> Message {
         json!({
             "kind": kind, "url": one["url"], "title": one["title"], "description": one["description"],
             "colour": one["color"], "site": one["provider"]["name"], "image": one["image"],
-            "thumbnail": one["thumbnail"], "video": null,
+            "thumbnail": one["thumbnail"], "video": one["video"],
         })
     });
     let embeds: Vec<_> = embeds.collect();
@@ -203,6 +203,7 @@ fn main() {
         () if is_given("polls") => include_str!("polls.json"),
         () if is_given("previews") || is_given("held") => include_str!("previews.json"),
         () if is_given("moving") => include_str!("moving.json"),
+        () if is_given("videos") => include_str!("videos.json"),
         () if is_given("voices") => include_str!("voices.json"),
         () if is_given("attachments") => include_str!("attachments.json"),
         () if is_given("gifs") || is_given("gates") => include_str!("gifs.json"),

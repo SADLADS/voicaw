@@ -4,9 +4,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{App, AsyncApp, Global};
+use gpui::{App, AsyncApp, Global, SharedString};
 use tokio::sync::watch;
 use voicaw_client::attachment::{Address, Failed, Store, safe_name};
+
+use crate::look::Looks;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Status {
@@ -73,4 +75,27 @@ async fn fetch(of: Arc<Address>, to: PathBuf, cx: &mut AsyncApp) -> Result<(), F
         set(&of.url, Some(Status::Coming(now)), cx);
     }
     saving.await
+}
+
+/// How large a file is (`formatBytes.js`).
+pub fn in_words(bytes: u64, cx: &App) -> SharedString {
+    if bytes < 1024 {
+        return cx.t_with("media.size.bytes", &[("size", &bytes.to_string())]);
+    }
+    let units = [
+        "media.size.kilobytes",
+        "media.size.megabytes",
+        "media.size.gigabytes",
+        "media.size.terabytes",
+    ];
+    let (mut value, mut unit) = (bytes as f64 / 1024., 0);
+    while value >= 1024. && unit < units.len() - 1 {
+        value /= 1024.;
+        unit += 1;
+    }
+    let digits = usize::from(value < 10.);
+    // As JavaScript rounds: what's in the middle goes up.
+    let scale = if digits == 1 { 10. } else { 1. };
+    let size = format!("{:.digits$}", (value * scale).round() / scale);
+    cx.t_with(units[unit], &[("size", &size)])
 }

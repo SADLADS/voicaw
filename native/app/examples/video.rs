@@ -7,6 +7,7 @@
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 use std::time::Duration;
 use std::{env, thread};
 
@@ -17,11 +18,10 @@ use gpui::{
 use voicaw_app::{
     named::Named,
     ui::colour,
-    video::{VideoView, decoder, speakers},
+    video::{Opens, VideoView, decoder},
 };
-use voicaw_client::attachment::{Opener, Reader};
+use voicaw_client::attachment::{Opener, Reader, Stream};
 use voicaw_client::theme::Theme;
-use voicaw_sound::{Playing, Sound};
 use voicaw_video::Video;
 
 struct Page {
@@ -32,20 +32,24 @@ struct Page {
 
 impl Page {
     fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let video = self.video.read(cx);
-        let (player, status) = (video.player(), video.status());
-        match event.keystroke.key.as_str() {
-            "space" if status.playing => player.pause(),
-            "space" => player.play(),
-            "left" => player.seek(status.at.saturating_sub(Duration::from_millis(500))),
-            "right" => player.seek(status.at + Duration::from_millis(500)),
-            "home" => player.seek(Duration::ZERO),
+        let status = self.video.read(cx).status();
+        let to = match event.keystroke.key.as_str() {
+            "space" => {
+                return self.video.update(cx, |video, cx| match status.playing {
+                    true => video.pause(cx),
+                    false => video.play(cx),
+                });
+            }
+            "left" => status.at.saturating_sub(Duration::from_millis(500)),
+            "right" => status.at + Duration::from_millis(500),
+            "home" => Duration::ZERO,
             "f" => {
                 self.big = !self.big;
-                cx.notify();
+                return cx.notify();
             }
-            _ => println!("{status:?}"),
-        }
+            _ => return println!("{status:?}"),
+        };
+        self.video.update(cx, |video, cx| video.seek(to, cx));
     }
 }
 
@@ -61,13 +65,10 @@ impl Render for Page {
     }
 }
 
-trait Source: Read + Seek + Send {}
-impl<S: Read + Seek + Send> Source for S {}
-
 fn main() {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let slow = env::var("VOICAW_SLOW").ok().and_then(|slow| slow.parse().ok()).unwrap_or(0);
-    let source = move || -> io::Result<Box<dyn Source>> {
+    let source = move || -> io::Result<Box<dyn Stream>> {
         let mut file = File::open(&arguments[0])?;
         let [_, key, nonce, size] = &arguments[..] else { return Ok(Box::new(file)) };
         let size = size.parse().map_err(io::Error::other)?;
@@ -95,12 +96,13 @@ fn main() {
             let decoder = decoder().expect("where this is");
             let name = decoder.file_name().expect("its name");
             let decoder = decoder.parent().expect("its folder").with_file_name(name);
-            let open = move |card| {
+            let opens: Opens = Arc::new(move |card, _| {
                 let source = source().map_err(voicaw_video::Error::File)?;
                 Video::open(&decoder, source, card)
-            };
-            let speakers = speakers(Sound::default(), None, Playing::default());
-            let video = cx.new(|cx| VideoView::new(open, speakers, window, cx).expect("a thread"));
+            });
+            let video = cx.new(|cx| VideoView::new(opens, cx));
+            // Paused at its beginning.
+            video.update(cx, |video, cx| video.seek(Duration::ZERO, cx));
             cx.new(|_| Page { video, big: false, focus })
         })
         .detach_and_log_err(cx);

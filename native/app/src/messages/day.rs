@@ -12,7 +12,8 @@ use voicaw_client::theme::Theme;
 use crate::assets::icon;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::ui::{colour, spaced, text};
+use crate::spaced::spaced;
+use crate::ui::{colour, text};
 
 pub const LINE_ABOVE: Pixels = px(16.);
 pub const LINE_BELOW: f32 = 8.;
@@ -112,7 +113,7 @@ fn new_sign(cx: &App) -> Div {
             .line_height(px(20.))
             .text_color(gpui::white())
             .child(canvas(|_, _, _| (), gift_tag(colour(colours.bg_subtle))).absolute().inset_0())
-            .child(spaced(&says, px(0.4))),
+            .child(spaced(says.clone(), px(0.4))),
         Theme::Halloween => sign
             .ml(px(8.))
             .px(px(7.))
@@ -120,7 +121,7 @@ fn new_sign(cx: &App) -> Div {
             .rounded(px(4.))
             .text_color(colour(colours.bg_rail))
             .bg(colour(colours.unread))
-            .child(spaced(&says, px(0.6))),
+            .child(spaced(says.clone(), px(0.6))),
         _ => {
             let behind = colour(colours.danger);
             let shape = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {

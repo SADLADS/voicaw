@@ -2,7 +2,7 @@
 //! memory whole when it's saved (`attachmentCache.js`, `attachmentSave.js`).
 
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -11,8 +11,8 @@ use reqwest::{Client, redirect};
 use tokio::sync::{Semaphore, mpsc, watch};
 use url::Url;
 
-use super::{Address, Error, Opener, Whole};
-use crate::server::{is_safe, network};
+use super::{Address, Error, Opener, Reader, Remote, Stream, Want, Whole};
+use crate::server::{Stops, is_safe, network};
 
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(30);
@@ -73,6 +73,24 @@ impl Store {
         self.read(stored, Vec::new(), None).await
     }
 
+    /// To be read while it comes, for a player. It waits, so not on the window's thread.
+    pub fn stream(&self, of: &Arc<Address>, want: &Want) -> Result<Box<dyn Stream>, Failed> {
+        let (Some(nonce), Some(size)) = (&of.nonce, of.size) else {
+            // The older kind can only be opened whole.
+            let whole =
+                want.clone().wait(self.clone().whole_of(of.clone())).ok_or(Failed::Network)??;
+            return Ok(Box::new(Cursor::new(whole)));
+        };
+        let opener = Opener::new(&of.key, nonce, size).map_err(|_| Failed::Damaged)?;
+        let url =
+            Url::parse(&of.url).ok().filter(|url| is_safe(url, "http")).ok_or(Failed::Network)?;
+        Ok(Box::new(Reader::new(opener, Remote::new(self.client.clone(), url, want))))
+    }
+
+    async fn whole_of(self, of: Arc<Address>) -> Result<Vec<u8>, Failed> {
+        self.whole(Stored::File(of)).await
+    }
+
     /// Decrypted into a file: only once it's all there and right is it called that.
     pub async fn save(&self, of: Arc<Address>, to: PathBuf, told: Progress) -> Result<(), Failed> {
         let part = Part::new(&to).map_err(|_| Failed::Disk)?;
@@ -124,14 +142,6 @@ impl Store {
             (Ok(()), opened) => opened,
             (Err(failed), _) => Err(failed),
         }
-    }
-}
-
-struct Stops<T>(tokio::task::JoinHandle<T>);
-
-impl<T> Drop for Stops<T> {
-    fn drop(&mut self) {
-        self.0.abort();
     }
 }
 

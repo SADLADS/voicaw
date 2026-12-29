@@ -37,6 +37,15 @@ const NAME: &str = concat!("VoicawDesktop/", env!("CARGO_PKG_VERSION"), " (Windo
 const NAME: &str = concat!("VoicawDesktop/", env!("CARGO_PKG_VERSION"), " (Linux)");
 const RENEWED: &str = "x-voicaw-token";
 
+/// Work on the network, for as long as somebody has this.
+pub(crate) struct Stops<T>(pub tokio::task::JoinHandle<T>);
+
+impl<T> Drop for Stops<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// Where requests run: one thread is plenty for waiting. What's heavy goes to [`heavy`].
 pub(crate) fn network() -> &'static Runtime {
     static NETWORK: LazyLock<Runtime> = LazyLock::new(|| {

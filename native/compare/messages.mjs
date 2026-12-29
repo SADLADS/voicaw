@@ -12,7 +12,7 @@ import { BARS, sideBySide, startNative, until } from './drive.mjs';
 import { page as html, todaysList } from './message.mjs';
 
 // Those with pictures are higher.
-const sizes = (scene) => ({ width: 620, height: scene === 'attachments' ? 1900 : ['previews', 'held', 'gifs', 'gates'].includes(scene) ? 1380 : 900 });
+const sizes = (scene) => ({ width: 620, height: ['attachments', 'videos'].includes(scene) ? 1900 : ['previews', 'held', 'gifs', 'gates'].includes(scene) ? 1380 : 900 });
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -21,7 +21,7 @@ const pointer = [400, 122];
 process.env.NOW = `${Math.floor(Date.now() / 1000)}`;
 const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8')).map((of) => (of.ago ? { ...of, at: process.env.NOW - of.ago } : of));
 // Which messages, and where the new ones start: in the middle of a day, and where one does.
-const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null], ['attachments', null], ['voices', null], ['gifs', null], ['gates', null]];
+const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null], ['attachments', null], ['voices', null], ['videos', null], ['gifs', null], ['gates', null]];
 if (process.env.SCENES) scenes.splice(0, scenes.length, ...scenes.filter(([name]) => process.env.SCENES.split(',').includes(name)));
 const lists = [];
 for (const [name, from] of scenes) lists.push(await todaysList(read({ held: 'previews', gates: 'gifs' }[name] ?? name), from, { youtubeEmbeds: false, linkPreviews: !['held', 'gates'].includes(name), gifs: name !== 'gates' }));
@@ -108,7 +108,7 @@ try {
     }
     // The same of cards; what a video's box says isn't text in ours, and where empty lines are differs.
     // Of a file only its name's copied, in its line; today's has it, its size and its buttons on lines of their own.
-    if (['attachments', 'voices', 'gifs', 'gates'].includes(scene)) {
+    if (['attachments', 'voices', 'videos', 'gifs', 'gates'].includes(scene)) {
       copied.ours = copied.ours.replaceAll('\n', '');
       copied.todays = copied.todays.split('\n').filter((line) => !/^((\d+ pages? · )?[\d.]+ [KM]?B|Read|Open|Spoiler|Show|GIF from KLIPY|Picture from .*)$/i.test(line.trim())).join('');
     } else if (['previews', 'held'].includes(scene)) {

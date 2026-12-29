@@ -1,4 +1,4 @@
-//! Reading an encrypted file while it downloads: what's asked for, and little more.
+//! Reading a file while it downloads, encrypted or not: what's asked for, and little more.
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::RangeInclusive;
@@ -9,6 +9,9 @@ use super::{Error, Opener, PIECE};
 pub trait Fetch {
     /// Exactly these bytes of it. It waits for them, so not on the window's thread.
     fn fetch(&mut self, bytes: RangeInclusive<u64>) -> io::Result<Vec<u8>>;
+
+    /// These are likely next: it can begin with them, but doesn't wait.
+    fn soon(&mut self, _: RangeInclusive<u64>) {}
 }
 
 impl<F: FnMut(RangeInclusive<u64>) -> io::Result<Vec<u8>>> Fetch for F {
@@ -24,10 +27,55 @@ const MOST: u64 = 8;
 /// Pieces kept, 6 MiB: players go back a little, and to the start after the index at the end.
 pub(super) const KEPT: usize = 24;
 
+enum Sort {
+    Sealed(Box<Opener>),
+    /// So many bytes.
+    Plain(u64),
+}
+
+impl Sort {
+    fn size(&self) -> u64 {
+        match self {
+            Self::Sealed(opener) => opener.size(),
+            Self::Plain(size) => *size,
+        }
+    }
+
+    fn pieces(&self) -> u64 {
+        match self {
+            Self::Sealed(opener) => opener.pieces(),
+            Self::Plain(size) => size.div_ceil(PIECE),
+        }
+    }
+
+    fn stored(&self, pieces: &RangeInclusive<u64>) -> RangeInclusive<u64> {
+        match self {
+            Self::Sealed(opener) => opener.stored(pieces),
+            Self::Plain(size) => {
+                pieces.start() * PIECE..=((pieces.end() + 1) * PIECE).min(*size) - 1
+            }
+        }
+    }
+
+    fn stored_length(&self, piece: u64) -> u64 {
+        match self {
+            Self::Sealed(opener) => opener.stored_length(piece),
+            Self::Plain(size) => (size - piece * PIECE).min(PIECE),
+        }
+    }
+
+    fn open(&self, piece: u64, stored: &mut Vec<u8>) -> Result<(), Error> {
+        match self {
+            Self::Sealed(opener) => opener.open(piece, stored),
+            Self::Plain(_) => Ok(()),
+        }
+    }
+}
+
 /// The file as if it were all here. An error of kind `InvalidData` holding an [`Error`] means the file's
 /// damaged; any other is `Fetch`'s own, and reading can be tried again.
 pub struct Reader<F> {
-    opener: Opener,
+    sort: Sort,
     fetch: F,
     at: u64,
     /// The latest used last.
@@ -39,11 +87,27 @@ pub struct Reader<F> {
 
 impl<F: Fetch> Reader<F> {
     pub fn new(opener: Opener, fetch: F) -> Self {
-        Self { opener, fetch, at: 0, kept: Vec::with_capacity(KEPT), batch: FIRST, expected: 0 }
+        Self::of(Sort::Sealed(Box::new(opener)), fetch)
+    }
+
+    /// One that isn't encrypted. `first`: how it begins, which is here already.
+    pub fn plain(size: u64, first: &[u8], fetch: F) -> Self {
+        let mut this = Self::of(Sort::Plain(size), fetch);
+        for (piece, bytes) in (0..).zip(first.chunks(PIECE as usize)) {
+            if bytes.len() as u64 == this.sort.stored_length(piece) {
+                this.kept.push((piece, bytes.to_vec()));
+                this.expected = piece + 1;
+            }
+        }
+        this
+    }
+
+    fn of(sort: Sort, fetch: F) -> Self {
+        Self { sort, fetch, at: 0, kept: Vec::with_capacity(KEPT), batch: FIRST, expected: 0 }
     }
 
     pub fn size(&self) -> u64 {
-        self.opener.size()
+        self.sort.size()
     }
 
     /// Where in `kept` it is.
@@ -53,12 +117,12 @@ impl<F: Fetch> Reader<F> {
 
     /// Downloads this piece and some after it, up to one that's already here. Where in `kept` it is then.
     fn load(&mut self, piece: u64) -> io::Result<usize> {
-        if piece != self.expected {
+        let goes_on = piece == self.expected && piece > 0;
+        if !goes_on {
             self.batch = FIRST;
         }
-        let end = (piece + self.batch).min(self.opener.pieces());
-        let end = (piece + 1..end).find(|next| self.place(*next).is_some()).unwrap_or(end);
-        let range = self.opener.stored(&(piece..=end - 1));
+        let end = self.end_from(piece);
+        let range = self.sort.stored(&(piece..=end - 1));
         let wanted = range.end() - range.start() + 1;
         let mut stored = self.fetch.fetch(range)?;
         let damaged = |error| io::Error::new(io::ErrorKind::InvalidData, error);
@@ -68,9 +132,9 @@ impl<F: Fetch> Reader<F> {
         // All of them checked before any is kept, taken from the end so that none is moved twice.
         let mut opened = Vec::with_capacity((end - piece) as usize);
         for piece in (piece..end).rev() {
-            let length = self.opener.stored_length(piece) as usize;
+            let length = self.sort.stored_length(piece) as usize;
             let mut bytes = stored.split_off(stored.len() - length);
-            self.opener.open(piece, &mut bytes).map_err(damaged)?;
+            self.sort.open(piece, &mut bytes).map_err(damaged)?;
             opened.push((piece, bytes));
         }
         self.kept.drain(..(self.kept.len() + opened.len()).saturating_sub(KEPT));
@@ -78,7 +142,18 @@ impl<F: Fetch> Reader<F> {
         self.kept.extend(opened.into_iter().rev());
         self.batch = (self.batch * 2).min(MOST);
         self.expected = end;
+        // Played, not looked at here and there.
+        if goes_on && end < self.sort.pieces() && self.place(end).is_none() {
+            let next = self.sort.stored(&(end..=self.end_from(end) - 1));
+            self.fetch.soon(next);
+        }
         Ok(place)
+    }
+
+    /// Where the pieces end that are asked for together with this one.
+    fn end_from(&self, piece: u64) -> u64 {
+        let end = (piece + self.batch).min(self.sort.pieces());
+        (piece + 1..end).find(|next| self.place(*next).is_some()).unwrap_or(end)
     }
 }
 
@@ -106,7 +181,7 @@ impl<F> Seek for Reader<F> {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let to = match to {
             SeekFrom::Start(to) => Some(to),
-            SeekFrom::End(by) => self.opener.size().checked_add_signed(by),
+            SeekFrom::End(by) => self.sort.size().checked_add_signed(by),
             SeekFrom::Current(by) => self.at.checked_add_signed(by),
         };
         self.at = to.ok_or(io::ErrorKind::InvalidInput)?;

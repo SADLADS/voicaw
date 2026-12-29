@@ -440,7 +440,7 @@ fn drags(this: &Entity<Voice>, focus: &FocusHandle, wave: Hitbox, window: &mut W
 }
 
 /// Digits of one width, so that nothing moves as it counts.
-fn tabular() -> FontFeatures {
+pub fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 

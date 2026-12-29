@@ -1,6 +1,7 @@
-//! Pictures from other sites, which links in messages lead to. Anybody can have written those, so nothing but the public
-//! internet is ever asked (`electron/safeFetch.js`), and no site is told more than that somebody wants the picture.
+//! Pictures and videos from other sites, which links in messages lead to. Anybody can have written those, so nothing but the public
+//! internet is ever asked (`electron/safeFetch.js`), and no site is told more than that somebody wants it.
 
+use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,7 +12,8 @@ use reqwest::{Client, redirect};
 use tokio::sync::Semaphore;
 use url::{Host, Url};
 
-use crate::server::network;
+use crate::attachment::{Remote, Stream, Want};
+use crate::server::{Stops, network};
 
 const CONNECT: Duration = Duration::from_secs(10);
 /// How long it may stop for.
@@ -136,16 +138,25 @@ impl Outside {
         Some(Self { client: client.build().ok()?, places, is_open })
     }
 
-    /// The file at an address, if there's one that isn't too long. It stops when nobody waits any more.
-    pub async fn picture(&self, address: &str) -> Option<Vec<u8>> {
+    /// A video or sound there, to be read while it comes. It waits, so not on the window's thread.
+    pub fn stream(&self, address: &str, want: &Want) -> io::Result<Box<dyn Stream>> {
+        let url = self.url(address).ok_or(io::ErrorKind::InvalidInput)?;
+        Remote::new(self.client.clone(), url, want).open()
+    }
+
+    /// Where it may be asked for.
+    fn url(&self, address: &str) -> Option<Url> {
         let mut url = Url::parse(address).ok()?;
         // As a browser does with a picture on an encrypted page.
         if url.scheme() == "http" && !self.is_open {
             url.set_scheme("https").ok()?;
         }
-        if !(self.is_open || may_be_asked(&url)) {
-            return None;
-        }
+        (self.is_open || may_be_asked(&url)).then_some(url)
+    }
+
+    /// The file at an address, if there's one that isn't too long. It stops when nobody waits any more.
+    pub async fn picture(&self, address: &str) -> Option<Vec<u8>> {
+        let url = self.url(address)?;
         let this = self.clone();
         let mut work = Stops(network().spawn(async move { this.fetch(url).await }));
         (&mut work.0).await.ok()?
@@ -171,21 +182,13 @@ impl Outside {
     }
 }
 
-struct Stops<T>(tokio::task::JoinHandle<T>);
-
-impl<T> Drop for Stops<T> {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
 /// One on this computer, for tests to ask.
 #[cfg(test)]
 pub(crate) mod a_site {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
-    /// Answers each with what `answer` makes of its first line, and gives back all that's asked.
+    /// Answers each with what `answer` makes of it, and gives back all that's asked.
     pub fn site(answer: impl Fn(&str) -> Vec<u8> + Send + 'static) -> (String, Asked) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
@@ -197,7 +200,7 @@ pub(crate) mod a_site {
                 let length = stream.read(&mut read).unwrap_or(0);
                 let request = String::from_utf8_lossy(&read[..length]).into_owned();
                 // It may have heard enough.
-                let _ = stream.write_all(&answer(request.lines().next().unwrap_or_default()));
+                let _ = stream.write_all(&answer(&request));
                 if tell.send(request).is_err() {
                     return;
                 }

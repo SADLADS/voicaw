@@ -20,7 +20,8 @@ use voicaw_client::encryption::Media;
 use crate::assets::icon;
 use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::look::Looks;
-use crate::ui::{colour, ease, falls, icon, spaced, text, tip, under_pointer};
+use crate::spaced::spaced;
+use crate::ui::{colour, ease, falls, icon, text, tip, under_pointer};
 use decode::{Drawn, Extent, Opened, fit};
 pub use files::{Source, file, keep};
 
@@ -37,6 +38,8 @@ pub enum Shape {
     Book,
     /// All over what it's in, likewise.
     Over,
+    /// All over what it's in, with nothing left out.
+    Within,
 }
 
 impl Shape {
@@ -49,6 +52,7 @@ impl Shape {
             // As wide as it is, however high.
             Self::Book => (BOOK, BOOK * 8.),
             Self::Over => (500., 500.),
+            Self::Within => (420., 360.),
         }
     }
 
@@ -60,11 +64,18 @@ impl Shape {
         }
     }
 
+    /// It has no place of its own.
+    fn is_filling(self) -> bool {
+        matches!(self, Self::Over | Self::Within)
+    }
+
     fn radius(self) -> Pixels {
         px(match self {
             Self::Alone => 6.,
             Self::Wide | Self::Small | Self::Book => 4.,
             Self::Over => 0.,
+            // A video's.
+            Self::Within => 8.,
         })
     }
 }
@@ -128,8 +139,16 @@ impl PictureView {
         Self { of, is_covered, is_past: false, shape, state, room: (0, 0), is_seen: false }
     }
 
+    pub fn of(&self) -> &Picture {
+        &self.of
+    }
+
     pub fn is_of(&self, of: &Picture, shape: Shape) -> bool {
         self.of == *of && self.shape == shape
+    }
+
+    pub fn is_covered(&self) -> bool {
+        self.is_covered
     }
 
     pub fn has_failed(&self) -> bool {
@@ -265,10 +284,17 @@ impl PictureView {
         }
     }
 
+    /// Of the same shape as what it's in, or nearly.
+    fn is_as_wide(&self) -> bool {
+        let ratio = |(width, height): Extent| width as f32 / height.max(1) as f32;
+        let both = self.of.size.zip(self.natural());
+        both.is_some_and(|(it, natural)| (ratio(natural) / ratio(it) - 1.).abs() < 0.03)
+    }
+
     /// As large as it is, or is going to be. None if that isn't known yet.
     fn place(&self) -> Option<Div> {
         let natural = match self.shape {
-            Shape::Over => return Some(div().size_full()),
+            Shape::Over | Shape::Within => return Some(div().size_full()),
             // What its message says stays, so that nothing moves.
             Shape::Alone | Shape::Book => self.of.size.or_else(|| self.natural()),
             Shape::Wide | Shape::Small => self.natural(),
@@ -281,7 +307,9 @@ impl PictureView {
             // Whatever there is, or as wide as makes it as high as it may be.
             Shape::Wide => div().w_full().max_w(px(300. * ratio)).aspect_ratio(ratio),
             Shape::Small | Shape::Book => div().flex_none().w(px(width)).h(px(height)),
-            Shape::Alone | Shape::Over => div().w(px(width)).max_w_full().aspect_ratio(ratio),
+            Shape::Alone | Shape::Over | Shape::Within => {
+                div().w(px(width)).max_w_full().aspect_ratio(ratio)
+            }
         })
     }
 
@@ -358,51 +386,61 @@ impl PictureView {
 }
 
 impl PictureView {
-    /// `place` with a cover over it, which shows it when it's pressed.
     fn covered(&self, place: Div, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let label = cx.t("media.cover.spoiler");
-        let values: [(&str, &dyn std::fmt::Display); 2] =
-            [("label", &label), ("name", &self.of.name)];
-        let says = cx.t_with("media.cover.reveal", &values);
-        let focus = own_focus("cover".into(), window, cx).tab_stop(true);
         let show = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             (this.is_covered, this.is_past) = (false, true);
             cx.notify();
         });
-        let radius = self.shape.radius();
-        let words = spaced(&label.to_uppercase(), px(0.75))
-            .text_size(px(15.))
-            .line_height(px(22.5))
-            .font_weight(gpui::FontWeight::BOLD)
-            .text_color(gpui::white());
-        let cover = div()
-            .id("cover")
-            .role(Role::Button)
-            .aria_label(says)
-            .track_focus(&focus)
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .rounded(radius)
-            .bg(gpui::black().opacity(0.25))
-            .hover(|it| it.bg(gpui::black().opacity(0.1)))
-            .cursor_pointer()
-            .on_click(show)
-            .child(under_pointer())
-            .child(words)
-            .children(ring(&focus, 6., 0., window, cx));
-        let place = place.rounded(radius).bg(colour(cx.colours().bg_elevated));
-        place.child(cover).into_any_element()
+        cover(place, self.shape.radius(), &self.of.name, show, window, cx)
     }
+}
+
+/// `place` with a cover over it, which shows what's called `name` when it's pressed.
+pub fn cover(
+    place: Div,
+    radius: Pixels,
+    name: &str,
+    show: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let label = cx.t("media.cover.spoiler");
+    let values: [(&str, &dyn std::fmt::Display); 2] = [("label", &label), ("name", &name)];
+    let says = cx.t_with("media.cover.reveal", &values);
+    let focus = own_focus("cover".into(), window, cx).tab_stop(true);
+    let words = div()
+        .text_size(px(15.))
+        .line_height(px(22.5))
+        .font_weight(gpui::FontWeight::BOLD)
+        .text_color(gpui::white())
+        .child(spaced(label.to_uppercase(), px(0.75)));
+    let cover = div()
+        .id("cover")
+        .role(Role::Button)
+        .aria_label(says)
+        .track_focus(&focus)
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .rounded(radius)
+        .bg(gpui::black().opacity(0.25))
+        .hover(|it| it.bg(gpui::black().opacity(0.1)))
+        .cursor_pointer()
+        .on_click(show)
+        .child(under_pointer())
+        .child(words)
+        .children(ring(&focus, 6., 0., window, cx));
+    let place = place.rounded(radius).bg(colour(cx.colours().bg_elevated));
+    place.child(cover).into_any_element()
 }
 
 impl Render for PictureView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_gated = !self.may_load(cx);
-        if is_gated && self.shape != Shape::Over {
+        if is_gated && !self.shape.is_filling() {
             return self.gate(window, cx);
         }
         // When it's really drawn, not only measured for how high its message is.
@@ -428,8 +466,10 @@ impl Render for PictureView {
         let fits = match self.shape {
             // What's covered is as large as what it's of, more or less.
             _ if self.is_covered => ObjectFit::Fill,
+            // No black hair beside one that's all but as wide or high.
+            Shape::Within if self.is_as_wide() => ObjectFit::Cover,
             Shape::Over | Shape::Book => ObjectFit::Cover,
-            Shape::Alone | Shape::Wide | Shape::Small => ObjectFit::Contain,
+            _ => ObjectFit::Contain,
         };
         let radius = self.shape.radius();
         let picture = match &self.state {
@@ -451,7 +491,7 @@ impl Render for PictureView {
                     [(1., 2.), (2., 8.)].map(|(down, blur)| falls(colours.shadow, down, blur));
                 place.rounded(radius).bg(colour(colours.bg_subtle)).shadow(shadow.into())
             }
-            Shape::Wide | Shape::Small | Shape::Over => place,
+            _ => place,
         };
         if is_coming && self.shape == Shape::Alone {
             let says = cx.t_with("media.attachment.loading", &[("name", &self.of.name)]);

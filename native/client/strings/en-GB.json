@@ -7,6 +7,7 @@
       "afresh": "Or log in again without it. That forgets everything Voicaw keeps on this computer, including which contacts' keys you've checked. Your account and your messages stay.",
       "logIn": "Log in again"
     },
-    "noCertificates": "Voicaw can't make a secure connection: this computer has no certificates to check servers with. Install them (often a package called ca-certificates), then start Voicaw again."
+    "noCertificates": "Voicaw can't make a secure connection: this computer has no certificates to check servers with. Install them (often a package called ca-certificates), then start Voicaw again.",
+    "videoCantPlay": "This video can't be played."
   }
 }

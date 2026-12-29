@@ -25,6 +25,7 @@ use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read};
 use voicaw_client::theme::{Colour, RADIUS_LG, Theme};
 
+use crate::clip::Clip;
 use crate::clock::when_changed;
 use crate::known::Known;
 use crate::look::Looks;
@@ -157,6 +158,8 @@ pub struct MessageText {
     /// For the links in it, and all their pictures.
     previews: Vec<preview::Shown>,
     pictures: Vec<Entity<PictureView>>,
+    /// Of links.
+    videos: Vec<Entity<Clip>>,
     codes: Vec<Code>,
     colouring: Option<Task<()>>,
     /// What it can be selected in, and which it is there.
@@ -220,6 +223,7 @@ impl MessageText {
             made,
             previews: Vec::new(),
             pictures: Vec::new(),
+            videos: Vec::new(),
             codes,
             colouring,
             selecting,
