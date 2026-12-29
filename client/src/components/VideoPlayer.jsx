@@ -14,12 +14,18 @@ import {
   bringBackVideo, floatVideo, getFloatingVideo, moveVideo, reclaimVideo, registerVideoPlayer, useFloatingVideo,
 } from '../services/floatingVideo';
 import { openVideoWindow } from '../services/videoWindow';
-import { pinObjectUrl, unpinObjectUrl } from '../services/attachmentCache';
+import { discardObjectUrl, pinObjectUrl, unpinObjectUrl } from '../services/attachmentCache';
+import { canReach, isWebUrl } from '../utils/mediaReachable';
 import { InteractionContext } from '../contexts';
 import { t } from '../i18n';
 import '../assets/css/video.css';
 
 const HIDE_CONTROLS_MS = 2500;
+// Before trying again a video whose connection failed.
+const RETRY_MS = 1000;
+// A decrypted copy is all here: waiting longer than this, it may be gone.
+const STUCK_MS = 3000;
+const MEDIA_ERR_NETWORK = 2; // MediaError's: the data stopped coming
 
 function createVideo(preload) {
   const el = document.createElement('video');
@@ -52,7 +58,8 @@ function originOf(root, location) {
 // - `src`: a URL to play from straight away (a local or already decrypted file, a plain link).
 // - `load(onProgress)`: otherwise, resolves to one when Play is pressed, so nothing is
 //   downloaded before that (apart from `poster`).
-// - `recover(failedSrc, onProgress)`: after a playback error, another URL to try, or null.
+// - `recover(failedSrc, onProgress, code)`: after a playback error (`code`: MediaError's),
+//   another URL to try, or null.
 // - `release(src)`: called once nothing plays `src` any more (a streaming URL to forget).
 // - `mediaKey`: which file this is (its attachment URL), so the same message's player, shown
 //   again, takes back its video from the corner.
@@ -84,6 +91,7 @@ export default function VideoPlayer({
   const hideTimer = useRef(null);
   const playWhenReady = useRef(false);
   const resumeAt = useRef(0);
+  const retried = useRef(false); // after an error, once by itself; then only by Retry
   const lastPointer = useRef('mouse');
   const origin = useRef(null);
 
@@ -130,7 +138,7 @@ export default function VideoPlayer({
 
   const playing = () => {
     const { element: el, src: fileSrc } = latest.current;
-    return Boolean(fileSrc) && !el.paused && !el.ended;
+    return Boolean(fileSrc) && !el.error && !el.paused && !el.ended;
   };
 
   // Takes a video back (from the corner, a window): into this player, playing on.
@@ -153,6 +161,12 @@ export default function VideoPlayer({
     setStarted(true);
     setError(null);
   };
+
+  // Its decrypted file isn't let go of while it's here to be played (attachmentCache.js).
+  useLayoutEffect(() => {
+    pinObjectUrl(src);
+    return () => unpinObjectUrl(src);
+  }, [src]);
 
   useEffect(() => registerVideoPlayer(key, (entry) => adopt.current(entry)), [key]);
 
@@ -233,9 +247,12 @@ export default function VideoPlayer({
     if (element.parentNode !== slot) moveVideo(element, slot);
     if (element.getAttribute('src') !== src) element.src = src;
     // A newly loaded source: start playing it (it was asked for by pressing Play).
+    if (resumeAt.current) {
+      element.currentTime = resumeAt.current;
+      resumeAt.current = 0;
+    }
     if (playWhenReady.current) {
       playWhenReady.current = false;
-      if (resumeAt.current) element.currentTime = resumeAt.current;
       startPlaying(element);
     }
   }, [element, src, away]);
@@ -295,9 +312,19 @@ export default function VideoPlayer({
       startPlaying(element);
       return;
     }
-    if (!load || loading) return;
+    if (loading) return;
+    if (reload) retried.current = false;
+    if (!load) {
+      reloadSource(true);
+      return;
+    }
     try {
+      if (reload) discardObjectUrl(src);
       const url = await fetchSource(load);
+      if (url === src) {
+        reloadSource(true);
+        return;
+      }
       playWhenReady.current = true;
       setSrc(url);
     } catch (err) {
@@ -316,25 +343,72 @@ export default function VideoPlayer({
     else element.pause();
   };
 
+  // The same source from the start again, at the point it had got to.
+  function reloadSource(andPlay) {
+    const at = resumeAt.current;
+    resumeAt.current = 0;
+    setError(null);
+    element.load();
+    if (at) element.currentTime = at;
+    if (andPlay) startPlaying(element);
+  }
+
+  // The browser's error doesn't say whether the video can't be played or its data couldn't be
+  // had (canReach), so: another source if there is one, else (another site's or a guild's
+  // file) the same once more, and only then an error, "can't play" just for a video whose
+  // data is there.
   async function onVideoError() {
     const failed = src;
-    if (recover && failed) {
-      resumeAt.current = element.currentTime || 0;
+    if (!failed) return;
+    const code = element.error?.code;
+    const wasPlaying = started && !element.paused;
+    // A failed reload is at 0: keep the point from before it.
+    resumeAt.current = element.currentTime || resumeAt.current;
+    const stale = () => latest.current.src !== failed || latest.current.element !== element || !rootRef.current;
+    // Streaming falling back to the whole file isn't a second try of the same thing.
+    const again = !failed.startsWith('blob:') || !retried.current;
+    if (recover && again) {
       try {
-        const url = await fetchSource(recover, failed);
+        const url = await fetchSource((from, onProgress) => recover(from, onProgress, code), failed);
+        if (stale()) return;
         if (url && url !== failed) {
-          playWhenReady.current = started;
+          if (failed.startsWith('blob:')) retried.current = true;
+          playWhenReady.current = wasPlaying;
           setSrc(url);
           return;
         }
       } catch (err) {
         console.error('Failed to load video', err);
-        setError('load');
+        if (!stale()) setError('load');
         return;
       }
     }
-    setError('format');
+    if (isWebUrl(failed) && !retried.current) {
+      retried.current = true;
+      setLoading({ progress: null });
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      setLoading(null);
+      if (!stale()) reloadSource(wasPlaying);
+      return;
+    }
+    const reachable = code !== MEDIA_ERR_NETWORK
+      && (!(isWebUrl(failed) || failed.startsWith('blob:')) || await canReach(failed));
+    if (!stale()) setError(reachable ? 'format' : 'load');
   }
+
+  // Chrome, seeking in a decrypted copy that's gone, often tries for ever without an error.
+  const stuck = useRef(null);
+  stuck.current = async () => {
+    const failed = src;
+    if (await canReach(failed) || latest.current.src !== failed || latest.current.element !== element) return;
+    onVideoError();
+  };
+  const waiting = media.waiting && !away && !loading && !error && Boolean(src?.startsWith('blob:'));
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => stuck.current(), STUCK_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, src]);
 
   const toggleFullscreen = () => {
     const root = rootRef.current;

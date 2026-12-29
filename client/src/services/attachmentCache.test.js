@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { loadDecryptedAttachment, MAX_DOWNLOAD_BYTES } from './attachmentCache';
+import {
+  discardObjectUrl, getCachedAttachment, loadDecryptedAttachment, MAX_DOWNLOAD_BYTES, pinObjectUrl, seedAttachmentCache, unpinObjectUrl,
+} from './attachmentCache';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -37,5 +39,51 @@ describe('loadDecryptedAttachment: sizes it trusts', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: { getReader: () => reader }, headers: new Headers() })));
     await expect(loadDecryptedAttachment('https://s3.test/uploads/endless.bin#v=1', meta({ version: 1, size: null }))).rejects.toThrow(/too big/);
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+describe('decrypted copies in use', () => {
+  // As many entries as it keeps, so everything before them is dropped.
+  const fill = async (tag) => {
+    for (let i = 0; i < 200; i++) seedAttachmentCache(`${tag}-${i}`, `blob:${tag}-${i}`);
+    await Promise.resolve();
+  };
+
+  it('are revoked only once every holder has let go', async () => {
+    vi.useFakeTimers();
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    seedAttachmentCache('held', 'blob:held');
+    seedAttachmentCache('free', 'blob:free');
+    pinObjectUrl('blob:held');
+    pinObjectUrl('blob:held');
+    await fill('a');
+    expect(getCachedAttachment('held')).toBeNull();
+    expect(revoke).toHaveBeenCalledWith('blob:free');
+    expect(revoke).not.toHaveBeenCalledWith('blob:held');
+
+    unpinObjectUrl('blob:held');
+    vi.advanceTimersByTime(5000);
+    expect(revoke).not.toHaveBeenCalledWith('blob:held');
+
+    // Changing hands: let go, and taken again at once.
+    unpinObjectUrl('blob:held');
+    pinObjectUrl('blob:held');
+    vi.advanceTimersByTime(5000);
+    expect(revoke).not.toHaveBeenCalledWith('blob:held');
+
+    unpinObjectUrl('blob:held');
+    vi.advanceTimersByTime(5000);
+    expect(revoke).toHaveBeenCalledWith('blob:held');
+    vi.useRealTimers();
+    revoke.mockRestore();
+  });
+
+  it("are forgotten when they can't be read, so the next load downloads again", () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    seedAttachmentCache('lost', 'blob:lost');
+    discardObjectUrl('blob:lost');
+    expect(getCachedAttachment('lost')).toBeNull();
+    expect(revoke).toHaveBeenCalledWith('blob:lost');
+    revoke.mockRestore();
   });
 });
