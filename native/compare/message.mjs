@@ -61,7 +61,7 @@ export function today(texts) {
 }
 
 // All of today's list (MessageList), of app/examples/messages.json: with pictures, then compact.
-export function todaysList(messages) {
+export function todaysList(messages, newFrom = null) {
   return withToday(async ({ load, h, html }) => {
     const { default: MessageList } = await load('/src/components/MessageList.jsx');
     const { mergeProfiles } = await load('/src/utils/profiles.js');
@@ -71,12 +71,16 @@ export function todaysList(messages) {
     const list = messages.map((of, index) => ({
       id: index + 1, sender_id: of.by, sender_username: of.name, timestamp: of.at, plaintext: of.forged ? forged : of.text, reactions: [], edited: of.edited,
       pinned_at: of.pinned ? 1 : null, unsigned: of.unsigned, unverified: of.forged, misplaced: of.misplaced,
+      ...(of.answers && {
+        parent_message_id: of.answers, parent_plaintext: of.result ? null : messages[of.answers - 1]?.text ?? null, parent_system: of.result ? 'poll_end' : null,
+        parent_sender_id: messages[of.answers - 1]?.by ?? null, parent_username: messages[of.answers - 1]?.name ?? null,
+      }),
     }));
     const nothing = () => {};
     return ['cozy', 'compact'].map((display) => {
       setMessageDisplay(display);
       return html(h(MessageList, {
-        messages: list, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing,
+        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing,
         reactionNames: { 1: 'Me', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
       }));
     });

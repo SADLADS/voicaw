@@ -3,15 +3,18 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, Pixels, Render, SharedString, Window, div, prelude::*, px,
+    Animation, AnimationExt, App, ClickEvent, Context, Entity, EventEmitter, Pixels, Render,
+    SharedString, Task, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{Body, Display, Message, Row};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
-use super::day::day_line;
+use super::day::{day_line, new_line};
+use super::snippet::{answered, snippet};
 use crate::avatar::avatar;
 use crate::known::Known;
 use crate::look::Looks;
@@ -24,6 +27,7 @@ const PICTURE: Pixels = px(44.);
 const GUTTER: f32 = 56.;
 const COMPACT_GUTTER: f32 = 72.;
 const SMALL: Pixels = px(11.);
+const LIT: Duration = Duration::from_secs(2);
 
 pub struct MessageRow {
     row: Row,
@@ -31,6 +35,8 @@ pub struct MessageRow {
     text: Entity<MessageText>,
     /// It names them.
     is_for_me: bool,
+    /// Somebody's just been brought to it: which time that was, and since when.
+    lit: Option<(usize, Task<()>)>,
     /// As which of what's selected.
     selecting: Option<(Entity<Selection>, u64)>,
 }
@@ -41,7 +47,7 @@ impl MessageRow {
     pub fn new(row: Row, known: Rc<dyn Known>, cx: &mut Context<Self>) -> Self {
         let text = said(&row.message, &known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
-        Self { row, known, text, is_for_me, selecting: None }
+        Self { row, known, text, is_for_me, lit: None, selecting: None }
     }
 
     /// It can be selected, as `item` in what `selection` is of.
@@ -61,13 +67,31 @@ impl MessageRow {
         into: &mut String,
         cx: &mut Context<Self>,
     ) {
+        // What's over it, if something above that is copied too.
         if self.row.starts_day && !is_first {
             into.push_str(&cx.dates().long_date(Moment::here(self.row.message.at * 1000)));
             into.push('\n');
         }
+        if let Some(parent) = self.row.message.parent.as_ref().filter(|_| !is_first) {
+            into.push_str(&answered(parent, &*self.known, cx).copied());
+        }
         // It may not have been drawn yet.
         self.dress(cx);
         self.text.update(cx, |text, cx| text.copy(from, to, into, cx));
+    }
+
+    /// Shows which one somebody was brought to.
+    pub fn light(&mut self, cx: &mut Context<Self>) {
+        let timer = cx.background_executor().timer(LIT);
+        let ends = cx.spawn(async move |this, cx| {
+            timer.await;
+            let _ = this.update(cx, |this, cx| {
+                this.lit = None;
+                cx.notify();
+            });
+        });
+        self.lit = Some((self.lit.as_ref().map_or(0, |(times, _)| times + 1), ends));
+        cx.notify();
     }
 
     /// Something hidden in it was opened.
@@ -154,8 +178,9 @@ impl Render for MessageRow {
         let is_compact = cx.settings().messages == Display::Compact;
         self.dress(cx);
         let (colours, dates) = (cx.colours(), cx.dates());
-        let Row { message, goes_on, is_followed, starts_day, .. } = &self.row;
-        let at = Moment::here(message.at * 1000);
+        let Row { message, goes_on, is_followed, starts_day, starts_new, .. } = &self.row;
+        let message_at = message.at * 1000;
+        let at = Moment::here(message_at);
         let exactly = format!("{}, {}", dates.date(at), dates.time_with_seconds(at));
         // At the left, under the pointer only: others say it themselves.
         let time = goes_on.then(|| {
@@ -212,6 +237,24 @@ impl Render for MessageRow {
                     .child(tint().invisible().group_hover("message", |it| it.visible()))
                     .child(bar.bg(colour(colours.action)))
             })
+            .when_some(self.lit.as_ref(), |it, (times, _)| {
+                let light = colour(colours.action).opacity(0.25);
+                let fades = Animation::new(LIT).with_easing(|at| at * (2. - at));
+                it.child(div().absolute().inset_0().bg(light).with_animation(
+                    ("lit", *times),
+                    fades,
+                    |it, at| it.opacity(1. - at),
+                ))
+            })
+            .when_some(message.parent.as_ref(), |it, parent| {
+                let snippet = snippet(parent, &*self.known, is_compact, cx);
+                let target = Target::Answered(parent.id);
+                let press =
+                    move |_: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
+                        cx.emit(Pressed(target.clone()));
+                    };
+                it.child(snippet.on_click(cx.listener(press)))
+            })
             .child(
                 div()
                     .relative()
@@ -225,7 +268,14 @@ impl Render for MessageRow {
                     .child(self.text.clone()),
             );
         div()
-            .when(*starts_day, |it| it.child(day_line(self.row.message.at * 1000, cx)))
+            .map(|it| {
+                let day = starts_day.then_some(message_at);
+                match day {
+                    _ if *starts_new => it.child(new_line(day, cx)),
+                    Some(day) => it.child(day_line(day, cx)),
+                    None => it,
+                }
+            })
             .child(message)
     }
 }

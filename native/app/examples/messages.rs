@@ -1,4 +1,5 @@
-//! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme] [compact] [how many]
+//! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
+//! [compact] [how many] [replies] [new=an id]
 
 // What messages.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -85,7 +86,7 @@ impl Shown {
                         let page = this.older.split_off(this.older.len().saturating_sub(PAGE));
                         let page = page.into_iter().map(Arc::unwrap_or_clone).collect();
                         this.timeline.older(page, !this.older.is_empty());
-                        list.update(cx, |list, cx| list.set(&this.timeline, cx));
+                        list.update(cx, |list, cx| list.set(&this.timeline, None, cx));
                     });
                 })
                 .detach();
@@ -93,7 +94,7 @@ impl Shown {
         }
     }
 
-    /// Alt and n: a new one comes. d: the newest is deleted.
+    /// Alt and n: a new one comes. d: the newest is deleted. j: to one further up.
     fn key(&mut self, key: &str, cx: &mut Context<Self>) {
         let last = self.timeline.messages().last().cloned().expect("there are some");
         let id = last.id.stored().expect("it's stored");
@@ -102,12 +103,17 @@ impl Shown {
                 let new = json!({ "by": 7, "name": "ann", "at": last.at + 5, "text": "A new one" });
                 self.timeline.apply(Change::New(Box::new(message(id as usize + 1, &new))));
             }
+            // To one far up.
+            "j" => {
+                self.list.update(cx, |list, cx| list.show(id - 30, cx));
+                return;
+            }
             "d" => {
                 self.timeline.apply(Change::Deleted(id));
             }
             _ => return,
         }
-        self.list.update(cx, |list, cx| list.set(&self.timeline, cx));
+        self.list.update(cx, |list, cx| list.set(&self.timeline, None, cx));
     }
 }
 
@@ -147,6 +153,7 @@ fn message(id: usize, of: &Value) -> Message {
         "id": { "Stored": id }, "by": of["by"], "by_name": of["name"], "at": of["at"], "body": body,
         "is_edited": is("edited"), "pin": is("pinned").then(|| json!({ "at": 1 })), "reactions": [],
         "embeds": [], "is_misplaced": is("misplaced"), "is_unsigned": is("unsigned"),
+        "parent": of["parent"],
     });
     serde_json::from_value(message).expect("a message")
 }
@@ -156,8 +163,22 @@ fn main() {
     let is_given = |name: &str| given.iter().any(|one| one == name);
     let theme = Theme::ALL.into_iter().find(|theme| is_given(theme.name())).unwrap_or_default();
     let display = if is_given("compact") { Display::Compact } else { Display::Cozy };
-    let file: Vec<Value> =
-        serde_json::from_str(include_str!("messages.json")).expect("the messages");
+    let is_replies = is_given("replies");
+    let file =
+        if is_replies { include_str!("replies.json") } else { include_str!("messages.json") };
+    let mut file: Vec<Value> = serde_json::from_str(file).expect("the messages");
+    let all = file.clone();
+    for of in &mut file {
+        let Some(id) = of["answers"].as_i64() else { continue };
+        let answered = usize::try_from(id - 1).ok().and_then(|at| all.get(at));
+        let is_result = of["result"] == true;
+        of["parent"] = json!({
+            "id": id, "by": answered.map(|one| &one["by"]), "by_name": answered.map(|one| &one["name"]),
+            "body": answered.filter(|_| !is_result).map(|one| json!({ "Text": one["text"] })),
+            "system": is_result.then_some("poll_end"),
+        });
+    }
+    let new_from = given.iter().find_map(|one| one.strip_prefix("new=")?.parse().ok());
     // As many as are asked for, from the same ones.
     let many = given.iter().find_map(|one| one.parse().ok()).unwrap_or(file.len());
     let messages = (0..many).map(|n| {
@@ -191,7 +212,7 @@ fn main() {
                 let mut timeline = Timeline::default();
                 let page = messages.split_off(messages.len().saturating_sub(PAGE));
                 timeline.older(page, !messages.is_empty());
-                list.update(cx, |list, cx| list.set(&timeline, cx));
+                list.update(cx, |list, cx| list.set(&timeline, new_from, cx));
                 let focus = cx.focus_handle();
                 focus.focus(window, cx);
                 let older = messages.into_iter().map(Arc::new).collect();

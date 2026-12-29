@@ -97,7 +97,7 @@ fn trim_lines(text: &str) -> String {
 }
 
 /// The furthest a time can be from 1970, in seconds, either way: as far as JavaScript's dates go.
-const FURTHEST: i64 = 8_640_000_000_000;
+pub(crate) const FURTHEST: i64 = 8_640_000_000_000;
 
 /// Whose ids a text has, wherever in it they are.
 pub fn mentioned(text: &str) -> impl Iterator<Item = &str> {

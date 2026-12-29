@@ -15,31 +15,36 @@ const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const pointer = [400, 122];
-const messages = JSON.parse(readFileSync(join(root, 'native/app/examples/messages.json'), 'utf8'));
-const lists = await todaysList(messages);
+const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8'));
+// Which messages, and where the new ones start: in the middle of a day, and where one does.
+const scenes = [['messages', null], ['replies', 7], ['messages', 6]];
+const lists = [];
+for (const [name, from] of scenes) lists.push(await todaysList(read(name), from));
 const copies = new Map();
-const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { env: { ...process.env, DISPLAY: display } }).toString();
+const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DISPLAY: display } }).toString();
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-messages-'));
 const browser = await launchChrome(BARS);
 try {
-  const one = async ([theme, display, shown], index) => {
-    const picture = (name) => join(out, `messages-${theme}-${display}-${name}.png`);
-    const file = join(folder, `${theme}-${display}.html`);
+  const one = async ([theme, display, shown, [scene, from]], index) => {
+    const isPlain = from == null;
+    const called = isPlain ? theme : `${theme}-${scene === 'replies' ? 'replies' : 'new'}`;
+    const picture = (name) => join(out, `messages-${called}-${display}-${name}.png`);
+    const file = join(folder, `${called}-${display}.html`);
     writeFileSync(file, html(theme, shown).replace('<html ', `<html data-message-display="${display}" `).replace('</style><body>', '#at { padding: 0 !important; }  .message-scroller { height: 900px; } </style><body>').replace('.dm-message-content { margin: 0; }', ''));
     const copied = {};
     let found;
     const top = new Promise((done) => { found = done; });
     const native = async () => {
-      const app = await startNative({ program: 'examples/messages', args: [theme, display], size, display: `:${98 + index}` });
+      const app = await startNative({ program: 'examples/messages', args: [theme, display, scene, ...(isPlain ? [] : [`new=${from}`])], size, display: `:${98 + index}` });
       // Over the second one: its time shows.
       try {
         await app.move([pointer[0], pointer[1] + (await top)]);
         await app.picture(picture('native'));
-        await app.click([300, 98 + (await top)]);
+        await app.click([300, 80 + (await top)]);
         await app.key('ctrl+a');
         await app.key('ctrl+c');
-        copied.ours = clipboard(app.display);
-        if (theme === themes[0] && display === 'cozy') {
+        copied.ours = await until('something copied', () => { try { return clipboard(app.display); } catch { return null; } });
+        if (isPlain && theme === themes[0] && display === 'cozy') {
           const pressed = () => app.log().split('\n').filter((line) => line.startsWith('pressed')).join();
           // A picture, a name, "edited", then a time and a pin, which do nothing.
           for (const at of [[32, 86], [100, 74], [212, 203], [200, 75], [237, 204]]) await app.click([at[0], at[1] + (await top)]);
@@ -66,14 +71,17 @@ try {
     };
     await Promise.all([native(), chrome()]);
     // Today's copies no spaces between a name, a time and the text, though they're seen.
-    const plain = (text) => text.replaceAll(' ', '').trimEnd();
-    // An emoji's a picture there: only a real copy has it (compare/selecting.mjs).
+    const plain = (text) => text.replaceAll(/ |😄|📎/gu, '').trimEnd();
+    // An emoji's a picture there (and a file, so far, just its name here): only a real copy has it (compare/selecting.mjs).
     if (plain(copied.ours.replace(/🎉$/, '')) !== plain(copied.todays)) throw new Error(`${theme} ${display} copies\n${JSON.stringify(copied.ours)}, not\n${JSON.stringify(copied.todays)}`);
-    copies.set(display, copied.ours);
+    if (isPlain) copies.set(display, copied.ours);
     console.log(`${picture('both')}: ${sideBySide(picture('native'), picture('today'), picture('both')).toFixed(1)}% differs`);
   };
-  // Two at a time.
-  for (const theme of themes) await Promise.all([[theme, 'cozy', lists[0]], [theme, 'compact', lists[1]]].map(one));
+  for (const theme of themes) {
+    // All to their end, so that each closes what it started.
+    const done = await Promise.allSettled(scenes.flatMap((scene, at) => ['cozy', 'compact'].map((display, which) => [theme, display, lists[at][which], scene])).map(one));
+    for (const { reason } of done) if (reason) throw reason;
+  }
   const starts = { cozy: 'Ann Smith 24/12/2025, 8:00\nThe first', compact: '8:00 Ann Smith The first' };
   for (const [display, start] of Object.entries(starts)) if (!copies.get(display).startsWith(start)) throw new Error(`${display} copies ${copies.get(display)}`);
   console.log('copied as today, with spaces');

@@ -7224,7 +7224,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | MessageList > marks messages from the current user as sent and others as received | partial | unit |
 | MessageList > shows edit/delete buttons only for the current user's own hovered message | missing | unit |
 | MessageList > calls handleEdit/handleDelete/handleReply with the message when clicked | missing | unit |
-| MessageList > renders a reply snippet for messages with a parent | missing | unit |
+| MessageList > renders a reply snippet for messages with a parent | partial | unit |
 | MessageList > renders an inline edit textarea for the message being edited | missing | unit |
 | MessageList > shows a sent message's attachments as chips while editing, not their links | missing | unit |
 | MessageList > keeps edits within maxPlaintextLength | missing | unit |
@@ -7850,24 +7850,24 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 ### `hooks/useNewDivider.js`
 
-**missing** · 63 lines · Where the chat's "New" divider goes (Discord's red line): the id of the first message to draw it above, or null for none.
+**partial** · 63 lines · Where the chat's "New" divider goes (Discord's red line): the id of the first message to draw it above, or null for none.
 
 Verify: `npx vitest run src/hooks/useNewDivider.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `focus` on window |  | missing | unit |
-| listens | `blur` on window |  | missing | unit |
-| listens | `visibilitychange` on document |  | missing | by hand |
+| listens | `focus` on window |  | partial | unit |
+| listens | `blur` on window |  | partial | unit |
+| listens | `visibilitychange` on document |  | n/a (browser) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useNewDivider > keeps where the chat's unread started, as opening it said | missing | unit |
-| useNewDivider > starts over in another chat, never taking the last chat's | missing | unit |
-| useNewDivider > goes when you send a message | missing | unit |
-| useNewDivider > moves to the first message that comes while the window is in the background | missing | unit |
-| Whatever the hook still holds is the last chat's. | missing | line 18 |
-| Set while the window is hidden or in the background: the next message from someone else moves the divider to it (once per time away). | missing | line 26 |
+| useNewDivider > keeps where the chat's unread started, as opening it said | partial | unit |
+| useNewDivider > starts over in another chat, never taking the last chat's | partial | unit |
+| useNewDivider > goes when you send a message | partial | unit |
+| useNewDivider > moves to the first message that comes while the window is in the background | partial | unit |
+| Whatever the hook still holds is the last chat's. | partial | line 18 |
+| Set while the window is hidden or in the background: the next message from someone else moves the divider to it (once per time away). | partial | line 26 |
 
 ### `hooks/useUnsentMessages.js`
 

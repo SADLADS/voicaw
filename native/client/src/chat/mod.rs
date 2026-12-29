@@ -2,12 +2,14 @@
 //! (docs/auth-and-encryption.md, docs/group-dms.md). The server's never believed about whose keys are whose, who's
 //! in a group, or who wrote what.
 
+mod brief;
 mod contacts;
 mod conversation;
 mod events;
 mod group;
 mod kept;
 mod message;
+mod poll;
 mod reader;
 mod rows;
 mod timeline;
@@ -19,11 +21,13 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+pub use brief::{Forward, brief};
 pub use contacts::{Contacts, Trust};
 pub use conversation::{Chat, PAGE, Page, Version};
 pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
+pub use poll::{Choice, Poll};
 pub use rows::{Display, Row, Step, rows, steps};
 pub use timeline::{Change, Timeline};
 

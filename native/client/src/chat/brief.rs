@@ -1,0 +1,215 @@
+//! What a message says, in a line of plain text: over an answer to it, in a notification
+//! (`summarizeAttachments` in `client/src/utils/attachmentMarkup.js`, and what's done to its text after that).
+
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+use serde_json::{Map, Value};
+use url::form_urlencoded;
+
+use super::poll::Poll;
+use crate::dates::Dates;
+use crate::editor::words::is_space;
+use crate::editor::{Names, from_utf16};
+use crate::formatted::FURTHEST;
+use crate::i18n::Language;
+
+/// In UTF-16: more than any window has room for.
+const LONGEST: usize = 300;
+
+/// A message that was sent on: its whole text is this and a line of JSON, then the other one's.
+pub struct Forward<'a> {
+    /// When that was sent, in seconds.
+    pub at: Option<i64>,
+    pub text: &'a str,
+}
+
+impl<'a> Forward<'a> {
+    pub fn read(text: &'a str) -> Option<Self> {
+        let (about, text) = text.strip_prefix("fwd:v1:")?.split_once('\n')?;
+        let about: Map<String, Value> = serde_json::from_str(about).ok()?;
+        let at = about.get("t").and_then(Value::as_i64).filter(|at| *at > 0);
+        Some(Self { at, text })
+    }
+}
+
+/// Who and what it names is as they're called now. `now`: in milliseconds.
+pub fn brief(text: &str, names: &dyn Names, dates: &Dates, language: Language, now: i64) -> String {
+    let text = without_spoilers(&without_files(text, language), language);
+    let text = with_names(&text, names, dates, language, now);
+    let words: Vec<_> = text.split(is_space).filter(|word| !word.is_empty()).collect();
+    let line = words.join(" ");
+    if line.is_empty() {
+        return "…".into();
+    }
+    line[..from_utf16(&line, LONGEST)].to_owned()
+}
+
+/// A file is what it's called: its address has the key to it.
+fn without_files(text: &str, language: Language) -> String {
+    static FILE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"!\[((?:\\[^\n\r\u{2028}\u{2029}]|[^\]\\])*)\]\(([^)\s]+)\)")
+            .expect("a pattern")
+    });
+    static ESCAPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(.)").expect("a pattern"));
+    if let Some(forward) = Forward::read(text) {
+        let text = without_files(forward.text, language);
+        return format!("↪ {}", language.text("chat.forward.summary", &[("text", &text)]));
+    }
+    if let Some(poll) = Poll::read(text) {
+        return language.text("chat.poll.summary", &[("question", &poll.question)]);
+    }
+    let (mut brief, mut from) = (String::with_capacity(text.len()), 0);
+    for found in FILE.captures_iter(text) {
+        let (whole, [name, address]) = (found.get_match(), found.extract().1);
+        let is_right_after = whole.start() == from && from > 0;
+        brief.push_str(&text[from..whole.start()]);
+        if !is_right_after && !brief.is_empty() && !brief.ends_with(is_space) {
+            brief.push(' ');
+        }
+        let about = address.split_once('#').map_or("", |(_, about)| about).as_bytes();
+        let is = |flag| {
+            form_urlencoded::parse(about)
+                .find(|(key, _)| key == flag)
+                .is_some_and(|(_, it)| it == "1")
+        };
+        if is("vm") {
+            brief.push_str(&format!("🎤 {}", language.text("media.voice.summary", &[])));
+        } else if is("sp") {
+            // What it's called could say what's in it.
+            brief.push_str("📎 spoiler");
+        } else {
+            let name = ESCAPED.replace_all(name, "$1");
+            brief.push_str(&format!("📎 {}", if name.is_empty() { "attachment" } else { &name }));
+        }
+        from = whole.end();
+        if !text[from..].is_empty() && !text[from..].starts_with(is_space) {
+            brief.push(' ');
+        }
+    }
+    brief.push_str(&text[from..]);
+    brief
+}
+
+fn without_spoilers(text: &str, language: Language) -> String {
+    const MARK: &str = "||";
+    let (mut shown, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some(start) = rest.find(MARK) {
+        let inside = &rest[start + MARK.len()..];
+        let first = inside.chars().next().filter(|first| *first != '|').map_or(0, char::len_utf8);
+        match inside[first..].find(MARK) {
+            Some(end) if first > 0 => {
+                shown.push_str(&rest[..start]);
+                shown.push_str(&language.text("chat.message.hiddenSpoiler", &[]));
+                rest = &inside[first + end + MARK.len()..];
+            }
+            _ => {
+                shown.push_str(&rest[..=start]);
+                rest = &rest[start + 1..];
+            }
+        }
+    }
+    shown + rest
+}
+
+fn with_names(
+    text: &str,
+    names: &dyn Names,
+    dates: &Dates,
+    language: Language,
+    now: i64,
+) -> String {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        let pattern = r"<@([0-9]+)>|<@&([0-9]+)>|<#([0-9]+)>|<:([A-Za-z0-9_]{2,32}):[0-9]+>|<t:(-?[0-9]{1,13})(?::([tTdDfFR]))?>";
+        Regex::new(pattern).expect("a pattern")
+    });
+    let unknown = |key: &str| language.text(key, &[]);
+    let named = |found: &Captures| {
+        let part = |group: usize| found.get(group).map(|part| part.as_str());
+        if let Some(id) = part(1) {
+            let name = names.person(id);
+            format!("@{}", name.unwrap_or_else(|| unknown("chat.mentions.unknownUser")))
+        } else if let Some(id) = part(2) {
+            let name = names.role(id).map(|(name, _)| name);
+            format!("@{}", name.unwrap_or_else(|| unknown("chat.mentions.deletedRole")))
+        } else if let Some(id) = part(3) {
+            let name = names.channel(id);
+            format!("#{}", name.unwrap_or_else(|| unknown("chat.mentions.unknownChannel")))
+        } else if let Some(name) = part(4) {
+            format!(":{name}:")
+        } else {
+            let unix = part(5).and_then(|unix| unix.parse().ok());
+            let style = part(6).and_then(|style| style.chars().next());
+            unix.filter(|unix: &i64| unix.abs() <= FURTHEST)
+                .map_or_else(|| found[0].to_owned(), |unix| dates.timestamp(unix, style, now))
+        }
+    };
+    NAMED.replace_all(text, named).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+    use crate::dates::Choice;
+    use crate::theme::Colour;
+
+    struct Some7;
+
+    impl Names for Some7 {
+        fn person(&self, id: &str) -> Option<String> {
+            (id == "7").then(|| "Ann Smith".into())
+        }
+        fn role(&self, id: &str) -> Option<(String, Option<Colour>)> {
+            (id == "7").then(|| ("Admins".into(), None))
+        }
+        fn channel(&self, id: &str) -> Option<String> {
+            (id == "7").then(|| "general".into())
+        }
+    }
+
+    fn dates() -> Dates {
+        Dates::new(["en-GB"], Choice::default(), Language::English)
+    }
+
+    #[test]
+    fn as_todays_app() {
+        let recorded = include_str!("../../../vectors/data/brief.json");
+        let recorded: Value = serde_json::from_str(recorded).unwrap();
+        for case in recorded["briefs"].as_array().unwrap() {
+            let [text, expected] = [&case[0], &case[1]].map(|it| it.as_str().unwrap());
+            assert_eq!(brief(text, &Some7, &dates(), Language::English, 0), expected, "{text}");
+        }
+        for case in recorded["polls"].as_array().unwrap() {
+            let (text, expected) = (case[0].as_str().unwrap(), &case[1]);
+            let options = |poll: &Poll| -> Vec<_> {
+                let one = |one: &super::super::poll::Choice| {
+                    serde_json::json!([one.id, one.text, one.emoji])
+                };
+                poll.options.iter().map(one).collect()
+            };
+            let read = Poll::read(text).map(|poll| {
+                serde_json::json!({
+                    "question": poll.question, "multi": poll.is_multiple, "round": poll.round, "hidden": poll.is_hidden,
+                    "duration": poll.lasts, "endedAt": poll.ended_at, "options": options(&poll),
+                })
+            });
+            assert_eq!(&read.unwrap_or_default(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn times_are_as_they_read_now() {
+        let brief = |text| brief(text, &Some7, &dates(), Language::English, 1_700_000_000_000);
+        assert_eq!(
+            brief("<t:1700003600:R>"),
+            dates().timestamp(1_700_003_600, Some('R'), 1_700_000_000_000)
+        );
+        assert_eq!(
+            brief("at <t:1700003600>"),
+            format!("at {}", dates().timestamp(1_700_003_600, None, 0))
+        );
+        assert_eq!(brief("<t:9999999999999>"), "<t:9999999999999>");
+    }
+}

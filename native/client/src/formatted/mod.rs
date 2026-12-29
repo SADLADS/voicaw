@@ -3,6 +3,7 @@
 
 mod addresses;
 mod pieces;
+pub(crate) use pieces::FURTHEST;
 pub use pieces::mentioned;
 #[cfg(test)]
 mod tests;

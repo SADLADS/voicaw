@@ -13,7 +13,7 @@ use voicaw_app::{
     assets::{self, Assets, FONT, icon},
     known::Known,
     look::{self, Looks},
-    messages::OpenChat,
+    messages::{OpenChat, Told},
     named::Named,
     ui::colour,
 };
@@ -95,6 +95,12 @@ fn main() {
             let chat = cx.update(|cx| {
                 let empty = |cx: &App| cx.t("chat.pane.empty");
                 let chat = cx.new(|cx| OpenChat::new(chat, Rc::new(Someone), empty, cx));
+                cx.subscribe(&chat, |_, told, _| match told {
+                    Told::Read => println!("read"),
+                    Told::NotFound => println!("not found"),
+                    Told::Pressed(_) => (),
+                })
+                .detach();
                 cx.observe(&chat, |chat, cx| {
                     let chat = chat.read(cx);
                     let texts = chat.timeline().messages().iter();

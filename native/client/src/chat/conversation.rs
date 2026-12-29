@@ -107,7 +107,7 @@ impl Chat {
         if let With::Group { id } = &self.with { self.chats.0.opened(id) } else { None }
     }
 
-    fn me(&self) -> i64 {
+    pub fn me(&self) -> i64 {
         self.chats.0.me.id
     }
 

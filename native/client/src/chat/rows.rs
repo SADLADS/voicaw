@@ -34,11 +34,16 @@ pub struct Row {
     pub is_followed: bool,
     /// The day's date is above it.
     pub starts_day: bool,
+    /// The line is above it that says what's new.
+    pub starts_new: bool,
 }
 
 impl PartialEq for Row {
     fn eq(&self, other: &Self) -> bool {
-        let says = |row: &Self| (row.is_misplaced, row.goes_on, row.is_followed, row.starts_day);
+        let says = |row: &Self| {
+            let above = (row.starts_day, row.starts_new);
+            (row.is_misplaced, row.goes_on, row.is_followed, above)
+        };
         Arc::ptr_eq(&self.message, &other.message) && says(self) == says(other)
     }
 }
@@ -81,25 +86,35 @@ enum Name<'a> {
     Nonce(&'a str),
 }
 
-/// `is_misplaced`: of a message of the timeline. The first day's date only shows once nothing older `has_more`.
+/// `is_misplaced`: of a message of the timeline. `new_from`: what's new starts at the first with this id or a later one.
+/// The first day's date only shows once nothing older `has_more`.
 pub fn rows(
     messages: &[Arc<Message>],
     is_misplaced: impl Fn(&Message) -> bool,
     has_more: bool,
+    new_from: Option<i64>,
     zone: &TimeZone,
 ) -> Vec<Row> {
     let mut rows: Vec<Row> = Vec::with_capacity(messages.len());
     let mut before: Option<(&Arc<Message>, _)> = None;
+    let mut new_from = new_from;
     for message in messages {
+        let starts_new =
+            message.id.stored().is_some_and(|id| new_from.is_some_and(|new| id >= new));
+        if starts_new {
+            new_from = None;
+        }
         let at = Moment::within(message.at * 1000, zone);
         let day = (at.year, at.month, at.day);
         let is_same_day = before.map(|(_, of)| of == day);
         rows.push(Row {
             message: message.clone(),
             is_misplaced: is_misplaced(message),
-            goes_on: before.is_some_and(|(before, of)| message.goes_on_from(before, of == day)),
+            goes_on: !starts_new
+                && before.is_some_and(|(before, of)| message.goes_on_from(before, of == day)),
             is_followed: false,
             starts_day: !is_same_day.unwrap_or(has_more),
+            starts_new,
         });
         if let [.., above, row] = &mut *rows {
             above.is_followed = row.goes_on;
@@ -185,7 +200,24 @@ mod tests {
 
     fn of(messages: Vec<Message>, has_more: bool) -> Vec<Row> {
         let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
-        rows(&messages, |_| false, has_more, &zone())
+        rows(&messages, |_| false, has_more, None, &zone())
+    }
+
+    #[test]
+    fn what_is_new_starts_a_group_of_its_own() {
+        let messages: Vec<_> =
+            [1, 2, 4, 5].map(|id| Arc::new(message(id, at(30, 12, 0)))).into_iter().collect();
+        let of = |new_from| {
+            let rows = rows(&messages, |_| false, false, new_from, &zone());
+            let says: Vec<_> = rows.iter().map(|row| (row.starts_new, row.goes_on)).collect();
+            says
+        };
+        let goes_on = (false, true);
+        let first = (false, false);
+        assert_eq!(of(None), [first, goes_on, goes_on, goes_on]);
+        // The third isn't there any more.
+        assert_eq!(of(Some(3)), [first, goes_on, (true, false), goes_on]);
+        assert_eq!(of(Some(9)), of(None));
     }
 
     // messageGroups.test.js's.
@@ -224,7 +256,7 @@ mod tests {
     fn only_what_changed_is_done_again() {
         let one = |id| message(id, at(30, 12, 0) + id);
         let shared: Vec<_> = (3..8).map(|id| Arc::new(one(id))).collect();
-        let make = |messages: &[Arc<Message>], more| rows(messages, |_| false, more, &zone());
+        let make = |messages: &[Arc<Message>], more| rows(messages, |_| false, more, None, &zone());
         let old = make(&shared, true);
         assert_eq!(steps(&old, &old), []);
         // Older ones come in above: the first one now goes on with them.

@@ -10,7 +10,7 @@ use gpui::{
     prelude::*, px,
 };
 use jiff::tz::TimeZone;
-use voicaw_client::chat::{Display, Row, Step, Timeline, rows, steps};
+use voicaw_client::chat::{Display, Id, Row, Step, Timeline, rows, steps};
 use voicaw_client::dates::Dates;
 use voicaw_client::i18n::Language;
 
@@ -77,11 +77,13 @@ impl MessageList {
     }
 
     /// What the chat has now. What stays doesn't move.
-    pub fn set(&mut self, timeline: &Timeline, cx: &mut Context<Self>) {
+    /// `new_from`: what's new starts there.
+    pub fn set(&mut self, timeline: &Timeline, new_from: Option<i64>, cx: &mut Context<Self>) {
         let new = rows(
             timeline.messages(),
             |message| timeline.is_misplaced(message),
             timeline.has_more,
+            new_from,
             &TimeZone::system(),
         );
         (self.has_more, self.is_asked) = (timeline.has_more, false);
@@ -105,6 +107,16 @@ impl MessageList {
     pub fn to_end(&mut self, cx: &mut Context<Self>) {
         self.column.to_end();
         cx.notify();
+    }
+
+    /// Brings somebody to a message, if it's here.
+    pub fn show(&mut self, message: i64, cx: &mut Context<Self>) -> bool {
+        let is_it = |row: &Row| row.message.id == Id::Stored(message);
+        let Some(at) = self.rows.iter().position(is_it) else { return false };
+        self.column.show(at);
+        self.view(at, cx).update(cx, |view, cx| view.light(cx));
+        cx.notify();
+        true
     }
 
     pub fn is_at_end(&self) -> bool {

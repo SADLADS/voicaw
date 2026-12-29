@@ -53,6 +53,8 @@ struct State {
     room: (Pixels, Pixels),
     /// Of the known ones, for a guess at the others.
     known: (Pixels, usize),
+    /// This one's to be in the middle of what's seen.
+    wanted: Option<usize>,
     drawn: Range<usize>,
 }
 
@@ -110,6 +112,7 @@ impl State {
         } else if old.contains(&top.item) {
             *top = Top { item: old.start, down: px(0.) };
         }
+        self.wanted = None;
         let gone: Vec<_> = self.items.splice(old, vec![Item::default(); count]).collect();
         gone.into_iter().for_each(|item| self.forget(item));
         self.top.item = self.top.item.min(self.items.len().saturating_sub(1));
@@ -130,6 +133,7 @@ impl State {
             return;
         }
         let Reach { at, furthest, .. } = self.reach();
+        self.wanted = None;
         let to = (at + by).clamp(px(0.), furthest);
         self.move_by(to - at);
         self.follows = furthest - to <= NEARLY + self.room.1;
@@ -156,6 +160,9 @@ impl State {
         if count == 0 {
             (self.top, self.follows) = (Top::default(), true);
             return Vec::new();
+        }
+        if let Some(item) = self.wanted.take() {
+            self.put_in_middle(item, &mut measure);
         }
         if !(self.follows && self.is_changed) {
             // From the top one down, first those that are here already in what was measured.
@@ -196,6 +203,21 @@ impl State {
         }
         self.follows = true;
         self.drawing(placed)
+    }
+
+    /// Or as near to it as there's something above.
+    fn put_in_middle(&mut self, item: usize, measure: &mut impl FnMut(usize) -> Pixels) {
+        measure_if_new(self, item, measure);
+        let mut top = Top { item, down: -((self.seen - self.height(item)) / 2.).max(px(0.)) };
+        while top.down < px(0.) && top.item > 0 {
+            top.item -= 1;
+            measure_if_new(self, top.item, measure);
+            top.down += self.height(top.item);
+        }
+        if top.item == 0 {
+            top.down = top.down.max(-self.room.0);
+        }
+        (self.top, self.follows) = (top, false);
     }
 
     fn drawing(&mut self, placed: Vec<(usize, Pixels)>) -> Vec<(usize, Pixels)> {
@@ -255,6 +277,12 @@ impl Column {
     pub fn to_end(&self) {
         let mut state = self.0.borrow_mut();
         (state.follows, state.is_changed) = (true, true);
+    }
+
+    /// In the middle of what's seen, if there's enough around it.
+    pub fn show(&self, item: usize) {
+        let mut state = self.0.borrow_mut();
+        state.wanted = Some(item).filter(|item| *item < state.items.len());
     }
 
     pub fn is_at_end(&self) -> bool {
@@ -441,6 +469,30 @@ mod tests {
         // Whatever it's asked to do.
         test.state.scroll_by(px(-100.));
         assert_eq!(test.place(), [(0, 260.), (1, 310.)]);
+    }
+
+    #[test]
+    fn one_is_shown_in_the_middle() {
+        let mut test = Test::new((0..60).map(|n| if n % 2 == 0 { 100. } else { 20. }).collect());
+        test.place();
+        // None of those around it were ever measured.
+        test.state.wanted = Some(20);
+        assert_eq!(test.where_is(20), 150.);
+        assert!(!test.state.follows);
+        assert_eq!(test.where_is(20), 150.);
+        test.measure_all();
+        assert_eq!(test.where_is(20), 150.);
+        // At the ends there's nothing more to show.
+        test.state.wanted = Some(1);
+        assert_eq!(test.where_is(0), 16.);
+        test.state.wanted = Some(59);
+        assert_eq!(test.where_is(59), 350.);
+        assert!(test.state.follows);
+        // Higher than there's room: its start.
+        test.heights[30] = 900.;
+        test.state.changed(30);
+        test.state.wanted = Some(30);
+        assert_eq!(test.where_is(30), 0.);
     }
 
     #[test]

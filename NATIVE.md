@@ -236,9 +236,11 @@ only processes you started, by PID.
   - [x] The list: only what's on screen is drawn (`app/src/column.rs`: GPUI's `ListState` takes what it hasn't measured as
         nothing high), staying at the end, older ones put above without a jump, scrolling while something's selected.
   - [x] What's in it: what's kept shown first, then the newest, older ones as they're neared, and what's told of it live.
-  - [ ] The unread line, "new messages" bar, back to the newest, jumping to a message, replies' snippet, "(edited)".
+  - [x] The line where what's new starts, jumping to a message, what an answer answers above it, "(edited)". (The bar "Jump to
+        present" is only where a page around a message is loaded, which is guilds: E3.)
   - [ ] Rows that aren't text: calls, pins, polls, forwards, reactions, embeds, attachments (shown; what's done with them is D4/D5).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
+      Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
@@ -699,3 +701,9 @@ only processes you started, by PID.
   the first and the last one changed at once, the whole list used to be swapped and the place lost. `compare/chat.mjs` uses it with
   today's app at the other end: live, out of reach, back, slow, never kept. In PARITY.md these are partial until a
   page shows a chat (D5), which also marks it as read and tells `Presence` which chat is open.
+- 2026-12-29: D3, what's new and answers: `messages/new_line.rs` says where the line goes (tested by itself), `OpenChat` marks what
+  it shows as read and brings somebody to a message (`find`: older pages until it's there, 20 seconds at most), and
+  `messages/snippet.rs` is what's answered, its text `chat::brief`'s, checked against today's functions
+  (`vectors/brief.mjs`), as are polls (`chat::poll`). `brief` is for notifications too. An emoji that the 300th letter would cut
+  in half is left out, where today's shows "�". Compared in all six themes: Christmas's gift tag and Halloween's drips are on
+  the line as well. Whether somebody's looking is whether one of the app's windows is active.

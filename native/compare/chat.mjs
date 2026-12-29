@@ -61,7 +61,8 @@ try {
   await wait(900); // It's kept once the chat's rested.
   await app.close();
 
-  for (let n = 1; n < 130; n += 1) await does('write', ann, `number ${n}`);
+  const second = await does('write', ann, 'number 1');
+  for (let n = 2; n < 130; n += 1) await does('write', ann, `number ${n}`);
   app = await start('one');
   await shows('the newest ones, and there are more', ([kept, more, all]) => !kept && more && all.length === 50 && all[49] === 'number 129');
   check(JSON.stringify(states()[0]) === JSON.stringify([true, false, ['the first one']]), 'what was kept was shown before that');
@@ -116,6 +117,31 @@ try {
   app = await start('one');
   await shows('with a slow server', ([kept, , all]) => !kept && all.length >= 50);
   check(states()[0][0] && states()[0][2].at(-1) === 'number 132', 'what is kept is shown meanwhile');
+  await until('it to be read', () => app.log().includes('read\n'));
+  check(!app.has('new'), 'nothing is new when all of it was read');
+  slow = 0;
+  await app.close();
+
+  await does('write', ann, 'an answer', second);
+  await does('write', ann, 'and more');
+  app = await start('one');
+  await until('the line where what is new starts', () => app.has('new'));
+  const [[, line], [, answered]] = [await app.place('new'), await app.place('answered')];
+  check(line < answered && answered - line < 40, 'what is new starts at the answer');
+  await app.picture(join(out, 'chat-new.png'));
+  await app.click('answered');
+  await shows('clicking what it answers loads all up to there', ([, , all]) => all.includes('number 1'));
+  await until('the answer to be out of sight', () => !app.has('answered'));
+  await app.picture(join(out, 'chat-found.png'));
+  await app.key('End');
+  const short = await does('write', ann, 'soon gone');
+  await does('write', ann, 'to nothing', short);
+  await does('delete', short);
+  await shows('one to a message that goes', last('and more', 'to nothing'));
+  await until('the end', () => app.has('answered'));
+  await app.click([300, (await app.place('answered'))[1] + 10]);
+  await until('being told it is not there', () => app.log().includes('not found\n'));
+  console.log('  ok   one that is gone is said not to be there');
 } finally {
   await app?.close();
   ben?.kill();

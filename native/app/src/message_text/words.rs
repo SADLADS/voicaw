@@ -54,6 +54,8 @@ pub enum Target {
     Author,
     /// What it said before it was edited.
     Versions,
+    /// The message it answers, by its id.
+    Answered(i64),
     Link(Arc<Link>),
     /// Hidden so far.
     Spoiler(u16),

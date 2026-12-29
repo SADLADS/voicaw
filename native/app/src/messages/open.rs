@@ -17,16 +17,31 @@ use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 
 use super::list::{Event, MessageList};
+use super::new_line::NewLine;
 use crate::failed::Failed;
 use crate::known::Known;
 use crate::look::Looks;
-use crate::message_text::{Pressed, Target};
+use crate::message_text::Target;
 use crate::ui::colour;
 
 /// After something couldn't be asked.
 const AGAIN: Duration = Duration::from_secs(5);
 /// How long a chat rests before what changed is kept.
 const RESTS: Duration = Duration::from_millis(500);
+
+/// How long somebody waits to be brought to a message.
+const FINDS_WITHIN: Duration = Duration::from_secs(20);
+
+/// Between looking whether a chat that's just being opened is.
+const OPENS: Duration = Duration::from_millis(50);
+
+pub enum Told {
+    Pressed(Target),
+    /// It's marked as read, so less is unread now.
+    Read,
+    /// A message somebody wanted to be brought to isn't there.
+    NotFound,
+}
 
 /// What's done one after the other: a message may be edited right after it was sent.
 enum Job {
@@ -63,10 +78,15 @@ pub struct OpenChat {
     keeps: UnboundedSender<Snapshot>,
     _jobs: Task<()>,
     older: Option<Task<()>>,
+    /// Somebody's to be brought to a message.
+    finding: Option<Task<()>>,
+    new_line: NewLine,
+    /// The newest one of somebody else's that was marked as read.
+    read_to: Option<i64>,
     again: Option<Task<()>>,
 }
 
-impl EventEmitter<Pressed> for OpenChat {}
+impl EventEmitter<Told> for OpenChat {}
 
 impl OpenChat {
     /// `empty`: what's said when there's nothing in it.
@@ -98,6 +118,9 @@ impl OpenChat {
             keeps,
             _jobs: work,
             older: None,
+            finding: None,
+            new_line: NewLine::default(),
+            read_to: None,
             again: None,
         };
         this.ask();
@@ -133,22 +156,74 @@ impl OpenChat {
 
     fn told_by_list(&mut self, _: Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
         match event {
-            Event::Pressed(target) => cx.emit(Pressed(Target::clone(target))),
+            Event::Pressed(Target::Answered(message)) => self.find(*message, cx),
+            Event::Pressed(target) => cx.emit(Told::Pressed(Target::clone(target))),
+            // They come already.
+            Event::NearsStart if self.finding.is_some() => {}
             Event::NearsStart => {
-                self.older = Some(cx.spawn(async move |this, cx| older(this, cx).await));
+                self.older = Some(cx.spawn(async move |this, cx| older(&this, cx).await));
             }
         }
     }
 
     /// What's here is different.
     fn changed(&mut self, cx: &mut Context<Self>) {
-        self.list.update(cx, |list, cx| list.set(&self.timeline, cx));
+        if self.from == From::Server {
+            let messages = self.timeline.messages().iter().map(|message| &**message);
+            // None of the app's windows is.
+            let is_away = cx.active_window().is_none();
+            self.new_line.changed(messages, self.chat.me(), is_away);
+            self.mark_read(cx);
+        }
+        let new_from = self.new_line.from;
+        self.list.update(cx, |list, cx| list.set(&self.timeline, new_from, cx));
         if self.from == From::Server {
             let snapshot = (self.timeline.messages().to_vec(), !self.timeline.has_more);
             // Its reader outlives this.
             let _ = self.keeps.unbounded_send(snapshot);
         }
         cx.notify();
+    }
+
+    /// Whatever's shown is read, whether somebody's looking or not.
+    fn mark_read(&mut self, cx: &mut Context<Self>) {
+        let me = self.chat.me();
+        let others = self.timeline.messages().iter().rev().filter(|message| message.by != me);
+        let Some(newest) = others.filter_map(|message| message.id.stored()).next() else { return };
+        if self.read_to.is_some_and(|read_to| read_to >= newest) {
+            return;
+        }
+        let is_opening = self.read_to.replace(newest).is_none();
+        let chat = self.chat.clone();
+        cx.spawn(async move |this, cx| {
+            // The next one marks this one too.
+            let Ok(first_unread) = chat.mark_read(newest).await else { return };
+            let _ = this.update(cx, |this, cx| {
+                cx.emit(Told::Read);
+                if is_opening && first_unread.is_some() {
+                    this.new_line.opened(first_unread);
+                    this.changed(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Brings somebody to a message, as far back as it is.
+    pub fn find(&mut self, message: i64, cx: &mut Context<Self>) {
+        self.finding = Some(cx.spawn(async move |this, cx| {
+            let timer = cx.background_executor().timer(FINDS_WITHIN);
+            let looking = Box::pin(find(&this, message, cx));
+            let is_found = matches!(select(looking, timer).await, Either::Left((true, _)));
+            let _ = this.update(cx, |this, cx| {
+                this.finding = None;
+                // It may have asked meanwhile.
+                this.list.update(cx, |list, cx| list.did_not_come(cx));
+                if !is_found {
+                    cx.emit(Told::NotFound);
+                }
+            });
+        }));
     }
 
     fn show_kept(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -294,7 +369,26 @@ async fn heard(this: &WeakEntity<OpenChat>, news: &News, cx: &mut AsyncApp) -> R
     Ok(())
 }
 
-async fn older(this: WeakEntity<OpenChat>, cx: &mut AsyncApp) {
+/// Whether it's there.
+async fn find(this: &WeakEntity<OpenChat>, message: i64, cx: &mut AsyncApp) -> bool {
+    loop {
+        let shown = this.update(cx, |this, cx| {
+            let is_shown = this.list.update(cx, |list, cx| list.show(message, cx));
+            // Older ones have smaller ids.
+            let is_before = this.timeline.oldest().map(|oldest| message < oldest);
+            let is_opening = this.from == From::Nowhere;
+            (is_shown, is_opening, is_before == Some(true) && this.timeline.has_more)
+        });
+        match shown {
+            Ok((false, true, _)) => cx.background_executor().timer(OPENS).await,
+            Ok((false, _, true)) => older(this, cx).await,
+            Ok((is_shown, ..)) => return is_shown,
+            Err(_) => return false,
+        }
+    }
+}
+
+async fn older(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {
     let asked = |this: &OpenChat| Some((this.chat.clone(), this.timeline.oldest()?, this.from));
     let Ok(Some((chat, before, from))) = this.read_with(cx, |this, _| asked(this)) else { return };
     let page = if from == From::Kept {
@@ -339,6 +433,9 @@ async fn keep(
 
 impl Render for OpenChat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if window.is_window_active() {
+            self.new_line.is_seen();
+        }
         let inside = if let Some(problem) = self.problem.clone() {
             self.failed(problem, window, cx).into_any_element()
         } else if self.from == From::Nowhere {
