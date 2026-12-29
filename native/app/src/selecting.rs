@@ -151,6 +151,12 @@ impl Selection {
         is_in.then(|| (start.max(first), end.min(last)))
     }
 
+    /// Whether something of these is selected.
+    pub fn is_in(&self, items: Range<u64>) -> bool {
+        let Range { start, end } = self.selected;
+        start != end && start.item < items.end && end.item >= items.start
+    }
+
     pub fn was_dragged(&self) -> bool {
         self.was_dragged
     }
@@ -269,7 +275,7 @@ impl Selection {
     }
 
     /// Selects from what was pressed first to `mouse`.
-    fn go_on(&mut self, mouse: Point<Pixels>, cx: &mut Context<Self>) {
+    pub fn go_on(&mut self, mouse: Point<Pixels>, cx: &mut Context<Self>) {
         let by = self.selecting.unwrap_or(Unit::Character);
         let Some(unit) = self.outside(mouse).or_else(|| self.unit_at(mouse, by)) else { return };
         let range = unit.start.min(self.first.start)..unit.end.max(self.first.end);

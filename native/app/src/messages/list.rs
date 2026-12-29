@@ -1,0 +1,267 @@
+//! The list of a chat's messages: which are there, where it's scrolled to, and selecting over them. What's in it is given
+//! by whoever has the chat.
+
+use std::ops::Range;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    App, Bounds, Context, Entity, EventEmitter, Pixels, Render, WeakEntity, Window, canvas, div,
+    prelude::*, px,
+};
+use jiff::tz::TimeZone;
+use voicaw_client::chat::{Display, Row, Step, Timeline, rows, steps};
+use voicaw_client::dates::Dates;
+use voicaw_client::i18n::Language;
+
+use super::row::MessageRow;
+use crate::column::{Column, column};
+use crate::known::Known;
+use crate::look::Looks;
+use crate::message_text::{Pressed, Target};
+use crate::scroll::{Bar, Scrolled, around};
+use crate::selecting::{Place, Said, Selection, selectable};
+
+/// Above the first, and under the last with who's typing over it.
+const ROOM: (Pixels, Pixels) = (px(16.), px(12. + 18.));
+/// Older ones are asked for this many of what's seen before they're needed.
+const NEAR: f32 = 1.5;
+/// What isn't near what's seen is made again when it is.
+const KEPT: usize = 200;
+/// The first one's number, so that there's room for older ones before it.
+const FIRST: u64 = 1 << 32;
+
+pub enum Event {
+    /// Older ones are wanted soon. Told once, until it's given others.
+    NearsStart,
+    Pressed(Target),
+}
+
+/// What all of them are as high as they are by.
+type Looking = (Display, Dates, Language);
+
+pub struct MessageList {
+    known: Rc<dyn Known>,
+    rows: Vec<Row>,
+    /// Of those that were seen lately.
+    views: Vec<Option<Entity<MessageRow>>>,
+    /// What the first one is in the selection.
+    first: u64,
+    column: Column,
+    selection: Entity<Selection>,
+    has_more: bool,
+    /// Older ones were asked for.
+    is_asked: bool,
+    looking: Option<Looking>,
+    /// Since when the mouse is held past an edge.
+    past: Option<Instant>,
+}
+
+impl EventEmitter<Event> for MessageList {}
+
+impl MessageList {
+    pub fn new(known: Rc<dyn Known>, cx: &mut Context<Self>) -> Self {
+        let selection = Selection::new(Rc::new(Whole(cx.weak_entity())), cx);
+        Self {
+            known,
+            rows: Vec::new(),
+            views: Vec::new(),
+            first: FIRST,
+            column: Column::new(ROOM),
+            selection,
+            has_more: false,
+            is_asked: false,
+            looking: None,
+            past: None,
+        }
+    }
+
+    /// What the chat has now. What stays doesn't move.
+    pub fn set(&mut self, timeline: &Timeline, cx: &mut Context<Self>) {
+        let new = rows(
+            timeline.messages(),
+            |message| timeline.is_misplaced(message),
+            timeline.has_more,
+            &TimeZone::system(),
+        );
+        (self.has_more, self.is_asked) = (timeline.has_more, false);
+        for step in steps(&self.rows, &new) {
+            match step {
+                Step::Swap(old, count) => self.swap(old, count, cx),
+                Step::Changed(at) => self.change(at, &new[at], cx),
+            }
+        }
+        self.rows = new;
+        cx.notify();
+    }
+
+    /// Nothing older came: they may be asked for again.
+    pub fn did_not_come(&mut self, cx: &mut Context<Self>) {
+        self.is_asked = false;
+        cx.notify();
+    }
+
+    /// To the newest one, to stay there.
+    pub fn to_end(&mut self, cx: &mut Context<Self>) {
+        self.column.to_end();
+        cx.notify();
+    }
+
+    pub fn is_at_end(&self) -> bool {
+        self.column.is_at_end()
+    }
+
+    fn number(&self, at: usize) -> u64 {
+        self.first + at as u64
+    }
+
+    fn swap(&mut self, old: Range<usize>, count: usize, cx: &mut Context<Self>) {
+        let is_above = old.start == 0 && old.end < self.views.len();
+        // Those after it get other numbers, unless it's them that keep theirs.
+        let touched =
+            self.number(old.start)..if is_above { self.number(old.end) } else { u64::MAX };
+        self.let_go_of(touched, cx);
+        self.column.splice(old.clone(), count);
+        self.views.splice(old.clone(), std::iter::repeat_n(None, count));
+        if is_above {
+            self.first = self.first + old.len() as u64 - count as u64;
+        }
+        for at in old.start + count..self.views.len() {
+            self.number_view(at, cx);
+        }
+    }
+
+    fn number_view(&self, at: usize, cx: &mut Context<Self>) {
+        if let Some(view) = &self.views[at] {
+            view.update(cx, |view, cx| view.selectable(&self.selection, self.number(at), cx));
+        }
+    }
+
+    fn change(&mut self, at: usize, row: &Row, cx: &mut Context<Self>) {
+        self.column.changed(at);
+        let is_other = match &self.views[at] {
+            Some(view) => view.update(cx, |view, cx| view.set(row.clone(), cx)),
+            None => true,
+        };
+        if is_other {
+            self.let_go_of(self.number(at)..self.number(at) + 1, cx);
+        }
+    }
+
+    /// What was selected of them isn't there any more.
+    fn let_go_of(&self, items: Range<u64>, cx: &mut Context<Self>) {
+        self.selection.update(cx, |selection, cx| {
+            if selection.is_in(items) {
+                selection.clear(cx);
+            }
+        });
+    }
+
+    fn view(&mut self, at: usize, cx: &mut Context<Self>) -> Entity<MessageRow> {
+        if let Some(view) = &self.views[at] {
+            return view.clone();
+        }
+        let (row, known) = (self.rows[at].clone(), self.known.clone());
+        let view = cx.new(|cx| MessageRow::new(row, known, cx));
+        cx.subscribe(&view, |_, _, Pressed(target), cx| cx.emit(Event::Pressed(target.clone())))
+            .detach();
+        self.views[at] = Some(view.clone());
+        self.number_view(at, cx);
+        view
+    }
+
+    /// Laid out: what's to be done about where it is now.
+    fn placed(&mut self, bounds: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        let reach = self.column.reach(cx);
+        if self.has_more && !self.is_asked && reach.at < reach.seen * NEAR {
+            self.is_asked = true;
+            cx.emit(Event::NearsStart);
+        }
+        let drawn = self.column.drawn();
+        let near = drawn.start.saturating_sub(KEPT)..drawn.end + KEPT;
+        for (at, view) in self.views.iter_mut().enumerate() {
+            // One with something opened in it stays that way.
+            let is_far = |view: &Entity<MessageRow>| !view.read(cx).is_opened(cx);
+            if !near.contains(&at) && view.as_ref().is_some_and(is_far) {
+                *view = None;
+            }
+        }
+        self.select_past(bounds, window, cx);
+    }
+
+    /// While something's selected with the mouse past an edge, it goes on that way: further is faster.
+    fn select_past(&mut self, bounds: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        const SPEED: f32 = 15.;
+        const LONGEST: Duration = Duration::from_millis(50);
+        let mouse = window.mouse_position();
+        let by = if mouse.y < bounds.top() {
+            mouse.y - bounds.top()
+        } else {
+            (mouse.y - bounds.bottom()).max(px(0.))
+        };
+        if by == px(0.) || !self.selection.read(cx).is_selecting() {
+            self.past = None;
+            return;
+        }
+        let now = Instant::now();
+        let took = self.past.replace(now).map_or(Duration::ZERO, |last| now - last).min(LONGEST);
+        self.selection.update(cx, |selection, cx| selection.go_on(mouse, cx));
+        self.column.scroll_by(by * SPEED * took.as_secs_f32(), cx);
+        window.request_animation_frame();
+    }
+}
+
+/// All of it, whether it's drawn or not.
+struct Whole(WeakEntity<MessageList>);
+
+impl Said for Whole {
+    fn copied(&self, range: Range<Place>, cx: &mut App) -> String {
+        let mut text = String::new();
+        let (start, end) = (range.start, range.end);
+        let _ = self.0.update(cx, |list, cx| {
+            for at in 0..list.rows.len() {
+                let item = list.number(at);
+                if item < start.item || item > end.item {
+                    continue;
+                }
+                let is_first = item == start.item;
+                let from = if is_first { (start.line, start.at) } else { (0, 0) };
+                let to = (item == end.item).then_some((end.line, end.at));
+                let view = list.view(at, cx);
+                view.update(cx, |view, cx| view.copy((from, to), is_first, &mut text, cx));
+            }
+        });
+        text
+    }
+
+    fn all(&self, cx: &mut App) -> Option<Range<Place>> {
+        let all = self.0.update(cx, |list, cx| {
+            let last = list.rows.len().checked_sub(1)?;
+            let (line, at) = list.view(last, cx).update(cx, |view, cx| view.end(cx));
+            let first = Place { item: list.first, ..Place::default() };
+            Some(first..Place { item: list.number(last), line, at })
+        });
+        all.ok().flatten()
+    }
+}
+
+impl Render for MessageList {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let looking = (cx.settings().messages, cx.dates(), cx.language());
+        if self.looking.replace(looking) != Some(looking) {
+            self.column.all_changed();
+        }
+        let (this, placed) = (cx.entity(), cx.entity());
+        let messages = column(&self.column, move |at, _, cx| {
+            let view = this.update(cx, |this, cx| this.view(at, cx));
+            div().w_full().child(view).into_any_element()
+        });
+        let after = canvas(
+            move |bounds, window, cx| placed.update(cx, |this, cx| this.placed(bounds, window, cx)),
+            |_, (), _, _| {},
+        );
+        let inside = div().size_full().child(messages).child(after.absolute().inset_0());
+        let inside = selectable(&self.selection, inside.into_any_element(), cx).h_full();
+        around("messages", &self.column, Bar::Page, inside, window, cx).size_full()
+    }
+}

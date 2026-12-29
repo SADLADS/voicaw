@@ -5,7 +5,7 @@ a line and answers "ok", with what it asks for, or "error ...":
   size W H          the app's window at the top left corner, this big, with the keyboard
   move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES [ctrl|shift|alt] (down is positive)
   time X Y W H N    the ms from pressing a letter to that part of the screen changing, N times
-  drag X1 Y1 X2 Y2 | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
+  drag X1 Y1 X2 Y2 [MS it stays there] | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
 import json
 import subprocess
@@ -84,11 +84,12 @@ def click(a, b, number=1, held=None, times=1):
         press(code_of(MODIFIERS[held]), False)
 
 
-def drag(a, b, c, d):
+def drag(a, b, c, d, held=0):
     move(a, b)
     button(1, True)
     for i in range(1, 11):
         move(float(a) + (float(c) - float(a)) * i / 10, float(b) + (float(d) - float(b)) * i / 10)
+    time.sleep(float(held) / 1000)
     button(1, False)
 
 

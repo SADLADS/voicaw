@@ -25,22 +25,24 @@ try {
   const one = async ([theme, display, shown], index) => {
     const picture = (name) => join(out, `messages-${theme}-${display}-${name}.png`);
     const file = join(folder, `${theme}-${display}.html`);
-    writeFileSync(file, html(theme, shown).replace('<html ', `<html data-message-display="${display}" `).replace('</style><body>', '#at { padding: 0 !important; }  .message-scroller-content { margin-top: 0; } </style><body>').replace('.dm-message-content { margin: 0; }', ''));
+    writeFileSync(file, html(theme, shown).replace('<html ', `<html data-message-display="${display}" `).replace('</style><body>', '#at { padding: 0 !important; }  .message-scroller { height: 900px; } </style><body>').replace('.dm-message-content { margin: 0; }', ''));
     const copied = {};
+    let found;
+    const top = new Promise((done) => { found = done; });
     const native = async () => {
       const app = await startNative({ program: 'examples/messages', args: [theme, display], size, display: `:${98 + index}` });
       // Over the second one: its time shows.
       try {
-        await app.move(pointer);
+        await app.move([pointer[0], pointer[1] + (await top)]);
         await app.picture(picture('native'));
-        await app.click([300, 98]);
+        await app.click([300, 98 + (await top)]);
         await app.key('ctrl+a');
         await app.key('ctrl+c');
         copied.ours = clipboard(app.display);
         if (theme === themes[0] && display === 'cozy') {
           const pressed = () => app.log().split('\n').filter((line) => line.startsWith('pressed')).join();
           // A picture, a name, "edited", then a time and a pin, which do nothing.
-          for (const at of [[32, 86], [100, 74], [212, 203], [200, 75], [237, 204]]) await app.click(at);
+          for (const at of [[32, 86], [100, 74], [212, 203], [200, 75], [237, 204]]) await app.click([at[0], at[1] + (await top)]);
           await until('what was pressed', () => pressed() === 'pressed Author,pressed Author,pressed Versions');
         }
       } finally { await app.close(); }
@@ -49,7 +51,10 @@ try {
       const page = await browser.newPage({ viewport: size });
       await page.goto(`file://${file}`);
       await page.evaluate(() => document.fonts.ready);
-      await page.mouse.move(...pointer);
+      // How much lower it is than if it began at the top: it stands at the bottom.
+      const lower = await page.evaluate(() => document.querySelector('.message-scroller-content').getBoundingClientRect().top);
+      found(lower);
+      await page.mouse.move(pointer[0], pointer[1] + lower);
       await page.screenshot({ path: picture('today') });
       // Its first day is above everything that's selected in ours.
       await page.mouse.move(400, 890);

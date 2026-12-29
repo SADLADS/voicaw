@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyView, App, BoxShadow, Context, Div, ElementId, HighlightStyle, Hsla, Render, RenderImage,
-    Role, SharedString, Stateful, StyledText, Svg, Window, div, point, prelude::*, px, relative,
-    rgba, svg,
+    AnyView, App, BoxShadow, Context, DispatchPhase, Div, ElementId, HighlightStyle,
+    HitboxBehavior, Hsla, MouseMoveEvent, Render, RenderImage, Role, SharedString, Stateful,
+    StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative, rgba, svg,
 };
 use image::{Frame, RgbaImage};
 use voicaw_client::emoji::emoji_ranges;
@@ -196,6 +196,24 @@ impl Render for Tip {
             .font_family(FONT)
             .child(text(self.0.clone()))
     }
+}
+
+/// Inside what looks different under the pointer, where things scroll: GPUI only hears of the pointer leaving what it was
+/// moved onto, not what was scrolled under it.
+pub fn under_pointer() -> impl IntoElement {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        |_, area, window, _| {
+            let (was, view) = (area.is_hovered(window), window.current_view());
+            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture && area.is_hovered(window) != was {
+                    cx.notify(view);
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 #[cfg(test)]

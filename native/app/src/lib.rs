@@ -5,6 +5,7 @@ pub mod avatar;
 pub mod bench;
 pub mod button;
 pub mod clock;
+pub mod column;
 pub mod connection;
 pub mod dialog;
 pub mod failed;

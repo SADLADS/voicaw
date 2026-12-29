@@ -145,7 +145,9 @@ impl Line {
 impl MessageText {
     /// Its text can be selected, as `item` in what `selection` is of.
     pub fn selectable(&mut self, selection: &Entity<Selection>, item: u64, cx: &mut Context<Self>) {
-        self.selecting = Some((selection.clone(), item));
+        if self.selecting.replace((selection.clone(), item)).is_some() {
+            return;
+        }
         cx.observe(selection, |this, selection, cx| {
             let Some((_, item)) = this.selecting else { return };
             let selected = selection.read(cx).of_item(item);

@@ -187,6 +187,10 @@ impl MessageText {
         this
     }
 
+    pub fn is_opened(&self) -> bool {
+        !self.texts.shown.is_empty()
+    }
+
     /// Whose it is, when it was sent, and what's said of it.
     pub fn set_around(&mut self, around: Around, cx: &mut Context<Self>) {
         if self.around != around {

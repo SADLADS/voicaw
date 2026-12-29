@@ -1,26 +1,30 @@
-//! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme] [compact]
+//! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme] [compact] [how many]
 
 // What messages.mjs reads.
 #![allow(clippy::print_stdout)]
 
-use std::{ops::Range, rc::Rc, sync::Arc};
+use std::{
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use gpui::{
-    App, Bounds, Context, Entity, ImageSource, Render, Window, WindowOptions, div, prelude::*, px,
+    App, Bounds, Context, Entity, FocusHandle, ImageSource, KeyDownEvent, Render, Window,
+    WindowOptions, canvas, div, prelude::*, px,
 };
 use serde_json::{Value, json};
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
     known::Known,
     look::{self, Looks},
-    message_text::Pressed,
-    messages::MessageRow,
+    messages::{Event, MessageList},
     named::Named,
-    selecting::{self, Place, Said, Selection, selectable},
+    selecting,
     ui::colour,
 };
 use voicaw_client::{
-    chat::{Display, Message, rows},
+    chat::{Change, Display, Message, PAGE, Timeline},
     editor::Names,
     theme::{Colour, Theme},
 };
@@ -58,49 +62,85 @@ impl Known for Someone {
     }
 }
 
-struct Shown(Vec<Entity<MessageRow>>, Entity<Selection>);
+/// The list, and older ones that are given when it asks for them.
+struct Shown {
+    list: Entity<MessageList>,
+    timeline: Timeline,
+    older: Vec<Arc<Message>>,
+    focus: FocusHandle,
+    is_many: bool,
+}
 
-struct Messages(Vec<Entity<MessageRow>>);
-
-impl Said for Messages {
-    fn copied(&self, range: Range<Place>, cx: &mut App) -> String {
-        let (Place { item: first, .. }, Place { item: last, .. }) = (range.start, range.end);
-        let mut text = String::new();
-        for (item, message) in (0..).zip(&self.0) {
-            if item < first || item > last {
-                continue;
+impl Shown {
+    fn told(&mut self, list: &Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
+        match event {
+            Event::Pressed(target) => println!("pressed {target:?}"),
+            Event::NearsStart => {
+                println!("asked");
+                let list = list.clone();
+                // As if from far away.
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(Duration::from_millis(120)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        let page = this.older.split_off(this.older.len().saturating_sub(PAGE));
+                        let page = page.into_iter().map(Arc::unwrap_or_clone).collect();
+                        this.timeline.older(page, !this.older.is_empty());
+                        list.update(cx, |list, cx| list.set(&this.timeline, cx));
+                    });
+                })
+                .detach();
             }
-            let from = if item == first { (range.start.line, range.start.at) } else { (0, 0) };
-            let to = (item == last).then_some((range.end.line, range.end.at));
-            message.update(cx, |it, cx| it.copy((from, to), item == first, &mut text, cx));
         }
-        text
     }
-    fn all(&self, cx: &mut App) -> Option<Range<Place>> {
-        let (line, at) = self.0.last()?.update(cx, |last, cx| last.end(cx));
-        let item = self.0.len() as u64 - 1;
-        Some(Place::default()..Place { item, line, at })
+
+    /// Alt and n: a new one comes. d: the newest is deleted.
+    fn key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let last = self.timeline.messages().last().cloned().expect("there are some");
+        let id = last.id.stored().expect("it's stored");
+        match key {
+            "n" => {
+                let new = json!({ "by": 7, "name": "ann", "at": last.at + 5, "text": "A new one" });
+                self.timeline.apply(Change::New(Box::new(message(id as usize + 1, &new))));
+            }
+            "d" => {
+                self.timeline.apply(Change::Deleted(id));
+            }
+            _ => return,
+        }
+        self.list.update(cx, |list, cx| list.set(&self.timeline, cx));
     }
 }
 
 impl Render for Shown {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // How long each frame took to make, for a check to read.
+        let started = std::env::var("FRAMES").is_ok().then(Instant::now);
+        let ended = canvas(
+            |_, _, _| {},
+            move |_, (), _, _| {
+                if let Some(started) = started {
+                    println!("frame {}", started.elapsed().as_micros());
+                }
+            },
+        );
         div()
             .size_full()
+            .track_focus(&self.focus)
             .bg(colour(cx.colours().bg_subtle))
             .font_family(FONT)
-            .on_key_down(|event, window, cx| {
-                selecting::key(event, window, cx);
-            })
-            .child(selectable(
-                &self.1,
-                div().named("rows").pt(px(16.)).children(self.0.iter().cloned()).into_any_element(),
-                cx,
-            ))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if !selecting::key(event, window, cx) && event.keystroke.modifiers.alt {
+                    this.key(&event.keystroke.key, cx);
+                }
+            }))
+            // Something above it, for the mouse to be past its edge.
+            .when(self.is_many, |it| it.pt(px(40.)))
+            .child(div().named("list").size_full().child(self.list.clone()))
+            .child(ended.absolute())
     }
 }
 
-fn message(id: usize, of: &Value) -> Arc<Message> {
+fn message(id: usize, of: &Value) -> Message {
     let is = |what: &str| of[what] == true;
     let body = if is("forged") { json!("Forged") } else { json!({ "Text": of["text"] }) };
     let message = json!({
@@ -118,7 +158,19 @@ fn main() {
     let display = if is_given("compact") { Display::Compact } else { Display::Cozy };
     let file: Vec<Value> =
         serde_json::from_str(include_str!("messages.json")).expect("the messages");
-    let messages: Vec<_> = (1..).zip(&file).map(|(id, of)| message(id, of)).collect();
+    // As many as are asked for, from the same ones.
+    let many = given.iter().find_map(|one| one.parse().ok()).unwrap_or(file.len());
+    let messages = (0..many).map(|n| {
+        let round = many.div_ceil(file.len()) - 1 - n / file.len();
+        let mut of = file[n % file.len()].clone();
+        of["at"] = json!(of["at"].as_i64().expect("a time") - 200_000 * round as i64);
+        if many > file.len() {
+            of["text"] = json!(format!("{n}: {}", of["text"].as_str().unwrap_or("-")));
+        }
+        message(n + 1, &of)
+    });
+    let mut messages: Vec<_> = messages.collect();
+    let is_many = many > file.len();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         look::start_with(theme, cx);
@@ -132,26 +184,18 @@ fn main() {
             }),
             ..Default::default()
         };
-        let zone = jiff::tz::TimeZone::system();
-        let rows = rows(&messages, |message| message.is_misplaced, false, &zone);
-        let shown = move |_: &mut Window, cx: &mut App| {
+        let shown = move |window: &mut Window, cx: &mut App| {
             cx.new(|cx: &mut Context<Shown>| {
-                let known: Rc<dyn Known> = Rc::new(Someone);
-                let rows = rows.into_iter().map(|row| {
-                    let row = cx.new(|cx| MessageRow::new(row, known.clone(), cx));
-                    let say =
-                        |_: &mut Shown, _, Pressed(target): &Pressed, _: &mut Context<Shown>| {
-                            println!("pressed {target:?}");
-                        };
-                    cx.subscribe(&row, say).detach();
-                    row
-                });
-                let rows: Vec<_> = rows.collect();
-                let selection = Selection::new(Rc::new(Messages(rows.clone())), cx);
-                for (item, row) in (0..).zip(&rows) {
-                    row.update(cx, |row, cx| row.selectable(&selection, item, cx));
-                }
-                Shown(rows, selection)
+                let list = cx.new(|cx| MessageList::new(Rc::new(Someone), cx));
+                cx.subscribe(&list, |this, list, event, cx| this.told(&list, event, cx)).detach();
+                let mut timeline = Timeline::default();
+                let page = messages.split_off(messages.len().saturating_sub(PAGE));
+                timeline.older(page, !messages.is_empty());
+                list.update(cx, |list, cx| list.set(&timeline, cx));
+                let focus = cx.focus_handle();
+                focus.focus(window, cx);
+                let older = messages.into_iter().map(Arc::new).collect();
+                Shown { list, timeline, older, focus, is_many }
             })
         };
         cx.open_window(options, shown).detach();

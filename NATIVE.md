@@ -233,8 +233,9 @@ only processes you started, by PID.
   - [x] Which rows there are: what goes on with the one above, day lines, and what changed since (`chat::rows`, `chat::steps`).
   - [x] How a row looks: picture, name, time (also under the pointer), both displays, "edited", pins, warnings, day lines.
         Several at once can be selected (`Said`), with names and times as today's copies them.
-  - [ ] The list: only what's on screen is drawn; `Scrolled` for `ListState`, staying at the end, older ones loaded without a
-        jump, what's kept shown first.
+  - [x] The list: only what's on screen is drawn (`app/src/column.rs`: GPUI's `ListState` takes what it hasn't measured as
+        nothing high), staying at the end, older ones put above without a jump, scrolling while something's selected.
+  - [ ] What's in it: what's kept shown first, then the newest, older ones as they're neared, and what's told of it live.
   - [ ] The unread line, "new messages" bar, back to the newest, jumping to a message, replies' snippet, "(edited)".
   - [ ] Rows that aren't text: calls, pins, polls, forwards, reactions, embeds, attachments (shown; what's done with them is D4/D5).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
@@ -686,3 +687,9 @@ only processes you started, by PID.
   replied to and one that couldn't be sent (D4), roles' colours, webhooks and bots (E3), a deleted account's plain picture,
   and mentions in a forward, which don't count (with forwards).
 - 2026-12-29: `zbus` and `curve25519-dalek` updated for RUSTSEC-2026-0724 and -0620; `deny.toml` excuses one notice now, not two.
+- 2026-12-29: D3, the list: `app/src/column.rs` (tested by itself) and `messages/list.rs`. `ui::under_pointer` is for anything
+  lit under the pointer where things scroll: GPUI never tells a row that was scrolled under it that the pointer left. With
+  5,000 messages (`compare/scrolling.mjs`, optimised, Xvfb's software drawing not counted): a frame on the way up through
+  them, pages coming above, is made within 3.6 ms half the time and 9.6 at the longest; while the window's resized 5.5
+  and 8.8; at rest there are none. For later: Tab goes only through links on rows that are drawn, and PageUp from the
+  message box should scroll it (D4).

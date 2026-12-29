@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Context, Entity, EventEmitter, Pixels, Render, SharedString, Window, div, prelude::*, px,
+    App, Context, Entity, EventEmitter, Pixels, Render, SharedString, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{Body, Display, Message, Row};
 use voicaw_client::dates::Moment;
@@ -17,7 +17,7 @@ use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::{Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
 use crate::selecting::Selection;
-use crate::ui::{colour, text, tip};
+use crate::ui::{colour, text, tip, under_pointer};
 
 const PICTURE: Pixels = px(44.);
 /// What the text is moved over for the picture, or for the time.
@@ -46,6 +46,9 @@ impl MessageRow {
 
     /// It can be selected, as `item` in what `selection` is of.
     pub fn selectable(&mut self, selection: &Entity<Selection>, item: u64, cx: &mut Context<Self>) {
+        if self.selecting.as_ref().is_some_and(|(_, before)| *before == item) {
+            return;
+        }
         self.selecting = Some((selection.clone(), item));
         self.text.update(cx, |text, cx| text.selectable(selection, item, cx));
     }
@@ -67,6 +70,11 @@ impl MessageRow {
         self.text.update(cx, |text, cx| text.copy(from, to, into, cx));
     }
 
+    /// Something hidden in it was opened.
+    pub fn is_opened(&self, cx: &App) -> bool {
+        self.text.read(cx).is_opened()
+    }
+
     /// Where its text ends.
     pub fn end(&mut self, cx: &mut Context<Self>) -> Spot {
         self.dress(cx);
@@ -85,7 +93,7 @@ impl MessageRow {
         self.row = row;
         if is_other {
             self.text = said(&self.row.message, &self.known, cx);
-            if let Some((selection, item)) = self.selecting.clone() {
+            if let Some((selection, item)) = self.selecting.take() {
                 self.selectable(&selection, item, cx);
             }
             self.is_for_me = is_for_me(&self.row.message, &*self.known);
@@ -191,6 +199,7 @@ impl Render for MessageRow {
         let message = div()
             .group("message")
             .relative()
+            .child(under_pointer())
             .when(message.id.stored().is_none(), |it| it.opacity(0.5))
             .map(|it| {
                 if !self.is_for_me {
