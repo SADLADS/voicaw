@@ -57,6 +57,18 @@ pub enum News {
     LoggedOut(Ended),
 }
 
+impl News {
+    /// Somebody's typing: in which chat, as this device calls it, and who.
+    pub fn typing(&self) -> Option<(String, i64)> {
+        let Self::Event { kind, body } = self else { return None };
+        let chat = match &body["chatId"] {
+            Value::String(id) => id.clone(),
+            id => id.to_string(),
+        };
+        Some((chat, body["userId"].as_i64().filter(|_| kind == "typing")?))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ended {
     /// On another device, or because it's too old.

@@ -248,9 +248,9 @@ only processes you started, by PID.
   - [x] AVIF pictures, which `voicaw-decoder` reads.
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
   - [x] Sending from an open chat; what couldn't be sent, with Retry and Delete.
-  - [ ] The composer (`Composer.jsx`): the box with what's answered and errors over it, its buttons, Enter and Escape, what was
-        typed kept per chat (`draftStore.js`), who's typing and telling so, reading only what's kept. `Told::NotSent` and
-        `Told::NotFound` (`chat.pane.jumpFailed`) are said there.
+  - [x] The composer (`Composer.jsx`): the box with what's answered and errors over it, its buttons, Enter and Escape, what was
+        typed kept per chat (`draftStore.js`), who's typing and telling so, reading only what's kept. The + and the emoji
+        button do nothing yet: their menu and picker come with what's in them, below.
   - [ ] Editing in place, a message's menu and buttons, copying it, deleting (after asking), pinning, forwarding.
   - [ ] Reactions: pressing one, the "+", who it was under the pointer, all of them (`ReactionsDialog`).
   - [ ] The emoji picker, and suggestions while typing (`EditorSuggestions`).
@@ -807,3 +807,10 @@ only processes you started, by PID.
   one whose answer was lost is forgotten once it turns up. `Target::Retry` and `Discard` are pressed in the row. What's pressed in
   a list is now told with its message. `compare/pair.mjs` is what `chat.mjs` and the new `writing.mjs` (seconds, not a minute)
   share: today's app at the other end of a line that can be cut. Partial in PARITY.md until the composer's on a page (D5).
+- 2026-12-29: D4, the composer: `chat_pane.rs` (`ChatPane`: the messages, who's typing, the composer or why there's none; what D5
+  puts on a page), `composer.rs` and `typing.rs`. The messages are a cached view: typing, or somebody else's moving dots, don't
+  draw them again. What's typed is kept in `Chats`, so it goes with the login. The keyboard goes to the box of a chat that's
+  opened unless it's in a form's field. Better than today: with the server out of reach before the chat was ever loaded, a
+  message that failed isn't taken for an older one with the same text. `compare/composer.mjs` puts it beside today's in every
+  theme (within a pixel), and `writing.mjs` writes with the real keys. For D5: Escape only cancels an answer while the keyboard's
+  in the pane (today anywhere), and `Known::is_blocked` is to be answered. GitHub's failed call test was a one-off.

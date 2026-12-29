@@ -22,11 +22,11 @@ pub struct Outgoing {
 }
 
 impl Outgoing {
-    /// `newest`: of what's stored.
-    pub(super) fn new(message: Message, nonce: Arc<str>, newest: Option<i64>) -> Self {
+    /// `newest`: in the chat, as far as that's known.
+    pub(super) fn new(message: Message, nonce: Arc<str>, newest: i64) -> Self {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         let order = COUNT.fetch_add(1, Ordering::Relaxed);
-        Self { message: Arc::new(message), nonce, after: newest.unwrap_or(0), order }
+        Self { message: Arc::new(message), nonce, after: newest, order }
     }
 
     /// As it's shown while it's on its way, from `now`.
@@ -112,7 +112,7 @@ mod tests {
         }
     }
 
-    fn outgoing(nonce: &str, text: &str, newest: Option<i64>) -> Outgoing {
+    fn outgoing(nonce: &str, text: &str, newest: i64) -> Outgoing {
         let nonce: Arc<str> = nonce.into();
         Outgoing::new(message(Id::Sending(nonce.clone()), 1, text), nonce, newest)
     }
@@ -125,12 +125,12 @@ mod tests {
     fn they_stay_in_their_chat_in_their_order() {
         let unsent = Unsent::default();
         let mut changes = unsent.changes();
-        let (one, two) = (outgoing("1", "one", None), outgoing("2", "two", None));
+        let (one, two) = (outgoing("1", "one", 0), outgoing("2", "two", 0));
         unsent.keep("7", two);
         assert!(changes.has_changed().unwrap());
         changes.mark_unchanged();
         unsent.keep("7", one);
-        unsent.keep("8", outgoing("3", "elsewhere", None));
+        unsent.keep("8", outgoing("3", "elsewhere", 0));
         let shown = unsent.of("7", &[]);
         assert_eq!(texts(&shown), ["one", "two"]);
         assert_eq!(shown[0].id, Id::Unsent("1".into()));
@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn one_that_did_arrive_is_forgotten() {
         let unsent = Unsent::default();
-        unsent.keep("7", outgoing("1", "ok", Some(4)));
+        unsent.keep("7", outgoing("1", "ok", 4));
         let is_kept = |id, by, text| {
             !unsent.of("7", &[Arc::new(message(Id::Stored(id), by, text))]).is_empty()
         };

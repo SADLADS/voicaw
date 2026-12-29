@@ -7,13 +7,15 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, Bounds, Context, Entity, FocusHandle, ImageSource, KeyDownEvent, Render, Window,
+    App, Bounds, Context, Entity, ImageSource, KeyDownEvent, Render, SharedString, Window,
     WindowOptions, div, prelude::*, px,
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
+    chat_pane::ChatPane,
     known::Known,
     look::{self, Looks},
+    message_box::Around,
     messages::{OpenChat, Told},
     named::Named,
     ui::colour,
@@ -24,7 +26,7 @@ use voicaw_client::{
     device::{Device, Keyring},
     editor::Names,
     server::{Live, News, Place, Presence, Server},
-    theme::Colour,
+    theme::{Colour, Theme},
 };
 
 struct Someone;
@@ -47,21 +49,38 @@ impl Known for Someone {
     }
 }
 
-/// With how many were written.
-struct Shown(Entity<OpenChat>, FocusHandle, usize);
+impl Around for Someone {
+    fn label(&self) -> SharedString {
+        "Message ben".into()
+    }
+    fn clean_links(&self, text: &str) -> String {
+        text.into()
+    }
+}
+
+struct Shown(Entity<ChatPane>);
 
 impl Render for Shown {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .track_focus(&self.1)
-            // The next one is written.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "f2" {
-                    this.2 += 1;
-                    let text = format!("mine {}", this.2);
-                    this.0.update(cx, |chat, cx| chat.send(&text, None, cx));
+            // The last one's answered, and something goes wrong.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let key = event.keystroke.key.as_str();
+                // It's left and opened again.
+                if key == "f6" {
+                    let chat = this.0.read(cx).messages().read(cx).chat().clone();
+                    this.0 = pane(chat, window, cx);
+                    return cx.notify();
                 }
+                this.0.update(cx, |pane, cx| {
+                    let last = pane.messages().read(cx).timeline().messages().last().cloned();
+                    pane.composer().update(cx, |it, cx| match key {
+                        "f3" => it.reply_to(last.expect("there's one"), window, cx),
+                        "f4" => it.say(Some(cx.t("chat.pane.jumpFailed")), cx),
+                        _ => (),
+                    });
+                });
             }))
             .bg(colour(cx.colours().bg_subtle))
             .text_color(colour(cx.colours().fg))
@@ -99,64 +118,70 @@ async fn open(given: &[String]) -> (Server, Chat) {
     (server, chat.unwrap_or_else(|_| panic!("their key")))
 }
 
+fn pane(chat: Chat, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
+    let empty = |cx: &App| cx.t("chat.pane.empty");
+    cx.new(|cx| {
+        let around = Rc::new(Someone);
+        let pane = ChatPane::new(chat, around, "ben".into(), empty, 5000, window, cx);
+        cx.subscribe(pane.messages(), told).detach();
+        cx.observe(pane.messages(), say).detach();
+        pane
+    })
+}
+
+fn told(_: &mut ChatPane, _: Entity<OpenChat>, told: &Told, _: &mut Context<ChatPane>) {
+    match told {
+        Told::Read => println!("read"),
+        Told::NotFound => println!("not found"),
+        Told::NotSent(_) => println!("not sent"),
+        Told::Sending | Told::Pressed(..) => (),
+    }
+}
+
+fn say(_: &mut ChatPane, chat: Entity<OpenChat>, cx: &mut Context<ChatPane>) {
+    let chat = chat.read(cx);
+    let texts = chat.timeline().messages().iter();
+    let texts: Vec<_> = texts.filter_map(|one| one.body.text()).collect();
+    let unsent = chat.unsent().iter().filter_map(|one| one.body.text());
+    let unsent: Vec<_> = unsent.collect();
+    let (kept, more) = (chat.is_kept(), chat.timeline().has_more);
+    println!("shown {}", serde_json::json!([kept, more, texts, unsent]));
+}
+
 fn main() {
     let given: Vec<String> = std::env::args().skip(1).collect();
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
-        look::start(voicaw_client::settings::Keeping::nowhere(), cx);
+        let theme = std::env::var("THEME").ok();
+        let theme = Theme::ALL.into_iter().find(|one| Some(one.name()) == theme.as_deref());
+        look::start_with(theme.unwrap_or_default(), cx);
+        cx.set_reduce_motion(std::env::var("STILL").is_ok_and(|still| !still.is_empty()));
         cx.spawn(async move |cx| {
             let (server, chat) = open(&given).await;
             let (live, mut news) = Live::start(&server, Presence::default());
-            let chat = cx.update(|cx| {
-                let empty = |cx: &App| cx.t("chat.pane.empty");
-                let chat = cx.new(|cx| OpenChat::new(chat, Rc::new(Someone), empty, cx));
-                cx.subscribe(&chat, |_, told, _| match told {
-                    Told::Read => println!("read"),
-                    Told::NotFound => println!("not found"),
-                    Told::NotSent(_) => println!("not sent"),
-                    Told::Pressed(..) => (),
-                })
-                .detach();
-                cx.observe(&chat, |chat, cx| {
-                    let chat = chat.read(cx);
-                    let texts = chat.timeline().messages().iter();
-                    let texts: Vec<_> = texts.filter_map(|one| one.body.text()).collect();
-                    let unsent = chat.unsent().iter().filter_map(|one| one.body.text());
-                    let unsent: Vec<_> = unsent.collect();
-                    let (kept, more) = (chat.is_kept(), chat.timeline().has_more);
-                    println!("shown {}", serde_json::json!([kept, more, texts, unsent]));
-                })
-                .detach();
-                chat
-            });
-            let shown = chat.clone();
             let window = cx.update(|cx| {
-                cx.open_window(
-                    WindowOptions {
-                        window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::centered(
-                            None,
-                            gpui::size(px(620.), px(600.)),
-                            cx,
-                        ))),
-                        titlebar: Some(gpui::TitlebarOptions {
-                            title: Some("Voicaw".into()),
-                            ..Default::default()
-                        }),
+                let options = WindowOptions {
+                    window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::centered(
+                        None,
+                        gpui::size(px(620.), px(600.)),
+                        cx,
+                    ))),
+                    titlebar: Some(gpui::TitlebarOptions {
+                        title: Some("Voicaw".into()),
                         ..Default::default()
-                    },
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let focus = cx.focus_handle();
-                            focus.focus(window, cx);
-                            Shown(shown, focus, 0)
-                        })
-                    },
-                )
+                    }),
+                    ..Default::default()
+                };
+                cx.open_window(options, |window, cx| {
+                    let pane = pane(chat, window, cx);
+                    cx.new(|_| Shown(pane))
+                })
             });
-            window.await.expect("a window");
+            let window = window.await.expect("a window");
             while let Some(news) = news.recv().await {
                 let news: Rc<News> = Rc::new(news);
-                chat.read_with(cx, |chat, _| chat.told(&news));
+                let _ = window
+                    .update(cx, |shown, _, cx| shown.0.update(cx, |pane, cx| pane.told(&news, cx)));
             }
             drop(live);
         })

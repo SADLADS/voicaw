@@ -2431,16 +2431,18 @@ Verify: `npx vitest run src/utils/attachmentMarkup.test.js`
 
 ### `services/draftStore.js`
 
-**missing** · 74 lines · Unsent messages, by chat id (ChatPane's 'chatId'): what was typed in a conversation's message box, and the files attached to it, come back when you return to it.
+**partial** · 74 lines · Unsent messages, by chat id (ChatPane's 'chatId'): what was typed in a conversation's message box, and the files attached to it, come back when you return to it.
 
 Needs: `utils/attachmentMarkup.js`
 
 Verify: `npx vitest run src/services/draftStore.test.js`
 
+Native: `Chat::typed`, `keep_typed` (`client/src/chat/conversation.rs`). `node native/compare/writing.mjs`. Not on a page yet.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| draftStore > keeps text per conversation | missing | unit |
-| draftStore > forgets a draft emptied or left blank | missing | unit |
+| draftStore > keeps text per conversation | partial | unit |
+| draftStore > forgets a draft emptied or left blank | partial | unit |
 | draftStore > keeps the placeholders of attachments still there, drops the others' and keeps links | missing | unit |
 | draftStore > keeps attachments per conversation until they are taken back | missing | unit |
 | draftStore > forgets everything on clearDrafts (logging out), freeing the files | missing | unit |
@@ -3154,20 +3156,22 @@ Verify: `npx vitest run src/services/safetyNumber.test.js`
 
 ### `services/typingService.js`
 
-**missing** · 48 lines · Telling the others in a chat that you're typing (server routes/typing.js): at most every RESEND\_MS while the message box has text, since they forget it after TYPING\_MS (utils/typing.js).
+**partial** · 48 lines · Telling the others in a chat that you're typing (server routes/typing.js): at most every RESEND\_MS while the message box has text, since they forget it after TYPING\_MS (utils/typing.js).
 
 Needs: `utils/privacy.js`, `utils/api.js`
 
 Verify: `npx vitest run src/services/typingService.test.js`
 
+Native: `app/src/composer.rs`, `client/src/chat/conversation.rs`. Its test `direct_messages_and_notes`. Not on a page yet.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| noteTyping > tells the server at most every few seconds per chat, and again after sending | missing | unit |
-| noteTyping > tries again a second later when the server says it was too soon | missing | unit |
-| noteTyping > never for notes, nor when turned off in Privacy | missing | unit |
-| The server takes one a second per chat; told it was too soon (typing again straight after sending), it's tried again after this, unless the message was sent or the box emptied… | missing | line 10 |
-| Only a hint; nothing to tell anyone, apart from trying again when it was too soon. | missing | line 30 |
-| Sent the message, or emptied the box: the others stop showing you as typing when the message arrives (or after a while), so typing again should tell them again straight away. | missing | line 40 |
+| noteTyping > tells the server at most every few seconds per chat, and again after sending | partial | unit |
+| noteTyping > tries again a second later when the server says it was too soon | partial | unit |
+| noteTyping > never for notes, nor when turned off in Privacy | partial | unit |
+| The server takes one a second per chat; told it was too soon (typing again straight after sending), it's tried again after this, unless the message was sent or the box emptied… | partial | line 10 |
+| Only a hint; nothing to tell anyone, apart from trying again when it was too soon. | partial | line 30 |
+| Sent the message, or emptied the box: the others stop showing you as typing when the message arrives (or after a while), so typing again should tell them again straight away. | partial | line 40 |
 
 ### `utils/searchQuery.js`
 
@@ -3320,15 +3324,17 @@ Verify: no test of its own; through `src/hooks/useGuildList.test.js`, `src/utils
 
 ### `utils/typing.js`
 
-**missing** · 68 lines · Who is typing where, from the server's 'typing { chatId, userId }' events (see services/typingService.js for the sending side).
+**partial** · 68 lines · Who is typing where, from the server's 'typing { chatId, userId }' events (see services/typingService.js for the sending side).
 
 Verify: `npx vitest run src/utils/typing.test.js`
 
+Native: `app/src/typing.rs`. `node native/compare/writing.mjs`. Not on a page yet.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| typing store > keeps who is typing per chat, in the order they started | missing | unit |
-| typing store > forgets someone after a while, unless they keep typing | missing | unit |
-| typing store > forgets someone whose message arrived | missing | unit |
+| typing store > keeps who is typing per chat, in the order they started | partial | unit |
+| typing store > forgets someone after a while, unless they keep typing | partial | unit |
+| typing store > forgets someone whose message arrived | partial | unit |
 
 ### `services/pushSecret.js`
 
@@ -7610,19 +7616,21 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 ### `components/Composer.jsx`
 
-**missing** · 756 lines · "/", "/we": a bot command being picked (the whole message so far).
+**partial** · 756 lines · "/", "/we": a bot command being picked (the whole message so far).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `utils/commandOptions.js`, `utils/forwardMarkup.js`, `utils/attachmentMarkup.js`, `services/draftStore.js`, `services/forwardStore.js`, `components/Icon.jsx`, `hooks/useBackCloses.js`, `emoji/customEmoji.js` and 22 more
 
 Verify: `npx vitest run src/components/Composer.test.jsx src/components/TimeShortcut.test.jsx`; `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`, `node e2e/mobileedit.mjs`, `node e2e/polls.mjs` (and 40 more scripts that touch it)
 
+Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/compare/writing.mjs`. Not on a page yet.
+
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | mousedown, click | button “Stop editing” | 534 | missing | mobileedit.mjs |
 | click | button “Don't forward” | 553 | missing | unit |
-| click | button “×” | 564 | missing | by hand |
-| click | button “×” | 573 | missing | by hand |
-| submit | form `.commandEntry` | 594 | missing | by hand |
+| click | button “×” | 564 | partial | by hand |
+| click | button “×” | 573 | partial | by hand |
+| submit | form `.commandEntry` | 594 | partial | by hand |
 | mousedown, click | button “Add” | 596 | missing | unit |
 | click | button “Upload a file” | 612 | missing | forward.mjs |
 | click | button “Create poll” | 620 | missing | unit |
@@ -7630,12 +7638,12 @@ Verify: `npx vitest run src/components/Composer.test.jsx src/components/TimeShor
 | click | button “Voice message” | 640 | missing | unit |
 | click | button “Timestamps” | 649 | missing | unit |
 | mousedown, click | button “Show keyboard / Emoji” | 686 | missing | unit |
-| mousedown | button “Save / Send” | 700 | missing | unit |
+| mousedown | button “Save / Send” | 700 | partial | unit |
 | key | `ArrowDown` |  | missing | unit |
 | key | `ArrowUp` |  | missing | by hand |
 | key | `Enter` |  | missing | unit |
 | key | `Tab` |  | missing | unit |
-| key | `Escape` |  | missing | unit |
+| key | `Escape` |  | partial | unit |
 | listens | `pointerdown` on document |  | missing | by hand |
 | listens | `keydown` on window |  | missing | by hand |
 
@@ -7676,11 +7684,11 @@ Verify: `npx vitest run src/components/Composer.test.jsx src/components/TimeShor
 | A GIF from the picker goes straight out as its own message (like Discord), replying if a reply is set up; whatever is typed in the box stays there. | missing | line 377 |
 | A recorded voice message goes out as its own message (as Discord's), replying if a reply is set up; whatever is typed stays in the box. | missing | line 390 |
 | A poll goes out as its own message, replying if a reply is set up (like a GIF). | missing | line 420 |
-| Opening a conversation puts back what was left typed in it, with its attachments (brought back by useAttachmentDrafts just before: its effect runs first). | missing | line 427 |
+| Opening a conversation puts back what was left typed in it, with its attachments (brought back by useAttachmentDrafts just before: its effect runs first). | partial | line 427 |
 | Only when the conversation changes ('attachments' is new every render). eslint-disable-next-line react-hooks/exhaustive-deps | missing | line 440 |
-| Ready to type in a conversation just opened, unless another text box has the focus (a search left open after jumping to a result). | missing | line 444 |
+| Ready to type in a conversation just opened, unless another text box has the focus (a search left open after jumping to a result). | partial | line 444 |
 | Opening the "/" list asks for the channel's commands again (they may have changed). | missing | line 455 |
-| Escape cancels a reply (not while it's closing a dialog or deleting a recording). | missing | line 484 |
+| Escape cancels a reply (not while it's closing a dialog or deleting a recording). | partial | line 484 |
 | The tray only shows drafts still referenced from the text; unreferenced ones are kept until send so that undoing a deletion brings them back. | missing | line 496 |
 | Phone: the panels in the keyboard's place are an entry in history, so Back (and swiping to the list, which goes back past it) closes them rather than leaving the chat. | missing | line 502 |
 | A phone's mic button takes Send's place while there's nothing to send (as in Discord). | missing | line 508 |
@@ -7692,16 +7700,18 @@ Verify: `npx vitest run src/components/Composer.test.jsx src/components/TimeShor
 
 ### `components/TypingIndicator.jsx`
 
-**missing** · 44 lines · "Alice is typing…", "Alice and Bob are typing…", "Alice, Bob and Cal are typing…", then "Several people are typing…" (like Discord), names in bold.
+**partial** · 44 lines · "Alice is typing…", "Alice and Bob are typing…", "Alice, Bob and Cal are typing…", then "Several people are typing…" (like Discord), names in bold.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/typing.js`, `utils/blocks.js`
 
 Verify: `npx vitest run src/components/TypingIndicator.test.jsx`; `node e2e/drafts.mjs`, `node e2e/typing.mjs`, `node e2e/christmas.mjs`, `node e2e/halloween.mjs`
 
+Native: `app/src/typing.rs`. `node native/compare/composer.mjs`. Not on a page yet.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| TypingIndicator > names up to three people in bold, then gives up | missing | unit |
-| "Alice is typing…" with three bouncing dots, just above the message box. | missing | line 20 |
+| TypingIndicator > names up to three people in bold, then gives up | partial | unit |
+| "Alice is typing…" with three bouncing dots, just above the message box. | partial | line 20 |
 
 ### `components/MessageActionSheet.jsx`
 
@@ -7920,7 +7930,9 @@ Verify: no test of its own; through `src/hooks/useChannel.test.jsx`; on screen t
 
 ### `components/ChatPane.jsx`
 
-**missing** · 835 lines · The body of a chat, shared by DMs (Dm) and guild channels (GuildChannel): the messages, the composer, reactions (the floating or docked picker), the desktop right-click menu and the mobile action sheet, plus the state they share: reply target, the message being edited, the composer's error line and which emoji picker is open (never both).
+**partial** · 835 lines · The body of a chat, shared by DMs (Dm) and guild channels (GuildChannel): the messages, the composer, reactions (the floating or docked picker), the desktop right-click menu and the mobile action sheet, plus the state they share: reply target, the message being edited, the composer's error line and which emoji picker is open (never both).
+
+Native: `app/src/chat_pane.rs`, so far with its messages, typing and composer.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/typing.js`, `utils/errors.js`, `utils/commandOptions.js`, `utils/pollMarkup.js`, `utils/forwardMarkup.js`, `utils/attachmentMarkup.js`, `components/guild/ConfirmDialog.jsx`, `emoji/customEmoji.js`, `emoji/emojiContext.js` and 32 more
 

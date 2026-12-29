@@ -4,12 +4,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyView, App, BoxShadow, Context, DispatchPhase, Div, ElementId, HighlightStyle,
+    AnyView, App, BoxShadow, Context, DispatchPhase, Div, ElementId, FontWeight, HighlightStyle,
     HitboxBehavior, Hsla, MouseMoveEvent, Render, RenderImage, Role, SharedString, Stateful,
     StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative, rgba, svg,
 };
 use image::{Frame, RgbaImage};
 use voicaw_client::emoji::emoji_ranges;
+use voicaw_client::i18n::Piece;
 use voicaw_client::theme::{Colour, Colours, RADIUS_SM, TEXT_MD, TEXT_SM};
 
 use crate::assets::{EMOJI_FONT, FONT};
@@ -31,6 +32,33 @@ pub fn text(content: impl Into<SharedString>) -> StyledText {
     StyledText::new(content)
         .with_highlights(emoji.iter().map(|at| (at.clone(), HighlightStyle::default())))
         .with_font_family_overrides(emoji.into_iter().map(|at| (at, EMOJI_FONT.into())))
+}
+
+/// Words of which those with a tag are bold, and in `shade`.
+pub fn with_bold(pieces: &[Piece], weight: FontWeight, shade: Option<Hsla>) -> StyledText {
+    let (mut words, mut looks, mut emoji) = (String::new(), Vec::new(), Vec::new());
+    for piece in pieces {
+        let start = words.len();
+        words.push_str(&piece.text);
+        let look = match piece.tag {
+            Some(_) => HighlightStyle {
+                font_weight: Some(weight),
+                color: shade,
+                ..HighlightStyle::default()
+            },
+            None => HighlightStyle::default(),
+        };
+        let mut from = start;
+        for one in emoji_ranges(&piece.text) {
+            let one = start + one.start..start + one.end;
+            looks.extend([(from..one.start, look), (one.clone(), look)]);
+            from = one.end;
+            emoji.push((one, EMOJI_FONT.into()));
+        }
+        looks.push((from..words.len(), look));
+    }
+    looks.retain(|(range, _)| !range.is_empty());
+    StyledText::new(words).with_highlights(looks).with_font_family_overrides(emoji)
 }
 
 /// An icon (a constant from `assets::icon`), in the colour and size it's given.

@@ -122,6 +122,18 @@ fn hear(chat: &Chat, news: &mut UnboundedReceiver<News>, timeline: &mut Timeline
     });
 }
 
+/// Who does next, and in which chat.
+fn typing(news: &mut UnboundedReceiver<News>) -> (String, i64) {
+    wait_for(async {
+        loop {
+            let news = timeout(Duration::from_secs(10), news.recv()).await.unwrap().unwrap();
+            if let Some(typing) = news.typing() {
+                return typing;
+            }
+        }
+    })
+}
+
 fn react(chat: &Chat, message: &Message, emoji: &str) -> Change {
     wait_for(chat.react(message, emoji)).unwrap()
 }
@@ -220,6 +232,24 @@ fn direct_messages_and_notes() {
     assert_eq!((shown.by, &*shown.by_name, shown.is_misplaced), (ben.id, "ben", false));
     assert_eq!(wait_for(chat.mark_read(answer)).unwrap(), Some(answer));
     assert_eq!(wait_for(chat.mark_read(answer)).unwrap(), None);
+
+    // Who's typing, from both sides. Ben's app isn't told here, so that he hears of it as himself.
+    ben.does(json!(["typing", me]));
+    assert_eq!(typing(&mut news), (chat.id(), ben.id));
+    let him = Native::new(&throwaway, "ben");
+    let (_his, mut his_news) = him.live();
+    assert!(!wait_for(chat.tell_typing()));
+    assert!(wait_for(chat.tell_typing()), "it's too soon");
+    assert_eq!(typing(&mut his_news), (me.to_string(), me));
+
+    // What's typed stays until it's sent.
+    chat.keep_typed("not done");
+    assert_eq!(
+        (ann.direct(ben.id).typed(), ann.chats.notes().unwrap().typed()),
+        ("not done".into(), String::new())
+    );
+    chat.keep_typed(" ");
+    assert_eq!(chat.typed(), "");
 
     // Edits, reactions and pins, from both sides.
     ben.does(json!(["react", me, id, me, "🎉"]));

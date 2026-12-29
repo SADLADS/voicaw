@@ -5,9 +5,10 @@ use std::{borrow::Cow, ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
     AccessibleAction, App, Bounds, ClipboardEntry, ClipboardItem, Context, Entity,
-    EntityInputHandler, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent,
+    EntityInputHandler, EventEmitter, FocusHandle, Focusable, Global, ImageSource, KeyDownEvent,
     MouseDownEvent, Pixels, Point, Render, Role, SharedString, Size, Subscription, Task,
-    UTF16Selection, Window, WindowId, accesskit::ActionData, div, point, prelude::*, px, size,
+    UTF16Selection, WeakFocusHandle, Window, WindowId, accesskit::ActionData, div, point,
+    prelude::*, px, size,
 };
 use voicaw_client::{
     editor::{
@@ -154,6 +155,16 @@ pub struct MessageBox {
     window: Option<(WindowId, [Subscription; 3])>,
 }
 
+/// The form's field that was last written in.
+struct InForm(WeakFocusHandle);
+impl Global for InForm {}
+
+/// Whether the keyboard's in a field that isn't a chat's box.
+pub fn is_writing_elsewhere(window: &Window, cx: &App) -> bool {
+    let field = cx.try_global::<InForm>().and_then(|InForm(field)| field.upgrade());
+    field.is_some_and(|field| field.is_focused(window))
+}
+
 impl EventEmitter<BoxEvent> for MessageBox {}
 
 impl Focusable for MessageBox {
@@ -197,7 +208,7 @@ impl MessageBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let focus = cx.focus_handle().tab_stop(field.is_some());
+        let focus = cx.focus_handle().tab_stop(true);
         let spelling = Spelling::shared(cx);
         let checked = cx.observe(&spelling, |this, _, cx| this.check_spelling(cx));
         let mut this = Self {
@@ -259,6 +270,16 @@ impl MessageBox {
         self.changed(true, window, cx);
     }
 
+    /// Its message was sent.
+    pub fn empty(&mut self, cx: &mut Context<Self>) {
+        self.editor.set("", &*self.around);
+        (self.at_row_end, self.aim, self.reveal) = (false, None, true);
+        self.show_lines();
+        self.check_spelling(cx);
+        cx.emit(BoxEvent::Changed { edited: true });
+        cx.notify();
+    }
+
     /// A form's done with it. Nothing brings it back.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.editor.clear_field();
@@ -281,6 +302,9 @@ impl MessageBox {
 
     fn focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::selecting::let_go(cx);
+        if self.field.is_some() {
+            cx.set_global(InForm(self.focus.downgrade()));
+        }
         // As a browser does with a line that Tab comes to.
         if self.is_one_line() && self.selecting.is_none() && window.last_input_was_keyboard() {
             self.editor.select_all();

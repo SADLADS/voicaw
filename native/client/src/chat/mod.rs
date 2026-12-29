@@ -168,6 +168,8 @@ struct Inner {
     /// Those that were opened, as they last were.
     groups: Mutex<HashMap<String, Arc<Group>>>,
     unsent: Unsent,
+    /// What's typed in each chat and wasn't sent yet: only in memory, too (`services/draftStore.js`).
+    typed: Mutex<HashMap<String, String>>,
 }
 
 impl Chats {
@@ -197,6 +199,7 @@ impl Chats {
             me,
             groups: Mutex::default(),
             unsent: Unsent::default(),
+            typed: Mutex::default(),
         })))
     }
 

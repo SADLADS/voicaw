@@ -12,6 +12,10 @@ pub trait Known: Names {
     fn is_my_role(&self, _id: &str) -> bool {
         false
     }
+    /// Nothing's shown of what they do.
+    fn is_blocked(&self, _id: &str) -> bool {
+        false
+    }
     /// Who a chat with one person is with. None if it's with several.
     fn other(&self) -> Option<i64> {
         None

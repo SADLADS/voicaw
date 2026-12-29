@@ -42,6 +42,8 @@ pub struct MessageRow {
     poll: Option<Entity<PollCard>>,
     /// It names them.
     is_for_me: bool,
+    /// It's being answered.
+    is_answered: bool,
     /// Somebody's just been brought to it: which time that was, and since when.
     lit: Option<(usize, Task<()>)>,
     /// As which of what's selected.
@@ -56,7 +58,7 @@ impl MessageRow {
         let text = said(&row.message, poll.as_ref(), &known, cx);
         show_previews(&text, &row.message, &*known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
-        Self { row, known, text, poll, is_for_me, lit: None, selecting: None }
+        Self { row, known, text, poll, is_for_me, is_answered: false, lit: None, selecting: None }
     }
 
     pub fn message(&self) -> &Arc<Message> {
@@ -106,6 +108,15 @@ impl MessageRow {
         });
         self.lit = Some((self.lit.as_ref().map_or(0, |(times, _)| times + 1), ends));
         cx.notify();
+    }
+
+    /// `message`: the one that's being answered.
+    pub fn set_answered(&mut self, message: Option<i64>, cx: &mut Context<Self>) {
+        let is_it = message.is_some() && self.row.message.id.stored() == message;
+        if self.is_answered != is_it {
+            self.is_answered = is_it;
+            cx.notify();
+        }
     }
 
     /// Something hidden in it was opened.
@@ -318,15 +329,17 @@ impl Render for MessageRow {
             .child(under_pointer())
             .when(is_sending, |it| it.opacity(0.5))
             .map(|it| {
-                if !self.is_for_me {
-                    return it.hover(|it| it.bg(colour(colours.bg_hover)));
-                }
+                let (tint, edge) = match (self.is_answered, self.is_for_me) {
+                    (true, _) => (colours.accent_soft, colours.accent),
+                    (_, true) => (colours.action_soft, colours.action),
+                    _ => return it.hover(|it| it.bg(colour(colours.bg_hover))),
+                };
                 // Laid over itself under the pointer.
-                let tint = || div().absolute().inset_0().bg(colour(colours.action_soft));
+                let tint = || div().absolute().inset_0().bg(colour(tint));
                 let bar = div().absolute().left_0().top_0().bottom_0().w(px(2.));
                 it.child(tint())
                     .child(tint().invisible().group_hover("message", |it| it.visible()))
-                    .child(bar.bg(colour(colours.action)))
+                    .child(bar.bg(colour(edge)))
             })
             .when_some(self.lit.as_ref(), |it, (times, _)| {
                 let light = colour(colours.action).opacity(0.25);

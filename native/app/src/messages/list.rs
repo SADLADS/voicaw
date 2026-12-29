@@ -55,6 +55,8 @@ pub struct MessageList {
     /// Older ones were asked for.
     is_asked: bool,
     looking: Option<Looking>,
+    /// The one that's being answered.
+    answered: Option<i64>,
     /// Since when the mouse is held past an edge.
     past: Option<Instant>,
 }
@@ -74,6 +76,7 @@ impl MessageList {
             has_more: false,
             is_asked: false,
             looking: None,
+            answered: None,
             past: None,
         }
     }
@@ -128,6 +131,14 @@ impl MessageList {
         self.view(at, cx).update(cx, |view, cx| view.light(cx));
         cx.notify();
         true
+    }
+
+    /// Shows which one's being answered.
+    pub fn set_answered(&mut self, message: Option<i64>, cx: &mut Context<Self>) {
+        self.answered = message;
+        for view in self.views.iter().flatten() {
+            view.update(cx, |view, cx| view.set_answered(message, cx));
+        }
     }
 
     pub fn is_at_end(&self) -> bool {
@@ -191,6 +202,7 @@ impl MessageList {
             cx.emit(Event::Pressed(message, target.clone()));
         })
         .detach();
+        view.update(cx, |view, cx| view.set_answered(self.answered, cx));
         self.views[at] = Some(view.clone());
         self.number_view(at, cx);
         view

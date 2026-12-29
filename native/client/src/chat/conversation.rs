@@ -1,6 +1,6 @@
 //! One chat: asking for its messages, and writing to it.
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use reqwest::Method;
 use serde::Deserialize;
@@ -283,12 +283,37 @@ impl Chat {
         self.chats.0.unsent.changes()
     }
 
-    /// To be sent, or sent again, and how it's shown meanwhile. `newest`: the last that's stored in the chat.
+    /// What was typed in it when it was last left.
+    pub fn typed(&self) -> String {
+        let typed = self.chats.0.typed.lock().unwrap_or_else(PoisonError::into_inner);
+        typed.get(&self.id()).cloned().unwrap_or_default()
+    }
+
+    pub fn keep_typed(&self, text: &str) {
+        let mut typed = self.chats.0.typed.lock().unwrap_or_else(PoisonError::into_inner);
+        if text.trim().is_empty() {
+            typed.remove(&self.id());
+        } else {
+            typed.insert(self.id(), text.to_owned());
+        }
+    }
+
+    /// Tells the others that something's being typed: when, never what. Gives whether it's too soon after the last time.
+    pub async fn tell_typing(&self) -> bool {
+        if self.is_notes() {
+            return false;
+        }
+        let telling = self.chats.0.server.post("typing", &json!({ "chatId": self.id() })).done();
+        // It's only a hint: nobody has to hear of anything else that's wrong.
+        telling.await.is_err_and(|failure| failure.status == Some(429))
+    }
+
+    /// To be sent, or sent again, and how it's shown meanwhile. `newest`: the last there is in the chat.
     pub fn outgoing(
         &self,
         text: &str,
         reply_to: Option<&Message>,
-        newest: Option<i64>,
+        newest: i64,
     ) -> (Outgoing, Message) {
         let nonce: Arc<str> = nonce().into();
         let message = self.draft(&nonce, text, reply_to);

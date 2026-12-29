@@ -40,6 +40,8 @@ const OPENS: Duration = Duration::from_millis(50);
 pub enum Told {
     /// Of this message.
     Pressed(Arc<Message>, Target),
+    /// Something's on its way.
+    Sending,
     /// Something couldn't be sent. It's kept at the end of the chat.
     NotSent(Trouble),
     /// It's marked as read, so less is unread now.
@@ -156,6 +158,10 @@ impl OpenChat {
         }
     }
 
+    pub fn chat(&self) -> &Chat {
+        &self.chat
+    }
+
     pub fn timeline(&self) -> &Timeline {
         &self.timeline
     }
@@ -165,18 +171,26 @@ impl OpenChat {
         self.from == From::Kept
     }
 
+    /// Shows which one's being answered.
+    pub fn set_answered(&self, message: Option<i64>, cx: &mut App) {
+        self.list.update(cx, |list, cx| list.set_answered(message, cx));
+    }
+
     pub fn unsent(&self) -> &[Arc<Message>] {
         &self.unsent
     }
 
     /// Shows it at once, on its way. `reply_to`: of what's here.
     pub fn send(&mut self, text: &str, reply_to: Option<&Message>, cx: &mut Context<Self>) {
-        let stored = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
-        self.send_one(self.chat.outgoing(text, reply_to, stored), cx);
+        let newest = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
+        // Without the server nobody knows what's in it: nothing that's found later passes for this one.
+        let newest = if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX };
+        self.send_one(self.chat.outgoing(text, reply_to, newest), cx);
     }
 
     fn send_one(&mut self, (one, shown): (Outgoing, Message), cx: &mut Context<Self>) {
         self.timeline.sending(shown);
+        cx.emit(Told::Sending);
         self.changed(cx);
         self.list.update(cx, |list, cx| list.to_end(cx));
         let (chat, nonce) = (self.chat.clone(), one.nonce().clone());

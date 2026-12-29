@@ -21,6 +21,9 @@ pub struct Config {
     /// Where pictures and the like are.
     #[serde(deserialize_with = "or_usual")]
     pub s3_endpoint: String,
+    /// How long a message may be, in UTF-16 units.
+    #[serde(rename = "maxPlaintextLength", deserialize_with = "or_usual_length")]
+    pub longest_message: usize,
     #[serde(rename = "signupMode", deserialize_with = "or_usual")]
     pub sign_ups: SignUps,
     /// Somebody who asks to be let in has to say why.
@@ -36,6 +39,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             s3_endpoint: String::new(),
+            longest_message: LONGEST_MESSAGE,
             sign_ups: SignUps::default(),
             needs_reason: false,
             terms_version: None,
@@ -49,6 +53,13 @@ fn or_usual<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned + Default>
     from: D,
 ) -> Result<T, D::Error> {
     Ok(T::deserialize(Value::deserialize(from)?).unwrap_or_default())
+}
+
+/// Today's own.
+const LONGEST_MESSAGE: usize = 5000;
+
+fn or_usual_length<'de, D: Deserializer<'de>>(from: D) -> Result<usize, D::Error> {
+    Ok(usize::deserialize(Value::deserialize(from)?).unwrap_or(LONGEST_MESSAGE))
 }
 
 fn is_required<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
@@ -65,9 +76,11 @@ mod tests {
     fn reads_older_and_newer_servers() {
         let read = |said| serde_json::from_value::<Config>(said).unwrap();
         assert_eq!(read(json!({})), Config::default());
-        let said = json!({ "signupMode": "request", "signupReason": "required", "termsVersion": "2026-11-01", "more": 1 });
+        let said = json!({ "signupMode": "request", "signupReason": "required", "termsVersion": "2026-11-01", "maxPlaintextLength": 9000, "more": 1 });
         let config = read(said);
         assert_eq!((config.sign_ups, config.needs_reason), (SignUps::Request, true));
+        assert_eq!(config.longest_message, 9000);
+        assert_eq!(read(json!({ "maxPlaintextLength": "long" })).longest_message, 5000);
         assert_eq!(config.terms_version.as_deref(), Some("2026-11-01"));
         assert_eq!(read(json!({ "signupMode": "lottery" })).sign_ups, SignUps::Open);
     }

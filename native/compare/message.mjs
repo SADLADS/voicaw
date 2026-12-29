@@ -102,6 +102,28 @@ export function todaysList(messages, newFrom = null, privacy = {}) {
   });
 }
 
+/** Today's composer with who's typing over it, for each of these: { reply, trouble, typed, typing }. */
+export function todaysComposer(states) {
+  return withToday(async ({ load, h, html }) => {
+    const { default: Composer } = await load('/src/components/Composer.jsx');
+    const { default: TypingIndicator } = await load('/src/components/TypingIndicator.jsx');
+    const { applyTyping, resetTyping } = await load('/src/utils/typing.js');
+    const nothing = () => {};
+    return states.map(({ reply, trouble, typed = '', typing }) => {
+      resetTyping();
+      if (typing) applyTyping({ chatId: 2, userId: 2 });
+      const shown = html(h('div', { className: 'vc-column' }, h('div', { className: 'dm-message-wrapper' }), h(TypingIndicator, { chatId: 2, names: { 2: 'ben' } }), h(Composer, {
+        chatId: 2, chatName: 'ben', isMobile: false, maxPlaintextLength: 5000, s3Endpoint: 'https://s3', inputRef: { current: null }, onCancelReply: nothing, setError: nothing,
+        replyTo: reply ? { id: 1, sender_id: 2, sender_username: 'ben' } : null, error: trouble, showEmojiPicker: false, setShowEmojiPicker: nothing, onSend: nothing, onSendPoll: nothing, people: [], focusOnOpen: false,
+      })));
+      resetTyping();
+      // Its box is only there once the page runs: what it shows is put in.
+      const line = typed ? `<p>${typed}</p>` : '<p data-placeholder="Message ben..."><br></p>';
+      return shown.replace(/(id="dm-input"[^>]*>).*?(<\/div>)/s, (_, start, end) => `${start}${line}${end}`).replace(/class="send-button"/, `class="send-button${typed ? ' ready' : ''}"`);
+    });
+  });
+}
+
 export function page(theme, shown) {
   const fonts = css('twemoji-font').replaceAll('../fonts/', `file://${root}/client/src/assets/fonts/`)
     + read('node_modules/@fontsource-variable/figtree/index.css').replaceAll('./files/', `file://${root}/node_modules/@fontsource-variable/figtree/files/`);

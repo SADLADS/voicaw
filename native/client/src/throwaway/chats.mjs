@@ -50,6 +50,7 @@ const doings = {
     return (await app.addReaction(message, await app.encryptReaction(emoji, await keyWith(id), context))).id;
   },
   delete: (message) => app.deleteMessage(message),
+  typing: async (chat) => { await app.default.post('/typing', { chatId: String(chat) }); },
   // ---- groups
   newGroup: async (others, name) => (await app.createGroup(me, await Promise.all(others.map(person)), name)).id,
   add: async (group, id) => { await app.changeMembership(me, group, 'add', await person(id)); },

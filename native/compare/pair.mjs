@@ -51,8 +51,8 @@ export async function pair(port, display) {
     const id = await answer();
     const does = (...what) => { ben.stdin.write(`${JSON.stringify(what)}\n`); return answer(); };
     // `kept`: which of ann's devices it is.
-    const open = async (kept) => {
-      const app = await startNative({ program: 'examples/chat', args: [api, near, 'ann', PASSWORD, `${id}`, join(folder, kept)], size: { width: 620, height: 600 }, display });
+    const open = async (kept, theme = 'dark', isStill = '') => {
+      const app = await startNative({ program: 'examples/chat', args: [api, near, 'ann', PASSWORD, `${id}`, join(folder, kept)], size: { width: 620, height: 600 }, env: { THEME: theme, STILL: isStill }, display });
       // Every state it was in: [only kept, whether there's more, texts, those that couldn't be sent].
       app.states = () => app.log().split('\n').filter((said) => said.startsWith('shown ')).map((said) => JSON.parse(said.slice(6)));
       app.now = () => app.states().at(-1) ?? [false, false, [], []];

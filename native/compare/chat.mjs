@@ -60,7 +60,7 @@ try {
   await shows('within reach again, it is as the server has it', ([kept, , all]) => !kept && all.at(-1) === 'number 132' && all[0] !== 'the first one, edited');
   await wait(300);
   await app.picture(join(out, 'chat-after.png'));
-  const differs = execFileSync('sh', ['-c', 'compare -metric AE -extract 600x600+0+0 "$1" "$2" null: 2>&1 || true', 'sh', join(out, 'chat-before.png'), join(out, 'chat-after.png')]).toString();
+  const differs = execFileSync('sh', ['-c', 'compare -metric AE -extract 600x500+0+0 "$1" "$2" null: 2>&1 || true', 'sh', join(out, 'chat-before.png'), join(out, 'chat-after.png')]).toString();
   check(Number.parseFloat(differs) === 0, 'and what is being read has not moved');
   await app.close();
 
@@ -103,7 +103,7 @@ try {
   await until('the end', async () => {
     const before = still;
     still = app.has('answered') ? (await app.place('answered'))[1] : 0;
-    return still > 0 && still === before && still < 530;
+    return still > 0 && still === before && still < 460;
   });
   console.log('  ok   on the way to the end, it goes on to what came meanwhile');
   await app.click([300, (await app.place('answered'))[1] + 10]);

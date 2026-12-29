@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, Div, FontWeight, HighlightStyle, Render, Role,
-    SharedString, StyledText, Task, Window, div, prelude::*, px, relative,
+    AnyElement, App, ClipboardItem, Context, Div, FontWeight, Render, Role, SharedString, Task,
+    Window, div, prelude::*, px, relative,
 };
 use voicaw_client::account::Trouble;
 use voicaw_client::encryption::RecoveryCode;
@@ -14,7 +14,7 @@ use crate::button::{Button, Size};
 use crate::form::Check;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::ui::{TEXT, colour, text};
+use crate::ui::{TEXT, colour, text, with_bold};
 
 use super::other_way;
 
@@ -131,20 +131,9 @@ impl NewCode {
     }
 }
 
-/// Words with some of them in bold.
 fn explained(cx: &App) -> Div {
-    let mut words = String::new();
-    let mut bold = Vec::new();
-    for piece in cx.language().pieces("settings.recoveryCode.explanation", None, &[]) {
-        let start = words.len();
-        words.push_str(&piece.text);
-        if piece.tag.is_some() {
-            let look =
-                HighlightStyle { font_weight: Some(FontWeight::BOLD), ..HighlightStyle::default() };
-            bold.push((start..words.len(), look));
-        }
-    }
-    div().child(StyledText::new(words).with_highlights(bold))
+    let words = cx.language().pieces("settings.recoveryCode.explanation", None, &[]);
+    div().child(with_bold(&words, FontWeight::BOLD, None))
 }
 
 impl Render for NewCode {
