@@ -33,7 +33,7 @@ fn is_this_computer(url: &Url) -> bool {
 }
 
 /// `scheme`: "http" or "ws".
-fn is_safe(url: &Url, scheme: &str) -> bool {
+pub(crate) fn is_safe(url: &Url, scheme: &str) -> bool {
     match url.scheme().strip_prefix(scheme) {
         Some("s") => true,
         Some("") => is_this_computer(url),

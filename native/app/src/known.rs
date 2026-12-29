@@ -35,6 +35,10 @@ pub trait Known: Names {
     fn place(&self) -> Place {
         Place::ours()
     }
+    /// Where the server's files are, once it's known.
+    fn store(&self) -> Option<String> {
+        None
+    }
     /// The page of the app that a link opens, if it's to one.
     fn own_page(&self, _link: &str) -> Option<String> {
         None

@@ -65,6 +65,14 @@ export function todaysList(messages, newFrom = null, privacy = {}) {
   return withToday(async ({ load, h, html }) => {
     localStorage.setItem('privacy', JSON.stringify(privacy));
     const { default: MessageList } = await load('/src/components/MessageList.jsx');
+    const { ConfigContext, ReaderContext, ImageViewerContext } = await load('/src/contexts.js');
+    // Files that are here already, as nothing's fetched: each is what it's called there.
+    const { seedAttachmentCache } = await load('/src/services/attachmentCache.js');
+    for (const [, url, about] of messages.flatMap((of) => [...(of.text ?? '').matchAll(/\]\((https:\/\/s3\/uploads\/([^)]*))\)/g)])) {
+      const small = new URLSearchParams(url.split('#')[1]).get('p');
+      if (small) seedAttachmentCache(`poster:https://s3/uploads/${small}`, `https://pictures.test/${small}`);
+      if (/^(wide|small|tall)\.bin/.test(about)) seedAttachmentCache(url, `https://pictures.test/${about.split('#')[0]}`);
+    }
     const { mergeProfiles } = await load('/src/utils/profiles.js');
     const { setMessageDisplay } = await load('/src/utils/messageDisplay.js');
     const forged = JSON.parse(read('client/src/i18n/en-GB/groups.json')).groups.messages.forged;
@@ -86,10 +94,10 @@ export function todaysList(messages, newFrom = null, privacy = {}) {
     const nothing = () => {};
     return ['cozy', 'compact'].map((display) => {
       setMessageDisplay(display);
-      return html(h(MessageList, {
+      return html(h(ConfigContext.Provider, { value: { s3Endpoint: 'https://s3' } }, h(ReaderContext.Provider, { value: {} }, h(ImageViewerContext.Provider, { value: {} }, h(MessageList, {
         messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, onVote: nothing, onEndPoll: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
         reactionNames: { 1: 'Me', 2: 'bob', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
-      }));
+      })))));
     });
   });
 }

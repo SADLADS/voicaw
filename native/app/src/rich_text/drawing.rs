@@ -185,7 +185,8 @@ impl Element for RichText {
         let mut objects = Vec::with_capacity(self.objects.len());
         for object in &mut self.objects {
             let size = object.element.layout_as_root(natural, window, cx);
-            objects.push(ObjectSize { size, below: object.below });
+            let below = object.middle.map_or(object.below, |middle| size.height / 2. - middle);
+            objects.push(ObjectSize { size, below });
         }
         let shape = self.paragraph.shape(&objects, window, cx);
         let (paragraph, shaped) = (self.paragraph.clone(), shape.clone());

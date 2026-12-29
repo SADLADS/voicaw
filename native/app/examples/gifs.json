@@ -1,0 +1,7 @@
+[
+  {"by": 7, "name": "ann", "at": 1766563140, "text": "Before them"},
+  {"by": 7, "name": "ann", "at": 1766563200, "text": "![GIF](https://pictures.test/wide.png#gif&w=498&h=311)"},
+  {"by": 2, "name": "bob", "at": 1766563260, "text": "Look ![a picture](https://pictures.test/small.png) there"},
+  {"by": 7, "name": "ann", "at": 1766563320, "text": "![GIF](https://pictures.test/tall.jpg#gif)"},
+  {"by": 7, "name": "ann", "at": 1766563380, "text": "After them"}
+]

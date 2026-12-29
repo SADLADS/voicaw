@@ -433,7 +433,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 |---|---|---|---|
 | Upload straight to the object store, with progress | `services/attachmentUpload.js` | missing | `services/attachmentUpload.test.js`, `node e2e/largeuploads.mjs` |
 | Guild icons, emoji, sounds, profile pictures: the original to the object store | `services/profileService.js` | missing | `node e2e/userprofile.mjs` |
-| Encrypted attachments, whole or by range | `services/attachmentCache.js` | missing | `services/attachmentCache.test.js` |
+| Encrypted attachments, whole or by range | `services/attachmentCache.js` | partial | `services/attachmentCache.test.js` |
 | `POST /update-subscription`, from the service worker without a login | `service-worker.js` | missing | by hand: a browser that replaces its push subscription |
 | `GET /config` on a server being chosen | `utils/server.js` | missing | `node e2e/servers.mjs` |
 | The app's sounds, soundboard sounds | `sounds/sounds.js` | missing | `sounds/sounds.test.js` |
@@ -652,7 +652,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | Desktop | `spelling` | `components/Settings.jsx`, `utils/editActions.js` | missing | `components/Settings.test.jsx` |
 | Desktop | `setSpellingWords` | `spellcheck/personalDictionary.js` | missing | by hand in the app itself |
 | Desktop | `fetchPage` | `services/linkPreviewService.js` | missing | `services/linkPreviewService.test.js` |
-| Desktop | `saveFile` | `services/attachmentSave.js` | missing | `services/attachmentSave.test.js` |
+| Desktop | `saveFile` | `services/attachmentSave.js` | partial | `services/attachmentSave.test.js` |
 | Desktop | `downloads` | `hooks/useDesktopDownloads.js`, `services/attachmentSave.js` | missing | `services/attachmentSave.test.js` |
 | Desktop | `getActivities` | `hooks/useDesktopApp.js` | missing | `hooks/useDesktopApp.test.jsx` |
 | Desktop | `setOverlayVoice` | `hooks/useGameOverlay.js` | missing | by hand in the app itself |
@@ -1362,7 +1362,9 @@ Verify: no test of its own; through `src/components/guild/ChannelWebhooks.test.j
 
 ### `utils/formatBytes.js`
 
-**missing** · 15 lines · A size in bytes as people read it.
+**partial** · 15 lines · A size in bytes as people read it.
+
+Native: `app/src/message_text/attached.rs`
 
 Needs: `i18n/index.js`
 
@@ -2325,9 +2327,9 @@ Verify: `npx vitest run src/services/chunkedAttachment.test.js`
 | chunkedAttachment > decrypts any range from just the chunks that cover it | done | unit |
 | chunkedAttachment > refuses tampered, reordered or cut-short data | done | unit |
 | chunkedAttachment > encrypts a part at a time, the same as all at once | missing | unit |
-| decryptingStream > decrypts a file arriving in pieces of any size | missing | unit |
-| decryptingStream > decrypts an empty file | missing | unit |
-| decryptingStream > refuses tampered, cut-short or overlong data | missing | unit |
+| decryptingStream > decrypts a file arriving in pieces of any size | done | unit |
+| decryptingStream > decrypts an empty file | done | unit |
+| decryptingStream > refuses tampered, cut-short or overlong data | done | unit |
 | A fresh key and base nonce for encrypting 'file' (a File or Blob) a part at a time, so a big file is never in memory whole: { size, count, encrypt(first, last), poster(blob), key,… | missing | line 65 |
 | Encrypts 'file' (and its poster, a Blob, if any) with a fresh key, all at once (small files, sent in one request). | missing | line 106 |
 | Decrypts the consecutive stored chunks 'first'.. that 'data' holds (as fetched for an encryptedRange). | done | line 138 |
@@ -2372,7 +2374,9 @@ Verify: `npx vitest run src/services/voiceMessage.test.js`
 
 ### `services/attachmentCrypto.js`
 
-**missing** · 170 lines · Attachments are encrypted client-side with a fresh AES-GCM key per file before upload, so the (public) uploads bucket only ever holds ciphertext.
+**partial** · 170 lines · Attachments are encrypted client-side with a fresh AES-GCM key per file before upload, so the (public) uploads bucket only ever holds ciphertext.
+
+Native: `native/client/src/attachment` (`address.rs`, `older.rs`, `shown.rs`)
 
 Needs: `services/chunkedAttachment.js`, `services/voiceMessage.js`, `utils/pdf.js`
 
@@ -2382,22 +2386,22 @@ Verify: `npx vitest run src/services/attachmentCrypto.test.js`
 |---|---|---|
 | attachmentCrypto > round-trips a file through encrypt/decrypt with the key from the URL | missing | unit |
 | attachmentCrypto > uses a different key and ciphertext for every upload of the same file | missing | unit |
-| attachmentCrypto > fails to decrypt with the wrong key or tampered data | missing | unit |
+| attachmentCrypto > fails to decrypt with the wrong key or tampered data | done | unit |
 | attachmentCrypto > produces URL-safe keys of a fixed length (the composer relies on it for length checks) | missing | unit |
-| attachmentCrypto > returns null for URLs that are not encrypted attachments | missing | unit |
-| attachmentCrypto > keeps only types that cannot hold script; the rest are plain files | missing | unit |
-| attachmentCrypto > defaults a missing type and tolerates a missing size | missing | unit |
-| attachmentCrypto > encrypts an image's thumbnail under the same key, but so neither passes for the other | missing | unit |
-| attachmentCrypto > names an image's thumbnail in the fragment, only in the file's folder | missing | unit |
-| attachmentCrypto > marks spoilers in the fragment, and only when asked | missing | unit |
-| attachmentCrypto > carries media dimensions when both are known, and ignores bad ones | missing | unit |
-| attachmentCrypto > builds and reads a streamable video (v2) with its nonce, duration and poster | missing | unit |
-| attachmentCrypto > carries a PDF's number of pages (pg=), ignoring nonsense | missing | unit |
-| attachmentCrypto > never lets a poster name point outside the file's folder | missing | unit |
+| attachmentCrypto > returns null for URLs that are not encrypted attachments | done | unit |
+| attachmentCrypto > keeps only types that cannot hold script; the rest are plain files | done | unit |
+| attachmentCrypto > defaults a missing type and tolerates a missing size | done | unit |
+| attachmentCrypto > encrypts an image's thumbnail under the same key, but so neither passes for the other | done | unit |
+| attachmentCrypto > names an image's thumbnail in the fragment, only in the file's folder | done | unit |
+| attachmentCrypto > marks spoilers in the fragment, and only when asked | done | unit |
+| attachmentCrypto > carries media dimensions when both are known, and ignores bad ones | done | unit |
+| attachmentCrypto > builds and reads a streamable video (v2) with its nonce, duration and poster | done | unit |
+| attachmentCrypto > carries a PDF's number of pages (pg=), ignoring nonsense | done | unit |
+| attachmentCrypto > never lets a poster name point outside the file's folder | done | unit |
 | Encrypts 'file' (and its thumbnail, a Blob, if any) with a fresh key, as v1: no longer sent (attachmentUpload.js sends v2), kept for the tests of reading old files. | missing | line 46 |
 | An attachment's type is whatever its sender wrote ('t='), and becomes the type of the decrypted blob: URL, which is the app's own origin. | missing | line 100 |
-| Whether an address is in this server's file store ('s3Endpoint', from its config; false while that isn't known). | missing | line 116 |
-| Only a plain name in the same folder: the URL can't point the poster anywhere else. | missing | line 154 |
+| Whether an address is in this server's file store ('s3Endpoint', from its config; false while that isn't known). | done | line 116 |
+| Only a plain name in the same folder: the URL can't point the poster anywhere else. | done | line 154 |
 
 ### `utils/attachmentMarkup.js`
 
@@ -2484,13 +2488,15 @@ Verify: `npx vitest run src/services/attachmentUpload.test.js`
 
 ### `utils/mediaBox.js`
 
-**missing** · 19 lines · Must match the .attachment-media max-width/max-height in dms.css.
+**partial** · 19 lines · Must match the .attachment-media max-width/max-height in dms.css.
+
+Native: `app/src/pictures`
 
 Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/components/MessageFiles.test.jsx`; on screen through `node e2e/largeuploads.mjs`, `node e2e/pdfreader.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| When the media's size is known, give it (and its loading placeholder) its final box up front, so the message doesn't change height when the file arrives. | missing | line 5 |
+| When the media's size is known, give it (and its loading placeholder) its final box up front, so the message doesn't change height when the file arrives. | partial | line 5 |
 | The same for a video, which always needs a box (its player draws over it): 16:9 until its size is known. | missing | line 13 |
 | (Full width: reservedBoxStyle never scales up, so 16×9 itself would be a 16 px box.) | missing | line 16 |
 
@@ -2894,7 +2900,9 @@ Verify: `npx vitest run src/utils/inviteLinks.test.js`
 
 ### `services/attachmentCache.js`
 
-**missing** · 173 lines · Decrypted attachments, keyed by their full attachment URL, as Promise&lt;objectURL>.
+**partial** · 173 lines · Decrypted attachments, keyed by their full attachment URL, as Promise&lt;objectURL>.
+
+Native: `native/client/src/attachment/store.rs`, `app/src/pictures/files.rs`
 
 Needs: `services/chunkedAttachment.js`, `services/attachmentCrypto.js`
 
@@ -2902,18 +2910,18 @@ Verify: `npx vitest run src/services/attachmentCache.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| loadDecryptedAttachment: sizes it trusts > refuses a file whose sender claims it's bigger than any file can be, without downloading | missing | unit |
-| loadDecryptedAttachment: sizes it trusts > refuses one the server says is bigger, before reading it | missing | unit |
-| loadDecryptedAttachment: sizes it trusts > stops a download without a length once it goes past the limit | missing | unit |
+| loadDecryptedAttachment: sizes it trusts > refuses a file whose sender claims it's bigger than any file can be, without downloading | done | unit |
+| loadDecryptedAttachment: sizes it trusts > refuses one the server says is bigger, before reading it | done | unit |
+| loadDecryptedAttachment: sizes it trusts > stops a download without a length once it goes past the limit | done | unit |
 | The same entries once decrypted, readable synchronously so a remounted attachment can render straight away instead of flashing its loading state. | missing | line 8 |
-| The size of each entry's file (decrypted files are held by the browser, in memory or on disk), so a few big ones don't stay for the whole session. | missing | line 11 |
+| The size of each entry's file (decrypted files are held by the browser, in memory or on disk), so a few big ones don't stay for the whole session. | partial | line 11 |
 | Decrypted files in use (a video in a player, or playing on in the corner), counted by holder: dropped from the cache, they're let go of only once all have, a second after the last. | missing | unit |
 | A decrypted copy that can't be read any more (`discardObjectUrl`): the next load downloads the file again. | missing | unit |
 | Lets the sender reuse the local copy of a file they just uploaded instead of downloading and decrypting it again. | missing | line 65 |
-| No stored file is bigger than the largest File size limit (Settings → Admin): a download claiming more (the server's Content-Length, or the sender's 's=') is refused before… | missing | line 72 |
-| Resolves to an object URL of the decrypted file. | missing | line 130 |
-| Don't cache failures, so a later render can retry. | missing | line 141 |
-| A v2 video's poster or a v1 image's thumbnail (a small still, 'p='), as an object URL. | missing | line 159 |
+| No stored file is bigger than the largest File size limit (Settings → Admin): a download claiming more (the server's Content-Length, or the sender's 's=') is refused before… | done | line 72 |
+| Resolves to an object URL of the decrypted file. | partial | line 130 |
+| Don't cache failures, so a later render can retry. | partial | line 141 |
+| A v2 video's poster or a v1 image's thumbnail (a small still, 'p='), as an object URL. | partial | line 159 |
 
 ### `services/mediaStreamWorker.js`
 
@@ -2955,7 +2963,9 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/s
 
 ### `services/attachmentSave.js`
 
-**missing** · 99 lines · Saving an encrypted attachment. A small one (or an old v1 one, which can only be decrypted whole) is downloaded, decrypted and kept as a blob: URL (attachmentCache.js), then saved.
+**partial** · 99 lines · Saving an encrypted attachment. A small one (or an old v1 one, which can only be decrypted whole) is downloaded, decrypted and kept as a blob: URL (attachmentCache.js), then saved.
+
+Native: `native/client/src/attachment/store.rs`, `app/src/downloads.rs`; always to the disk as it comes, a small one too (`compare/attachments.mjs`)
 
 Needs: `i18n/index.js`, `utils/android.js`, `utils/desktop.js`, `utils/saveFile.js`, `services/chunkedAttachment.js`, `services/attachmentCache.js`, `services/videoStream.js`
 
@@ -2963,27 +2973,29 @@ Verify: `npx vitest run src/services/attachmentSave.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| saveAttachment > decrypts a download as it arrives | missing | unit |
+| saveAttachment > decrypts a download as it arrives | partial | unit |
 | saveAttachment > saves what is already decrypted straight away | missing | unit |
-| saveAttachment > downloads small files and old v1 ones whole | missing | unit |
-| saveAttachment > saves a big one into Downloads on Android, as it decrypts | missing | unit |
-| saveAttachment > writes a big one piece by piece in the desktop app, deleting it if the download fails | missing | unit |
-| saveAttachment > does nothing when the Save dialog is cancelled | missing | unit |
-| saveAttachment > falls back to the whole file in a browser without a worker that can save | missing | unit |
+| saveAttachment > downloads small files and old v1 ones whole | partial | unit |
+| saveAttachment > saves a big one into Downloads on Android, as it decrypts | n/a (phone) | unit |
+| saveAttachment > writes a big one piece by piece in the desktop app, deleting it if the download fails | partial | unit |
+| saveAttachment > does nothing when the Save dialog is cancelled | partial | unit |
+| saveAttachment > falls back to the whole file in a browser without a worker that can save | n/a (browser) | unit |
 | From this size, a v2 file is saved as it downloads; smaller ones are kept decrypted (opened again at once) and show their progress in the app. | missing | line 18 |
-| The browser keeps downloading once it has the response; the frame only has to last till then. | missing | line 82 |
-| Saves the attachment 'url' ('meta', parsed by parseAttachmentUrl) as 'name'. | missing | line 87 |
+| The browser keeps downloading once it has the response; the frame only has to last till then. | n/a (browser) | line 82 |
+| Saves the attachment 'url' ('meta', parsed by parseAttachmentUrl) as 'name'. | partial | line 87 |
 
 ### `utils/gifMarkup.js`
 
-**missing** · 24 lines · A GIF from the picker is sent as a markdown image of Klipy's file, with its size in the URL fragment (never sent to the server), so the message reserves its box before it loads: '![GIF](https://static.klipy.com/…webp#gif&w=498&h=374)'.
+**partial** · 24 lines · A GIF from the picker is sent as a markdown image of Klipy's file, with its size in the URL fragment (never sent to the server), so the message reserves its box before it loads: '![GIF](https://static.klipy.com/…webp#gif&w=498&h=374)'.
+
+Native: `native/client/src/attachment/shown.rs`
 
 Verify: `npx vitest run src/utils/gifMarkup.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | gifMarkup > writes a markdown image carrying the size | missing | unit |
-| gifMarkup > reads the size back, and only from GIF URLs | missing | unit |
+| gifMarkup > reads the size back, and only from GIF URLs | done | unit |
 
 ### `utils/preferences.js`
 
@@ -4776,7 +4788,9 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 ### `components/MediaCover.jsx`
 
-**missing** · 25 lines · Media behind a cover (hooks/useMediaCover.js): blurred, with 'label' ("Spoiler" or "NSFW") over it, until clicked (or Enter); then it stays shown.
+**partial** · 25 lines · Media behind a cover (hooks/useMediaCover.js): blurred, with 'label' ("Spoiler" or "NSFW") over it, until clicked (or Enter); then it stays shown.
+
+Native: `app/src/pictures`: spoilers; NSFW with guilds
 
 Needs: `i18n/index.js`
 
@@ -4784,7 +4798,7 @@ Verify: `node e2e/nsfw.mjs`, `node e2e/spoilers.mjs`, `node e2e/video.mjs`; no t
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “{{label}}: {{name}}, select to reveal” | 14 | missing | by hand |
+| click | button “{{label}}: {{name}}, select to reveal” | 14 | partial | by hand |
 
 ### `hooks/useSwipePanes.js`
 
@@ -5851,7 +5865,7 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 ### `hooks/useMediaCover.js`
 
-**missing** · 15 lines · What covers a piece of media until it's clicked (MediaCover): 'Spoiler' if its sender marked it as one, else 'NSFW' if it's in an NSFW channel (NsfwChannelContext) and Settings → Content hasn't turned that off, else null.
+**partial** · 15 lines · What covers a piece of media until it's clicked (MediaCover): 'Spoiler' if its sender marked it as one, else 'NSFW' if it's in an NSFW channel (NsfwChannelContext) and Settings → Content hasn't turned that off, else null.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/preferences.js`
 
@@ -6005,7 +6019,9 @@ Verify: `node e2e/linkpreviews.mjs`, `node e2e/embedprivacy.mjs`, `node e2e/webh
 
 ### `components/Attachment.jsx`
 
-**missing** · 553 lines · 'size' and 'hasThumbnail': an image too big to show whole (and with nothing smaller to show) is a file to download.
+**partial** · 553 lines · 'size' and 'hasThumbnail': an image too big to show whole (and with nothing smaller to show) is a file to download.
+
+Native: `app/src/message_text/attached.rs`, `app/src/pictures`; opening one is only told so far (E1)
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `utils/saveFile.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `utils/attachmentMarkup.js`, `utils/epub.js`, `utils/mediaBox.js`, `utils/mediaDimensions.js`, `components/Icon.jsx`, `services/attachmentCache.js` and 11 more
 
@@ -6013,73 +6029,73 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Download {{name}}” | 50 | missing | by hand |
-| click | button “Open {{name}} / Read {{name}}” | 101 | missing | by hand |
-| error | img `.attachment-media` | 137 | missing | thumbnails.mjs |
-| error, click, keydown | img `.attachment-media` | 140 | missing | thumbnails.mjs |
-| error | img `.attachment-media` | 173 | missing | thumbnails.mjs |
-| click | button “Show GIF” | 494 | missing | unit |
+| click | button “Download {{name}}” | 50 | partial | by hand |
+| click | button “Open {{name}} / Read {{name}}” | 101 | partial | by hand |
+| error | img `.attachment-media` | 137 | partial | thumbnails.mjs |
+| error, click, keydown | img `.attachment-media` | 140 | partial | thumbnails.mjs |
+| error | img `.attachment-media` | 173 | partial | thumbnails.mjs |
+| click | button “Show GIF” | 494 | partial | unit |
 | error | img `.attachment-media` | 510 | missing | thumbnails.mjs |
-| key | `Enter` |  | missing | by hand |
-| key | Space |  | missing | by hand |
+| key | `Enter` |  | partial | by hand |
+| key | Space |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Attachment > waits for Show before loading a GIF when Settings → Privacy says not to show GIFs | missing | unit |
-| Attachment > shows a GIF from the picker in its final size, without telling the GIF site where | missing | unit |
-| Attachment > renders legacy / external image URLs as a plain image without decrypting | missing | unit |
-| Attachment > treats an "attachment" on another site as that site's picture: not decrypted, held back by the privacy option | missing | unit |
-| Attachment > decrypts and shows an encrypted image inline | missing | unit |
-| Attachment > shows a big image's thumbnail, downloading nothing of the image itself | missing | unit |
-| Attachment > shows the image itself when its thumbnail can't be had, or it's already decrypted | missing | unit |
+| Attachment > waits for Show before loading a GIF when Settings → Privacy says not to show GIFs | partial | unit |
+| Attachment > shows a GIF from the picker in its final size, without telling the GIF site where | partial | unit |
+| Attachment > renders legacy / external image URLs as a plain image without decrypting | partial | unit |
+| Attachment > treats an "attachment" on another site as that site's picture: not decrypted, held back by the privacy option | partial | unit |
+| Attachment > decrypts and shows an encrypted image inline | partial | unit |
+| Attachment > shows a big image's thumbnail, downloading nothing of the image itself | partial | unit |
+| Attachment > shows the image itself when its thumbnail can't be had, or it's already decrypted | partial | unit |
 | Attachment > shows an already-decrypted attachment immediately, with no loading state | missing | unit |
-| Attachment > reserves the final size while loading when the dimensions are known | missing | unit |
-| Attachment > limits tall media by height when reserving space | missing | unit |
+| Attachment > reserves the final size while loading when the dimensions are known | partial | unit |
+| Attachment > limits tall media by height when reserving space | partial | unit |
 | Attachment > shows a video as its poster, length and size, downloading nothing else until played | missing | unit |
 | Attachment > streams a video through the service worker when it can | missing | unit |
 | Attachment > downloads the whole video when played if it cannot stream (an older video, no service worker) | missing | unit |
 | Attachment > falls back to the whole file when streaming fails, and says so when the browser cannot play it | missing | unit |
 | Attachment > downloads a video to save it, with the decrypted file | missing | unit |
-| Attachment > shows other files as a download box and only fetches when downloading | missing | unit |
-| Attachment > falls back to a download box when an image fails to decrypt | missing | unit |
+| Attachment > shows other files as a download box and only fetches when downloading | partial | unit |
+| Attachment > falls back to a download box when an image fails to decrypt | partial | unit |
 | Attachment > shows a pending message attachment from its local preview | missing | unit |
-| Attachment > blurs a spoiler image until clicked, keeping it out of the image viewer until then | missing | unit |
+| Attachment > blurs a spoiler image until clicked, keeping it out of the image viewer until then | partial | unit |
 | Attachment > covers a spoiler video (its poster blurred) until clicked | missing | unit |
 | Attachment > covers a pending message's spoiler too | missing | unit |
 | in an NSFW channel > covers an image with "NSFW" until clicked, out of the image viewer until then | missing | unit |
 | in an NSFW channel > gives a spoiler just the one cover, labelled Spoiler | missing | unit |
 | in an NSFW channel > covers GIFs, other sites' images and videos too | missing | unit |
 | in an NSFW channel > shows media straight away with Settings → Content's blur off, but not spoilers | missing | unit |
-| books > shows a book's cover, loaded from its thumbnail, with Read and Download | missing | unit |
-| books > shows a book without a cover (an older app sent it) as a book, by type or by name | missing | unit |
-| books > gives other files no Read button, and books none where there is no reader | missing | unit |
-| books > covers a spoiler book's cover until clicked | missing | unit |
+| books > shows a book's cover, loaded from its thumbnail, with Read and Download | partial | unit |
+| books > shows a book without a cover (an older app sent it) as a book, by type or by name | partial | unit |
+| books > gives other files no Read button, and books none where there is no reader | partial | unit |
+| books > covers a spoiler book's cover until clicked | partial | unit |
 | books > shows a pending book from the local file, with the cover read when it was attached | missing | unit |
-| PDFs > shows its first page and number of pages, with Open and Download | missing | unit |
-| PDFs > says "1 page", and only the size when the count is unknown | missing | unit |
-| PDFs > treats a .pdf with no type as a PDF | missing | unit |
-| PDFs > covers a spoiler PDF's first page until clicked | missing | unit |
+| PDFs > shows its first page and number of pages, with Open and Download | partial | unit |
+| PDFs > says "1 page", and only the size when the count is unknown | partial | unit |
+| PDFs > treats a .pdf with no type as a PDF | partial | unit |
+| PDFs > covers a spoiler PDF's first page until clicked | partial | unit |
 | PDFs > shows a pending PDF from the local file | missing | unit |
-| PDFs > shows a placeholder label when a draft placeholder has no local file | missing | unit |
-| A file box's second line: its size, or how its download is going. | missing | line 37 |
-| A book (EPUB reader in docs/uploads.md) or a PDF (PDF reader): its cover or first page, if the sender's app sent one (the attachment's thumbnail; 'coverPending' while it loads),… | missing | line 77 |
-| Which reader a file opens in, if any: 'epub', 'pdf' or null. | missing | line 116 |
-| An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | missing | line 130 |
-| An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | missing | line 162 |
+| PDFs > shows a placeholder label when a draft placeholder has no local file | partial | unit |
+| A file box's second line: its size, or how its download is going. | partial | line 37 |
+| A book (EPUB reader in docs/uploads.md) or a PDF (PDF reader): its cover or first page, if the sender's app sent one (the attachment's thumbnail; 'coverPending' while it loads),… | partial | line 77 |
+| Which reader a file opens in, if any: 'epub', 'pdf' or null. | partial | line 116 |
+| An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | partial | line 130 |
+| An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | partial | line 162 |
 | A video (VideoPlayer), likewise; covered, it's its poster (blurred), without controls. | missing | line 180 |
 | An encrypted video: nothing but its poster is downloaded until it's played. | missing | line 248 |
 | Streaming failed (not the video itself): download it whole instead. | missing | line 277 |
 | The player lets go of a streaming URL once nothing plays it (it may play on in the corner after this message has gone). | missing | line 288 |
 | A voice message (services/voiceMessage.js): downloaded and decrypted whole when it's first played (a minute is about 360 KB). | missing | line 304 |
-| An encrypted book or PDF ('kind' 'epub' or 'pdf'): its cover or first page (the thumbnail, 'p=', small, loaded straight away), and the file itself downloaded and decrypted whole… | missing | line 319 |
+| An encrypted book or PDF ('kind' 'epub' or 'pdf'): its cover or first page (the thumbnail, 'p=', small, loaded straight away), and the file itself downloaded and decrypted whole… | partial | line 319 |
 | What an encrypted image shows in the chat, synchronously if it's at hand: the file itself if it's already decrypted (the sender's own, or opened in the viewer), else its thumbnail. | missing | line 377 |
-| A big image has a thumbnail ('p=') and shows that: the file itself downloads only when it's opened in the viewer, saved or copied. | missing | line 383 |
-| Images load as soon as they're rendered; other files only on request. | missing | line 415 |
-| Always the file itself, never the thumbnail. | missing | line 421 |
+| A big image has a thumbnail ('p=') and shows that: the file itself downloads only when it's opened in the viewer, saved or copied. | partial | line 383 |
+| Images load as soon as they're rendered; other files only on request. | partial | line 415 |
+| Always the file itself, never the thumbnail. | partial | line 421 |
 | Still decrypting, but already one of the message's images in the viewer. | missing | line 449 |
-| GIFs shown since the app was opened, so they stay loaded when the list redraws. | missing | line 471 |
-| A GIF from the picker, loaded from Klipy, or a GIF site's link's ('site': its name; a guild link preview, MessageEmbeds). | missing | line 474 |
-| Another site's image (a GIF, a plain link, a link preview's: LinkMedia), covered in an NSFW channel. | missing | line 502 |
+| GIFs shown since the app was opened, so they stay loaded when the list redraws. | partial | line 471 |
+| A GIF from the picker, loaded from Klipy, or a GIF site's link's ('site': its name; a guild link preview, MessageEmbeds). | partial | line 474 |
+| Another site's image (a GIF, a plain link, a link preview's: LinkMedia), covered in an NSFW channel. | partial | line 502 |
 
 ### `components/YouTubeViewer.jsx`
 

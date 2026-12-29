@@ -12,7 +12,7 @@ import { BARS, sideBySide, startNative, until } from './drive.mjs';
 import { page as html, todaysList } from './message.mjs';
 
 // Those with pictures are higher.
-const sizes = (scene) => ({ width: 620, height: ['previews', 'held'].includes(scene) ? 1380 : 900 });
+const sizes = (scene) => ({ width: 620, height: scene === 'attachments' ? 1900 : ['previews', 'held', 'gifs', 'gates'].includes(scene) ? 1380 : 900 });
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -21,19 +21,19 @@ const pointer = [400, 122];
 process.env.NOW = `${Math.floor(Date.now() / 1000)}`;
 const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8')).map((of) => (of.ago ? { ...of, at: process.env.NOW - of.ago } : of));
 // Which messages, and where the new ones start: in the middle of a day, and where one does.
-const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null]];
+const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null], ['forwards', null], ['polls', null], ['votes', null], ['previews', null], ['held', null], ['attachments', null], ['gifs', null], ['gates', null]];
 if (process.env.SCENES) scenes.splice(0, scenes.length, ...scenes.filter(([name]) => process.env.SCENES.split(',').includes(name)));
 const lists = [];
-for (const [name, from] of scenes) lists.push(await todaysList(read(name === 'held' ? 'previews' : name), from, { youtubeEmbeds: false, linkPreviews: name !== 'held' }));
+for (const [name, from] of scenes) lists.push(await todaysList(read({ held: 'previews', gates: 'gifs' }[name] ?? name), from, { youtubeEmbeds: false, linkPreviews: !['held', 'gates'].includes(name), gifs: name !== 'gates' }));
 const copies = new Map();
 const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DISPLAY: display } }).toString();
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-messages-'));
 // The pictures that messages have, for both: nothing is fetched.
 process.env.PICTURES = join(folder, 'pictures');
 mkdirSync(process.env.PICTURES);
-for (const [name, width, height] of [['wide.png', 800, 500], ['small.png', 100, 60], ['tall.jpg', 300, 900]]) {
+for (const [name, width, height] of [['wide.png', 800, 500], ['small.png', 100, 60], ['tall.jpg', 300, 900], ['wide.bin', 800, 500], ['small.bin', 100, 60], ['tall.bin', 300, 900]]) {
   const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><linearGradient id="g" x2="1" y2="1"><stop stop-color="#e67e22"/><stop offset="1" stop-color="#2980b9"/></linearGradient><rect width="100%" height="100%" fill="url(#g)"/><circle cx="50%" cy="50%" r="20%" fill="#fff"/></svg>`;
-  await sharp(Buffer.from(drawing)).toFile(join(process.env.PICTURES, name));
+  await sharp(Buffer.from(drawing)).toFormat(name === 'tall.jpg' ? 'jpeg' : 'png').toFile(join(process.env.PICTURES, name));
 }
 const browser = await launchChrome(BARS);
 try {
@@ -99,7 +99,7 @@ try {
     await Promise.all([native(), chrome()]);
     // Today's also copies a pin's time and how many reacted under a poll's result, on lines of their own; ours doesn't.
     // Today's copies no spaces between a name, a time and the text, though they're seen.
-    const plain = (text) => text.replaceAll(/ |😄|📎|🍕/gu, '').split('\n').filter((line) => scene !== 'notices' || !/^(\d+(:\d+)?)?$/.test(line)).join('\n').trimEnd();
+    const plain = (text) => text.replaceAll(/ |😄|📎|🍕|:blob:/gu, '').split('\n').filter((line) => scene !== 'notices' || !/^(\d+(:\d+)?)?$/.test(line)).join('\n').trimEnd();
     // An emoji's a picture there (and a file, so far, just its name here): only a real copy has it (compare/selecting.mjs).
     // Its buttons and how many voted too; ours only what a poll asks.
     if (['polls', 'votes'].includes(scene)) {
@@ -107,7 +107,11 @@ try {
       copied.todays = copied.todays.split('\n').filter((line) => lines.includes(plain(line))).join('\n');
     }
     // The same of cards; what a video's box says isn't text in ours, and where empty lines are differs.
-    if (['previews', 'held'].includes(scene)) {
+    // Of a file only its name's copied, in its line; today's has it, its size and its buttons on lines of their own.
+    if (['attachments', 'gifs', 'gates'].includes(scene)) {
+      copied.ours = copied.ours.replaceAll('\n', '');
+      copied.todays = copied.todays.split('\n').filter((line) => !/^((\d+ pages? · )?[\d.]+ [KM]?B|Read|Open|Spoiler|Show|GIF from KLIPY|Picture from .*)$/i.test(line.trim())).join('');
+    } else if (['previews', 'held'].includes(scene)) {
       copied.ours = copied.ours.split('\n').filter(Boolean).join('\n');
       const lines = plain(copied.ours).split('\n');
       copied.todays = copied.todays.split('\n').filter((line, at, all) => lines.includes(plain(line)) && all[at - 1] !== 'YouTube video').join('\n');

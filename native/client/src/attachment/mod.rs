@@ -6,6 +6,8 @@ mod address;
 mod older;
 mod reader;
 mod sealing;
+mod shown;
+mod store;
 mod uploads;
 
 use std::fmt;
@@ -20,6 +22,8 @@ pub use address::Address;
 pub use older::Whole;
 pub use reader::{Fetch, Reader};
 pub use sealing::Sealer;
+pub use shown::{Shown, shown};
+pub use store::{Failed, Progress, Store, Stored, safe_name};
 pub use uploads::uploads_in;
 
 /// Bytes of the file in each piece but the last.
@@ -103,6 +107,10 @@ impl Opener {
 
     fn pieces(&self) -> u64 {
         self.0.count()
+    }
+
+    fn stored_size(&self) -> u64 {
+        self.0.size + self.0.count() * TAG
     }
 
     fn stored_length(&self, piece: u64) -> u64 {

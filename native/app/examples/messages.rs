@@ -1,5 +1,6 @@
 //! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
-//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [youtube] [bare] [new=an id]
+//! [compact] [how many] [replies] [notices] [forwards] [polls] [votes] [previews] [held] [moving] [attachments] [gifs] [gates]
+//! [youtube] [bare] [new=an id]
 
 // What messages.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -25,6 +26,7 @@ use voicaw_app::{
     ui::colour,
 };
 use voicaw_client::{
+    attachment::{Address, Stored},
     chat::{Change, Display, Message, PAGE, Timeline},
     editor::Names,
     theme::{Colour, Theme},
@@ -61,6 +63,9 @@ impl Known for Someone {
     }
     fn shade(&self, id: &str) -> Option<Colour> {
         (id == "7").then_some(Colour(0xe67e_22ff))
+    }
+    fn store(&self) -> Option<String> {
+        Some(std::env::var("STORE").unwrap_or_else(|_| "https://s3".into()))
     }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
@@ -189,7 +194,7 @@ fn main() {
     let is_given = |name: &str| given.iter().any(|one| one == name);
     let theme = Theme::ALL.into_iter().find(|theme| is_given(theme.name())).unwrap_or_default();
     let display = if is_given("compact") { Display::Compact } else { Display::Cozy };
-    let (is_replies, is_held) = (is_given("replies"), is_given("held"));
+    let (is_replies, is_held) = (is_given("replies"), is_given("held") || is_given("gates"));
     let (is_youtube, is_bare) = (is_given("youtube"), is_given("bare"));
     let file = match () {
         () if is_replies => include_str!("replies.json"),
@@ -198,10 +203,15 @@ fn main() {
         () if is_given("polls") => include_str!("polls.json"),
         () if is_given("previews") || is_given("held") => include_str!("previews.json"),
         () if is_given("moving") => include_str!("moving.json"),
+        () if is_given("attachments") => include_str!("attachments.json"),
+        () if is_given("gifs") || is_given("gates") => include_str!("gifs.json"),
         () if is_given("votes") => include_str!("votes.json"),
         () => include_str!("messages.json"),
     };
-    let mut file: Vec<Value> = serde_json::from_str(file).expect("the messages");
+    // Or a file of the script's own.
+    let own = std::env::var("MESSAGES").ok().and_then(|path| std::fs::read_to_string(path).ok());
+    let mut file: Vec<Value> =
+        serde_json::from_str(own.as_deref().unwrap_or(file)).expect("the messages");
     // Some are of a while before now, as the script has it.
     let now: i64 = std::env::var("NOW").ok().and_then(|now| now.parse().ok()).unwrap_or_default();
     for of in &mut file {
@@ -226,6 +236,12 @@ fn main() {
     let new_from = given.iter().find_map(|one| one.strip_prefix("new=")?.parse().ok());
     // As many as are asked for, from the same ones.
     let many = given.iter().find_map(|one| one.parse().ok()).unwrap_or(file.len());
+    let texts = file.iter().filter_map(|of| of["text"].as_str());
+    let addresses = texts
+        .flat_map(|text| text.split("](").skip(1))
+        .filter_map(|rest| Address::read(rest.split(')').next().unwrap_or_default()).map(Arc::new));
+    let stored: Vec<_> =
+        addresses.flat_map(|of| [Stored::File(of.clone()), Stored::Small(of)]).collect();
     let messages = (0..many).map(|n| {
         let round = many.div_ceil(file.len()) - 1 - n / file.len();
         let mut of = file[n % file.len()].clone();
@@ -245,6 +261,7 @@ fn main() {
             settings.privacy.link_previews = !is_bare;
             settings.privacy.youtube = is_youtube;
             settings.privacy.link_pictures = !is_held;
+            settings.privacy.gifs = !is_held;
         });
         // Nothing here is fetched.
         for file in std::env::var("PICTURES")
@@ -260,11 +277,21 @@ fn main() {
             } else {
                 "pictures.test"
             };
-            pictures::keep(
-                &format!("https://{site}/{name}"),
-                std::fs::read(&file).expect("it's read"),
-                cx,
-            );
+            let bytes = std::fs::read(&file).expect("it's read");
+            // The server's, whichever message has it, and as that has it.
+            for stored in &stored {
+                let url = match stored {
+                    Stored::File(of) => Some(&of.url),
+                    Stored::Small(of) => of.poster.as_ref(),
+                    Stored::Plain(url) => Some(url),
+                };
+                if url.is_some_and(|url| url.ends_with(&format!("/{name}"))) {
+                    pictures::keep(&pictures::Source::Stored(stored.clone()), bytes.clone(), cx);
+                }
+            }
+            let address = format!("https://{site}/{name}");
+            pictures::keep(&pictures::Source::Gif(address.clone()), bytes.clone(), cx);
+            pictures::keep(&pictures::Source::Site(address), bytes, cx);
         }
         let bounds = Bounds::centered(None, gpui::size(px(620.), px(900.)), cx);
         let options = WindowOptions {

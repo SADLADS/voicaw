@@ -10,7 +10,7 @@ use futures::channel::mpsc::{Receiver, channel};
 use futures::executor::block_on;
 use gpui::RenderImage;
 use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
-use image::imageops::{FilterType, resize};
+use image::imageops::{FilterType, blur, crop_imm, replace, resize};
 use image::metadata::{LoopCount, Orientation};
 use image::{
     AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, Limits,
@@ -77,13 +77,57 @@ pub fn open(file: &[u8], room: Extent) -> Option<Opened> {
     if moves(file, format)? {
         return Some(Opened::Moves);
     }
+    drawn(still(file, format)?, room, 1.).map(Opened::Still)
+}
+
+/// All of one, the way up it's meant to be. The first of those that move.
+fn still(file: &[u8], format: ImageFormat) -> Option<RgbaImage> {
     let mut reader = ImageReader::with_format(Cursor::new(file), format);
     reader.limits(limits());
     let mut decoder = reader.into_decoder().ok()?;
     let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).ok()?;
     image.apply_orientation(turned);
-    drawn(image.into_rgba8(), room, 1.).map(Opened::Still)
+    Some(image.into_rgba8())
+}
+
+/// What's seen of one through a cover (`.attachment-spoiler-content`): hardly more than its colours. `size`: how large
+/// it's drawn. It's worked out small, as nobody sees the difference.
+pub fn covered(file: &[u8], size: impl Fn(Extent) -> (f32, f32)) -> Option<Drawn> {
+    /// `filter: blur(44px)`, then `transform: scale(1.2)`.
+    const BLUR: f32 = 44.;
+    const LARGER: f32 = 1.2;
+    const SMALLER: f32 = 8.;
+    let format = image::guess_format(file).ok()?;
+    moves(file, format)?;
+    let image = still(file, format)?;
+    let natural = image.dimensions();
+    let size = size(natural);
+    let (width, height) =
+        ((size.0 / SMALLER).round().max(1.) as u32, (size.1 / SMALLER).round().max(1.) as u32);
+    let mut image = resize(&image, width, height, FilterType::Triangle);
+    let each = |image: &mut RgbaImage, change: fn(u16, u16) -> u16| {
+        for pixel in image.pixels_mut() {
+            let [red, green, blue, seen] = pixel.0;
+            let with = |shade: u8| change(shade.into(), seen.into()).min(255) as u8;
+            pixel.0 = [with(red), with(green), with(blue), seen];
+        }
+    };
+    // What isn't seen has no colour to give to what's beside it.
+    each(&mut image, |shade, seen| shade * seen / 255);
+    let around = (BLUR / SMALLER * 3.).ceil() as u32;
+    let mut wide = RgbaImage::new(width + around * 2, height + around * 2);
+    replace(&mut wide, &image, around.into(), around.into());
+    let wide = blur(&wide, BLUR / SMALLER);
+    let part = |side: u32| ((side as f32 / LARGER).round() as u32).max(1);
+    let (left, top) = ((width - part(width)) / 2, (height - part(height)) / 2);
+    let seen = crop_imm(&wide, around + left, around + top, part(width), part(height));
+    let mut seen = seen.to_image();
+    each(&mut seen, |shade, seen| (shade * 255).checked_div(seen).unwrap_or(0));
+    // Larger again here: the graphics card would let its edges fade.
+    let whole = (size.0.round().max(1.) as u32, size.1.round().max(1.) as u32);
+    let seen = resize(&seen, whole.0, whole.1, FilterType::Triangle);
+    Some(Drawn { natural, ..drawn(seen, whole, 1.)? })
 }
 
 /// None if it can't be read, or is of a kind that isn't shown.

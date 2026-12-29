@@ -19,6 +19,7 @@ use serde_json::Value;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 
+pub(crate) use address::is_safe;
 pub use address::{NotFound, Place};
 pub use config::{Config, SignUps};
 pub use failure::{Failure, Kind};

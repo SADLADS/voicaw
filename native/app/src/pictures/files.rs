@@ -1,4 +1,4 @@
-//! Other sites' pictures, as files: each fetched once, and kept for a while in case it's looked at again.
+//! Pictures as files: each fetched once, and kept for a while in case it's looked at again.
 //! Never on the disk: what was looked at in an encrypted chat would be told by it.
 
 use std::collections::{HashMap, HashSet};
@@ -7,10 +7,61 @@ use std::sync::{Arc, OnceLock};
 use futures::FutureExt;
 use futures::future::{Shared, WeakShared};
 use gpui::{App, Global, Task};
+use voicaw_client::attachment::{Store, Stored};
 use voicaw_client::outside::Outside;
 
 /// Of all that are kept.
 const MOST_BYTES: usize = 64 * 1024 * 1024;
+
+/// Where one is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Source {
+    /// On another site, which learns who looks.
+    Site(String),
+    /// Likewise, chosen among a site's own: Settings has them apart.
+    Gif(String),
+    /// Among the server's files.
+    Stored(Stored),
+}
+
+impl Source {
+    /// What it's kept as. What was opened never passes for what's stored there.
+    fn name(&self) -> String {
+        match self {
+            Self::Site(address) | Self::Gif(address) => address.clone(),
+            Self::Stored(Stored::Plain(address)) => format!("plain {address}"),
+            Self::Stored(Stored::File(of)) => format!("file {} {}", of.url, of.key),
+            Self::Stored(Stored::Small(of)) => format!("small {} {}", of.url, of.key),
+        }
+    }
+
+    /// Asked of another site.
+    pub fn is_outside(&self) -> bool {
+        !matches!(self, Self::Stored(_))
+    }
+
+    /// What can be had if it can't: the picture itself.
+    pub fn instead(&self) -> Option<Self> {
+        match self {
+            Self::Stored(Stored::Small(of)) if of.kind.starts_with("image/") => {
+                Some(Self::Stored(Stored::File(of.clone())))
+            }
+            _ => None,
+        }
+    }
+
+    async fn fetch(self) -> File {
+        // Made here, as they read the system's certificates.
+        static OUTSIDE: OnceLock<Option<Outside>> = OnceLock::new();
+        let file = match self {
+            Self::Site(from) | Self::Gif(from) => {
+                OUTSIDE.get_or_init(Outside::new).as_ref()?.picture(&from).await?
+            }
+            Self::Stored(stored) => Store::get()?.whole(stored).await.ok()?,
+        };
+        Some(Arc::new(file))
+    }
+}
 
 type File = Option<Arc<Vec<u8>>>;
 pub type Coming = Shared<Task<File>>;
@@ -53,8 +104,9 @@ impl Files {
     }
 }
 
-/// The file at an address. It isn't fetched any more once nobody has what this gives.
-pub fn file(address: &str, cx: &mut App) -> Coming {
+/// The file there. It isn't fetched any more once nobody has what this gives.
+pub fn file(from: &Source, cx: &mut App) -> Coming {
+    let address = &*from.name();
     let files = cx.default_global::<Files>();
     if let Some(file) = files.take(address) {
         return Task::ready(Some(file)).shared();
@@ -62,16 +114,10 @@ pub fn file(address: &str, cx: &mut App) -> Coming {
     if let Some(coming) = files.coming.get(address).and_then(WeakShared::upgrade) {
         return coming;
     }
-    let wanted = address.to_owned();
+    let (wanted, from) = (address.to_owned(), from.clone());
     let coming = cx
         .spawn(async move |cx| {
-            let from = wanted.clone();
-            let fetched = cx.background_executor().spawn(async move {
-                // Made here, as it reads the system's certificates.
-                static OUTSIDE: OnceLock<Option<Outside>> = OnceLock::new();
-                OUTSIDE.get_or_init(Outside::new).as_ref()?.picture(&from).await.map(Arc::new)
-            });
-            let file = fetched.await;
+            let file = cx.background_executor().spawn(from.fetch()).await;
             cx.update(|cx| {
                 let files = cx.default_global::<Files>();
                 files.coming.remove(&wanted);
@@ -89,17 +135,17 @@ pub fn file(address: &str, cx: &mut App) -> Coming {
 }
 
 /// One that's here already.
-pub fn keep(address: &str, file: Vec<u8>, cx: &mut App) {
-    cx.default_global::<Files>().keep(address.to_owned(), Arc::new(file), MOST_BYTES);
+pub fn keep(from: &Source, file: Vec<u8>, cx: &mut App) {
+    cx.default_global::<Files>().keep(from.name(), Arc::new(file), MOST_BYTES);
 }
 
 /// Somebody wants to see it, whatever Settings says: until the app's closed.
-pub fn want(address: &str, cx: &mut App) {
-    cx.default_global::<Files>().wanted.insert(address.to_owned());
+pub fn want(it: &Source, cx: &mut App) {
+    cx.default_global::<Files>().wanted.insert(it.name());
 }
 
-pub fn is_wanted(address: &str, cx: &App) -> bool {
-    cx.try_global::<Files>().is_some_and(|files| files.wanted.contains(address))
+pub fn is_wanted(it: &Source, cx: &App) -> bool {
+    cx.try_global::<Files>().is_some_and(|files| files.wanted.contains(&it.name()))
 }
 
 #[cfg(test)]

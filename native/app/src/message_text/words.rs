@@ -6,13 +6,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, FontWeight, Hsla, Pixels, SharedString, Transformation, div, img, prelude::*, px, radians,
-    size,
+    Entity, FontWeight, Hsla, Pixels, SharedString, Transformation, div, img, prelude::*, px,
+    radians, size,
 };
+use voicaw_client::attachment::Address;
 use voicaw_client::editor::OBJECT;
 use voicaw_client::formatted::{Line, Link, Piece, Style, What};
 use voicaw_client::theme::Colours;
 
+use super::attached::{Attached, MIDDLE};
 use super::head::{Around, SMALL};
 use super::{Look as Whole, Texts};
 use crate::assets::icon;
@@ -26,6 +28,8 @@ pub struct Words {
     /// Each, and whether it's hidden.
     objects: Vec<(Inline, bool)>,
     pub targets: Vec<(Range<usize>, Target)>,
+    /// It's this instead, over the whole row, and whether it's hidden by a spoiler and by which.
+    pub alone: Option<(Entity<Attached>, Option<u16>)>,
 }
 
 /// What isn't text in it.
@@ -44,7 +48,7 @@ pub(super) enum Inline {
     },
     /// Of a channel, in the colour and size of its name.
     Icon(&'static str, Pixels, Hsla),
-    File(String),
+    File(Entity<Attached>, String),
 }
 
 /// What's under the pointer.
@@ -66,6 +70,8 @@ pub enum Target {
     Link(Arc<Link>),
     /// A picture under it, by the link in the message.
     Picture(String),
+    /// A book or PDF to be read, and what it's called.
+    Document(Arc<Address>, SharedString),
     /// Hidden so far.
     Spoiler(u16),
     Channel(String),
@@ -116,7 +122,12 @@ impl Row {
         let backdrops = [self.under, self.backdrops].concat();
         let paragraph = Paragraph::new(self.text.into(), plain, self.looks, backdrops, line_height)
             .unbroken(&self.whole);
-        Words { paragraph: Rc::new(paragraph), objects: self.objects, targets: self.targets }
+        Words {
+            paragraph: Rc::new(paragraph),
+            objects: self.objects,
+            targets: self.targets,
+            alone: None,
+        }
     }
 }
 
@@ -167,7 +178,17 @@ pub(super) fn rows(
         let mut done = |row: &mut Row| {
             rows.push(std::mem::take(row).done(plain, whole.line_height));
         };
-        if let What::Text(text) = what {
+        let attached = match what {
+            What::Attached { address, .. } => texts.attached.get(address),
+            _ => None,
+        };
+        if let Some((view, true)) = attached {
+            if !row.is_empty() {
+                done(&mut row);
+            }
+            let words = Row::default().done(plain, whole.line_height);
+            rows.push(Words { alone: Some((view.clone(), hidden)), ..words });
+        } else if let What::Text(text) = what {
             let mut lines = text.split('\n').peekable();
             while let Some(line) = lines.next() {
                 let range = row.add(line, look);
@@ -184,7 +205,10 @@ pub(super) fn rows(
     if let Some(after) = around.after {
         after.after(&mut row, texts, colours);
     }
-    rows.push(row.done(plain, whole.line_height));
+    // Nothing's under what has its row by itself, unless something's said there.
+    if !row.is_empty() || rows.last().is_none_or(|last: &Words| last.alone.is_none()) {
+        rows.push(row.done(plain, whole.line_height));
+    }
     rows
 }
 
@@ -303,8 +327,9 @@ fn thing(
             row.targets.push((range.clone(), Target::Hint(format!(":{name}:").into())));
             return range;
         }
-        What::Attached { name, .. } => {
-            return row.object(Inline::File(name.clone()), look, is_hidden);
+        What::Attached { address, name } => {
+            let Some((view, _)) = texts.attached.get(address) else { return start..start };
+            return row.object(Inline::File(view.clone(), name.clone()), look, is_hidden);
         }
         What::Everyone(who) if !texts.tells_everyone => return row.add(&format!("@{who}"), look),
         What::Everyone(who) => (format!("@{who}"), mine),
@@ -369,7 +394,7 @@ impl Words {
             Inline::Gap(_) => " ".into(),
             Inline::Before(time, ..) => format!("{time} "),
             Inline::Pin(..) | Inline::Icon(..) => String::new(),
-            Inline::File(name) => name.clone(),
+            Inline::File(_, name) => name.clone(),
         });
         copied.collect()
     }
@@ -385,9 +410,9 @@ impl Words {
         spoken
     }
 
-    pub fn draw(&self, texts: &Texts, colours: &Colours, cx: &App) -> RichText {
+    pub fn draw(&self, texts: &Texts) -> RichText {
         let objects = self.objects.iter().map(|(object, is_hidden)| {
-            let object = object.draw(texts, colours, cx);
+            let object = object.draw(texts);
             let element = div().when(*is_hidden, |it| it.invisible()).child(object.element);
             Object { element: element.into_any_element(), ..object }
         });
@@ -396,11 +421,13 @@ impl Words {
 }
 
 impl Inline {
-    fn draw(&self, texts: &Texts, colours: &Colours, cx: &App) -> Object {
+    fn draw(&self, texts: &Texts) -> Object {
         match self {
-            Self::Gap(wide) => {
-                Object { element: div().w(px(*wide)).h(px(1.)).into_any_element(), below: px(0.) }
-            }
+            Self::Gap(wide) => Object {
+                element: div().w(px(*wide)).h(px(1.)).into_any_element(),
+                below: px(0.),
+                middle: None,
+            },
             Self::Before(time, exactly, shade) => {
                 let tall = px(SMALL * 1.2);
                 let time = div()
@@ -415,14 +442,18 @@ impl Inline {
                     .child(text(time.clone()));
                 let nowhere = div().relative().w(px(0.)).h(tall).child(time);
                 // As far as its letters go below the line.
-                Object { element: nowhere.into_any_element(), below: px(SMALL * 0.25) }
+                Object {
+                    element: nowhere.into_any_element(),
+                    below: px(SMALL * 0.25),
+                    middle: None,
+                }
             }
             Self::Pin(gap, side, shade, _) => {
                 let turned = Transformation::rotate(radians(PI / 6.));
                 let pin = icon(icon::THUMBTACK).size(*side).text_color(*shade);
                 let pin = pin.with_transformation(turned);
                 let room = div().ml(*gap).w(*side * 1.25).flex().justify_center().child(pin);
-                Object { element: room.into_any_element(), below: *side * 0.125 }
+                Object { element: room.into_any_element(), below: *side * 0.125, middle: None }
             }
             Self::LargeEmoji(emoji) => {
                 let emoji = div()
@@ -433,7 +464,7 @@ impl Inline {
                     .line_height(LARGE_EMOJI)
                     .child(text(emoji.clone()));
                 let below = super::SIZE * EMOJI_BELOW;
-                Object { element: div().child(emoji).into_any_element(), below }
+                Object { element: div().child(emoji).into_any_element(), below, middle: None }
             }
             Self::CustomEmoji { id, size, is_large, .. } => {
                 let image = img(texts.known.emoji(id)).object_fit(gpui::ObjectFit::Contain);
@@ -445,17 +476,20 @@ impl Inline {
                 Object {
                     element: div().child(image).into_any_element(),
                     below: *size * EMOJI_BELOW,
+                    middle: None,
                 }
             }
             Self::Icon(name, side, shade) => {
                 let icon = icon(name).size(*side).text_color(*shade);
                 let icon = div().w(*side * 1.25).mr(px(2.)).flex().justify_center().child(icon);
                 // As icons stand in a text: a little below the baseline.
-                Object { element: icon.into_any_element(), below: *side * 0.125 }
+                Object { element: icon.into_any_element(), below: *side * 0.125, middle: None }
             }
-            Self::File(name) => {
-                crate::message_box::look::attachment(format!("📎 {name}"), colours, cx)
-            }
+            Self::File(view, _) => Object {
+                element: view.clone().into_any_element(),
+                below: px(0.),
+                middle: Some(px(MIDDLE)),
+            },
         }
     }
 }

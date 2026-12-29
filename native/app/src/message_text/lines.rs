@@ -38,7 +38,8 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
     for (index, block) in blocks.iter().enumerate() {
         match block {
             Made::Lines { rows, heading, is_joined, .. } => {
-                lines.extend(rows.iter().map(|row| Line {
+                let rows = rows.iter().filter(|row| row.alone.is_none());
+                lines.extend(rows.map(|row| Line {
                     paragraph: row.paragraph.clone(),
                     objects: row.objects_copied(),
                     spoken: row.objects_spoken(),

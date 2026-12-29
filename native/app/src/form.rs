@@ -230,7 +230,7 @@ fn tick(is_on: bool, focus: &FocusHandle, window: &Window, cx: &App) -> Object {
     };
     let border = if is_on { 0. } else { 1. };
     let it = it.children(ring(focus, RADIUS, border, window, cx));
-    Object { element: it.into_any_element(), below: px(0.) }
+    Object { element: it.into_any_element(), below: px(0.), middle: None }
 }
 
 /// Only to the web: a server says where some links go.

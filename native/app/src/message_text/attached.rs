@@ -1,0 +1,371 @@
+//! A file in a message (`Attachment.jsx`): a picture, or a box with what it's called and how to get it.
+
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, Entity, EventEmitter, Render, Role, SharedString,
+    Stateful, Window, div, prelude::*, px,
+};
+use voicaw_client::attachment::{Address, Shown, Stored, shown};
+
+use super::words::Target;
+use super::{MessageText, Pressed};
+use crate::assets::icon;
+use crate::button::{own_focus, ring};
+use crate::downloads::{self, Downloads, Status};
+use crate::look::Looks;
+use crate::pictures::{Chosen, Picture, PictureView, Shape, Source};
+use crate::ui::{TEXT, colour, icon, text, tip, under_pointer};
+
+/// Between a row's middle and its baseline: half of how high small letters are.
+pub(super) const MIDDLE: f32 = 3.75;
+
+pub(super) struct Attached {
+    /// As its message has it.
+    address: String,
+    name: SharedString,
+    shown: Shown,
+    /// It, or the smaller one of what it is.
+    picture: Option<Entity<PictureView>>,
+    /// What's told of saving it.
+    status: Option<Status>,
+}
+
+impl EventEmitter<Pressed> for Attached {}
+
+impl Attached {
+    /// `store`: where the server's files are.
+    pub fn new(address: &str, name: &str, store: Option<&str>, cx: &mut Context<Self>) -> Self {
+        let shown = shown(address, name, store);
+        let name: SharedString = if name.is_empty() {
+            cx.t("media.attachment.defaultName")
+        } else {
+            name.to_owned().into()
+        };
+        let of = |source, size, shape| {
+            Some((Picture { source, size, name: name.clone(), is_spoiler: false }, shape))
+        };
+        let picture = match &shown {
+            Shown::Picture(it) => {
+                let whole = Stored::File(it.clone());
+                let small = it.poster.as_ref().map(|_| Stored::Small(it.clone()));
+                of(Source::Stored(small.unwrap_or(whole)), it.shape, Shape::Alone)
+            }
+            Shown::Book(it) | Shown::Pdf(it) if it.poster.is_some() => {
+                of(Source::Stored(Stored::Small(it.clone())), it.shape, Shape::Book)
+            }
+            Shown::Gif(it) => {
+                of(Source::Gif(it.url.clone()), it.width.zip(it.height), Shape::Alone)
+            }
+            Shown::Old(it) => of(Source::Stored(Stored::Plain(it.url.clone())), None, Shape::Alone),
+            Shown::Site(it) => of(Source::Site(it.url.clone()), None, Shape::Alone),
+            _ => None,
+        };
+        let picture = picture.map(|(mut picture, shape)| {
+            picture.is_spoiler = sealed(&shown).is_some_and(|it| it.is_spoiler);
+            let view = cx.new(|cx| PictureView::new(picture, shape, cx));
+            cx.observe(&view, |_, _, cx| cx.notify()).detach();
+            cx.subscribe(&view, |this, _, _: &Chosen, cx| {
+                cx.emit(Pressed(Target::Picture(this.address.clone())));
+            })
+            .detach();
+            view
+        });
+        let status = sealed(&shown).and_then(|it| downloads::status(it, cx));
+        if sealed(&shown).is_some() {
+            cx.observe_global::<Downloads>(|this, cx| {
+                let now = sealed(&this.shown).and_then(|it| downloads::status(it, cx));
+                if this.status != now {
+                    this.status = now;
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
+        Self { address: address.to_owned(), name, shown, picture, status }
+    }
+
+    /// By itself on its row, however little it takes of it.
+    pub fn is_alone(&self) -> bool {
+        matches!(self.shown, Shown::Picture(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_))
+    }
+
+    pub fn is_waiting(&self) -> bool {
+        self.shown == Shown::Waiting
+    }
+
+    /// The second line of its box. `has_failed`: it couldn't be shown.
+    fn detail(&self, it: &Address, has_failed: bool, cx: &Context<Self>) -> SharedString {
+        match self.status {
+            Some(Status::Coming(at)) if at < 1. => {
+                let percent = (at * 100.).floor().to_string();
+                cx.t_with("media.attachment.downloading", &[("percent", &percent)])
+            }
+            Some(Status::Coming(_)) => cx.t("media.attachment.decrypting"),
+            Some(Status::Failed) => cx.t("media.attachment.downloadFailed"),
+            _ if has_failed => cx.t("media.attachment.downloadFailed"),
+            _ => {
+                let size = it.size.map(|size| in_words(size, cx)).unwrap_or_default();
+                match it.pages.filter(|_| matches!(self.shown, Shown::Pdf(_))) {
+                    Some(pages) => {
+                        cx.t_count("media.pdf.pagesAndSize", pages.into(), &[("size", &size)])
+                    }
+                    None => size,
+                }
+            }
+        }
+    }
+
+    fn saves(&self, it: &Arc<Address>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colours = cx.colours();
+        let says = cx.t_with("media.attachment.download", &[("name", &self.name)]);
+        let focus = own_focus("save".into(), window, cx).tab_stop(true);
+        let is_busy = matches!(self.status, Some(Status::Coming(_)));
+        let (of, name) = (it.clone(), self.name.clone());
+        div()
+            .id("save")
+            .role(Role::Button)
+            .aria_label(says.clone())
+            .track_focus(&focus)
+            .relative()
+            .flex_none()
+            .w(px(36.75))
+            .h(px(36.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(6.))
+            .bg(colour(colours.accent))
+            .tooltip(tip(says))
+            .child(under_pointer())
+            .map(|it| match is_busy {
+                true => it.opacity(0.6),
+                false => it
+                    .cursor_pointer()
+                    .hover(|it| it.bg(colour(colours.accent_hover)))
+                    .on_click(move |_: &ClickEvent, _, cx| downloads::save(&of, &name, cx)),
+            })
+            .child(icon(icon::DOWNLOAD).size(px(TEXT)).text_color(colour(colours.on_accent)))
+            .children(ring(&focus, 6., 0., window, cx))
+            .into_any_element()
+    }
+
+    /// Opens it in its reader.
+    fn reads(
+        &self,
+        it: &Arc<Address>,
+        is_pdf: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colours = cx.colours();
+        let (says, called) = match is_pdf {
+            true => ("media.pdf.open", "media.pdf.openName"),
+            false => ("media.epub.read", "media.epub.readName"),
+        };
+        let focus = own_focus("read".into(), window, cx).tab_stop(true);
+        let target = Target::Document(it.clone(), self.name.clone());
+        div()
+            .id("read")
+            .role(Role::Button)
+            .aria_label(cx.t_with(called, &[("name", &self.name)]))
+            .track_focus(&focus)
+            .relative()
+            .self_start()
+            .mt(px(8.))
+            .px(px(12.))
+            .py(px(4.))
+            .flex()
+            .items_center()
+            .gap(px(9.5))
+            .rounded(px(6.))
+            .bg(colour(colours.bg_hover))
+            .text_size(px(14.))
+            .line_height(px(21.))
+            .cursor_pointer()
+            .hover(|it| it.bg(colour(colours.bg_elevated_hover)))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Pressed(target.clone()))))
+            .child(under_pointer())
+            .child(
+                div()
+                    .w(px(17.5))
+                    .flex()
+                    .justify_center()
+                    .child(icon(icon::BOOK_OPEN).size(px(14.)).text_color(colour(colours.fg))),
+            )
+            .child(text(cx.t(says)))
+            .children(ring(&focus, 6., 0., window, cx))
+    }
+
+    fn file(
+        &self,
+        it: &Arc<Address>,
+        has_failed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colours = cx.colours();
+        let is_pdf = matches!(self.shown, Shown::Pdf(_));
+        let is_document = is_pdf || matches!(self.shown, Shown::Book(_));
+        let mark = match &self.shown {
+            Shown::Pdf(_) => icon::FILE_PDF,
+            Shown::Book(_) => icon::BOOK,
+            _ => icon::FILE,
+        };
+        let mark = icon(mark).size(px(24.)).flex_none().text_color(colour(colours.fg_muted));
+        let mark = div().flex_none().self_center().w(px(30.)).flex().justify_center().child(mark);
+        let mark = mark.into_any_element();
+        let cover = self.picture.as_ref().filter(|it| is_document && !it.read(cx).has_failed());
+        let front = cover.map_or(mark, |it| it.clone().into_any_element());
+        let words = div()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("name")
+                    .truncate()
+                    .tooltip(tip(self.name.clone()))
+                    .child(text(self.name.clone())),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(19.2))
+                    .text_color(colour(colours.fg_muted))
+                    .child(text(self.detail(it, has_failed, cx))),
+            )
+            .when(is_document, |words| words.child(self.reads(it, is_pdf, window, cx)));
+        let saves = div().flex_none().self_center().child(self.saves(it, window, cx));
+        div()
+            .max_w(px(360.))
+            .my(px(4.))
+            .px(px(10.))
+            .py(px(8.))
+            .flex()
+            .items_center()
+            .when(is_document, |it| it.items_start())
+            .gap(px(10.))
+            .border_1()
+            .border_color(colour(colours.border_light))
+            .rounded(px(8.))
+            .bg(colour(colours.bg_elevated))
+            .text_color(colour(colours.fg))
+            .child(front)
+            .child(words)
+            .child(saves)
+            .into_any_element()
+    }
+
+    /// Only what it's called.
+    fn missing(&self, cx: &Context<Self>) -> AnyElement {
+        div()
+            .italic()
+            .text_color(colour(cx.colours().fg_muted))
+            .child(text(format!("📎 {}", self.name)))
+            .into_any_element()
+    }
+}
+
+/// What of the server's files it is.
+fn sealed(shown: &Shown) -> Option<&Arc<Address>> {
+    match shown {
+        Shown::Picture(it)
+        | Shown::Video(it)
+        | Shown::Voice(it)
+        | Shown::Book(it)
+        | Shown::Pdf(it)
+        | Shown::File(it) => Some(it),
+        Shown::Gif(_) | Shown::Old(_) | Shown::Site(_) | Shown::Waiting | Shown::Draft => None,
+    }
+}
+
+/// How large a file is (`formatBytes.js`).
+fn in_words(bytes: u64, cx: &gpui::App) -> SharedString {
+    if bytes < 1024 {
+        return cx.t_with("media.size.bytes", &[("size", &bytes.to_string())]);
+    }
+    let units = [
+        "media.size.kilobytes",
+        "media.size.megabytes",
+        "media.size.gigabytes",
+        "media.size.terabytes",
+    ];
+    let (mut value, mut unit) = (bytes as f64 / 1024., 0);
+    while value >= 1024. && unit < units.len() - 1 {
+        value /= 1024.;
+        unit += 1;
+    }
+    let digits = usize::from(value < 10.);
+    // As JavaScript rounds: what's in the middle goes up.
+    let scale = if digits == 1 { 10. } else { 1. };
+    let size = format!("{:.digits$}", (value * scale).round() / scale);
+    cx.t_with(units[unit], &[("size", &size)])
+}
+
+impl Render for Attached {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let has_failed = self.picture.as_ref().is_some_and(|it| it.read(cx).has_failed());
+        match (&self.shown, &self.picture) {
+            (Shown::Picture(it), _) if has_failed => {
+                // No wider than it is.
+                div().flex().child(self.file(&it.clone(), true, window, cx)).into_any_element()
+            }
+            (Shown::Gif(_) | Shown::Old(_) | Shown::Site(_), _) if has_failed => self.missing(cx),
+            (Shown::Picture(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_), Some(picture)) => {
+                picture.clone().into_any_element()
+            }
+            // Videos and voice messages are only files so far.
+            (shown, _) => match sealed(shown).cloned() {
+                Some(it) => self.file(&it, false, window, cx),
+                None => self.missing(cx),
+            },
+        }
+    }
+}
+
+impl MessageText {
+    /// One that has its row by itself. `hidden`: by this spoiler of the text around it.
+    pub(super) fn alone(
+        &self,
+        view: &Entity<Attached>,
+        hidden: Option<u16>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row = div().w_full();
+        let Some(spoiler) = hidden else {
+            return row.child(view.clone()).into_any_element();
+        };
+        let target = Target::Spoiler(spoiler);
+        let shade = colour(cx.colours().spoiler);
+        let behind = div().relative().child(div().invisible().child(view.clone()));
+        let over = div()
+            .id("hidden")
+            .role(Role::Button)
+            .aria_label(cx.t("chat.message.spoiler"))
+            .absolute()
+            .inset_0()
+            .rounded(px(3.))
+            .bg(shade)
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| this.press(target.clone(), false, cx)));
+        row.flex().child(behind.child(over)).into_any_element()
+    }
+
+    /// Makes those of `files`, by their addresses and names, that aren't there yet.
+    pub(super) fn attach(&mut self, files: Vec<(String, String)>, cx: &mut Context<Self>) {
+        let store = self.texts.known.store();
+        for (address, name) in files {
+            if self.texts.attached.contains_key(&address) {
+                continue;
+            }
+            let view = cx.new(|cx| Attached::new(&address, &name, store.as_deref(), cx));
+            cx.subscribe(&view, |this, _, Pressed(target), cx| {
+                this.press(target.clone(), false, cx);
+            })
+            .detach();
+            let is_alone = view.read(cx).is_alone();
+            self.texts.attached.insert(address, (view, is_alone));
+        }
+    }
+}

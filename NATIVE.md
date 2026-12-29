@@ -241,9 +241,11 @@ only processes you started, by PID.
   - [x] What's told of between messages (calls, pins, what came of a poll, who came to a group and who left), and reactions.
   - [x] Polls, with their votes; forwards (shown; what's done with them is D4/D5).
   - [x] Previews of links (`Embed`), with their pictures (`app/src/pictures`). Invites' and events' cards come with guilds (E3).
-  - [ ] Attachments: pictures, videos, sounds, voice messages, other files, and their spoilers. Also links' own videos
-        (`Preview::Video`, a card's `video`), and AVIF pictures, which the `image` crate only reads through a C library
-        (`voicaw-decoder` could).
+  - [x] Attachments: pictures and their spoilers, GIFs, books and PDFs with their fronts, other files, saving them.
+  - [ ] Voice messages: played in the message, with their waveform (`VoiceMessage.jsx`). Only a file so far.
+  - [ ] Videos in a message (`VideoPlayer.jsx`): the poster, playing it there, and spoilers; the rest of its controls is E1.
+        Only a file so far. Also links' own videos (`Preview::Video`, a card's `video`).
+  - [ ] AVIF pictures, which the `image` crate only reads through a C library (`voicaw-decoder` could).
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
@@ -265,6 +267,8 @@ only processes you started, by PID.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
+      `Target::Picture` opens the viewer, `Target::Document` its reader. `downloads.rs` saves; still to do there: saying that
+      it's saved, with Open, Show in folder and Delete (`DownloadsPopup.jsx`), and the dialog's title, which GPUI writes in English.
       Videos: `app/src/video.rs` shows the pictures and `Player` does the rest; still to do there: the controls
       (`VideoControls.jsx`), the corner and window of its own, speed, the poster, saying what `failed` says, and
       the download (`Reader`'s `download` must give up when the network does, not wait for ever).
@@ -756,3 +760,11 @@ only processes you started, by PID.
   Different on purpose: a YouTube video opens in the browser (a question above).
   Found on the way: links were always underlined, today's in chats only under the pointer; and a list at its end
   didn't stay there when a message in it got higher by itself. `compare/pictures.mjs` checks what a picture can't show.
+- 2026-12-29: D3, files in messages. `attachment::shown` says what one is, `attachment::Store` fetches: each piece is decrypted
+  and checked as it comes, so a file of 500 MB is never in memory, and it's written beside its place (`.part`) and only
+  gets its name once it's whole and right. Windows gets its mark of what came from the internet. `downloads.rs` keeps on
+  while somebody goes elsewhere in the app. Pictures are the ones of links with another source (`pictures::Source`); what
+  was opened is kept in memory, never on the disk. GPUI can't blur, so a spoiler's cover is worked out once from a small
+  copy of the picture: the same to look at in all six themes, and it costs nothing while it's shown. Different on
+  purpose: a file is one line when it's copied (its name). `compare/attachments.mjs` has today's code encrypt files, a store on
+  this computer, and something that stands in for the desktop's Save dialog. NSFW covers come with guilds (E3).

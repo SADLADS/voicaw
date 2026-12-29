@@ -179,13 +179,49 @@ impl<T> Drop for Stops<T> {
     }
 }
 
+/// One on this computer, for tests to ask.
 #[cfg(test)]
-mod tests {
+pub(crate) mod a_site {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
+    /// Answers each with what `answer` makes of its first line, and gives back all that's asked.
+    pub fn site(answer: impl Fn(&str) -> Vec<u8> + Send + 'static) -> (String, Asked) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let (tell, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut read = [0; 4096];
+                let length = stream.read(&mut read).unwrap_or(0);
+                let request = String::from_utf8_lossy(&read[..length]).into_owned();
+                // It may have heard enough.
+                let _ = stream.write_all(&answer(request.lines().next().unwrap_or_default()));
+                if tell.send(request).is_err() {
+                    return;
+                }
+            }
+        });
+        (address, asked)
+    }
+
+    pub type Asked = std::sync::mpsc::Receiver<String>;
+
+    pub fn found(file: &[u8]) -> Vec<u8> {
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            file.len()
+        );
+        [head.as_bytes(), file].concat()
+    }
+}
+
+#[cfg(test)]
+mod tests {
     use serde_json::Value;
 
+    use super::a_site::{found, site};
     use super::*;
 
     #[test]
@@ -208,37 +244,6 @@ mod tests {
         ] {
             assert_eq!(may_be_asked(&Url::parse(link).unwrap()), may, "{link}");
         }
-    }
-
-    /// Answers each with what `answer` makes of its first line, and gives back all that's asked.
-    fn site(answer: impl Fn(&str) -> Vec<u8> + Send + 'static) -> (String, Asked) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let (tell, asked) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut read = [0; 4096];
-                let length = stream.read(&mut read).unwrap_or(0);
-                let request = String::from_utf8_lossy(&read[..length]).into_owned();
-                // It may have heard enough.
-                let _ = stream.write_all(&answer(request.lines().next().unwrap_or_default()));
-                if tell.send(request).is_err() {
-                    return;
-                }
-            }
-        });
-        (address, asked)
-    }
-
-    type Asked = std::sync::mpsc::Receiver<String>;
-
-    fn found(file: &[u8]) -> Vec<u8> {
-        let head = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            file.len()
-        );
-        [head.as_bytes(), file].concat()
     }
 
     fn moved(to: &str) -> Vec<u8> {

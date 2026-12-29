@@ -1,15 +1,18 @@
-//! Pictures from other sites, under messages (`LinkMedia.jsx`, `SiteMediaGate.jsx`): fetched once they're seen, unless
-//! Settings → Privacy has them wait until somebody asks for one, as its site learns who does.
+//! Pictures in messages: files of theirs, and other sites' (`Attachment.jsx`, `LinkMedia.jsx`, `SiteMediaGate.jsx`).
+//! They're fetched once they're seen, but another site's waits until somebody asks for it if Settings → Privacy says
+//! so, as the site learns who does. Spoilers are covered (`MediaCover.jsx`).
 
 mod decode;
 mod files;
 
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use gpui::{
-    AnyElement, App, AsyncApp, Context, Div, EventEmitter, ObjectFit, Pixels, Render, Role,
-    StyledImage, Task, WeakEntity, Window, canvas, div, img, prelude::*, px,
+    Animation, AnimationExt, AnyElement, App, AsyncApp, Context, Div, EventEmitter, ObjectFit,
+    Pixels, Render, Role, SharedString, StyledImage, Task, WeakEntity, Window, canvas, div, img,
+    prelude::*, px,
 };
 use voicaw_client::chat::{file_name, site};
 use voicaw_client::encryption::Media;
@@ -17,9 +20,9 @@ use voicaw_client::encryption::Media;
 use crate::assets::icon;
 use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::look::Looks;
-use crate::ui::{colour, icon, text, tip, under_pointer};
+use crate::ui::{colour, ease, falls, icon, spaced, text, tip, under_pointer};
 use decode::{Drawn, Extent, Opened, fit};
-pub use files::keep;
+pub use files::{Source, keep};
 
 /// How it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +33,9 @@ pub enum Shape {
     Wide,
     /// In a card's corner.
     Small,
-    /// All over what it's in, without its edges if they don't fit.
+    /// As the front of a book, without its edges if they don't fit.
+    Book,
+    /// All over what it's in, likewise.
     Over,
 }
 
@@ -41,18 +46,30 @@ impl Shape {
             Self::Alone => (420., 360.),
             Self::Wide => (520., 300.),
             Self::Small => (80., 80.),
+            // As wide as it is, however high.
+            Self::Book => (BOOK, BOOK * 8.),
             Self::Over => (500., 500.),
+        }
+    }
+
+    /// How large one is drawn.
+    fn size(self, natural: Extent) -> (f32, f32) {
+        match self {
+            Self::Book => (BOOK, BOOK * natural.1 as f32 / natural.0 as f32),
+            _ => fit(natural, self.room()),
         }
     }
 
     fn radius(self) -> Pixels {
         px(match self {
             Self::Alone => 6.,
-            Self::Wide | Self::Small => 4.,
+            Self::Wide | Self::Small | Self::Book => 4.,
             Self::Over => 0.,
         })
     }
 }
+
+const BOOK: f32 = 72.;
 
 enum State {
     Waiting,
@@ -66,13 +83,34 @@ enum State {
     Failed,
 }
 
+/// One to be shown.
+#[derive(Clone, PartialEq)]
+pub struct Picture {
+    pub source: Source,
+    /// If its message says.
+    pub size: Option<Extent>,
+    pub name: SharedString,
+    pub is_spoiler: bool,
+}
+
+impl Picture {
+    /// Another site's. `link`: what's in the message.
+    pub fn of_site(file: Media, link: &str) -> Self {
+        let size = file.width.zip(file.height);
+        let name = file_name(link).into();
+        Self { source: Source::Site(file.url), size, name, is_spoiler: false }
+    }
+}
+
 /// It was asked for, to be looked at by itself.
 pub struct Chosen;
 
 pub struct PictureView {
-    file: Media,
-    /// What it's called.
-    name: String,
+    of: Picture,
+    /// Until somebody asks what's under it.
+    is_covered: bool,
+    /// What's there isn't what's to be shown any more.
+    is_past: bool,
     shape: Shape,
     state: State,
     /// What it's made for, in the screen's pixels.
@@ -84,15 +122,18 @@ pub struct PictureView {
 impl EventEmitter<Chosen> for PictureView {}
 
 impl PictureView {
-    /// `link`: what's in the message.
-    pub fn new(file: Media, link: &str, shape: Shape, cx: &mut Context<Self>) -> Self {
+    pub fn new(of: Picture, shape: Shape, cx: &mut Context<Self>) -> Self {
         cx.on_release(|this, cx| this.forget(cx)).detach();
-        let (state, name) = (State::Waiting, file_name(link));
-        Self { file, name, shape, state, room: (0, 0), is_seen: false }
+        let (is_covered, state) = (of.is_spoiler, State::Waiting);
+        Self { of, is_covered, is_past: false, shape, state, room: (0, 0), is_seen: false }
     }
 
-    pub fn is_of(&self, file: &Media, shape: Shape) -> bool {
-        self.file == *file && self.shape == shape
+    pub fn is_of(&self, of: &Picture, shape: Shape) -> bool {
+        self.of == *of && self.shape == shape
+    }
+
+    pub fn has_failed(&self) -> bool {
+        matches!(self.state, State::Failed)
     }
 
     /// The graphics card would hold it for a while longer.
@@ -103,7 +144,12 @@ impl PictureView {
     }
 
     fn may_load(&self, cx: &App) -> bool {
-        cx.settings().privacy.link_pictures || files::is_wanted(&self.file.url, cx)
+        let privacy = &cx.settings().privacy;
+        match &self.of.source {
+            Source::Stored(_) => true,
+            Source::Gif(_) => privacy.gifs || files::is_wanted(&self.of.source, cx),
+            Source::Site(_) => privacy.link_pictures || files::is_wanted(&self.of.source, cx),
+        }
     }
 
     /// It's seen just now.
@@ -112,7 +158,8 @@ impl PictureView {
         let (width, height) = self.shape.room();
         let room = ((width * density).ceil() as u32, (height * density).ceil() as u32);
         // Another screen has other pixels.
-        let is_other = std::mem::replace(&mut self.room, room) != room;
+        let is_other =
+            (std::mem::replace(&mut self.room, room) != room) | std::mem::take(&mut self.is_past);
         match &mut self.state {
             State::Waiting => self.state = State::Loading(self.load(cx)),
             State::Loading(_) if is_other => self.state = State::Loading(self.load(cx)),
@@ -130,24 +177,30 @@ impl PictureView {
     }
 
     fn load(&self, cx: &mut Context<Self>) -> Task<()> {
-        let coming = files::file(&self.file.url, cx);
-        let room = self.room;
+        let coming = files::file(&self.of.source, cx);
+        let instead = self.of.source.instead();
+        let (room, shape, is_covered) = (self.room, self.shape, self.is_covered);
+        let open = move |file: Arc<Vec<u8>>| match is_covered {
+            true => decode::covered(&file, |natural| shape.size(natural)).map(Opened::Still),
+            false => decode::open(&file, room),
+        };
         cx.spawn(async move |this, cx| {
-            let file = coming.await;
-            let opened = file
-                .clone()
-                .map(|file| cx.background_spawn(async move { decode::open(&file, room) }));
-            let opened = match opened {
-                Some(opened) => opened.await,
-                None => None,
+            let opened = async |file: Option<Arc<Vec<u8>>>, cx: &mut AsyncApp| {
+                let file = file?;
+                let from = file.clone();
+                let opened = cx.background_executor().spawn(async move { open(from) }).await?;
+                Some((opened, file))
             };
-            match (opened, file) {
-                (Some(Opened::Still(drawn)), _) => {
+            let mut found = opened(coming.await, cx).await;
+            if let Some(instead) = instead.filter(|_| found.is_none()) {
+                let coming = cx.update(|cx| files::file(&instead, cx));
+                found = opened(coming.await, cx).await;
+            }
+            match found {
+                Some((Opened::Still(drawn), _)) => {
                     let _ = this.update(cx, |this, cx| this.show(drawn, false, cx));
                 }
-                (Some(Opened::Moves), Some(file)) => {
-                    Self::play(decode::play(file, room), this, cx).await
-                }
+                Some((Opened::Moves, file)) => Self::play(decode::play(file, room), this, cx).await,
                 _ => {
                     let _ = this.update(cx, |this, cx| {
                         this.forget(cx);
@@ -160,7 +213,7 @@ impl PictureView {
     }
 
     async fn play(
-        mut frames: impl StreamExt<Item = (Drawn, std::time::Duration)> + Unpin,
+        mut frames: impl StreamExt<Item = (Drawn, Duration)> + Unpin,
         this: WeakEntity<Self>,
         cx: &mut AsyncApp,
     ) {
@@ -208,7 +261,7 @@ impl PictureView {
     fn natural(&self) -> Option<Extent> {
         match &self.state {
             State::Shown { drawn, .. } => Some(drawn.natural),
-            _ => self.file.width.zip(self.file.height),
+            _ => self.of.size,
         }
     }
 
@@ -217,15 +270,17 @@ impl PictureView {
         let natural = match self.shape {
             Shape::Over => return Some(div().size_full()),
             // What its message says stays, so that nothing moves.
-            Shape::Alone => self.file.width.zip(self.file.height).or_else(|| self.natural()),
+            Shape::Alone | Shape::Book => self.of.size.or_else(|| self.natural()),
             Shape::Wide | Shape::Small => self.natural(),
-        }?;
+        };
+        // As the front of most books is.
+        let natural = natural.or((self.shape == Shape::Book).then_some((2, 3)))?;
         let ratio = natural.0 as f32 / natural.1 as f32;
-        let (width, height) = fit(natural, self.shape.room());
+        let (width, height) = self.shape.size(natural);
         Some(match self.shape {
             // Whatever there is, or as wide as makes it as high as it may be.
             Shape::Wide => div().w_full().max_w(px(300. * ratio)).aspect_ratio(ratio),
-            Shape::Small => div().flex_none().w(px(width)).h(px(height)),
+            Shape::Small | Shape::Book => div().flex_none().w(px(width)).h(px(height)),
             Shape::Alone | Shape::Over => div().w(px(width)).max_w_full().aspect_ratio(ratio),
         })
     }
@@ -233,11 +288,16 @@ impl PictureView {
     /// Whose it is, and what gets it.
     fn gate(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colours = cx.colours();
-        let site = site(&self.file.url);
-        let label = cx.t_with("media.links.pictureFrom", &[("site", &site)]);
-        let ask = cx.t_with("media.links.showPicture", &[("site", &site)]);
+        let (label, ask) = match &self.of.source {
+            Source::Site(address) => {
+                let site = site(address);
+                let label = cx.t_with("media.links.pictureFrom", &[("site", &site)]);
+                (label, cx.t_with("media.links.showPicture", &[("site", &site)]))
+            }
+            _ => (cx.t("media.attachment.gifFromKlipy"), cx.t("media.attachment.showGif")),
+        };
         let show = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-            files::want(&this.file.url, cx);
+            files::want(&this.of.source, cx);
             cx.notify();
         });
         if self.shape == Shape::Small {
@@ -297,6 +357,48 @@ impl PictureView {
     }
 }
 
+impl PictureView {
+    /// `place` with a cover over it, which shows it when it's pressed.
+    fn covered(&self, place: Div, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let label = cx.t("media.cover.spoiler");
+        let values: [(&str, &dyn std::fmt::Display); 2] =
+            [("label", &label), ("name", &self.of.name)];
+        let says = cx.t_with("media.cover.reveal", &values);
+        let focus = own_focus("cover".into(), window, cx).tab_stop(true);
+        let show = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+            (this.is_covered, this.is_past) = (false, true);
+            cx.notify();
+        });
+        let radius = self.shape.radius();
+        let words = spaced(&label.to_uppercase(), px(0.75))
+            .text_size(px(15.))
+            .line_height(px(22.5))
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(gpui::white());
+        let cover = div()
+            .id("cover")
+            .role(Role::Button)
+            .aria_label(says)
+            .track_focus(&focus)
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .overflow_hidden()
+            .rounded(radius)
+            .bg(gpui::black().opacity(0.25))
+            .hover(|it| it.bg(gpui::black().opacity(0.1)))
+            .cursor_pointer()
+            .on_click(show)
+            .child(under_pointer())
+            .child(words)
+            .children(ring(&focus, 6., 0., window, cx));
+        let place = place.rounded(radius).bg(colour(cx.colours().bg_elevated));
+        place.child(cover).into_any_element()
+    }
+}
+
 impl Render for PictureView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_gated = !self.may_load(cx);
@@ -310,25 +412,68 @@ impl Render for PictureView {
         };
         let seen = canvas(see, |_, (), _, _| {}).absolute().size_0();
         let seen = div().relative().when(!is_gated, |it| it.child(seen));
-        if matches!(self.state, State::Failed) {
+        if self.has_failed() {
             return div().into_any_element();
         }
-        let Some(place) = self.place() else {
+        let colours = cx.colours();
+        // One of theirs has its place before it's there.
+        let is_coming = !self.of.source.is_outside() && !matches!(self.state, State::Shown { .. });
+        let place = self.place().or_else(|| {
+            let is_its = is_coming && self.shape == Shape::Alone;
+            is_its.then(|| div().w(px(240.)).max_w_full().h(px(160.)))
+        });
+        let Some(place) = place else {
             return seen.into_any_element();
         };
-        let fits = if self.shape == Shape::Over { ObjectFit::Cover } else { ObjectFit::Contain };
+        let fits = match self.shape {
+            // What's covered is as large as what it's of, more or less.
+            _ if self.is_covered => ObjectFit::Fill,
+            Shape::Over | Shape::Book => ObjectFit::Cover,
+            Shape::Alone | Shape::Wide | Shape::Small => ObjectFit::Contain,
+        };
+        let radius = self.shape.radius();
         let picture = match &self.state {
             State::Shown { drawn, .. } => Some(
                 img(drawn.image.clone())
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(self.shape.radius())
+                    .rounded(radius)
                     .object_fit(fits),
             ),
             _ => None,
         };
-        let place = place.relative().child(seen.absolute()).children(picture);
+        let place = place.relative().child(seen.absolute());
+        let place = match self.shape {
+            Shape::Alone => place.my(px(4.)),
+            Shape::Book => {
+                let shadow =
+                    [(1., 2.), (2., 8.)].map(|(down, blur)| falls(colours.shadow, down, blur));
+                place.rounded(radius).bg(colour(colours.bg_subtle)).shadow(shadow.into())
+            }
+            Shape::Wide | Shape::Small | Shape::Over => place,
+        };
+        if is_coming && self.shape == Shape::Alone {
+            let says = cx.t_with("media.attachment.loading", &[("name", &self.of.name)]);
+            let pulse = Animation::new(Duration::from_millis(1200)).repeat().with_easing(|time| {
+                // To the middle and back.
+                let there = 1. - (time * 2. - 1.).abs();
+                ease([0.42, 0., 0.58, 1.], there)
+            });
+            let behind = div().absolute().inset_0().rounded(radius).bg(colour(colours.bg_elevated));
+            let behind = match cx.reduce_motion() {
+                true => behind.into_any_element(),
+                false => behind
+                    .with_animation("pulse", pulse, |it, at| it.opacity(1. - 0.5 * at))
+                    .into_any_element(),
+            };
+            let place = place.id("coming").role(Role::Image).aria_label(says);
+            return place.child(behind).into_any_element();
+        }
+        if self.is_covered && !is_coming {
+            return self.covered(place.children(picture), window, cx);
+        }
+        let place = place.children(picture);
         if self.shape != Shape::Alone {
             return place.into_any_element();
         }
@@ -337,9 +482,8 @@ impl Render for PictureView {
         place
             .id("picture")
             .role(Role::Button)
-            .aria_label(self.name.clone())
+            .aria_label(self.of.name.clone())
             .track_focus(&focus)
-            .my(px(4.))
             .cursor_pointer()
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Chosen)))
             .children(ring)

@@ -5,10 +5,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyView, App, BoxShadow, Context, DispatchPhase, Div, ElementId, HighlightStyle,
-    HitboxBehavior, Hsla, MouseMoveEvent, Render, RenderImage, Role, SharedString, Stateful,
-    StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative, rgba, svg,
+    HitboxBehavior, Hsla, MouseMoveEvent, Pixels, Render, RenderImage, Role, SharedString,
+    Stateful, StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative, rgba, svg,
 };
 use image::{Frame, RgbaImage};
+use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::emoji::emoji_ranges;
 use voicaw_client::theme::{Colour, Colours, RADIUS_SM, TEXT_MD, TEXT_SM};
 
@@ -34,6 +35,12 @@ pub fn text(content: impl Into<SharedString>) -> StyledText {
 }
 
 /// An icon (a constant from `assets::icon`), in the colour and size it's given.
+/// With that much after each letter.
+pub fn spaced(says: &str, space: Pixels) -> Div {
+    let letters = says.graphemes(true).map(|letter| div().pr(space).child(text(letter.to_owned())));
+    div().relative().flex().children(letters)
+}
+
 pub fn icon(path: &'static str) -> Svg {
     svg().path(path).flex_none()
 }

@@ -25,6 +25,7 @@ gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
 cpal = "0.18.2"
 data-encoding = "2"
+dirs = "6"
 fontdb = "0.24"
 getrandom = "0.4"
 hkdf = "0.13"

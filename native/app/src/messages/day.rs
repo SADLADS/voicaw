@@ -6,14 +6,13 @@ use gpui::{
     Pixels, Point, Role, Stateful, Window, canvas, div, fill, img, linear_color_stop,
     linear_gradient, outline, point, prelude::*, px, rgb, size,
 };
-use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::dates::Moment;
 use voicaw_client::theme::Theme;
 
 use crate::assets::icon;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::ui::{colour, text};
+use crate::ui::{colour, spaced, text};
 
 pub const LINE_ABOVE: Pixels = px(16.);
 pub const LINE_BELOW: f32 = 8.;
@@ -137,12 +136,6 @@ fn new_sign(cx: &App) -> Div {
                 .child(div().relative().child(text(says)))
         }
     }
-}
-
-/// With that much after each letter.
-fn spaced(says: &str, space: Pixels) -> Div {
-    let letters = says.graphemes(true).map(|letter| div().pr(space).child(text(letter.to_owned())));
-    div().relative().flex().children(letters)
 }
 
 /// Its left end is a point, so long; its right corners are round.

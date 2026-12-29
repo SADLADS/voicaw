@@ -1,5 +1,6 @@
 //! A message's text on screen (`MessageMarkdown` in `MessageList.jsx`, MESSAGE MARKDOWN in `dms.css`).
 
+mod attached;
 mod code;
 mod head;
 mod lines;
@@ -8,7 +9,7 @@ mod preview;
 mod stops;
 mod words;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::iter::Enumerate;
 use std::rc::Rc;
 use std::slice::Iter;
@@ -31,6 +32,7 @@ use crate::pictures::PictureView;
 use crate::rich_text;
 use crate::selecting::{Place, Selection};
 use crate::ui::{colour, tip};
+use attached::Attached;
 use code::Code;
 pub use head::{Around, Doubt, Marks, Name};
 use lines::Line;
@@ -85,6 +87,8 @@ struct Texts {
     /// The spoilers that were opened.
     shown: HashSet<u16>,
     over: Option<Target>,
+    /// The files in it by their addresses, and whether each has its row by itself.
+    attached: HashMap<String, (Entity<Attached>, bool)>,
     /// The colour of code in a line.
     code: Colour,
 }
@@ -198,12 +202,14 @@ impl MessageText {
             tells_everyone,
             shown,
             over: None,
+            attached: HashMap::new(),
             code: CODE[0],
         };
         let blocks = read(text);
         let mut counting = Vec::new();
         let mut codes = Vec::new();
-        find(&blocks, &mut counting, &mut codes);
+        let mut files = Vec::new();
+        find(&blocks, &mut counting, &mut codes, &mut files);
         let (made, waiting, colouring) = (None, None, None);
         let (selecting, selected) = (None, None);
         let mut this = Self {
@@ -221,6 +227,7 @@ impl MessageText {
             counting,
             waiting,
         };
+        this.attach(files, cx);
         this.colour_code(cx);
         this
     }
@@ -262,6 +269,15 @@ impl MessageText {
 
     /// Somebody's called something else.
     pub fn changed(&mut self, cx: &mut Context<Self>) {
+        let is_waiting = |it: &(Entity<Attached>, bool), cx: &App| it.0.read(cx).is_waiting();
+        if self.texts.attached.values().any(|it| is_waiting(it, cx))
+            && self.texts.known.store().is_some()
+        {
+            let mut files = Vec::new();
+            find(&self.blocks, &mut Vec::new(), &mut Vec::new(), &mut files);
+            self.texts.attached.retain(|_, it| !is_waiting(it, cx));
+            self.attach(files, cx);
+        }
         self.made = None;
         cx.notify();
     }
@@ -427,7 +443,7 @@ impl MessageText {
             }
             Made::Blank(row) => {
                 path.line += 1;
-                row.draw(&self.texts, colours, cx).into_any_element()
+                row.draw(&self.texts).into_any_element()
             }
             Made::Code(number, lines, behind) => {
                 let at = (path.line, path.lines_of);
@@ -484,7 +500,10 @@ impl MessageText {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let row = words.draw(&self.texts, cx.colours(), cx);
+        if let Some((view, hidden)) = &words.alone {
+            return self.alone(view, *hidden, cx);
+        }
+        let row = words.draw(&self.texts);
         let line = path.line;
         path.line += 1;
         let over = self.texts.over.clone();
@@ -591,8 +610,13 @@ fn margins(block: &Made) -> (f32, f32) {
     }
 }
 
-/// The times that are told by how far off they are, and the blocks of code, in their order.
-fn find(blocks: &[Block], times: &mut Vec<i64>, codes: &mut Vec<Code>) {
+/// The times that are told by how far off they are, the blocks of code and the files, in their order.
+fn find(
+    blocks: &[Block],
+    times: &mut Vec<i64>,
+    codes: &mut Vec<Code>,
+    files: &mut Vec<(String, String)>,
+) {
     for block in blocks {
         match block {
             Block::Paragraph(line) | Block::Heading(_, line) => {
@@ -600,10 +624,14 @@ fn find(blocks: &[Block], times: &mut Vec<i64>, codes: &mut Vec<Code>) {
                     What::Time { unix, style: Some('R') } => Some(unix),
                     _ => None,
                 }));
+                files.extend(line.iter().filter_map(|piece| match &piece.what {
+                    What::Attached { address, name } => Some((address.clone(), name.clone())),
+                    _ => None,
+                }));
             }
-            Block::Quote(inside) => find(inside, times, codes),
+            Block::Quote(inside) => find(inside, times, codes, files),
             Block::List { items, .. } => {
-                items.iter().for_each(|item| find(item, times, codes));
+                items.iter().for_each(|item| find(item, times, codes, files));
             }
             Block::Code { language, text } => {
                 codes.push(Code::new(language.clone(), text.clone()));

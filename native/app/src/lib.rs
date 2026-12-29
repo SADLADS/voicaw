@@ -8,6 +8,7 @@ pub mod clock;
 pub mod column;
 pub mod connection;
 pub mod dialog;
+pub mod downloads;
 pub mod failed;
 pub mod form;
 pub mod frame;

@@ -140,7 +140,11 @@ pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -
         }
         Kind::CustomEmoji { id, .. } => {
             let image = img(around.emoji(id)).size(FONT_SIZE * 1.375).mx(FONT_SIZE * 0.05);
-            return Object { element: image.into_any_element(), below: FONT_SIZE * 0.3 };
+            return Object {
+                element: image.into_any_element(),
+                below: FONT_SIZE * 0.3,
+                middle: None,
+            };
         }
         Kind::Person { .. } | Kind::Channel { .. } => (accent, FontWeight::MEDIUM),
         Kind::Role { colour: role, .. } => {
@@ -162,7 +166,7 @@ pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -
         .line_height(height)
         .whitespace_nowrap()
         .child(text(label));
-    Object { element: pill.into_any_element(), below: below(height, cx) }
+    Object { element: pill.into_any_element(), below: below(height, cx), middle: None }
 }
 
 pub fn attachment(label: String, colours: &Colours, cx: &App) -> Object {
@@ -179,7 +183,7 @@ pub fn attachment(label: String, colours: &Colours, cx: &App) -> Object {
         .truncate()
         .child(text(label));
     // At the bottom of the row.
-    Object { element: pill.into_any_element(), below: below(LINE_HEIGHT, cx) }
+    Object { element: pill.into_any_element(), below: below(LINE_HEIGHT, cx), middle: None }
 }
 
 /// How far a row of the box's text goes below the baseline.

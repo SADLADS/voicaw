@@ -114,6 +114,8 @@ pub struct Object {
     pub element: AnyElement,
     /// How far it goes below the baseline.
     pub below: Pixels,
+    /// Its middle is this far above the baseline instead.
+    pub middle: Option<Pixels>,
 }
 
 /// A row as it's drawn.

@@ -17,7 +17,7 @@ use super::{Made, MessageText, Pressed, Texts};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::look::Looks;
-use crate::pictures::{Chosen, PictureView, Shape};
+use crate::pictures::{Chosen, Picture, PictureView, Shape};
 use crate::rich_text::Look;
 use crate::ui::{colour, icon, text, tip, under_pointer};
 
@@ -109,9 +109,10 @@ impl MessageText {
         let before = std::mem::take(&mut self.pictures);
         let mut pictures = Vec::new();
         let mut picture = |file: Media, link: &str, shape, cx: &mut Context<Self>| {
-            let is_it = |one: &&Entity<PictureView>| one.read(cx).is_of(&file, shape);
+            let of = Picture::of_site(file, link);
+            let is_it = |one: &&Entity<PictureView>| one.read(cx).is_of(&of, shape);
             let view = before.iter().find(is_it).cloned().unwrap_or_else(|| {
-                let view = cx.new(|cx| PictureView::new(file, link, shape, cx));
+                let view = cx.new(|cx| PictureView::new(of, shape, cx));
                 let link = link.to_owned();
                 cx.subscribe(&view, move |this, _, _: &Chosen, cx| {
                     this.press(Target::Picture(link.clone()), false, cx);
