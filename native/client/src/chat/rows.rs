@@ -24,6 +24,16 @@ pub enum Display {
     Compact,
 }
 
+/// What's right above a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Above {
+    Message,
+    /// A call or a pin.
+    Notice,
+    /// Somebody came or left, or the group has another name or picture.
+    Change,
+}
+
 #[derive(Clone, Debug)]
 pub struct Row {
     pub message: Arc<Message>,
@@ -36,12 +46,13 @@ pub struct Row {
     pub starts_day: bool,
     /// The line is above it that says what's new.
     pub starts_new: bool,
+    pub above: Above,
 }
 
 impl PartialEq for Row {
     fn eq(&self, other: &Self) -> bool {
         let says = |row: &Self| {
-            let above = (row.starts_day, row.starts_new);
+            let above = (row.starts_day, row.starts_new, row.above);
             (row.is_misplaced, row.goes_on, row.is_followed, above)
         };
         Arc::ptr_eq(&self.message, &other.message) && says(self) == says(other)
@@ -61,6 +72,14 @@ impl Message {
     /// It's told of between the messages, and isn't one.
     pub fn is_notice(&self) -> bool {
         !matches!(self.body, Body::Text(_) | Body::Unreadable | Body::Forged)
+    }
+
+    fn as_above(&self) -> Above {
+        match self.body {
+            Body::Call(_) | Body::Pinned => Above::Notice,
+            Body::Members(_) | Body::Renamed(_) | Body::NewPicture { .. } => Above::Change,
+            _ => Above::Message,
+        }
     }
 
     /// Nobody can be sure who it's from: it never passes as going on with somebody's.
@@ -115,6 +134,7 @@ pub fn rows(
             is_followed: false,
             starts_day: !is_same_day.unwrap_or(has_more),
             starts_new,
+            above: before.map_or(Above::Message, |(before, _)| before.as_above()),
         });
         if let [.., above, row] = &mut *rows {
             above.is_followed = row.goes_on;

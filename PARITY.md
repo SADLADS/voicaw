@@ -2759,7 +2759,7 @@ Verify: no test of its own; through `src/emoji/emojiIndex.test.js`; on screen th
 
 ### `utils/reactions.js`
 
-**missing** · 28 lines · Groups decrypted reactions ([{ id, user\_id, emoji }]) by emoji, in the order each emoji was first used, counting each person once (two devices can race to add the same one).
+**partial** · 28 lines · Groups decrypted reactions ([{ id, user\_id, emoji }]) by emoji, in the order each emoji was first used, counting each person once (two devices can race to add the same one).
 
 Needs: `utils/pollMarkup.js`, `emoji/customEmoji.js`
 
@@ -2767,7 +2767,7 @@ Verify: no test of its own; through `src/components/MessageActionSheet.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A reaction's name for "…reacted by": a custom emoji's name, or a Unicode emoji's shortcode ('thumbsup', from the emoji index, null until it's loaded or for one it doesn't know). | missing | line 21 |
+| A reaction's name for "…reacted by": a custom emoji's name, or a Unicode emoji's shortcode ('thumbsup', from the emoji index, null until it's loaded or for one it doesn't know). | partial | line 21 |
 
 ### `services/historyImport/importService.js`
 
@@ -6834,7 +6834,7 @@ Verify: `npx vitest run src/components/Poll.test.jsx`; `node e2e/openpolls.mjs`,
 
 ### `components/PollEndNotice.jsx`
 
-**missing** · 78 lines · "&lt;answer> won with 60% (3 of 5 votes).", a plural (chat.pollEnd.won\_one / \_other).
+**partial** · 78 lines · "&lt;answer> won with 60% (3 of 5 votes).", a plural (chat.pollEnd.won\_one / \_other).
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/pollMarkup.js`, `components/Icon.jsx`, `components/MessageReactions.jsx`
 
@@ -6842,15 +6842,15 @@ Verify: `node e2e/pollendreplies.mjs`, `node e2e/hiddenpolls.mjs`, `node e2e/pol
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “View poll” | 71 | missing | polls.mjs |
+| click | button “View poll” | 71 | partial | polls.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A "poll ended" row (server pollTimers.js): whose poll closed, and its result: the winning answer and its share of the voters, a draw, or nobody voted. | missing | line 34 |
+| A "poll ended" row (server pollTimers.js): whose poll closed, and its result: the winning answer and its share of the voters, a draw, or nobody voted. | partial | line 34 |
 
 ### `components/PinNotice.jsx`
 
-**missing** · 41 lines · A "pinned a message" row (server pins.js, system 'pin'), as Discord's: who pinned which message.
+**partial** · 41 lines · A "pinned a message" row (server pins.js, system 'pin'), as Discord's: who pinned which message.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `components/Icon.jsx`
 
@@ -6858,17 +6858,17 @@ Verify: `npx vitest run src/components/PinNotice.test.jsx`; `node e2e/pins.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.pin-notice-link` | 25 | missing | by hand |
-| click | button “See all pinned messages.” | 31 | missing | unit |
+| click | button `.pin-notice-link` | 25 | partial | by hand |
+| click | button “See all pinned messages.” | 31 | partial | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| PinNotice > says who pinned a message, jumps to it and opens the pinned list | missing | unit |
-| PinNotice > has no buttons where there is nothing to open | missing | unit |
+| PinNotice > says who pinned a message, jumps to it and opens the pinned list | partial | unit |
+| PinNotice > has no buttons where there is nothing to open | partial | unit |
 
 ### `utils/callLog.js`
 
-**missing** · 46 lines · Calls in the chat history (server callLog.js): a row with 'system' 'call' whose content is plaintext '{ v: 1, outcome: 'ended' \| 'missed' \| 'declined', duration (s), joined: [ids] }', written by the server (so it's only ever shown as a notice, never as someone's message).
+**partial** · 46 lines · Calls in the chat history (server callLog.js): a row with 'system' 'call' whose content is plaintext '{ v: 1, outcome: 'ended' \| 'missed' \| 'declined', duration (s), joined: [ids] }', written by the server (so it's only ever shown as a notice, never as someone's message).
 
 Needs: `i18n/index.js`
 
@@ -6876,13 +6876,13 @@ Verify: `npx vitest run src/utils/callLog.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| call log > reads only call rows it understands | missing | unit |
-| call log > says how long a call lasted | missing | unit |
-| call log > tells everyone the same about an answered call, and the caller apart when nobody picked up | missing | unit |
+| call log > reads only call rows it understands | partial | unit |
+| call log > says how long a call lasted | partial | unit |
+| call log > tells everyone the same about an answered call, and the caller apart when nobody picked up | partial | unit |
 
 ### `components/CallLogNotice.jsx`
 
-**missing** · 29 lines · A call in a DM or group's history (utils/callLog.js): how long it lasted, or that it was missed, as seen by 'meId'.
+**partial** · 29 lines · A call in a DM or group's history (utils/callLog.js): how long it lasted, or that it was missed, as seen by 'meId'.
 
 Needs: `utils/dateFormat.js`, `utils/profiles.js`, `components/Icon.jsx`, `utils/callLog.js`
 

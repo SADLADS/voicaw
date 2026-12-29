@@ -6,14 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, ClickEvent, Context, Entity, EventEmitter, Pixels, Render,
+    Animation, AnimationExt, App, ClickEvent, Context, Div, Entity, EventEmitter, Pixels, Render,
     SharedString, Task, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Body, Display, Message, Row};
+use voicaw_client::chat::{Above, Body, Display, Message, Row};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
-use super::day::{day_line, new_line};
+use super::day::{LINE_ABOVE, LINE_BELOW, day_line, new_line};
+use super::notice::{lines, notice};
+use super::reactions::reactions;
 use super::snippet::{answered, snippet};
 use crate::avatar::avatar;
 use crate::known::Known;
@@ -72,7 +74,8 @@ impl MessageRow {
             into.push_str(&cx.dates().long_date(Moment::here(self.row.message.at * 1000)));
             into.push('\n');
         }
-        if let Some(parent) = self.row.message.parent.as_ref().filter(|_| !is_first) {
+        let quotes = !is_first && !self.row.message.is_notice();
+        if let Some(parent) = self.row.message.parent.as_ref().filter(|_| quotes) {
             into.push_str(&answered(parent, &*self.known, cx).copied());
         }
         // It may not have been drawn yet.
@@ -106,6 +109,9 @@ impl MessageRow {
     }
 
     fn dress(&self, cx: &mut Context<Self>) {
+        if self.row.message.is_notice() {
+            return;
+        }
         let around = self.around(cx.settings().messages == Display::Compact);
         self.text.update(cx, |text, cx| text.set_around(around, cx));
     }
@@ -113,7 +119,8 @@ impl MessageRow {
     /// The same message, changed or standing elsewhere. Says whether it has another text, which can't be the one that
     /// was selected any more.
     pub fn set(&mut self, row: Row, cx: &mut Context<Self>) -> bool {
-        let is_other = self.row.message.body != row.message.body;
+        let is_other =
+            self.row.message.body != row.message.body || self.row.message.by != row.message.by;
         self.row = row;
         if is_other {
             self.text = said(&self.row.message, &self.known, cx);
@@ -163,12 +170,21 @@ fn said(
     known: &Rc<dyn Known>,
     cx: &mut Context<MessageRow>,
 ) -> Entity<MessageText> {
+    if message.is_notice() {
+        let (message, of) = (message.clone(), known.clone());
+        let told = move |cx: &App| lines(&message, &of, cx);
+        return heard(cx.new(|cx| MessageText::notice(told, known.clone(), cx)), cx);
+    }
     let words: SharedString = match &message.body {
         Body::Text(text) => (**text).to_owned().into(),
         Body::Forged => cx.t("groups.messages.forged"),
         _ => cx.t("groups.messages.unreadable"),
     };
-    let text = cx.new(|cx| MessageText::new(&words, false, known.clone(), cx));
+    heard(cx.new(|cx| MessageText::new(&words, false, known.clone(), cx)), cx)
+}
+
+/// What's pressed in it is told on.
+fn heard(text: Entity<MessageText>, cx: &mut Context<MessageRow>) -> Entity<MessageText> {
     cx.subscribe(&text, |_, _, Pressed(target), cx| cx.emit(Pressed(target.clone()))).detach();
     text
 }
@@ -176,9 +192,13 @@ fn said(
 impl Render for MessageRow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_compact = cx.settings().messages == Display::Compact;
+        let reactions = reactions(&self.row.message.reactions, &*self.known, cx);
+        if self.row.message.is_notice() {
+            return self.told(reactions, cx);
+        }
         self.dress(cx);
         let (colours, dates) = (cx.colours(), cx.dates());
-        let Row { message, goes_on, is_followed, starts_day, starts_new, .. } = &self.row;
+        let Row { message, goes_on, is_followed, .. } = &self.row;
         let message_at = message.at * 1000;
         let at = Moment::here(message_at);
         let exactly = format!("{}, {}", dates.date(at), dates.time_with_seconds(at));
@@ -214,6 +234,8 @@ impl Render for MessageRow {
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(Pressed(Target::Author))))
                 .child(avatar(message.by, username, self.known.picture(&person), PICTURE))
         });
+        // Reactions have their own room under them.
+        let is_followed = *is_followed || reactions.is_some();
         let (above, below, gutter) = match (is_compact, goes_on, is_followed) {
             (true, ..) => (1., 1., COMPACT_GUTTER),
             (false, true, true) => (0., 0., GUTTER + 10.),
@@ -265,17 +287,45 @@ impl Render for MessageRow {
                     .pr(px(10.))
                     .children(picture)
                     .children(time)
-                    .child(self.text.clone()),
+                    .child(self.text.clone())
+                    .children(reactions.map(|it| it.pb(px(4.)))),
             );
-        div()
-            .map(|it| {
-                let day = starts_day.then_some(message_at);
-                match day {
-                    _ if *starts_new => it.child(new_line(day, cx)),
-                    Some(day) => it.child(day_line(day, cx)),
-                    None => it,
-                }
-            })
-            .child(message)
+        self.over(cx).child(message)
+    }
+}
+
+impl MessageRow {
+    /// The lines over it, if a day starts with it or what's new.
+    fn over(&self, cx: &App) -> Div {
+        let Row { message, starts_day, starts_new, .. } = &self.row;
+        let day = starts_day.then_some(message.at * 1000);
+        let shared = px(-self.room_above());
+        match day {
+            _ if *starts_new => div().child(new_line(day, cx).mt(LINE_ABOVE + shared)),
+            Some(day) => div().child(day_line(day, cx).mt(LINE_ABOVE + shared)),
+            None => div(),
+        }
+    }
+
+    /// What the one above leaves between itself and this.
+    fn room_above(&self) -> f32 {
+        match self.row.above {
+            Above::Message => 0.,
+            Above::Notice => 8.,
+            Above::Change => 6.,
+        }
+    }
+
+    /// Something that's told of between messages.
+    fn told(&self, reactions: Option<Div>, cx: &mut Context<Self>) -> Div {
+        let over = self.over(cx);
+        if self.text.update(cx, |text, cx| text.is_empty(cx)) {
+            return over;
+        }
+        let message = &self.row.message;
+        let has_line = self.row.starts_day || self.row.starts_new;
+        let below = if has_line { LINE_BELOW } else { self.room_above() };
+        let notice = notice(message, below, &self.known, self.text.clone(), reactions, cx);
+        over.child(notice)
     }
 }

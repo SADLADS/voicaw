@@ -3,7 +3,9 @@
 mod day;
 mod list;
 mod new_line;
+mod notice;
 mod open;
+mod reactions;
 mod row;
 mod snippet;
 

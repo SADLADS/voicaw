@@ -12,7 +12,7 @@ use gpui::{
     App, AsyncApp, Context, Entity, EventEmitter, Render, Role, SharedString, Task, WeakEntity,
     Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Chat, Following, Message, PAGE, Page, Timeline, Trouble};
+use voicaw_client::chat::{Chat, Following, Message, PAGE, Page, Timeline, Trouble, changes};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 
@@ -81,6 +81,8 @@ pub struct OpenChat {
     /// Somebody's to be brought to a message.
     finding: Option<Task<()>>,
     new_line: NewLine,
+    /// Who came to the group and who left, and how much of its log that's from.
+    changes: (usize, Vec<Arc<Message>>),
     /// The newest one of somebody else's that was marked as read.
     read_to: Option<i64>,
     again: Option<Task<()>>,
@@ -120,6 +122,7 @@ impl OpenChat {
             older: None,
             finding: None,
             new_line: NewLine::default(),
+            changes: (0, Vec::new()),
             read_to: None,
             again: None,
         };
@@ -176,13 +179,25 @@ impl OpenChat {
             self.mark_read(cx);
         }
         let new_from = self.new_line.from;
-        self.list.update(cx, |list, cx| list.set(&self.timeline, new_from, cx));
+        self.look_who_came();
+        self.list.update(cx, |list, cx| list.set(&self.timeline, &self.changes.1, new_from, cx));
         if self.from == From::Server {
             let snapshot = (self.timeline.messages().to_vec(), !self.timeline.has_more);
             // Its reader outlives this.
             let _ = self.keeps.unbounded_send(snapshot);
         }
         cx.notify();
+    }
+
+    /// Says whether anybody came or left since.
+    fn look_who_came(&mut self) -> bool {
+        let Some(group) = self.chat.as_group() else { return false };
+        // It only ever grows.
+        let is_new = group.changes().len() != self.changes.0;
+        if is_new {
+            self.changes = (group.changes().len(), changes(group.changes(), self.chat.me()));
+        }
+        is_new
     }
 
     /// Whatever's shown is read, whether somebody's looking or not.
@@ -322,6 +337,9 @@ async fn work(this: WeakEntity<OpenChat>, mut jobs: UnboundedReceiver<Job>, cx: 
             if let Err(trouble) = done {
                 this.did_not_come(&trouble, cx);
             }
+            if this.from == From::Server && this.look_who_came() {
+                this.changed(cx);
+            }
         });
         if told.is_err() {
             return;
@@ -440,7 +458,7 @@ impl Render for OpenChat {
             self.failed(problem, window, cx).into_any_element()
         } else if self.from == From::Nowhere {
             div().into_any_element()
-        } else if self.timeline.messages().is_empty() {
+        } else if self.timeline.messages().is_empty() && self.changes.1.is_empty() {
             div()
                 .id("empty")
                 .role(Role::Paragraph)

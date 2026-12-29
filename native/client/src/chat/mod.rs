@@ -3,6 +3,8 @@
 //! in a group, or who wrote what.
 
 mod brief;
+mod call;
+mod changes;
 mod contacts;
 mod conversation;
 mod events;
@@ -10,6 +12,7 @@ mod group;
 mod kept;
 mod message;
 mod poll;
+mod reactions;
 mod reader;
 mod rows;
 mod timeline;
@@ -22,13 +25,16 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use brief::{Forward, brief};
+pub use call::{CallLog, Called};
+pub use changes::{Members, changes, with_changes};
 pub use contacts::{Contacts, Trust};
 pub use conversation::{Chat, PAGE, Page, Version};
 pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
-pub use poll::{Choice, Poll};
-pub use rows::{Display, Row, Step, rows, steps};
+pub use poll::{Added, Choice, Poll, Tally};
+pub use reactions::{Reacted, reacted};
+pub use rows::{Above, Display, Row, Step, rows, steps};
 pub use timeline::{Change, Timeline};
 
 use crate::account::Session;

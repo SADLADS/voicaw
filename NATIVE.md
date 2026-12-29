@@ -238,9 +238,13 @@ only processes you started, by PID.
   - [x] What's in it: what's kept shown first, then the newest, older ones as they're neared, and what's told of it live.
   - [x] The line where what's new starts, jumping to a message, what an answer answers above it, "(edited)". (The bar "Jump to
         present" is only where a page around a message is loaded, which is guilds: E3.)
-  - [ ] Rows that aren't text: calls, pins, polls, forwards, reactions, embeds, attachments (shown; what's done with them is D4/D5).
+  - [x] What's told of between messages (calls, pins, what came of a poll, who came to a group and who left), and reactions.
+  - [ ] Polls, with their votes; forwards (shown; what's done with them is D4/D5).
+  - [ ] Previews of links (`Embed`), with their pictures.
+  - [ ] Attachments: pictures, videos, sounds, voice messages, other files, and their spoilers.
 - [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
       Sending a message goes back to the newest (`MessageList::to_end`); `Told::NotFound` is said in the box (`chat.pane.jumpFailed`).
+      Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
       redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
@@ -707,3 +711,11 @@ only processes you started, by PID.
   (`vectors/brief.mjs`), as are polls (`chat::poll`). `brief` is for notifications too. An emoji that the 300th letter would cut
   in half is left out, where today's shows "�". Compared in all six themes: Christmas's gift tag and Halloween's drips are on
   the line as well. Whether somebody's looking is whether one of the app's windows is active.
+- 2026-12-29: D3, what's told of between messages: `messages/notice.rs` says it, and `message_text/notice.rs` draws it as a
+  message's text is, so it's selected, copied and spoken the same way, and written again when somebody's called something
+  else. `Body::PollEnded` has when its poll was sent; `Body::Members` are rows of a group's log that `chat::with_changes` puts
+  between the messages; `Body::Unknown` is something newer than the app, of which nothing shows. What came of a poll
+  (`Poll::with_added`, `tally`), reactions together and what's said of calls are checked against today's functions with 400
+  made-up polls (`vectors/polls.mjs`). Different on purpose: a pin's time and a reaction's count aren't copied. A long line
+  about a group that wraps isn't centred on its second row. `Known::other` is who a direct chat is with (D5), `Target::Pins` the
+  list of pins (D5).

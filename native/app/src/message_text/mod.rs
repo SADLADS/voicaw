@@ -3,6 +3,7 @@
 mod code;
 mod head;
 mod lines;
+mod notice;
 mod stops;
 mod words;
 
@@ -12,8 +13,8 @@ use std::rc::Rc;
 use std::slice::Iter;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, MouseMoveEvent, Pixels,
-    Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, MouseMoveEvent,
+    Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
@@ -30,6 +31,7 @@ use code::Code;
 pub use head::{Around, Doubt, Marks, Name};
 use lines::Line;
 pub use lines::Spot;
+pub use notice::{Kind, Line as NoticeLine, Part};
 pub use words::Target;
 use words::{Edges, Words, rows};
 
@@ -102,6 +104,8 @@ enum Made {
         first: Option<u32>,
         items: Vec<Vec<Made>>,
     },
+    /// What came of a poll, and whether something won.
+    Result(Words, bool),
     /// Its number among the message's, its lines, and what's behind them.
     Code(usize, Vec<Rc<rich_text::Paragraph>>, Option<Colour>),
 }
@@ -112,11 +116,16 @@ struct Whole {
     lines: Vec<Line>,
 }
 
+/// What's told of between messages, in lines, as things are called now.
+type Told = Box<dyn Fn(&App) -> Vec<notice::Line>>;
+
 /// It was pressed. What's hidden is shown by itself.
 pub struct Pressed(pub Target);
 
 pub struct MessageText {
     blocks: Vec<Block>,
+    /// It's this instead of a message.
+    told: Option<Told>,
     around: Around,
     texts: Texts,
     /// With the theme it's made for, and how dates were written.
@@ -173,6 +182,7 @@ impl MessageText {
         let (selecting, selected) = (None, None);
         let mut this = Self {
             blocks,
+            told: None,
             around: Around::default(),
             texts,
             made,
@@ -185,6 +195,19 @@ impl MessageText {
         };
         this.colour_code(cx);
         this
+    }
+
+    /// Something that's told of between messages. `told`: none if there's nothing to say.
+    pub fn notice(
+        told: impl Fn(&App) -> Vec<notice::Line> + 'static,
+        known: Rc<dyn Known>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self { told: Some(Box::new(told)), ..Self::new("", false, known, cx) }
+    }
+
+    pub fn is_empty(&mut self, cx: &mut Context<Self>) -> bool {
+        self.made(cx).lines.is_empty()
     }
 
     pub fn is_opened(&self) -> bool {
@@ -214,8 +237,12 @@ impl MessageText {
         }
         self.texts.dates = dates;
         self.texts.code = CODE[usize::from(theme.is_light())];
-        let codes = &mut self.codes.iter().enumerate();
-        let blocks = whole(&self.blocks, &self.around, &self.texts, codes, theme);
+        let blocks = if let Some(told) = &self.told {
+            notice::made(&told(cx), &self.texts, theme.colours())
+        } else {
+            let codes = &mut self.codes.iter().enumerate();
+            whole(&self.blocks, &self.around, &self.texts, codes, theme)
+        };
         let made = Rc::new(Whole { lines: lines::lines(&blocks), blocks });
         self.made = Some((theme, dates, made.clone()));
         self.waiting = when_changed(self.counting.iter().copied(), cx, Self::changed);
@@ -226,8 +253,11 @@ impl MessageText {
         if self.texts.over != target {
             // Some look different then.
             let is_drawn = |it: &Option<Target>| {
-                use Target::{Author, Channel, Spoiler, Versions};
-                matches!(it, Some(Spoiler(_) | Channel(_) | Author | Versions))
+                use Target::{Answered, Author, Channel, Pins, Spoiler, Versions};
+                let it = it.as_ref();
+                it.is_some_and(|it| {
+                    matches!(it, Spoiler(_) | Channel(_) | Author | Versions | Answered(_) | Pins)
+                })
             };
             let is_changed = is_drawn(&self.texts.over) || is_drawn(&target);
             self.texts.over = target;
@@ -301,6 +331,10 @@ impl MessageText {
                 self.list(*first, items, path, window, cx).into_any_element()
             }
             Made::Head(row) => self.row(row, None, path, window, cx),
+            Made::Result(row, is_won) => {
+                let row = self.row(row, None, path, window, cx);
+                notice::result(row, *is_won, colours).into_any_element()
+            }
             Made::Blank(row) => {
                 path.line += 1;
                 row.draw(&self.texts, colours, cx).into_any_element()
@@ -458,6 +492,7 @@ fn margins(block: &Made) -> (f32, f32) {
             (top, items.last().map_or(0., |item| around(item).1))
         }
         Made::Head(_) | Made::Blank(_) => (0., 0.),
+        Made::Result(..) => (4., 0.),
         Made::Code(..) => (4., 4.),
     }
 }

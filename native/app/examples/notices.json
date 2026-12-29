@@ -1,0 +1,14 @@
+[
+  {"by": 7, "name": "ann", "at": 1766563200, "text": "With reactions", "reactions": [[1, "👍"], [2, "👍"], [7, "🎉"], [2, "<:blob:12>"]]},
+  {"by": 7, "name": "ann", "at": 1766563260, "text": "goes on, with one", "reactions": [[2, "👍"]]},
+  {"by": 7, "name": "ann", "at": 1766563500, "call": {"v": 1, "outcome": "ended", "duration": 3900, "joined": [1]}},
+  {"by": 7, "name": "ann", "at": 1766563600, "call": {"v": 1, "outcome": "missed"}},
+  {"by": 7, "name": "ann", "at": 1766563800, "pinned_it": 1},
+  {"by": 7, "name": "ann", "at": 1766567200, "ended": "poll:v1:{\"q\": \"Lunch?\", \"multi\": false, \"d\": 3600, \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}, {\"id\": \"aaaaaaa3\", \"t\": \"Cake\", \"e\": \"<:blob:12>\"}]}", "votes": [{"id": 1, "by": 1, "emoji": "poll:aaaaaaa1", "at": 1766563000}, {"id": 2, "by": 2, "emoji": "poll:aaaaaaa1", "at": 1766563000}, {"id": 3, "by": 7, "emoji": "poll:aaaaaaa2", "at": 1766563000}]},
+  {"by": 2, "name": "bob", "at": 1766567300, "ended": "poll:v1:{\"q\": \"A longer question, that takes more than one line of a window that's no wider than this\", \"multi\": false, \"d\": 3600, \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}, {\"id\": \"aaaaaaa3\", \"t\": \"Cake\", \"e\": \"<:blob:12>\"}]}", "votes": [{"id": 1, "by": 1, "emoji": "poll:aaaaaaa1", "at": 1766563000}, {"id": 2, "by": 2, "emoji": "poll:aaaaaaa3", "at": 1766563000}], "reactions": [[1, "👍"]]},
+  {"by": 2, "name": "bob", "at": 1766567400, "ended": "poll:v1:{\"q\": \"Lunch?\", \"multi\": false, \"d\": 3600, \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}, {\"id\": \"aaaaaaa3\", \"t\": \"Cake\", \"e\": \"<:blob:12>\"}]}", "votes": []},
+  {"by": 2, "name": "bob", "at": 1766567500, "ended": "poll:v1:{\"q\": \"Lunch?\", \"multi\": false, \"d\": 9999999, \"o\": [{\"id\": \"aaaaaaa1\", \"t\": \"Pizza\", \"e\": \"🍕\"}, {\"id\": \"aaaaaaa2\", \"t\": \"Soup\"}, {\"id\": \"aaaaaaa3\", \"t\": \"Cake\", \"e\": \"<:blob:12>\"}]}", "votes": []},
+  {"by": 7, "name": "ann", "at": 1766567600, "text": "After one that isn't shown"},
+  {"by": 7, "name": "ann", "at": 1766567700, "log": {"Added": 2}, "says": "Ann Smith added bob."},
+  {"by": 1, "name": "me", "at": 1766567800, "log": "Left", "says": "You left the group."}
+]

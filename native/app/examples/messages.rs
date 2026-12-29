@@ -1,5 +1,5 @@
 //! A chat's messages, for compare/messages.mjs to put beside today's: messages [theme]
-//! [compact] [how many] [replies] [new=an id]
+//! [compact] [how many] [replies] [notices] [new=an id]
 
 // What messages.mjs reads.
 #![allow(clippy::print_stdout)]
@@ -36,6 +36,7 @@ impl Names for Someone {
     fn person(&self, id: &str) -> Option<String> {
         match id {
             "1" => Some("Me".into()),
+            "2" => Some("bob".into()),
             "7" => Some("Ann Smith".into()),
             _ => None,
         }
@@ -51,6 +52,9 @@ impl Names for Someone {
 impl Known for Someone {
     fn is_me(&self, id: &str) -> bool {
         id == "1"
+    }
+    fn other(&self) -> Option<i64> {
+        Some(7)
     }
     fn username(&self, id: &str) -> Option<String> {
         (id == "7").then(|| "ann".into())
@@ -86,7 +90,7 @@ impl Shown {
                         let page = this.older.split_off(this.older.len().saturating_sub(PAGE));
                         let page = page.into_iter().map(Arc::unwrap_or_clone).collect();
                         this.timeline.older(page, !this.older.is_empty());
-                        list.update(cx, |list, cx| list.set(&this.timeline, None, cx));
+                        list.update(cx, |list, cx| list.set(&this.timeline, &[], None, cx));
                     });
                 })
                 .detach();
@@ -113,7 +117,7 @@ impl Shown {
             }
             _ => return,
         }
-        self.list.update(cx, |list, cx| list.set(&self.timeline, None, cx));
+        self.list.update(cx, |list, cx| list.set(&self.timeline, &[], None, cx));
     }
 }
 
@@ -148,10 +152,23 @@ impl Render for Shown {
 
 fn message(id: usize, of: &Value) -> Message {
     let is = |what: &str| of[what] == true;
-    let body = if is("forged") { json!("Forged") } else { json!({ "Text": of["text"] }) };
+    let body = match of {
+        _ if is("forged") => json!("Forged"),
+        _ if of["call"].is_object() => json!({ "Call": of["call"].to_string() }),
+        _ if of["pinned_it"].is_i64() => json!("Pinned"),
+        _ if of["ended"].is_string() => {
+            let votes = &of["votes"];
+            json!({ "PollEnded": { "poll": of["ended"], "sent_at": 1_766_563_000, "votes": votes } })
+        }
+        _ if !of["log"].is_null() => json!({ "Members": of["log"] }),
+        _ => json!({ "Text": of["text"] }),
+    };
+    let reacted = of["reactions"].as_array().into_iter().flatten().enumerate();
+    let reacted = reacted.map(|(n, one)| json!({ "id": n, "by": one[0], "emoji": one[1] }));
+    let reacted: Vec<_> = reacted.collect();
     let message = json!({
         "id": { "Stored": id }, "by": of["by"], "by_name": of["name"], "at": of["at"], "body": body,
-        "is_edited": is("edited"), "pin": is("pinned").then(|| json!({ "at": 1 })), "reactions": [],
+        "is_edited": is("edited"), "pin": is("pinned").then(|| json!({ "at": 1 })), "reactions": reacted,
         "embeds": [], "is_misplaced": is("misplaced"), "is_unsigned": is("unsigned"),
         "parent": of["parent"],
     });
@@ -164,11 +181,17 @@ fn main() {
     let theme = Theme::ALL.into_iter().find(|theme| is_given(theme.name())).unwrap_or_default();
     let display = if is_given("compact") { Display::Compact } else { Display::Cozy };
     let is_replies = is_given("replies");
-    let file =
-        if is_replies { include_str!("replies.json") } else { include_str!("messages.json") };
+    let file = match () {
+        () if is_replies => include_str!("replies.json"),
+        () if is_given("notices") => include_str!("notices.json"),
+        () => include_str!("messages.json"),
+    };
     let mut file: Vec<Value> = serde_json::from_str(file).expect("the messages");
     let all = file.clone();
     for of in &mut file {
+        if of["ended"].is_string() || of["pinned_it"].is_i64() {
+            of["parent"] = json!({ "id": 1 });
+        }
         let Some(id) = of["answers"].as_i64() else { continue };
         let answered = usize::try_from(id - 1).ok().and_then(|at| all.get(at));
         let is_result = of["result"] == true;
@@ -212,7 +235,7 @@ fn main() {
                 let mut timeline = Timeline::default();
                 let page = messages.split_off(messages.len().saturating_sub(PAGE));
                 timeline.older(page, !messages.is_empty());
-                list.update(cx, |list, cx| list.set(&timeline, new_from, cx));
+                list.update(cx, |list, cx| list.set(&timeline, &[], new_from, cx));
                 let focus = cx.focus_handle();
                 focus.focus(window, cx);
                 let older = messages.into_iter().map(Arc::new).collect();

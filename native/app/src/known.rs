@@ -11,6 +11,10 @@ pub trait Known: Names {
     fn is_my_role(&self, _id: &str) -> bool {
         false
     }
+    /// Who a chat with one person is with. None if it's with several.
+    fn other(&self) -> Option<i64> {
+        None
+    }
     /// Which a picture of somebody without one starts with.
     fn username(&self, _id: &str) -> Option<String> {
         None

@@ -69,8 +69,13 @@ export function todaysList(messages, newFrom = null) {
     const forged = JSON.parse(read('client/src/i18n/en-GB/groups.json')).groups.messages.forged;
     mergeProfiles([{ id: 1, username: 'me', display_name: 'Me' }, { id: 7, username: 'ann', display_name: 'Ann Smith' }, { id: 42, username: 'émile' }, { id: 2, username: 'bob' }]);
     const list = messages.map((of, index) => ({
-      id: index + 1, sender_id: of.by, sender_username: of.name, timestamp: of.at, plaintext: of.forged ? forged : of.text, reactions: [], edited: of.edited,
+      id: index + 1, sender_id: of.by, sender_username: of.name, timestamp: of.at, plaintext: of.forged ? forged : of.text, edited: of.edited,
       pinned_at: of.pinned ? 1 : null, unsigned: of.unsigned, unverified: of.forged, misplaced: of.misplaced,
+      reactions: (of.reactions ?? []).map(([user_id, emoji], n) => ({ id: n, user_id, emoji })),
+      ...(of.call && { system: 'call', content: JSON.stringify(of.call), recipient_id: of.by === 1 ? 7 : 1 }),
+      ...(of.pinned_it && { system: 'pin', parent_message_id: 1 }),
+      ...(of.ended && { system: 'poll_end', parent_message_id: 1, parent_plaintext: of.ended, parent_timestamp: 1766563000, poll_reactions: of.votes.map((one) => ({ ...one, user_id: one.by, timestamp: one.at })) }),
+      ...(of.log && { system: true, text: of.says }),
       ...(of.answers && {
         parent_message_id: of.answers, parent_plaintext: of.result ? null : messages[of.answers - 1]?.text ?? null, parent_system: of.result ? 'poll_end' : null,
         parent_sender_id: messages[of.answers - 1]?.by ?? null, parent_username: messages[of.answers - 1]?.name ?? null,
@@ -80,7 +85,7 @@ export function todaysList(messages, newFrom = null) {
     return ['cozy', 'compact'].map((display) => {
       setMessageDisplay(display);
       return html(h(MessageList, {
-        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing,
+        messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
         reactionNames: { 1: 'Me', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
       }));
     });

@@ -56,6 +56,8 @@ pub enum Target {
     Versions,
     /// The message it answers, by its id.
     Answered(i64),
+    /// All that's pinned in the chat.
+    Pins,
     Link(Arc<Link>),
     /// Hidden so far.
     Spoiler(u16),
@@ -67,7 +69,7 @@ pub enum Target {
 }
 
 /// Of the text around it.
-const EMOJI: f32 = 1.375;
+pub(super) const EMOJI: f32 = 1.375;
 const EMOJI_MARGIN: f32 = 0.05;
 const EMOJI_BELOW: f32 = 0.3;
 const LARGE_EMOJI: Pixels = px(48.);

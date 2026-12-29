@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use super::changes::Members;
 use super::reader::Sealed;
 use crate::encryption::Embed;
 
@@ -12,6 +13,8 @@ pub enum Id {
     Stored(i64),
     /// It's on its way: by what the server will know its retries by.
     Sending(Arc<str>),
+    /// Somebody came or left, not a message: which in the group's log.
+    Change(usize),
 }
 
 impl Id {
@@ -27,9 +30,11 @@ pub enum Body {
     Unreadable,
     /// It's signed, but not by who the server says it's from: it isn't shown.
     Forged,
-    /// A poll has ended: its text, if that's its author's, and its votes.
+    /// A poll has ended: its text, if that's its author's, when it was sent, and its votes.
     PollEnded {
         poll: Option<Arc<str>>,
+        #[serde(default)]
+        sent_at: Option<i64>,
         votes: Vec<Reaction>,
     },
     /// The group's name was changed: to what, if that's signed by who's said to have done it.
@@ -42,6 +47,9 @@ pub enum Body {
     Call(Arc<str>),
     /// Somebody pinned the message this one names.
     Pinned,
+    Members(Members),
+    /// Something the server tells of that's newer than this app: nothing's shown.
+    Unknown,
 }
 
 impl Body {
@@ -78,6 +86,31 @@ pub struct Message {
     pub(super) content: Arc<str>,
     /// Which of the group's keys opens it.
     pub(super) epoch: Option<i64>,
+}
+
+impl Message {
+    /// Something that's told of between the messages.
+    pub(super) fn notice(id: Id, by: i64, at: i64, body: Body) -> Self {
+        Self {
+            id,
+            nonce: None,
+            by,
+            by_name: nothing(),
+            at,
+            body,
+            parent: None,
+            is_edited: false,
+            edited_at: None,
+            pin: None,
+            reactions: Vec::new(),
+            embeds: Vec::new(),
+            is_misplaced: false,
+            is_unsigned: false,
+            sent_id: None,
+            content: nothing(),
+            epoch: None,
+        }
+    }
 }
 
 fn nothing() -> Arc<str> {
@@ -131,6 +164,7 @@ pub(super) struct Row {
     pub parent_content: Option<String>,
     pub parent_epoch: Option<i64>,
     pub parent_system: Option<String>,
+    pub parent_timestamp: Option<i64>,
     pub parent_reply_to: Option<i64>,
     pub parent_edited: Option<i64>,
     pub parent_sender_id: Option<i64>,

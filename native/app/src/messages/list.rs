@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -10,7 +11,7 @@ use gpui::{
     prelude::*, px,
 };
 use jiff::tz::TimeZone;
-use voicaw_client::chat::{Display, Id, Row, Step, Timeline, rows, steps};
+use voicaw_client::chat::{Display, Id, Message, Row, Step, Timeline, rows, steps, with_changes};
 use voicaw_client::dates::Dates;
 use voicaw_client::i18n::Language;
 
@@ -77,10 +78,16 @@ impl MessageList {
     }
 
     /// What the chat has now. What stays doesn't move.
-    /// `new_from`: what's new starts there.
-    pub fn set(&mut self, timeline: &Timeline, new_from: Option<i64>, cx: &mut Context<Self>) {
+    /// `changes`: who came and went. `new_from`: what's new starts there.
+    pub fn set(
+        &mut self,
+        timeline: &Timeline,
+        changes: &[Arc<Message>],
+        new_from: Option<i64>,
+        cx: &mut Context<Self>,
+    ) {
         let new = rows(
-            timeline.messages(),
+            &with_changes(timeline.messages(), changes, timeline.has_more),
             |message| timeline.is_misplaced(message),
             timeline.has_more,
             new_from,

@@ -138,6 +138,7 @@ impl Reader {
         let text = match row.system.as_deref() {
             None => self.text(&sealed),
             Some("poll_end") => Text::only(Body::PollEnded {
+                sent_at: row.parent_timestamp,
                 // Its result is shown from it, so it has to be its author's.
                 poll: quoted
                     .as_ref()
@@ -152,7 +153,7 @@ impl Reader {
             Some("call") => Text::only(Body::Call(content.clone())),
             Some("pin") => Text::only(Body::Pinned),
             // Something newer than this app.
-            Some(_) => Text::only(Body::Unreadable),
+            Some(_) => Text::only(Body::Unknown),
         };
         let shown = text.body.text().zip(row.link_previews.as_deref());
         let sent_at = if sealed.is_edited { row.edited_at } else { Some(row.timestamp) };

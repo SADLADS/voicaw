@@ -4,7 +4,7 @@
 mod addresses;
 mod pieces;
 pub(crate) use pieces::FURTHEST;
-pub use pieces::mentioned;
+pub use pieces::{as_emoji, mentioned};
 #[cfg(test)]
 mod tests;
 mod tree;

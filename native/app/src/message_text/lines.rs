@@ -51,7 +51,7 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
                     last.after = 2;
                 }
             }
-            Made::Head(row) => lines.push(Line {
+            Made::Head(row) | Made::Result(row, _) => lines.push(Line {
                 paragraph: row.paragraph.clone(),
                 objects: row.objects_copied(),
                 spoken: row.objects_spoken(),

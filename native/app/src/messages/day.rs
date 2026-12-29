@@ -15,6 +15,9 @@ use crate::look::Looks;
 use crate::named::Named;
 use crate::ui::{colour, text};
 
+pub const LINE_ABOVE: Pixels = px(16.);
+pub const LINE_BELOW: f32 = 8.;
+
 /// `at`: a moment of that day, in milliseconds.
 pub fn day_line(at: i64, cx: &App) -> Div {
     let (theme, colours) = (cx.theme(), cx.colours());
@@ -24,8 +27,8 @@ pub fn day_line(at: i64, cx: &App) -> Div {
     let line = div()
         .flex()
         .gap(px(8.))
-        .mt(px(16.))
-        .mb(px(8.))
+        .mt(LINE_ABOVE)
+        .mb(px(LINE_BELOW))
         .mx(px(20.))
         .text_size(px(12.))
         .line_height(px(18.))
@@ -78,8 +81,8 @@ pub fn new_line(day: Option<i64>, cx: &App) -> Stateful<Div> {
         .aria_label(cx.t("chat.newDivider.label"))
         .flex()
         .map(|it| if theme == Theme::Christmas { it.items_start() } else { it.items_center() })
-        .mt(px(16.))
-        .mb(px(8.))
+        .mt(LINE_ABOVE)
+        .mb(px(LINE_BELOW))
         .mx(px(20.))
         .text_size(px(12.))
         .line_height(px(if theme == Theme::Christmas { 20. } else { 18. }))

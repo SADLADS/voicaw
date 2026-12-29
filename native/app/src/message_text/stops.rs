@@ -57,7 +57,7 @@ impl MessageText {
             let id = SharedString::from(format!("stop-{number}-{index}"));
             let (role, label) = match &target {
                 Target::Spoiler(_) => (Role::Button, cx.t("chat.message.spoiler")),
-                Target::Author | Target::Versions => {
+                Target::Author | Target::Versions | Target::Answered(_) | Target::Pins => {
                     let text = line.map(|line| line.spoken(range.clone(), ""));
                     (Role::Button, text.unwrap_or_default().into())
                 }
@@ -97,7 +97,10 @@ impl MessageText {
                         let held = event.keystroke.modifiers;
                         let is_it = match event.keystroke.key.as_str() {
                             "enter" => true,
-                            "space" => matches!(pressed, Target::Spoiler(_)),
+                            "space" => matches!(
+                                pressed,
+                                Target::Spoiler(_) | Target::Answered(_) | Target::Pins
+                            ),
                             _ => false,
                         };
                         if is_it && !held.alt && !held.platform {

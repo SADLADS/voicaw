@@ -9,6 +9,16 @@ use super::tree::{Mark, Node, with_named_emoji};
 use super::{Line, Piece, Style, What};
 use crate::emoji;
 
+/// What a reaction is, or what's before a poll's answer: a text if it's no emoji.
+pub fn as_emoji(one: &str) -> What {
+    let mut line = Line::new();
+    emoji(one, &Style::default(), &mut line);
+    match <[Piece; 1]>::try_from(line) {
+        Ok([Piece { what: what @ (What::CustomEmoji { .. } | What::Emoji { .. }), .. }]) => what,
+        _ => What::Text(one.to_owned()),
+    }
+}
+
 pub fn plain(text: String) -> Piece {
     Piece { what: What::Text(text), style: Style::default() }
 }

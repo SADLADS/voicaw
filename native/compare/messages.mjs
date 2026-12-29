@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const pointer = [400, 122];
 const read = (name) => JSON.parse(readFileSync(join(root, `native/app/examples/${name}.json`), 'utf8'));
 // Which messages, and where the new ones start: in the middle of a day, and where one does.
-const scenes = [['messages', null], ['replies', 7], ['messages', 6]];
+const scenes = [['messages', null], ['replies', 7], ['messages', 6], ['notices', null]];
 const lists = [];
 for (const [name, from] of scenes) lists.push(await todaysList(read(name), from));
 const copies = new Map();
@@ -26,8 +26,8 @@ const folder = mkdtempSync(join(tmpdir(), 'voicaw-messages-'));
 const browser = await launchChrome(BARS);
 try {
   const one = async ([theme, display, shown, [scene, from]], index) => {
-    const isPlain = from == null;
-    const called = isPlain ? theme : `${theme}-${scene === 'replies' ? 'replies' : 'new'}`;
+    const isPlain = scene === 'messages' && from == null;
+    const called = isPlain ? theme : `${theme}-${scene === 'messages' ? 'new' : scene}`;
     const picture = (name) => join(out, `messages-${called}-${display}-${name}.png`);
     const file = join(folder, `${called}-${display}.html`);
     writeFileSync(file, html(theme, shown).replace('<html ', `<html data-message-display="${display}" `).replace('</style><body>', '#at { padding: 0 !important; }  .message-scroller { height: 900px; } </style><body>').replace('.dm-message-content { margin: 0; }', ''));
@@ -35,12 +35,13 @@ try {
     let found;
     const top = new Promise((done) => { found = done; });
     const native = async () => {
-      const app = await startNative({ program: 'examples/messages', args: [theme, display, scene, ...(isPlain ? [] : [`new=${from}`])], size, display: `:${98 + index}` });
+      const app = await startNative({ program: 'examples/messages', args: [theme, display, scene, ...(from == null ? [] : [`new=${from}`])], size, display: `:${98 + index}` });
       // Over the second one: its time shows.
       try {
         await app.move([pointer[0], pointer[1] + (await top)]);
         await app.picture(picture('native'));
-        await app.click([300, 80 + (await top)]);
+        // On the first one's text.
+        await app.click(display === 'cozy' ? [100, 98 + (await top)] : [180, 71 + (await top)]);
         await app.key('ctrl+a');
         await app.key('ctrl+c');
         copied.ours = await until('something copied', () => { try { return clipboard(app.display); } catch { return null; } });
@@ -70,8 +71,9 @@ try {
       await page.close();
     };
     await Promise.all([native(), chrome()]);
+    // Today's also copies a pin's time and how many reacted under a poll's result, on lines of their own; ours doesn't.
     // Today's copies no spaces between a name, a time and the text, though they're seen.
-    const plain = (text) => text.replaceAll(/ |😄|📎/gu, '').trimEnd();
+    const plain = (text) => text.replaceAll(/ |😄|📎|🍕/gu, '').split('\n').filter((line) => scene !== 'notices' || !/^(\d+(:\d+)?)?$/.test(line)).join('\n').trimEnd();
     // An emoji's a picture there (and a file, so far, just its name here): only a real copy has it (compare/selecting.mjs).
     if (plain(copied.ours.replace(/🎉$/, '')) !== plain(copied.todays)) throw new Error(`${theme} ${display} copies\n${JSON.stringify(copied.ours)}, not\n${JSON.stringify(copied.todays)}`);
     if (isPlain) copies.set(display, copied.ours);

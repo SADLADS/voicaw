@@ -695,9 +695,9 @@ fn a_server_that_lies() {
     };
     let honest = rows(format!("group-dms/{id}/messages"));
     let theirs = honest[0]["content"].as_str().unwrap();
-    let ended = Body::PollEnded { poll: Some("I'll pay".into()), votes: Vec::new() };
+    let ended = Body::PollEnded { poll: Some("I'll pay".into()), sent_at: None, votes: Vec::new() };
     assert_eq!(poll(&honest[0], theirs), ended);
-    let ended = Body::PollEnded { poll: None, votes: Vec::new() };
+    let ended = Body::PollEnded { poll: None, sent_at: None, votes: Vec::new() };
     assert_eq!(poll(&honest[1], theirs), ended);
 
     // Taking back that somebody was taken out, or anything else that was there.
