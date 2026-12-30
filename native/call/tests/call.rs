@@ -4,7 +4,7 @@
 
 use std::f32::consts::TAU;
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,6 +32,14 @@ impl Drop for Server {
     }
 }
 
+/// Of this computer in its network, where a call comes from: Windows may not carry anything from there to 127.0.0.1.
+fn own_address() -> IpAddr {
+    let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+    // Nothing's sent: it only finds out which way that would go. Without a network there's only this computer.
+    let found = socket.connect("192.0.2.1:9").and_then(|()| socket.local_addr());
+    found.map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |it| it.ip())
+}
+
 impl Server {
     fn start() -> Self {
         let program = std::env::var_os("VOICAW_LIVEKIT").map_or_else(
@@ -52,9 +60,10 @@ impl Server {
                 let [port, tcp] = tcp.each_ref().map(|it| it.local_addr().unwrap().port());
                 [port, tcp, udp.local_addr().unwrap().port()]
             };
+            let at = own_address();
             let config = format!(
                 "port: {port}\nbind_addresses: [127.0.0.1]\nkeys: {{ test: {SECRET} }}\n\
-                 rtc: {{ tcp_port: {tcp}, udp_port: {udp}, use_external_ip: false, node_ip: 127.0.0.1, enable_loopback_candidate: true }}\n\
+                 rtc: {{ tcp_port: {tcp}, udp_port: {udp}, use_external_ip: false, node_ip: {at} }}\n\
                  logging: {{ level: info, pion_level: warn }}\n"
             );
             let server = Command::new(&program)
