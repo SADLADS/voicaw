@@ -307,6 +307,17 @@ only processes you started, by PID.
       suggestions, `searchQuery.js`; `voicaw_client::search::split_query` reads it). Logging out: `Chats::forget`.
       Ask them to try a 1080p60 and a 4K video at full size too: on Windows the picture is copied from the graphics card whole
       (FFmpeg's own scaling there also takes in rows below the picture), which can't be measured here.
+  - [x] Who there is and what's going on with them (`voicaw_client::directory`): people, friends, blocks, who's here, groups with
+        their names, bots' chats, pins and mutes, what's unread. `Directory::take` has the server's lists, `hear` the news.
+  - [ ] It in the app: made on logging in with `Chats`, `Used` and `OwnWords`, following the news, gone on logging out.
+        "Last seen 5 minutes ago" says "yesterday" as well, which `Dates::relative` can't yet.
+  - [ ] The list of conversations beside the rail, with Friends and Notes above it, and who's logged in under it.
+  - [ ] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes.
+  - [ ] A conversation's menu: read, pin, mute, block, report, copying the id. The rail's unread chats.
+  - [ ] Friends: the four lists, asking, answering, taking away.
+  - [ ] Groups: their page, making one, who's in it, its name and picture, leaving.
+  - [ ] Pinned messages, and searching a chat.
+  - [ ] Bots' chats. Safety numbers. Where the app starts, and a chat that's gone.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
@@ -969,3 +980,7 @@ only processes you started, by PID.
   `WebView2LoaderStatic.lib`, BSD: E8's list of licences needs it). The mouse and keys go in through the tools for developers
   (`Input.dispatch...`), as a window that's never in front gets none. If the pictures don't come: `CapturePreview` or
   `Page.startScreencast` are slower ways, or a window that's only see-through instead of out of sight.
+- 2026-12-30: D5 split up; first its data (`directory`): 9 tests, one of them on a real server with today's app as the other
+  person (friends, pins, mutes, blocks, unread, all of it again without the server). Unlike today's, every new connection asks for
+  all of it again (today's leaves the people and what's unread as they were), and a message from somebody who signed up since shows
+  them at once. Client: 174 passed. The Windows trial of the web player is at GitHub (`903bd512`).

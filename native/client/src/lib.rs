@@ -7,6 +7,7 @@ pub mod book;
 pub mod chat;
 pub mod dates;
 pub mod device;
+pub mod directory;
 pub mod editor;
 pub mod emoji;
 pub mod encryption;

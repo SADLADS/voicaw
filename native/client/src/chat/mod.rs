@@ -49,6 +49,7 @@ pub use unsent::{Outgoing, Unsent};
 
 use crate::account::Session;
 use crate::device::{self, Device};
+use crate::directory::Kept;
 use crate::encryption::{EncryptionKey, IdentityKey, PublicKeys, Refused, random};
 use crate::i18n::Language;
 use crate::page::Pages;
@@ -239,6 +240,10 @@ impl Chats {
         self.0.onward_changed.send_replace(());
     }
 
+    pub(crate) fn server(&self) -> &Server {
+        &self.0.server
+    }
+
     pub fn contacts(&self) -> &Contacts {
         &self.0.contacts
     }
@@ -252,10 +257,12 @@ impl Chats {
     }
 
     /// Something the server says, or said when it could last be reached.
-    pub(super) async fn listed<T: DeserializeOwned + Send + 'static>(
-        &self,
-        path: &str,
-    ) -> Result<T> {
+    pub(super) async fn listed<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let (answer, _) = self.list(path).await?;
+        T::deserialize(answer).map_err(|_| Failure::odd().into())
+    }
+
+    pub(crate) async fn list(&self, path: &str) -> Result<(Value, Kept)> {
         let answer = self.0.server.get(path).send::<Value>().await;
         let path = path.to_owned();
         let listed = self.heavy(move |inner| match answer {
@@ -264,10 +271,11 @@ impl Chats {
                 if let Ok(json) = serde_json::to_vec(&answer) {
                     let _ = inner.offline.keep_list(&path, &json);
                 }
-                T::deserialize(answer).map_err(|_| Failure::odd().into())
+                Ok((answer, Kept(false)))
             }
             Err(failure) if failure.is_unreachable() => {
-                inner.offline.list(&path).ok().flatten().ok_or(Trouble::Server(failure))
+                let kept = inner.offline.list(&path).ok().flatten();
+                kept.map(|kept| (kept, Kept(true))).ok_or(Trouble::Server(failure))
             }
             Err(failure) => Err(failure.into()),
         });

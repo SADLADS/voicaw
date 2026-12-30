@@ -16,6 +16,8 @@ pub struct CallLog {
     outcome: Outcome,
     /// In seconds.
     lasted: u64,
+    /// Who was in it.
+    joined: Vec<i64>,
 }
 
 #[derive(Deserialize)]
@@ -24,6 +26,8 @@ struct Written {
     outcome: Outcome,
     #[serde(default)]
     duration: serde_json::Value,
+    #[serde(default)]
+    joined: serde_json::Value,
 }
 
 /// Who called, and who was, unless that's a group.
@@ -44,7 +48,14 @@ impl CallLog {
             clippy::cast_sign_loss,
             reason = "never below 0"
         )]
-        Some(Self { outcome: written.outcome, lasted: lasted as u64 })
+        let lasted = lasted as u64;
+        let joined = written.joined.as_array().into_iter().flatten();
+        let joined = joined.filter_map(serde_json::Value::as_i64).collect();
+        Some(Self { outcome: written.outcome, lasted, joined })
+    }
+
+    pub(crate) fn was_joined_by(&self, person: i64) -> bool {
+        self.outcome == Outcome::Ended && self.joined.contains(&person)
     }
 
     pub fn is_missed(&self, called: &Called) -> bool {

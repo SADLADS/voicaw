@@ -51,7 +51,7 @@ pub struct GroupMember {
 
 impl GroupRow {
     /// None for one without an encrypted name.
-    fn version(&self) -> i64 {
+    pub(crate) fn version(&self) -> i64 {
         self.name_version.unwrap_or(0)
     }
 }

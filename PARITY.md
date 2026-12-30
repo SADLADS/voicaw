@@ -1734,7 +1734,7 @@ How messages are written, encrypted, stored on the device and sent to the API. T
 
 ### `utils/presence.js`
 
-**missing** · 112 lines · Everyone's online status: 'online' (active on a computer), 'mobile' (active only on a phone), 'idle' (connected, not active) or 'offline'.
+**partial** · 112 lines · Everyone's online status: 'online' (active on a computer), 'mobile' (active only on a phone), 'idle' (connected, not active) or 'offline'.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/offlineMode.js`
 
@@ -1742,9 +1742,9 @@ Verify: no test of its own; through `src/components/Dm.test.jsx`, `src/component
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| user id (string) -> status, for everyone not offline | missing | line 12 |
-| user id -> unix seconds, from live offline events | missing | line 13 |
-| Offline mode: the saved lists' statuses are old news, so nobody shows as online. | missing | line 57 |
+| user id (string) -> status, for everyone not offline | partial | line 12 |
+| user id -> unix seconds, from live offline events | partial | line 13 |
+| Offline mode: the saved lists' statuses are old news, so nobody shows as online. | partial | line 57 |
 | "Last seen 5 minutes ago" (null when never seen since this was recorded). | missing | line 73 |
 | An Android phone or tablet (a browser there, or the Android app). | missing | line 88 |
 | iPhones and iPads (iPadOS Safari says it's a Mac; a Mac has no touch screen). | missing | line 95 |
@@ -1754,7 +1754,7 @@ Verify: no test of its own; through `src/components/Dm.test.jsx`, `src/component
 
 ### `utils/activities.js`
 
-**missing** · 106 lines · What people are doing (Rich Presence: "Playing Hades", a bot's "Watching 3 guilds"), from the server (server/activities.js): a snapshot each time this device (re)connects, then changes ('user\_activities').
+**partial** · 106 lines · What people are doing (Rich Presence: "Playing Hades", a bot's "Watching 3 guilds"), from the server (server/activities.js): a snapshot each time this device (re)connects, then changes ('user\_activities').
 
 Needs: `i18n/index.js`, `utils/server.js`
 
@@ -1767,17 +1767,17 @@ Verify: no test of its own; through `src/components/Activities.test.jsx`, `src/u
 
 ### `utils/profiles.js`
 
-**missing** · 110 lines · Everyone's profile (display name, custom status, bio, picture; see server/profiles.js), by user id, so any name drawn anywhere is the person's current display name.
+**partial** · 110 lines · Everyone's profile (display name, custom status, bio, picture; see server/profiles.js), by user id, so any name drawn anywhere is the person's current display name.
 
 Verify: `npx vitest run src/utils/profiles.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| profiles > shows the display name, else the username, else the fallback | missing | unit |
-| profiles > keeps fields a later list leaves out, and the newest wins over an object passed in | missing | unit |
+| profiles > shows the display name, else the username, else the fallback | partial | unit |
+| profiles > keeps fields a later list leaves out, and the newest wins over an object passed in | partial | unit |
 | Called once the server config (with the object store's address) has loaded, which may be after pictures were drawn (the config is asked again until it comes, see App): those… | missing | line 19 |
 | User 'id''s profile picture URL (server/avatars.js: a new name for every picture, so it's never stale), or null when they have none (draw the default one). | missing | line 29 |
-| Takes users ([{ id, username, display\_name?, ... }]); fields they don't have are kept. | missing | line 42 |
+| Takes users ([{ id, username, display\_name?, ... }]); fields they don't have are kept. | partial | line 42 |
 | The same for a user object ({ id, username, display\_name? }); the store's current profile wins over what the object came with (it may be older). | missing | line 73 |
 | Whether 'user''s account has been deleted (its chats can be read, not answered). | missing | line 85 |
 
@@ -3165,17 +3165,17 @@ Verify: `npx vitest run src/services/linkPreviewService.test.js`
 
 ### `utils/latestUnread.js`
 
-**missing** · 27 lines · Every chat with unread messages, newest first: { key, userId, path, count, group }, who sent its newest unread message (the rail shows their picture under the bird), the chat it's in (clicking the picture opens it), how many are unread (its badge) and, for a group DM, the group (the rail shows its picture instead).
+**partial** · 27 lines · Every chat with unread messages, newest first: { key, userId, path, count, group }, who sent its newest unread message (the rail shows their picture under the bird), the chat it's in (clicking the picture opens it), how many are unread (its badge) and, for a group DM, the group (the rail shows its picture instead).
 
 Verify: `npx vitest run src/utils/latestUnread.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| unreadChats > lists every chat with unread messages, newest first, with its count | missing | unit |
-| latestUnread > is null when nothing is unread | missing | unit |
-| latestUnread > picks whoever sent the newest unread message, and the chat it is in | missing | unit |
-| latestUnread > skips a group without a known sender | missing | unit |
-| The newest of those: { userId, path }, or null if nothing's unread. | missing | line 22 |
+| unreadChats > lists every chat with unread messages, newest first, with its count | partial | unit |
+| latestUnread > is null when nothing is unread | partial | unit |
+| latestUnread > picks whoever sent the newest unread message, and the chat it is in | partial | unit |
+| latestUnread > skips a group without a known sender | partial | unit |
+| The newest of those: { userId, path }, or null if nothing's unread. | partial | line 22 |
 
 ### `services/safetyNumber.js`
 
@@ -3644,7 +3644,7 @@ Verify: `npx vitest run src/utils/ws-client.test.js`
 
 ### `utils/blocks.js`
 
-**missing** · 67 lines · Who you've blocked (server/blocks.js): their messages are collapsed in guilds and groups ("Blocked message · Show"), your DM with them is closed (no messages or calls either way), and you aren't notified about them.
+**partial** · 67 lines · Who you've blocked (server/blocks.js): their messages are collapsed in guilds and groups ("Blocked message · Show"), your DM with them is closed (no messages or calls either way), and you aren't notified about them.
 
 Needs: `utils/api.js`
 
@@ -3652,12 +3652,12 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The blocked ids (a Set), redrawing when it changes. | missing | line 53 |
-| The blocked webhooks ([{ id, name, guild\_id, guild\_name }]), redrawing when they change. | missing | line 58 |
+| The blocked ids (a Set), redrawing when it changes. | partial | line 53 |
+| The blocked webhooks ([{ id, name, guild\_id, guild\_name }]), redrawing when they change. | partial | line 58 |
 
 ### `utils/friends.js`
 
-**missing** · 87 lines · Your friends and friend requests (server/friends.js): the DM list shows friends and whoever you have a conversation with (visibleInDmList), and the Friends page lists them.
+**partial** · 87 lines · Your friends and friend requests (server/friends.js): the DM list shows friends and whoever you have a conversation with (visibleInDmList), and the Friends page lists them.
 
 Needs: `utils/api.js`
 
@@ -3665,12 +3665,12 @@ Verify: `npx vitest run src/utils/friends.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| bumpConversation > moves the conversation to the top with its new time | missing | unit |
-| bumpConversation > starts a conversation with someone who had none | missing | unit |
-| bumpConversation > keeps the order for an older message | missing | unit |
-| bumpConversation > leaves the list alone for someone not in it | missing | unit |
-| /dms-list's rows after a DM with 'otherId' at 'timestamp' (sent or received): that person's latest time moves on, and they move to the top, keeping the server's order (most recent… | missing | line 61 |
-| The same, read once (a menu being built). | missing | line 80 |
+| bumpConversation > moves the conversation to the top with its new time | partial | unit |
+| bumpConversation > starts a conversation with someone who had none | partial | unit |
+| bumpConversation > keeps the order for an older message | partial | unit |
+| bumpConversation > leaves the list alone for someone not in it | partial | unit |
+| /dms-list's rows after a DM with 'otherId' at 'timestamp' (sent or received): that person's latest time moves on, and they move to the top, keeping the server's order (most recent… | partial | line 61 |
+| The same, read once (a menu being built). | partial | line 80 |
 
 ### `utils/adminUsers.js`
 
@@ -9499,7 +9499,7 @@ The chats outside guilds, and the list they're in. Needs phases 1, 2, 3, 5, 6, 8
 
 ### `services/botDmService.js`
 
-**missing** · 19 lines · Conversations with bots (server/botDms.js, routes/botDms.js).
+**partial** · 19 lines · Conversations with bots (server/botDms.js, routes/botDms.js).
 
 Needs: `utils/api.js`
 
@@ -9595,7 +9595,7 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`, `src/compo
 
 ### `hooks/useGroupList.js`
 
-**missing** · 130 lines · Your group DMs, for the conversation list (Layout puts this in LayoutContext.groupList): [{ id, name, owner\_id, members: [{ id, username }], last\_timestamp, unread, last\_unread\_sender\_id, last\_unread\_timestamp }] (the last two: the newest unread message's), kept current by the websocket.
+**partial** · 130 lines · Your group DMs, for the conversation list (Layout puts this in LayoutContext.groupList): [{ id, name, owner\_id, members: [{ id, username }], last\_timestamp, unread, last\_unread\_sender\_id, last\_unread\_timestamp }] (the last two: the newest unread message's), kept current by the websocket.
 
 Needs: `utils/ws-client.js`, `services/groupService.js`, `services/groupCache.js`, `services/groupKeys.js`, `utils/callLog.js`
 
@@ -9603,17 +9603,17 @@ Verify: `npx vitest run src/hooks/useGroupList.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useGroupList > clears a group read on another device, and recounts a partly read one | missing | unit |
-| The list has come from the server at least once. | missing | line 21 |
-| The name version each group's shown 'name' is from, so a slower decryption of an older one doesn't replace a newer one. | missing | line 27 |
-| A summary from the server, without any plaintext 'name' (anyone could have written it; the decrypted one, already shown, stays until the new one is read). | missing | line 46 |
-| One at a time: a group not seen on this device yet is opened (fetched and checked). | missing | line 63 |
-| Read on one of your devices: nothing unread, or (read up to an older message) counted again. | missing | line 89 |
-| A call you were in isn't news to you (the server counts it read too). | missing | line 101 |
+| useGroupList > clears a group read on another device, and recounts a partly read one | partial | unit |
+| The list has come from the server at least once. | partial | line 21 |
+| The name version each group's shown 'name' is from, so a slower decryption of an older one doesn't replace a newer one. | partial | line 27 |
+| A summary from the server, without any plaintext 'name' (anyone could have written it; the decrypted one, already shown, stays until the new one is read). | partial | line 46 |
+| One at a time: a group not seen on this device yet is opened (fetched and checked). | partial | line 63 |
+| Read on one of your devices: nothing unread, or (read up to an older message) counted again. | partial | line 89 |
+| A call you were in isn't news to you (the server counts it read too). | partial | line 101 |
 
 ### `hooks/useBotDmList.js`
 
-**missing** · 84 lines · Your conversations with bots, for the conversation list (Layout puts this in LayoutContext.botDmList): [{ id, bot\_id, last\_timestamp, unread, last\_unread\_sender\_id, last\_unread\_timestamp }], kept current by the websocket.
+**partial** · 84 lines · Your conversations with bots, for the conversation list (Layout puts this in LayoutContext.botDmList): [{ id, bot\_id, last\_timestamp, unread, last\_unread\_sender\_id, last\_unread\_timestamp }], kept current by the websocket.
 
 Needs: `utils/profiles.js`, `utils/ws-client.js`, `services/botDmService.js`
 
@@ -9621,12 +9621,12 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The list has come from the server at least once. | missing | line 12 |
-| The bots' names and pictures, which the app may not have from a guild. | missing | line 24 |
+| The list has come from the server at least once. | partial | line 12 |
+| The bots' names and pictures, which the app may not have from a guild. | partial | line 24 |
 
 ### `hooks/useConversationSettings.js`
 
-**missing** · 70 lines · Your pins and mutes for DMs and group DMs (the DM list's menu; server/conversationSettings.js), for the whole layout (Layout puts this in LayoutContext.conversationSettings).
+**partial** · 70 lines · Your pins and mutes for DMs and group DMs (the DM list's menu; server/conversationSettings.js), for the whole layout (Layout puts this in LayoutContext.conversationSettings).
 
 Needs: `utils/ws-client.js`, `services/dmService.js`
 
@@ -9642,7 +9642,7 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `hooks/useBlocksSync.js`
 
-**missing** · 29 lines · Keeps utils/blocks up to date for the logged-in user (Layout): loaded at login and after a reconnect, changed by the 'blocks' event; emptied on logging out.
+**partial** · 29 lines · Keeps utils/blocks up to date for the logged-in user (Layout): loaded at login and after a reconnect, changed by the 'blocks' event; emptied on logging out.
 
 Needs: `utils/api.js`, `utils/ws-client.js`, `utils/blocks.js`
 
@@ -9650,7 +9650,7 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `hooks/useFriendsSync.js`
 
-**missing** · 25 lines · Keeps utils/friends up to date for the logged-in user (Layout): loaded at login and after a reconnect, changed by the 'friends' event; emptied on logging out.
+**partial** · 25 lines · Keeps utils/friends up to date for the logged-in user (Layout): loaded at login and after a reconnect, changed by the 'friends' event; emptied on logging out.
 
 Needs: `utils/ws-client.js`, `utils/friends.js`
 
