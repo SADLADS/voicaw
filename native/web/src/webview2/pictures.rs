@@ -1,4 +1,4 @@
-//! Pictures of a window of ours, as Windows draws it: off the screen too.
+//! Pictures of what Windows would draw for us, without it being anywhere on the screen.
 
 use std::sync::mpsc::{Receiver, channel};
 
@@ -9,15 +9,17 @@ use windows::Graphics::Capture::{
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::Win32::Foundation::{HMODULE, HWND};
+use windows::UI::Composition::Visual;
+use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
 };
-use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
-use windows::core::{Error, Interface, Result, factory};
+use windows::core::{Error, Interface, Result};
+
+use super::during;
 
 /// One that's being shown to us, one that's waiting, and one to spare.
 const WAITING: i32 = 3;
@@ -42,7 +44,10 @@ fn made<T>(thing: Option<T>) -> Result<T> {
 
 impl Pictures {
     /// `on_change` is called on another thread whenever there's another.
-    pub fn of(window: HWND, on_change: impl Fn() + Send + 'static) -> Result<Self> {
+    pub fn of(
+        visual: &Visual,
+        on_change: impl Fn() + Send + 'static,
+    ) -> std::result::Result<Self, String> {
         let begun = |kind| {
             let (mut device, mut context) = (None, None);
             unsafe {
@@ -61,28 +66,32 @@ impl Pictures {
             Ok::<_, Error>((made(device)?, made(context)?))
         };
         // Without a graphics card, Windows does it on the processor.
-        let (device, context) =
-            begun(D3D_DRIVER_TYPE_HARDWARE).or_else(|_| begun(D3D_DRIVER_TYPE_WARP))?;
-        let shared: IDXGIDevice = device.cast()?;
-        let shared: IDirect3DDevice =
-            unsafe { CreateDirect3D11DeviceFromDXGIDevice(&shared) }?.cast()?;
-        let make = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-        let item: GraphicsCaptureItem = unsafe { make.CreateForWindow(window) }?;
-        let size = item.Size()?;
-        let frames =
-            Direct3D11CaptureFramePool::CreateFreeThreaded(&shared, FORMAT, WAITING, size)?;
+        let (device, context) = begun(D3D_DRIVER_TYPE_HARDWARE)
+            .or_else(|_| begun(D3D_DRIVER_TYPE_WARP))
+            .map_err(during("Direct3D"))?;
+        let shared: IDirect3DDevice = device
+            .cast::<IDXGIDevice>()
+            .and_then(|device| unsafe { CreateDirect3D11DeviceFromDXGIDevice(&device) }?.cast())
+            .map_err(during("sharing Direct3D"))?;
+        let item =
+            GraphicsCaptureItem::CreateFromVisual(visual).map_err(during("a visual's pictures"))?;
+        let size = item.Size().map_err(during("its size"))?;
+        let frames = Direct3D11CaptureFramePool::CreateFreeThreaded(&shared, FORMAT, WAITING, size)
+            .map_err(during("room for them"))?;
         let (tell, changed) = channel();
-        frames.FrameArrived(&TypedEventHandler::new(move |_, _| {
-            if tell.send(()).is_ok() {
-                on_change();
-            }
-            Ok(())
-        }))?;
-        let session = frames.CreateCaptureSession(&item)?;
+        frames
+            .FrameArrived(&TypedEventHandler::new(move |_, _| {
+                if tell.send(()).is_ok() {
+                    on_change();
+                }
+                Ok(())
+            }))
+            .map_err(during("hearing of them"))?;
+        let session = frames.CreateCaptureSession(&item).map_err(during("taking them"))?;
         // Older ones than Windows 11 always have a yellow line round it: out of sight too.
         let _ = session.SetIsBorderRequired(false);
         let _ = session.SetIsCursorCaptureEnabled(false);
-        session.StartCapture()?;
+        session.StartCapture().map_err(during("starting to"))?;
         Ok(Self { device, context, shared, frames, _session: session, changed, size, here: None })
     }
 

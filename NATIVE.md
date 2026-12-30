@@ -1016,5 +1016,6 @@ only processes you started, by PID.
   while somebody's key is being accepted. Two of these scripts can run at once with other `E2E_WEB_PORT`, `E2E_API_PORT` and display;
   `home.mjs` and `front.mjs` each had a race that this showed, fixed in the scripts.
 - 2026-12-30: D4, YouTube on Windows: the second run (`ae1b93a8`) failed the same, and says where: making the pictures
-  (`webview2/pictures.rs`), so it wasn't the tool window, or not only. Next: the page in a composition visual, pictured with
-  `GraphicsCaptureItem::CreateFromVisual`, which needs no window that can be seen.
+  (`webview2/pictures.rs`), so it wasn't the tool window, or not only. Now the page is in a composition visual, pictured with
+  `GraphicsCaptureItem::CreateFromVisual`, which needs no window that can be seen, and each step of it is named when it fails.
+  Compiled, not run: GitHub is to try it.

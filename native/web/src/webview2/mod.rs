@@ -1,5 +1,5 @@
-//! The page in WebView2, which Windows 11 has, and nearly every Windows 10. Its window is far off the screen, and what
-//! Windows draws of it there comes back as pictures.
+//! The page in WebView2, which Windows 11 has, and nearly every Windows 10. It isn't in a window but in a visual
+//! that's nowhere on the screen, whose pictures come back.
 #![allow(unsafe_code)]
 
 mod keys;
@@ -16,28 +16,32 @@ use voicaw_helper::{hear, say};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, CoreWebView2EnvironmentOptions,
-    CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    DownloadStartingEventHandler, Error, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
-    WebResourceRequestedEventHandler, take_pwstr,
+    CreateCoreWebView2CompositionControllerCompletedHandler,
+    CreateCoreWebView2EnvironmentCompletedHandler, DownloadStartingEventHandler, Error,
+    NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    PermissionRequestedEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler,
+    take_pwstr,
 };
+use windows::System::DispatcherQueueController;
+use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::WinRT::{
+    CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
+};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PostMessageW,
-    RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, TranslateMessage,
-    WM_APP, WNDCLASSW, WS_EX_NOACTIVATE, WS_POPUP, WS_VISIBLE,
+    RegisterClassW, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WNDCLASSW, WS_POPUP,
 };
 use windows::core::{BOOL, HSTRING, Interface, PWSTR, w};
+use windows_numerics::Vector2;
 
 use self::pictures::Pictures;
 use crate::{Ask, Held, Mouse, News, Size, origin};
 
-/// Further than any screen goes.
-const OUT_OF_SIGHT: i32 = -20_000;
 /// The app asked for something.
 const ASKED: u32 = WM_APP;
 /// There's another picture.
@@ -49,7 +53,11 @@ thread_local! {
 }
 
 struct Page {
+    /// Never shown: it's what messages come to.
     window: HWND,
+    visual: ContainerVisual,
+    /// What draws the visual stops with it.
+    _compositor: (Compositor, DispatcherQueueController),
     controller: ICoreWebView2Controller,
     view: ICoreWebView2,
     asked: Receiver<Ask>,
@@ -150,15 +158,14 @@ fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Resu
             WNDCLASSW { lpfnWndProc: Some(received), lpszClassName: class, ..WNDCLASSW::default() };
         RegisterClassW(&about);
         let window = CreateWindowExW(
-            // It keeps it out of the taskbar too. A tool window would be as well, but Windows takes no pictures of those.
-            WS_EX_NOACTIVATE,
+            WINDOW_EX_STYLE::default(),
             class,
             class,
-            WS_POPUP | WS_VISIBLE,
-            OUT_OF_SIGHT,
-            OUT_OF_SIGHT,
-            size.width.max(1).into(),
-            size.height.max(1).into(),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
             None,
             None,
             None,
@@ -166,15 +173,24 @@ fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Resu
         )
         .map_err(during("a window"))?;
         let environment = environment().map_err(during("WebView2"))?;
-        let controller = controller(&environment, window).map_err(during("a view"))?;
+        let compositor = compositor().map_err(during("a compositor"))?;
+        let visual = compositor.0.CreateContainerVisual().map_err(during("a visual"))?;
+        visual.SetSize(area(size)).map_err(during("a visual's size"))?;
+        let composed = composed(&environment, window).map_err(during("a view"))?;
+        composed.SetRootVisualTarget(&visual).map_err(during("a view in a visual"))?;
+        let controller: ICoreWebView2Controller =
+            composed.cast().map_err(during("a controller"))?;
         let view = controller.CoreWebView2().map_err(during("a page"))?;
         settle(&controller, &view).map_err(during("settings"))?;
         follow(&view, address, referer).map_err(during("following"))?;
 
         let to = window.0 as isize;
-        let pictures = Pictures::of(window, move || post(to, DRAWN)).map_err(during("pictures"))?;
+        let drawn = visual.cast().map_err(during("what's drawn"))?;
+        let pictures = Pictures::of(&drawn, move || post(to, DRAWN))?;
         let page = Page {
             window,
+            visual,
+            _compositor: compositor,
             pictures: RefCell::new(pictures),
             controller,
             view,
@@ -188,6 +204,21 @@ fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Resu
         page.view.Navigate(&HSTRING::from(address)).map_err(during("going there"))?;
         Ok(page)
     }
+}
+
+/// What draws visuals, which wants a queue on its thread.
+unsafe fn compositor() -> windows::core::Result<(Compositor, DispatcherQueueController)> {
+    let options = DispatcherQueueOptions {
+        dwSize: size_of::<DispatcherQueueOptions>() as u32,
+        threadType: DQTYPE_THREAD_CURRENT,
+        apartmentType: DQTAT_COM_STA,
+    };
+    let queue = unsafe { CreateDispatcherQueueController(options) }?;
+    Ok((Compositor::new()?, queue))
+}
+
+fn area(size: Size) -> Vector2 {
+    Vector2 { X: size.width.max(1).into(), Y: size.height.max(1).into() }
 }
 
 unsafe fn environment() -> Result<ICoreWebView2Environment, Error> {
@@ -219,18 +250,18 @@ unsafe fn environment() -> Result<ICoreWebView2Environment, Error> {
     made.recv().ok().flatten().ok_or_else(|| Error::WindowsError(E_POINTER.into()))
 }
 
-unsafe fn controller(
+unsafe fn composed(
     environment: &ICoreWebView2Environment,
     window: HWND,
-) -> Result<ICoreWebView2Controller, Error> {
+) -> Result<ICoreWebView2CompositionController, Error> {
     let environment: ICoreWebView2Environment10 = environment.cast()?;
     let options = unsafe { environment.CreateCoreWebView2ControllerOptions() }?;
     unsafe { options.SetIsInPrivateModeEnabled(true) }?;
     let (tell, made) = channel();
-    CreateCoreWebView2ControllerCompletedHandler::wait_for_async_operation(
+    CreateCoreWebView2CompositionControllerCompletedHandler::wait_for_async_operation(
         Box::new(move |handler| unsafe {
             environment
-                .CreateCoreWebView2ControllerWithOptions(window, &options, &handler)
+                .CreateCoreWebView2CompositionControllerWithOptions(window, &options, &handler)
                 .map_err(Error::WindowsError)
         }),
         Box::new(move |result, controller| {
@@ -402,8 +433,7 @@ impl Page {
             if let Ok(controller) = self.controller.cast::<ICoreWebView2Controller3>() {
                 let _ = controller.SetRasterizationScale(scale);
             }
-            let stays = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
-            let _ = SetWindowPos(self.window, None, 0, 0, width, height, stays);
+            let _ = self.visual.SetSize(area(size));
             let _ = self.controller.SetBounds(inside);
         }
     }
