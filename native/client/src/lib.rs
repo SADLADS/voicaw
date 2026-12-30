@@ -21,6 +21,7 @@ pub mod segment;
 pub mod server;
 pub mod settings;
 pub mod spelling;
+pub mod suggestions;
 pub mod theme;
 #[cfg(test)]
 #[cfg(target_os = "linux")]

@@ -282,10 +282,11 @@ fn refuses_what_makes_it_too_long() {
 #[test]
 fn completes_what_is_being_typed() {
     let mut editor = typed("one\nhi @an");
-    let ann = Object::Person { id: "7".into(), name: "Ann".into() };
-    editor.complete(3, ann.clone());
+    let mut ann = Content::from(Object::Person { id: "7".into(), name: "Ann".into() });
+    ann.push(&Content::plain(" "));
+    editor.complete(3, &ann);
     assert_eq!(editor.message(), "one\nhi <@7> ");
-    editor.complete(500, ann);
+    editor.complete(500, &ann);
     assert_eq!(editor.message(), "one\n<@7> ");
 }
 

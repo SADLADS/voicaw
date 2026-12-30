@@ -10,6 +10,7 @@ use gpui::{
 use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::named::Named;
+use crate::suggestions::Suggestions;
 use crate::ui::{colour, text};
 
 pub enum Edited {
@@ -18,13 +19,16 @@ pub enum Edited {
     Cancel,
 }
 
-pub struct Edit(Entity<MessageBox>);
+pub struct Edit {
+    message_box: Entity<MessageBox>,
+    suggestions: Entity<Suggestions>,
+}
 
 impl EventEmitter<Edited> for Edit {}
 
 impl Focusable for Edit {
     fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
-        self.0.focus_handle(cx)
+        self.message_box.focus_handle(cx)
     }
 }
 
@@ -39,7 +43,7 @@ impl Edit {
         let label = cx.t("chat.message.editLabel");
         let message_box = cx.new(|cx| {
             let nothing = SharedString::default();
-            let mut it = MessageBox::new(text, Some(longest), nothing, around, window, cx);
+            let mut it = MessageBox::new(text, Some(longest), nothing, around.clone(), window, cx);
             it.set_label(label);
             it
         });
@@ -49,11 +53,15 @@ impl Edit {
             }
         })
         .detach();
-        Self(message_box)
+        let suggestions = {
+            let message_box = message_box.clone();
+            cx.new(|cx| Suggestions::new(message_box, around, false, cx))
+        };
+        Self { message_box, suggestions }
     }
 
     fn save(&self, cx: &mut Context<Self>) {
-        let text = self.0.read(cx).editor().message();
+        let text = self.message_box.read(cx).editor().message();
         // Emptied is the same as left alone.
         cx.emit(if text.trim().is_empty() { Edited::Cancel } else { Edited::Save(text) });
     }
@@ -90,11 +98,18 @@ impl Render for Edit {
         div()
             .pt(px(4.))
             .on_key_down(cx.listener(Self::key))
+            .child(self.suggestions.clone())
             .child(
                 div()
                     .rounded(px(8.))
                     .bg(colour(colours.bg_elevated))
-                    .child(self.0.clone())
+                    // Before the box hears it.
+                    .capture_key_down(cx.listener(|this, event, window, cx| {
+                        if this.suggestions.update(cx, |it, cx| it.key(event, window, cx)) {
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(self.message_box.clone())
                     .named("edit-box"),
             )
             .child(

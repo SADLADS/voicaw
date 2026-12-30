@@ -121,3 +121,25 @@ fn relative_ones_change_when_they_say() {
         }
     }
 }
+
+/// Made by vectors/phrases.mjs.
+#[test]
+fn reads_times_in_words_as_todays_app_does() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../../vectors/data/phrases.json")).unwrap();
+    let zone = TimeZone::get("Europe/London").unwrap();
+    let mut wrong = vec![];
+    for case in vectors["read"].as_array().unwrap() {
+        let order = serde_json::from_value(case["order"].clone()).unwrap();
+        let now = Timestamp::from_millisecond(case["now"].as_i64().unwrap()).unwrap();
+        let now = now.to_zoned(zone.clone());
+        let found = case["found"].as_array().unwrap();
+        for (phrase, expected) in strings(&vectors["phrases"]).into_iter().zip(found) {
+            let ours = phrase::read(phrase, &now, order).map(|it| it.timestamp().as_millisecond());
+            if ours != expected.as_i64() {
+                wrong.push(format!("{phrase} at {now}, {order:?}: {ours:?}, not {expected}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}

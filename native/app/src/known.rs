@@ -4,6 +4,7 @@ use gpui::ImageSource;
 use voicaw_client::editor::Names;
 use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::server::Place;
+use voicaw_client::suggestions::Mentionable;
 use voicaw_client::theme::Colour;
 
 pub trait Known: Names {
@@ -55,6 +56,10 @@ pub trait Known: Names {
     /// What the emoji somebody added is called now, if it can be used here.
     fn usable_emoji(&self, _id: &str) -> Option<String> {
         None
+    }
+    /// Who and what's offered for "@" and "#".
+    fn mentionable(&self) -> Mentionable {
+        Mentionable::default()
     }
     /// How often they use each emoji.
     fn used(&self) -> Option<&Used> {

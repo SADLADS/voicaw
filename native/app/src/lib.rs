@@ -39,6 +39,7 @@ pub mod session;
 pub mod shell;
 pub mod spaced;
 pub mod spelling;
+pub mod suggestions;
 pub mod title_bar;
 pub mod toast;
 pub mod typing;

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::i18n::Language;
 
+mod phrase;
 #[cfg(test)]
 mod tests;
 
@@ -398,6 +399,14 @@ impl Dates {
         } else {
             Order::Dmy
         }
+    }
+
+    /// When "tomorrow 8pm" is, or anything like it in English, in seconds since 1970. `now`: in milliseconds. None if it
+    /// isn't a time.
+    pub fn read(&self, phrase: &str, now: i64) -> Option<i64> {
+        let now = Timestamp::from_millisecond(now).ok()?.to_zoned(TimeZone::system());
+        let at = phrase::read(phrase, &now, self.order())?;
+        Some(at.timestamp().as_millisecond().div_euclid(1000))
     }
 
     /// A typed date: 2026-09-30 always, else its numbers in the order dates are shown in.

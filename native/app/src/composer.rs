@@ -22,6 +22,7 @@ use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::OpenChat;
 use crate::named::Named;
+use crate::suggestions::Suggestions;
 use crate::ui::{colour, icon, placed, text, with_bold};
 
 /// The others forget that somebody types after 10 seconds, so they're told again before that.
@@ -38,6 +39,7 @@ pub struct Composer {
     /// Of the chat.
     name: SharedString,
     message_box: Entity<MessageBox>,
+    suggestions: Entity<Suggestions>,
     reply_to: Option<Arc<Message>>,
     /// What's to be sent on here.
     onward: Option<Onward>,
@@ -72,6 +74,10 @@ impl Composer {
             let nothing = SharedString::default();
             MessageBox::new(&typed, Some(longest), nothing, around.clone(), window, cx)
         });
+        let suggestions = {
+            let (message_box, around) = (message_box.clone(), around.clone());
+            cx.new(|cx| Suggestions::new(message_box, around, true, cx))
+        };
         cx.subscribe(&message_box, |this, _, event, cx| match event {
             BoxEvent::Changed { edited: true } => this.typed(cx),
             BoxEvent::Changed { edited: false } | BoxEvent::Files(_) => {}
@@ -96,6 +102,7 @@ impl Composer {
             around,
             name,
             message_box,
+            suggestions,
             reply_to: None,
             onward,
             longest,
@@ -424,6 +431,7 @@ impl Render for Composer {
             .children(self.onward(window, cx))
             .children(self.answered(window, cx))
             .children(self.trouble(window, cx))
+            .child(self.suggestions.clone())
             .children(picker)
             .child(
                 div()
@@ -435,6 +443,12 @@ impl Render for Composer {
                             .flex_1()
                             .min_w_0()
                             .self_center()
+                            // Before the box hears it.
+                            .capture_key_down(cx.listener(|this, event, window, cx| {
+                                if this.suggestions.update(cx, |it, cx| it.key(event, window, cx)) {
+                                    cx.stop_propagation();
+                                }
+                            }))
                             .child(self.message_box.clone())
                             .named("message-box"),
                     )

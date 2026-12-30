@@ -36,16 +36,21 @@ async function withToday(draw) {
     // Their sheets are only made for the site: each has its own picture instead.
     const index = { ...buildEmojiIndex(data), sprites: new Map() };
     const h = React.createElement;
+    const drawn = [];
     const html = (shown) => {
       const channels = { channels: { 5: { id: 5, guildId: 1, name: 'general', type: 'text' } } };
       const place = window.document.body.appendChild(window.document.createElement('div'));
-      flushSync(() => createRoot(place).render(h(MemoryRouter, null, h(EmojiContext.Provider, { value: index },
+      drawn.push(createRoot(place));
+      flushSync(() => drawn.at(-1).render(h(MemoryRouter, null, h(EmojiContext.Provider, { value: index },
         h(ChannelMentionContext.Provider, { value: channels }, shown)))));
       return place.innerHTML
         .replaceAll(/src="\/emoji\/([^"]+)"/g, `src="file://${root}/node_modules/@twemoji/svg/$1"`)
         .replaceAll('https://s3/emojis/12', bell);
     };
-    return await draw({ load, h, html });
+    const all = await draw({ load, h, html });
+    // Times that count would go on.
+    flushSync(() => drawn.forEach((root) => root.unmount()));
+    return all;
   } finally {
     await vite.close();
   }
@@ -142,6 +147,25 @@ export function todaysComposer(states) {
       const line = typed ? `<p>${typed}</p>` : '<p data-placeholder="Message ben..."><br></p>';
       return shown.replace(/(id="dm-input"[^>]*>).*?(<\/div>)/s, (_, start, end) => `${start}${line}${end}`).replace(/class="send-button"/, `class="send-button${typed ? ' ready' : ''}"`);
     });
+  });
+}
+
+// What's offered over the composer (EditorSuggestions) for `kind` and `query`. `people`: who can be mentioned.
+export function todaysSuggestions(people, states) {
+  return withToday(async ({ load, h, html }) => {
+    const { default: EditorSuggestions } = await load('/src/components/EditorSuggestions.jsx');
+    const { searchMentions } = await load('/src/utils/mentions.js');
+    const { parseTimePhrase, timestampSuggestions } = await load('/src/utils/timePhrase.js');
+    const { mergeProfiles } = await load('/src/utils/profiles.js');
+    const { buildEmojiIndex } = await load('/src/emoji/emojiIndex.js');
+    const index = buildEmojiIndex(JSON.parse(read('node_modules/@emoji-mart/data/sets/15/twitter.json')));
+    mergeProfiles(people);
+    const items = {
+      emoji: (query) => index.search(query.slice(1), 8),
+      mention: (query) => [...searchMentions({ people }, query, 9), ...(query && 'time'.startsWith(query) ? [{ kind: 'timeShortcut', name: 'time' }] : [])],
+      time: (query) => [...timestampSuggestions(parseTimePhrase(query)), ...(query ? [] : searchMentions({ people }, 'time', 3))],
+    };
+    return states.map(([kind, query]) => html(h(EditorSuggestions, { s3Endpoint: 'https://s3', suggest: { kind, query, items: items[kind](query), activeIndex: 0, pick() {}, setActiveIndex() {} } })));
   });
 }
 

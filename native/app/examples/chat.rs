@@ -29,14 +29,17 @@ use voicaw_client::{
     editor::Names,
     emoji::Used,
     server::{Live, News, Place, Presence, Server},
+    suggestions::{Mentionable, Person},
     theme::{Colour, Theme},
 };
 
-struct Someone(i64, Option<Used>);
+/// Ann, who it is, and ben, by their ids.
+struct Someone(i64, i64, Option<Used>);
 
 impl Names for Someone {
-    fn person(&self, _: &str) -> Option<String> {
-        None
+    fn person(&self, id: &str) -> Option<String> {
+        let who = [(self.0, "ann"), (self.1, "ben")];
+        Some(who.iter().find(|(one, _)| one.to_string() == id)?.1.to_owned())
     }
     fn role(&self, _: &str) -> Option<(String, Option<Colour>)> {
         None
@@ -51,7 +54,17 @@ impl Known for Someone {
         id == self.0.to_string()
     }
     fn used(&self) -> Option<&Used> {
-        self.1.as_ref()
+        self.2.as_ref()
+    }
+    fn mentionable(&self) -> Mentionable {
+        // One of them is called something else.
+        let person = |id, name: &str, username: &str| Person {
+            id,
+            name: name.to_owned(),
+            username: username.to_owned(),
+        };
+        let people = vec![person(self.1, "Timothy", "ben"), person(self.0, "ann", "ann")];
+        Mentionable { people, ..Mentionable::default() }
     }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
@@ -142,7 +155,7 @@ async fn open(given: &[String]) -> (Server, Used, Chat) {
 fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
     let empty = |cx: &App| cx.t("chat.pane.empty");
     let pane = cx.new(|cx| {
-        let around = Rc::new(Someone(chat.me(), Some(used)));
+        let around = Rc::new(Someone(chat.me(), ben(), Some(used)));
         let pane = ChatPane::new(chat, around, "ben".into(), empty, 5000, window, cx);
         cx.subscribe(pane.messages(), told).detach();
         cx.observe(pane.messages(), say).detach();
@@ -152,7 +165,7 @@ fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<Cha
         .subscribe(&pane, cx, |pane, told: &Told, window, cx| {
             let Told::Forward(what) = told else { return };
             let (known, chat) =
-                (Someone(0, None), pane.read(cx).messages().read(cx).chat().clone());
+                (Someone(0, 0, None), pane.read(cx).messages().read(cx).chat().clone());
             let to = move |to: &str, what: Onward, _: &mut Window, _: &mut App| {
                 println!("on to {to}");
                 chat.chats().set_onward(to, Some(what));
@@ -163,12 +176,16 @@ fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<Cha
     pane
 }
 
+fn ben() -> i64 {
+    std::env::args().nth(5).and_then(|id| id.parse().ok()).expect("an id")
+}
+
 fn places() -> Vec<To> {
     let place = |chat: &str, name: &str, username: Option<&str>, guild: Option<&str>, picture| {
         let (username, guild) = (username.map(Into::into), guild.map(|it| it.to_owned().into()));
         To { chat: chat.into(), name: name.to_owned().into(), username, guild, picture }
     };
-    let ben: i64 = std::env::args().nth(5).and_then(|id| id.parse().ok()).expect("an id");
+    let ben = ben();
     vec![
         place("notes", "Notes", None, None, Picture::Notes),
         place(&ben.to_string(), "ben", Some("ben"), None, Picture::Person(ben, None)),

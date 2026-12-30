@@ -257,7 +257,7 @@ only processes you started, by PID.
   - [x] Reactions: pressing one, who it was under the pointer, all of them (`ReactionsDialog`), those used most beside a message
         and in its menu; which emoji there are and how often each is used (`client/src/emoji`).
   - [x] The emoji picker (`EmojiPicker.jsx`), for the box and, by the "+" of reactions and "Add Reaction", for a message.
-  - [ ] Suggestions while typing (`EditorSuggestions`, `useEditorSuggestions.js`, `timePhrase.js`), in the edit box too; a
+  - [x] Suggestions while typing (`EditorSuggestions`, `useEditorSuggestions.js`, `timePhrase.js`), in the edit box too; a
         typed `:name:` becoming its emoji.
   - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
@@ -844,3 +844,10 @@ only processes you started, by PID.
   the kinds at its side are fainter instead until the pointer's on them. While an emoji's picked for a message, its menu is open
   or it's edited, the others do nothing under the pointer, as today. Still to come: guilds' own emoji in it, and `:name:` for
   one that's gone (E3); its GIFs tab with the GIF picker; only one kind of them (`category`, E3). `compare/picking.mjs`.
+- 2026-12-30: D4, suggestions while typing: `voicaw_client::suggestions` (what's offered, and what goes in), `dates/phrase.rs`
+  ("@time tomorrow 8pm"), `app/src/suggestions.rs` (the list, over the composer and in a message that's edited). A page says who
+  and what can be mentioned with `Known::mentionable`, only asked while a mention's typed (D5, E3). `vectors/phrases.mjs` has
+  today's code read 832 phrases at six moments (around the clock's changes too) in three orders: all the same, but no years after 9999. `:name:`
+  becomes its emoji only when it's typed or pasted. Better than today: Ctrl+Z gives the name back, where today's turns it into the
+  emoji again. Names are put in order without case and accents, not by a language's own rules as a browser does; no library for
+  that. Still to come: guilds' own emoji in both (E3). `compare/suggesting.mjs`: within a pixel or two of today's in all six themes.

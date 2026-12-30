@@ -1428,32 +1428,34 @@ Verify: `npx vitest run src/utils/spellcheck.test.js`
 
 ### `utils/timePhrase.js`
 
-**missing** · 204 lines · "@time tomorrow 8pm" in the message box (see Timestamps in docs/messages.md): the words after @time -> the time they mean (a Date on this device), or null when they can't be read.
+**done** · 204 lines · "@time tomorrow 8pm" in the message box (see Timestamps in docs/messages.md): the words after @time -> the time they mean (a Date on this device), or null when they can't be read.
 
 Needs: `utils/dateFormat.js`
+
+Native: `client/src/dates/phrase.rs`, `client/src/suggestions.rs`. `node native/vectors/phrases.mjs`: what today's reads.
 
 Verify: `npx vitest run src/utils/timePhrase.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| parseTimePhrase > reads nothing or "now" as now | missing | unit |
-| parseTimePhrase > reads relative times | missing | unit |
-| parseTimePhrase > keeps a month at the end of a shorter one | missing | unit |
-| parseTimePhrase > reads times of day, tomorrow when already gone | missing | unit |
-| parseTimePhrase > reads days | missing | unit |
-| parseTimePhrase > reads weekdays, looking forward | missing | unit |
-| parseTimePhrase > reads dates | missing | unit |
-| parseTimePhrase > doesn't read what isn't a time | missing | unit |
-| timeShortcutOf > finds "@time" and the words after it | missing | unit |
-| timeShortcutOf > ignores "@timer", "a@time" and an "@time" before a mention | missing | unit |
-| timeShortcutOf > knows "@t" to "@tim" lead there | missing | unit |
-| 31 January + 1 month: the end of February, not March. | missing | line 40 |
-| today/tomorrow/yesterday keep the current time when none is given | missing | line 89 |
-| 25/12/2026, 25.12.26, 12-25-2026 (three numbers, any separator), or 25/12 (only with a slash, so "8.30" stays a time). | missing | line 94 |
-| "tomorrow at 8": a bare hour, only when it's all that's left. | missing | line 135 |
-| Words that only join the others. | missing | line 141 |
-| Only a time, already gone today: tomorrow's. | missing | line 167 |
-| What's before the cursor in the message box, for "@time": '{ phrase, length }' when it ends with "@time" (phrase null: the people called "time..." are suggested too) or "@time… | missing | line 183 |
+| parseTimePhrase > reads nothing or "now" as now | done | unit |
+| parseTimePhrase > reads relative times | done | unit |
+| parseTimePhrase > keeps a month at the end of a shorter one | done | unit |
+| parseTimePhrase > reads times of day, tomorrow when already gone | done | unit |
+| parseTimePhrase > reads days | done | unit |
+| parseTimePhrase > reads weekdays, looking forward | done | unit |
+| parseTimePhrase > reads dates | done | unit |
+| parseTimePhrase > doesn't read what isn't a time | done | unit |
+| timeShortcutOf > finds "@time" and the words after it | done | unit |
+| timeShortcutOf > ignores "@timer", "a@time" and an "@time" before a mention | done | unit |
+| timeShortcutOf > knows "@t" to "@tim" lead there | done | unit |
+| 31 January + 1 month: the end of February, not March. | done | line 40 |
+| today/tomorrow/yesterday keep the current time when none is given | done | line 89 |
+| 25/12/2026, 25.12.26, 12-25-2026 (three numbers, any separator), or 25/12 (only with a slash, so "8.30" stays a time). | done | line 94 |
+| "tomorrow at 8": a bare hour, only when it's all that's left. | done | line 135 |
+| Words that only join the others. | done | line 141 |
+| Only a time, already gone today: tomorrow's. | done | line 167 |
+| What's before the cursor in the message box, for "@time": '{ phrase, length }' when it ends with "@time" (phrase null: the people called "time..." are suggested too) or "@time… | done | line 183 |
 
 ### `utils/plainText.js`
 
@@ -3036,9 +3038,11 @@ Verify: `npx vitest run src/utils/linkPreviews.test.js`
 
 ### `utils/mentions.js`
 
-**missing** · 125 lines · Mentions, written like Discord's in message text: '&lt;@id>' (a person), '&lt;@&id>' (a guild role), '&lt;#id>' (a guild channel: anywhere, DMs too; a link to it, notifying nobody), and '@everyone' / '@here' (in a guild, everyone who can see the channel / those of them online; only with Mention Everyone, else plain text).
+**partial** · 125 lines · Mentions, written like Discord's in message text: '&lt;@id>' (a person), '&lt;@&id>' (a guild role), '&lt;#id>' (a guild channel: anywhere, DMs too; a link to it, notifying nobody), and '@everyone' / '@here' (in a guild, everyone who can see the channel / those of them online; only with Mention Everyone, else plain text).
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/forwardMarkup.js`, `utils/timestamps.js`
+
+Native: `client/src/suggestions.rs` (who and what's offered); the rest is in `client/src/chat` and `client/src/formatted`.
 
 Verify: `npx vitest run src/utils/mentions.test.js`
 
@@ -3047,21 +3051,21 @@ Verify: `npx vitest run src/utils/mentions.test.js`
 | mentions > shows mentions as @name in plain text, unknown people too | missing | unit |
 | mentions > shows role mentions by name too | missing | unit |
 | mentions > shows channel mentions as #name, unknown ones as #unknown-channel | missing | unit |
-| mentions > finds channels by the start of their name first, then anywhere, in the guild's order | missing | unit |
+| mentions > finds channels by the start of their name first, then anywhere, in the guild's order | done | unit |
 | mentions > tells whether a message is for you: by name, @everyone/@here that pinged, or your roles | missing | unit |
-| mentions > finds people by display name or username, showing the display name | missing | unit |
-| mentions > suggests people, then roles, then @everyone and @here | missing | unit |
+| mentions > finds people by display name or username, showing the display name | done | unit |
+| mentions > suggests people, then roles, then @everyone and @here | done | unit |
 | mentions > tells whether a message mentions someone | missing | unit |
-| mentions > finds people by the start of their name first, then anywhere in it | missing | unit |
+| mentions > finds people by the start of their name first, then anywhere in it | done | unit |
 | rehypeMentions > marks mentions in message text, keeping the text around them | missing | unit |
 | rehypeMentions > marks role mentions and @everyone/@here (not in words or addresses) | missing | unit |
 | rehypeMentions > marks channel mentions | missing | unit |
 | rehypeMentions > leaves code and look-alikes alone | missing | unit |
 | Someone who isn't in the chat (any more), a role that's gone, a channel you can't see (or that's gone). | missing | line 23 |
 | A forward's mentions were the original's: they never ping (utils/forwardMarkup.js). | missing | line 63 |
-| People ([{ id, username }]) matching what's been typed after "@" in their display name or username, best first: starting with it, then containing it; alphabetical (by the name… | missing | line 77 |
-| Keep room for the roles and @everyone/@here when there are many people. | missing | line 108 |
-| Channels ([{ id, name, type }], in the guild's order) matching what's been typed after "#", best first: names starting with it, then containing it; the guild's order within each. | missing | line 113 |
+| People ([{ id, username }]) matching what's been typed after "@" in their display name or username, best first: starting with it, then containing it; alphabetical (by the name… | done | line 77 |
+| Keep room for the roles and @everyone/@here when there are many people. | done | line 108 |
+| Channels ([{ id, name, type }], in the guild's order) matching what's been typed after "#", best first: names starting with it, then containing it; the guild's order within each. | done | line 113 |
 
 ### `utils/remarkDiscord.js`
 
@@ -3971,18 +3975,20 @@ Native: `client/src/spelling.rs` `Misspelled`, checked against today's box by `n
 
 ### `emoji/emojiAutocomplete.js`
 
-**missing** · 65 lines · The ":shortcode" autocomplete of the message editors (the message box and editing a message in place), like Discord's.
+**partial** · 65 lines · The ":shortcode" autocomplete of the message editors (the message box and editing a message in place), like Discord's.
 
 Needs: `emoji/customEmoji.js`, `emoji/emojiUsage.js`
+
+Native: `client/src/suggestions.rs`, `MessageBox::name_to_emoji`, without guilds' own emoji. `node native/compare/suggesting.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ":smi" right after a space/bracket or at the start (so not "12:30" or "https://"). | missing | line 7 |
-| The ":smi" being typed before the cursor, or null. | missing | line 17 |
-| Typing the closing colon of a known :shortcode: turns it into the emoji (like Discord): a standard one, else a custom emoji of that name. | missing | line 38 |
-| After this edit has finished (and not in the middle of a keyboard's composition). | missing | line 58 |
+| ":smi" right after a space/bracket or at the start (so not "12:30" or "https://"). | partial | line 7 |
+| The ":smi" being typed before the cursor, or null. | partial | line 17 |
+| Typing the closing colon of a known :shortcode: turns it into the emoji (like Discord): a standard one, else a custom emoji of that name. | partial | line 38 |
+| After this edit has finished (and not in the middle of a keyboard's composition). | partial | line 58 |
 
 ### `emoji/quickReactions.js`
 
@@ -4924,19 +4930,21 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`; on sc
 
 ### `components/EmojiSuggestions.jsx`
 
-**missing** · 48 lines · The ":shortcode" autocomplete list shown above the composer (like Discord's).
+**partial** · 48 lines · The ":shortcode" autocomplete list shown above the composer (like Discord's).
 
 Needs: `i18n/index.js`, `emoji/customEmoji.js`, `emoji/emojiIndex.js`, `emoji/emojiUsage.js`
+
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| mousedown, mouseenter | div `.emoji-suggestion` | 18 | missing | by hand |
+| mousedown, mouseenter | div `.emoji-suggestion` | 18 | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| mousedown (not click) so the textarea keeps focus. | missing | line 23 |
+| mousedown (not click) so the textarea keeps focus. | partial | line 23 |
 
 ### `components/CodeBlock.jsx`
 
@@ -7051,59 +7059,65 @@ Native: `app/src/message_box/`, checked against today's box by `native/compare/b
 | After ProseMirror has read the composition's last change. | missing | line 251 |
 | Mid-composition (IME, some phone keyboards): the text isn't final yet. | done | line 311 |
 | Replaces the 'count' characters before the cursor (a ":blob" or ":blob:" being completed) with a custom emoji ({ id, name, url }) and a space. | missing | line 340 |
-| Replaces the 'count' characters before the cursor (an "@na" being completed) with a mention ({ id, name }) and a space. | missing | line 350 |
-| Replaces the 'count' characters before the cursor (an "@time tomorrow 8pm") with a timestamp ({ unix, style }) and a space. | missing | line 385 |
-| Replaces the 'count' characters before the cursor (e.g. a ":smi" being completed). | missing | line 395 |
+| Replaces the 'count' characters before the cursor (an "@na" being completed) with a mention ({ id, name }) and a space. | partial | line 350 |
+| Replaces the 'count' characters before the cursor (an "@time tomorrow 8pm") with a timestamp ({ unix, style }) and a space. | partial | line 385 |
+| Replaces the 'count' characters before the cursor (e.g. a ":smi" being completed). | partial | line 395 |
 
 ### `components/MentionSuggestions.jsx`
 
-**missing** · 94 lines · One "@time" format: the time as it will read (a relative one counting), and the format's name.
+**partial** · 94 lines · One "@time" format: the time as it will read (a relative one counting), and the format's name.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/guild/ChannelIcon.jsx`, `utils/timestamps.js`
+
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
 
 Verify: `node e2e/timeshortcut.mjs`, `node e2e/channel-mentions.mjs`, `node e2e/colours.mjs`, `node e2e/emojicopy.mjs` (and 4 more scripts that touch it); no test of its own; through `src/components/Composer.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| mousedown, mouseenter | div `.emoji-suggestion` | 50 | missing | timeshortcut.mjs |
+| mousedown, mouseenter | div `.emoji-suggestion` | 50 | partial | timeshortcut.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The "@name" autocomplete list shown above the composer, like EmojiSuggestions (and styled the same): 'items' from searchMentions (utils/mentions): people, roles (in their colour),… | missing | line 23 |
-| mousedown (not click) so the message box keeps focus. | missing | line 54 |
+| The "@name" autocomplete list shown above the composer, like EmojiSuggestions (and styled the same): 'items' from searchMentions (utils/mentions): people, roles (in their colour),… | partial | line 23 |
+| mousedown (not click) so the message box keeps focus. | partial | line 54 |
 
 ### `components/EditorSuggestions.jsx`
 
-**missing** · 19 lines · The list for what's being typed in a message editor: 'suggest' from useEditorSuggestions.
+**partial** · 19 lines · The list for what's being typed in a message editor: 'suggest' from useEditorSuggestions.
 
 Needs: `components/EmojiSuggestions.jsx`, `components/MentionSuggestions.jsx`
+
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
 ### `hooks/useEditorSuggestions.js`
 
-**missing** · 124 lines · "@", "@na": a mention being typed (not "a@b").
+**partial** · 124 lines · "@", "@na": a mention being typed (not "a@b").
 
 Needs: `emoji/emojiContext.js`, `emoji/customEmojiContext.js`, `emoji/emojiAutocomplete.js`, `utils/mentions.js`, `utils/timePhrase.js`
+
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| key | `ArrowDown` |  | missing | by hand |
-| key | `ArrowUp` |  | missing | by hand |
-| key | `Enter` |  | missing | by hand |
-| key | `Tab` |  | missing | by hand |
-| key | `Escape` |  | missing | by hand |
+| key | `ArrowDown` |  | partial | by hand |
+| key | `ArrowUp` |  | partial | by hand |
+| key | `Enter` |  | partial | by hand |
+| key | `Tab` |  | partial | by hand |
+| key | `Escape` |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| "#", "#gen": a channel being typed (not "a#b"). | missing | line 17 |
-| The suggestions of a message editor (EditorSuggestions draws them), for the message box (Composer, which adds bot commands) and editing a message in place (InlineMessageEdit):… | missing | line 20 |
-| Only one kind can match what's before the cursor. | missing | line 39 |
-| "@time": a timestamp (now, or the time the words after it say), and for "@time" alone the people whose names start with it after the formats (someone called "time" stays… | missing | line 53 |
-| Read again, so "now" and "in 2 hours" are from the moment it's picked. | missing | line 77 |
-| True when the key moved through, picked or closed the suggestions. | missing | line 104 |
+| "#", "#gen": a channel being typed (not "a#b"). | partial | line 17 |
+| The suggestions of a message editor (EditorSuggestions draws them), for the message box (Composer, which adds bot commands) and editing a message in place (InlineMessageEdit):… | partial | line 20 |
+| Only one kind can match what's before the cursor. | partial | line 39 |
+| "@time": a timestamp (now, or the time the words after it say), and for "@time" alone the people whose names start with it after the formats (someone called "time" stays… | partial | line 53 |
+| Read again, so "now" and "in 2 hours" are from the moment it's picked. | partial | line 77 |
+| True when the key moved through, picked or closed the suggestions. | partial | line 104 |
 
 ### `components/InlineMessageEdit.jsx`
 
@@ -7111,7 +7125,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 Needs: `i18n/index.js`, `editor/MessageEditor.jsx`, `components/EditorSuggestions.jsx`, `hooks/useEditorSuggestions.js`
 
-Native: `app/src/messages/edit.rs`, without suggestions. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `app/src/messages/edit.rs`. `node native/compare/acting.mjs`, `node native/compare/suggesting.mjs`. Not on a page yet.
 
 Verify: `node e2e/edithistory.mjs`, `node e2e/mentions.mjs`; no test of its own; through `src/components/MessageList.test.jsx`
 
@@ -7644,7 +7658,7 @@ Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `
 
 Verify: `npx vitest run src/components/Composer.test.jsx src/components/TimeShortcut.test.jsx`; `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`, `node e2e/mobileedit.mjs`, `node e2e/polls.mjs` (and 40 more scripts that touch it)
 
-Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/compare/writing.mjs`. Not on a page yet.
+Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/compare/writing.mjs`, `node native/compare/suggesting.mjs`. Not on a page yet.
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
@@ -7661,10 +7675,10 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | click | button “Timestamps” | 649 | missing | unit |
 | mousedown, click | button “Show keyboard / Emoji” | 686 | missing | unit |
 | mousedown | button “Save / Send” | 700 | partial | unit |
-| key | `ArrowDown` |  | missing | unit |
-| key | `ArrowUp` |  | missing | by hand |
-| key | `Enter` |  | missing | unit |
-| key | `Tab` |  | missing | unit |
+| key | `ArrowDown` |  | partial | unit |
+| key | `ArrowUp` |  | partial | by hand |
+| key | `Enter` |  | partial | unit |
+| key | `Tab` |  | partial | unit |
 | key | `Escape` |  | partial | unit |
 | listens | `pointerdown` on document |  | missing | by hand |
 | listens | `keydown` on window |  | missing | by hand |
@@ -7682,12 +7696,12 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | forwarding > shows the message waiting to be forwarded here, and sends it alone | partial | unit |
 | forwarding > sends the forward first, then what was typed | partial | unit |
 | forwarding > × takes it back; another chat has none | partial | unit |
-| @time > offers "@time" after the people for "@ti", and picking it lists the formats | missing | unit |
-| @time > works where there are no people to mention (notes) | missing | unit |
-| @time > puts the time the words say in, in the format picked | missing | unit |
-| @time > is now for "@time" alone, with someone called "time" after the formats | missing | unit |
-| @time > shows a hint for words that aren't a time, and lets Enter through | missing | unit |
-| @time > isn't "@timer" or an email address | missing | unit |
+| @time > offers "@time" after the people for "@ti", and picking it lists the formats | partial | unit |
+| @time > works where there are no people to mention (notes) | partial | unit |
+| @time > puts the time the words say in, in the format picked | partial | unit |
+| @time > is now for "@time" alone, with someone called "time" after the formats | partial | unit |
+| @time > shows a hint for words that aren't a time, and lets Enter through | partial | unit |
+| @time > isn't "@timer" or an email address | partial | unit |
 | The message box under a conversation (MessageEditor: 'inputRef' is its handle), writing to 'chatName' (a person, or "#channel"; null while the chat can't be sent to yet), with… | missing | line 43 |
 | Bot commands (guild channels only), and the one being filled in (command mode). | missing | line 132 |
 | The conversation an edit ('editing') started in, while there is one. | missing | line 136 |

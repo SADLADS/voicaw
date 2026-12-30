@@ -18,7 +18,9 @@ use voicaw_client::{
         to_utf16,
         words::word_at,
     },
+    emoji::Used,
     spelling::Misspelled,
+    suggestions::named_emoji,
     theme::{Colour, Theme},
 };
 
@@ -706,7 +708,24 @@ impl MessageBox {
             cx.emit(BoxEvent::Files(item.clone()));
         } else if let Some(text) = item.text() {
             self.editor.paste(&text, &self.around.clean_links(&text), &*self.around);
+            self.name_to_emoji();
             self.changed(true, window, cx);
+        }
+    }
+
+    /// `:smile:` that was just written becomes the emoji. Undoing it gives its name back.
+    fn name_to_emoji(&mut self) {
+        if self.field.is_some() || !self.editor.selection().is_empty() {
+            return;
+        }
+        let Some((long, emoji)) = named_emoji(self.editor.before_cursor()) else { return };
+        let used = self.around.used();
+        let written = Content::plain(emoji.in_tone(used.map_or(0, Used::tone)));
+        self.editor.end_step();
+        self.editor.complete(long, &written);
+        self.editor.end_step();
+        if let Some(used) = used {
+            used.used(emoji.id);
         }
     }
 
@@ -990,6 +1009,7 @@ impl EntityInputHandler for MessageBox {
     ) {
         let range = range.map(|range| self.places(&range));
         self.editor.commit(range, text);
+        self.name_to_emoji();
         self.changed(true, window, cx);
     }
 

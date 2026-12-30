@@ -291,15 +291,8 @@ impl Editor {
     }
 
     /// Replaces the last `length` bytes before the cursor (an "@na" being completed), at most to
-    /// the start of its line, with `object` and a space.
-    pub fn complete(&mut self, length: usize, object: Object) {
-        let mut content = Content::from(object);
-        content.push(&Content::plain(" "));
-        self.complete_text(length, &content);
-    }
-
-    /// The same with any content (an emoji for ":smi").
-    pub fn complete_text(&mut self, length: usize, content: &Content) {
+    /// the start of its line.
+    pub fn complete(&mut self, length: usize, content: &Content) {
         let end = self.selection.range().start;
         let start = end - length.min(self.before_cursor().len());
         self.replace(start..end, content);
