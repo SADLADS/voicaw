@@ -424,3 +424,23 @@ fn says_what_somebody_is_doing_in_a_line() {
     let without = json!({ "name": "Feishin", "type": 2, "statusShows": "details" });
     assert_eq!(line(without), "Listening to bFeishin");
 }
+
+#[test]
+fn friends_are_listed_by_who_they_are() {
+    let mut directory = directory();
+    let lists = json!({
+        "friends": [{ "id": 4 }, { "id": 3 }, { "id": 2 }], "incoming": [{ "id": 5, "created_at": 9 }],
+        "outgoing": [{ "id": 9, "created_at": 8 }], "admin": true,
+    });
+    directory.take(List::Friends, &lists, Kept(false));
+    let (friend, incoming) = (Some(Relation::Friend), Some(Relation::Incoming));
+    // 4 isn't here. By name, whatever the case: ben, Cat, dan.
+    assert_eq!(directory.among(Among::Online), [(2, friend), (3, friend)]);
+    assert_eq!(directory.among(Among::All), [(2, friend), (3, friend), (4, friend)]);
+    let pending = [(5, incoming), (9, Some(Relation::Outgoing))];
+    assert_eq!(directory.among(Among::Pending), pending);
+    let everyone = [(2, friend), (3, friend), (4, friend), (5, incoming)];
+    assert_eq!(directory.among(Among::Everyone), everyone);
+    assert!(directory.is_called(3, "ca") && !directory.is_called(3, "ben"));
+    assert!(!directory.is_called(77, ""));
+}

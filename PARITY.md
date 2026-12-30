@@ -37,7 +37,7 @@ app are listed only where the page uses them: also read `electron/` and
 | `/dm` | The DM list; on a computer the newest conversation, else Friends | `components/Dm.jsx` | missing | `node e2e/friends.mjs`, `node e2e/panes.mjs` |
 | `/dm/:id` | A DM with a person | `components/Dm.jsx` | partial | `node e2e/smoke.mjs`, `Dm.test.jsx` |
 | `/dm/notes` | Your notes | `components/Notes.jsx` | partial | `node e2e/notes.mjs` |
-| `/dm/friends` | Friends | `components/Friends.jsx` | missing | `node e2e/friends.mjs` |
+| `/dm/friends` | Friends | `components/Friends.jsx` | done | `node e2e/friends.mjs` |
 | `/dm/g/:groupId` | A group DM | `components/group/GroupDm.jsx` | missing | `node e2e/groups.mjs` |
 | `/dm/b/:dmId` | A conversation with a bot | `components/BotDm.jsx` | missing | `node e2e/botdms.mjs` |
 | `/guild/:guildId/:channelId?` | A guild, by its channel's kind: text, voice, list, documents. No channel: the one last open there | `components/guild/GuildView.jsx` | missing | `node e2e/guildswipe.mjs`, `GuildView.test.jsx` |
@@ -314,10 +314,10 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/blocks/:userId` | `unblockUser` | `utils/blocks.js`:33 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
 | `PUT` | `/blocks/webhooks/:webhookId` | `blockWebhook` | `utils/blocks.js`:37 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/blocks/webhooks/:webhookId` | `unblockWebhook` | `utils/blocks.js`:41 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
-| `GET` | `/friends` | `loadFriends` | `utils/friends.js`:29 | missing | `components/Friends.test.jsx`, server `friendPushes.test.js` |
-| `PUT` | `/friends/:userId` | `addFriend` | `utils/friends.js`:41 | missing | `components/Friends.test.jsx`, server `friendPushes.test.js` |
-| `POST` | `/friends` | `addFriendByName` | `utils/friends.js`:42 | missing | `components/Friends.test.jsx`, server `friendPushes.test.js` |
-| `DELETE` | `/friends/:userId` | `removeFriend` | `utils/friends.js`:44 | missing | `components/Friends.test.jsx`, server `friendPushes.test.js` |
+| `GET` | `/friends` | `loadFriends` | `utils/friends.js`:29 | done | `components/Friends.test.jsx`, server `friendPushes.test.js` |
+| `PUT` | `/friends/:userId` | `addFriend` | `utils/friends.js`:41 | done | `components/Friends.test.jsx`, server `friendPushes.test.js` |
+| `POST` | `/friends` | `addFriendByName` | `utils/friends.js`:42 | done | `components/Friends.test.jsx`, server `friendPushes.test.js` |
+| `DELETE` | `/friends/:userId` | `removeFriend` | `utils/friends.js`:44 | done | `components/Friends.test.jsx`, server `friendPushes.test.js` |
 | `GET` | `/admin/users` | `loadAdminUsers` | `utils/adminUsers.js`:19 | missing | server `reports.test.js` |
 | `POST` | `/admin/admins` | `makeAdmin` | `utils/adminUsers.js`:29 | missing | server `gifs.test.js` |
 | `DELETE` | `/admin/admins/:userId` | `removeAdmin` | `utils/adminUsers.js`:30 | missing | `components/AdminSettings.test.jsx`, server `adminAlerts.test.js` |
@@ -461,7 +461,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `dm_read` | received | `utils/ws-client.js` | missing | `components/Layout.test.jsx`, server `notificationClear.test.js` |
 | `edit_dm` | received | `utils/ws-client.js` | missing | `utils/ws-client.test.js`, server `notes.test.js` |
 | `emoji_usage` | received | `utils/ws-client.js` | missing | server `emojiUsage.test.js` |
-| `friends` | received | `utils/ws-client.js` | missing | server `friends.test.js` |
+| `friends` | received | `utils/ws-client.js` | done | server `friends.test.js` |
 | `message_sound` | received | `utils/ws-client.js` | missing | server `desktopNotifications.test.js` |
 | `new_dm` | received | `utils/ws-client.js` | missing | `utils/ws-client.test.js`, server `calls.test.js` |
 | `notification` | received | `utils/ws-client.js` | missing | server `desktopNotifications.test.js` |
@@ -4581,18 +4581,20 @@ Verify: no test of its own; through `src/components/DmMenu.test.jsx`, `src/compo
 
 ### `utils/personMenu.js`
 
-**missing** · 118 lines · One menu for a person, wherever they're shown (a guild's member list, a message's picture or name, a mention...): right-clicked on a computer (PageMenus), held on a phone (a sheet, opened with openPersonMenu).
+**partial** · 118 lines · One menu for a person, wherever they're shown (a guild's member list, a message's picture or name, a mention...): right-clicked on a computer (PageMenus), held on a phone (a sheet, opened with openPersonMenu).
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/copyId.js`, `utils/permissions.js`, `utils/blocks.js`, `utils/safetyDialogs.js`, `utils/friends.js`, `utils/adminUsers.js`
+
+Native: `app/src/person_menu.rs`, on the Friends page. `node native/compare/friends.mjs`. On people in messages with their profile cards, guilds' items with E3, admins' with E5.
 
 Verify: `npx vitest run src/utils/personMenu.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Remove Friend” |  | missing | unit |
-| menu item | “Cancel Friend Request” |  | missing | unit |
-| menu item | “Accept Friend Request” |  | missing | unit |
-| menu item | “Add Friend” |  | missing | unit |
+| menu item | “Remove Friend” |  | done | unit |
+| menu item | “Cancel Friend Request” |  | done | unit |
+| menu item | “Accept Friend Request” |  | done | unit |
+| menu item | “Add Friend” |  | done | unit |
 | menu item | “Make Owner” |  | missing | unit |
 | menu item | “Kick” |  | missing | unit |
 | menu item | “Ban” |  | missing | unit |
@@ -4600,16 +4602,16 @@ Verify: `npx vitest run src/utils/personMenu.test.js`
 | menu item | “Remove Admin” |  | missing | unit |
 | menu item | “Make Admin” |  | missing | unit |
 | menu item | “Suspend Account” |  | missing | unit |
-| menu item | “Message” |  | missing | unit |
+| menu item | “Message” |  | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| personMenuItems > outside a guild: Message, Add Friend, Block, Report, Copy User ID | missing | unit |
-| personMenuItems > only Copy User ID on yourself | missing | unit |
+| personMenuItems > outside a guild: Message, Add Friend, Block, Report, Copy User ID | done | unit |
+| personMenuItems > only Copy User ID on yourself | done | unit |
 | personMenuItems > in a guild, Kick and Ban over people you outrank, with the permissions; Make Owner for the owner | missing | unit |
-| personMenuItems > asks before kicking, banning, making owner or unfriending (SafetyDialogs) | missing | unit |
-| personMenuItems > the friend item follows the friendship; none for bots or blocked people | missing | unit |
-| personMenuItems > Message opens the conversation (Layout says how) | missing | unit |
+| personMenuItems > asks before kicking, banning, making owner or unfriending (SafetyDialogs) | partial | unit |
+| personMenuItems > the friend item follows the friendship; none for bots or blocked people | done | unit |
+| personMenuItems > Message opens the conversation (Layout says how) | done | unit |
 | personMenuItems > global admins: Make Admin and Suspend Account, Remove Admin on an admin, Lift Suspension on someone suspended | missing | unit |
 | personMenuItems > none of that for anyone who isn't an admin | missing | unit |
 | Opening the menu from code, as a sheet (a long press on a phone); PageMenus draws it. | missing | line 33 |
@@ -9827,29 +9829,31 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 
 ### `components/Friends.jsx`
 
-**missing** · 268 lines · The Friends page (/dm/friends, utils/friends.js), as Discord's: your friends who are online, all of them, requests waiting either way (Accept / Decline, or Cancel), and a box to send a request by username.
+**done** · 268 lines · The Friends page (/dm/friends, utils/friends.js), as Discord's: your friends who are online, all of them, requests waiting either way (Accept / Decline, or Cancel), and a box to send a request by username.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/guild/ConfirmDialog.jsx`, `hooks/useLongPress.js`, `utils/friends.js`, `utils/personMenu.js`, `hooks/usePresence.js` and 5 more
+
+Native: `app/src/friends.rs`, `client/src/directory/friends.rs`. `node native/compare/friends.mjs`.
 
 Verify: `npx vitest run src/components/Friends.test.jsx`; `node e2e/friends.mjs`, `node e2e/adminmenu.mjs`, `node e2e/richpresence.mjs`, `node e2e/botdms.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.friends-action` | 80 | missing | by hand |
-| click | button `.friends-tab` | 132 | missing | friends.mjs |
-| click | button “Add friend” | 144 | missing | unit |
-| change | search “Search” | 161 | missing | by hand |
-| click, keydown | div `.friends-row` | 179 | missing | friends.mjs |
-| submit | form `.friends-add` | 247 | missing | friends.mjs |
-| change | input “Username” | 251 | missing | unit |
-| key | `Enter` |  | missing | by hand |
+| click | button `.friends-action` | 80 | done | by hand |
+| click | button `.friends-tab` | 132 | done | friends.mjs |
+| click | button “Add friend” | 144 | done | unit |
+| change | search “Search” | 161 | done | by hand |
+| click, keydown | div `.friends-row` | 179 | done | friends.mjs |
+| submit | form `.friends-add` | 247 | done | friends.mjs |
+| change | input “Username” | 251 | done | unit |
+| key | `Enter` |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Friends > shows online friends, then all of them; a row opens the DM | missing | unit |
-| Friends > opens on Pending when someone asked, and accepts or declines | missing | unit |
-| Friends > sends a request by username and says what happened | missing | unit |
-| Friends > lists everyone for admins only | missing | unit |
+| Friends > shows online friends, then all of them; a row opens the DM | done | unit |
+| Friends > opens on Pending when someone asked, and accepts or declines | done | unit |
+| Friends > sends a request by username and says what happened | done | unit |
+| Friends > lists everyone for admins only | done | unit |
 
 ### `components/Notes.jsx`
 

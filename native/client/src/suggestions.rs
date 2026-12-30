@@ -115,7 +115,7 @@ fn rank(name: &str, wanted: &str) -> Option<u8> {
 }
 
 /// Without case and accents, so that "Émile" is beside "Emma".
-fn alphabetical(name: &str) -> String {
+pub(crate) fn alphabetical(name: &str) -> String {
     pattern!(MARKS, r"\p{M}");
     let name = DecomposingNormalizerBorrowed::new_nfd().normalize(name);
     MARKS.replace_all(&name, "").to_lowercase()

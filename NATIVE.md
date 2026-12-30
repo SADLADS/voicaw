@@ -322,7 +322,8 @@ only processes you started, by PID.
   - [x] A conversation's menu (`DmMenu.jsx`): read, pin, mute, block, report, copying the id; a direct message can be reported too.
         The rail's unread chats. Its call comes with E2, what admins can do to somebody (`adminItems`) with E5, reporting in
         groups with those (`Reported`).
-  - [ ] Friends: the four lists, asking, answering, taking away.
+  - [x] Friends (`Friends.jsx`): the four lists, asking, answering, taking away; the menu of somebody (`personMenu.js`), so far
+        only there. On people in messages it comes with their cards (E5), as do admins' items; guilds' with E3.
   - [ ] Groups: their page, making one, who's in it, its name and picture, leaving.
   - [ ] Pinned messages, and searching a chat.
   - [ ] Bots' chats. Safety numbers. Where the app starts, and a chat that's gone.
@@ -370,6 +371,8 @@ only processes you started, by PID.
 - Found in today's app: with "Show pictures and videos from links straight away" off, a card's small picture waits behind a
   button that's meant to be 80 px square, but is 43 px wide (`.embed .embed-thumbnail` wins over `.link-media-show` in `dms.css`).
   The native app looks the same until then. Fix both?
+- Found in today's app: on the Friends page, Enter on one of a row's buttons (Accept, Remove friend...) also opens the chat, as the
+  row hears the key too (`Friends.jsx`, `onKeyDown` of `.friends-row`). The native app only does what the button says. Fix today's?
 
 - Found in today's app: under a group in the list of conversations, "4 members" is written straight in English
   (`DmSidebar.jsx`), whatever the language. The native app has it translated. Fix it in today's too?
@@ -1034,3 +1037,8 @@ only processes you started, by PID.
 - 2026-12-30: D4, YouTube on Windows: the third run (`9ff060c5`) draws the page without a window. It then failed on something else:
   the page wasn't told where it's opened from. A guess: browsers leave out a `Referer` with https for a page with http, as the test's
   is and YouTube's isn't. The test says http now; GitHub is to try it.
+- 2026-12-30: D5, the Friends page (`friends.rs`; the lists are `Directory::among`) and somebody's menu (`person_menu.rs`).
+  `node native/compare/friends.mjs <folder> all`: beside today's in the six themes, then asking, answering, taking back and removing in
+  the list and in the menu, by keyboard, and without the server. Fixed on the way: icons wider than high were too small in every
+  menu; `icon::wide` now knows how wide each is. That script has seven people on seven pages: two such at once filled the
+  chats' 8 GB, so it runs alone. Names are sorted without accents and case, not by each language's own rules.

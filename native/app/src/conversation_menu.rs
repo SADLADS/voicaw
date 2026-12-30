@@ -1,6 +1,6 @@
 //! What can be done with a conversation, by a right click on it in the list (`DmMenu.jsx`).
 
-use gpui::{App, ClipboardItem, Entity, Pixels, Point, SharedString, Window};
+use gpui::{App, Entity, Pixels, Point, SharedString, Window};
 use voicaw_client::dates::Moment;
 use voicaw_client::directory::{Change, Conversation, change_setting, mark_read};
 use voicaw_client::pages::Route;
@@ -10,6 +10,7 @@ use crate::clock::now;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item, Picked};
+use crate::person_menu::copy_id;
 use crate::safety;
 
 const MINUTE: u32 = 60;
@@ -99,11 +100,7 @@ pub fn show_menu(
             all.extend(safety.map(Entry::from));
             all.push(Entry::Line);
         }
-        let copy = Item::new(cx.t("common.copyId.user")).icon(icon::ID_CARD);
-        let copy = copy.on_pick(move |_, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(person.to_string()));
-        });
-        all.push(copy.into());
+        all.push(copy_id(person, cx).into());
     }
     drop(directory);
     menu::open(name, menu::at(at), all, window, cx);

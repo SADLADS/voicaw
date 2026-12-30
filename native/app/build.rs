@@ -122,7 +122,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         writeln!(names, "    pub const {constant}: &str = \"icons/{name}.svg\";")?;
         writeln!(files, "    ({name:?}, {svg:?}),")?;
     }
-    names.push_str("}\n");
+    // They're drawn as squares, as wide as the wider side is.
+    names.push_str(
+        "    /// How much wider than high one is, to be drawn as high as letters. 1 if it isn't.\n    \
+         pub fn wide(path: &str) -> f32 {\n        match path {\n",
+    );
+    for (name, (width, height, _)) in icons.iter().filter(|(_, (width, height, _))| width > height)
+    {
+        writeln!(names, "            \"icons/{name}.svg\" => {width}. / {height}.,")?;
+    }
+    names.push_str("            _ => 1.,\n        }\n    }\n}\n");
     files.push_str("];\n");
     fs::write(Path::new(&env::var("OUT_DIR")?).join("icons.rs"), names + &files)?;
     Ok(())

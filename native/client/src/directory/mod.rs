@@ -5,6 +5,7 @@
 //! It only knows what it's told: the server's lists ([`Directory::take`]) and the news ([`Directory::hear`]), which says what has
 //! to be asked again.
 
+mod friends;
 mod profile;
 mod requests;
 #[cfg(test)]
@@ -17,6 +18,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+pub use friends::{Among, Friends, Relation, Request};
 pub use profile::{Activity, Profile, Status};
 pub use requests::{
     Asked, Change, add_friend, add_friend_by_name, change_setting, mark_read, remove_friend,
@@ -67,59 +69,6 @@ pub enum After {
     OpenGroup(String),
     /// We aren't in it any more, or it was deleted.
     Gone(Route),
-}
-
-/// Somebody who asked to be friends, or was asked, and when.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-pub struct Request {
-    pub id: i64,
-    pub created_at: i64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Friends {
-    /// The newest first.
-    pub friends: Vec<i64>,
-    pub incoming: Vec<Request>,
-    pub outgoing: Vec<Request>,
-    /// They may see everybody there is.
-    pub is_admin: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Relation {
-    Friend,
-    /// They asked us.
-    Incoming,
-    /// We asked them.
-    Outgoing,
-}
-
-impl Friends {
-    fn read(from: &Value) -> Self {
-        #[derive(Deserialize)]
-        struct Friend {
-            id: i64,
-        }
-        let friends = each::<Friend>(&from["friends"]);
-        Self {
-            friends: friends.into_iter().map(|friend| friend.id).collect(),
-            incoming: each(&from["incoming"]),
-            outgoing: each(&from["outgoing"]),
-            is_admin: from["admin"].as_bool().unwrap_or(false),
-        }
-    }
-
-    pub fn relation(&self, person: i64) -> Option<Relation> {
-        let has = |requests: &[Request]| requests.iter().any(|request| request.id == person);
-        if self.friends.contains(&person) {
-            Some(Relation::Friend)
-        } else if has(&self.incoming) {
-            Some(Relation::Incoming)
-        } else {
-            has(&self.outgoing).then_some(Relation::Outgoing)
-        }
-    }
 }
 
 /// A webhook whose messages are blocked.

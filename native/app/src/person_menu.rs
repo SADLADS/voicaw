@@ -1,0 +1,96 @@
+//! What can be done with somebody, by a right click on them (`personMenu.js`), and being friends with them.
+
+use gpui::{App, ClipboardItem, Entity, Pixels, Point, SharedString, Window};
+use voicaw_client::directory::{Kept, List, Relation, add_friend, remove_friend};
+use voicaw_client::pages::Route;
+
+use crate::assets::icon;
+use crate::dialog::{Question, ask};
+use crate::home::Home;
+use crate::look::Looks;
+use crate::menu::{self, Entry, Item, Picked};
+use crate::pages::go;
+use crate::safety;
+
+/// Asks them to be friends, or says yes to them.
+pub fn befriend(person: i64, cx: &mut App) -> Picked {
+    Home::change_there(
+        async move |server| add_friend(&server, person).await,
+        |directory, (_, lists)| directory.take(List::Friends, &lists, Kept(false)),
+        cx,
+    )
+}
+
+/// Or says no to them, or takes back that they were asked.
+pub fn unfriend(person: i64, cx: &mut App) -> Picked {
+    Home::change_there(
+        async move |server| remove_friend(&server, person).await,
+        |directory, lists| directory.take(List::Friends, &lists, Kept(false)),
+        cx,
+    )
+}
+
+pub fn ask_to_unfriend(person: i64, name: &str, window: &mut Window, cx: &mut App) {
+    let question = Question::new(
+        cx.t_with("friends.removeConfirmTitle", &[("name", &name)]),
+        cx.t("friends.removeConfirm"),
+        cx.t("friends.remove"),
+    );
+    ask(question, move |_, cx| unfriend(person, cx), window, cx);
+}
+
+fn friend_item(person: i64, name: &SharedString, is: Option<Relation>, cx: &App) -> Item {
+    let item = |key, path| Item::new(cx.t(key)).icon(path);
+    match is {
+        Some(Relation::Friend) => {
+            let name = name.clone();
+            item("app.personMenu.removeFriend", icon::USER_MINUS)
+                .on_pick(move |window, cx| ask_to_unfriend(person, &name, window, cx))
+        }
+        Some(Relation::Outgoing) => item("app.personMenu.cancelRequest", icon::USER_XMARK)
+            .on_pick_waiting(move |_, _, cx| unfriend(person, cx)),
+        Some(Relation::Incoming) => item("app.personMenu.acceptRequest", icon::CHECK)
+            .on_pick_waiting(move |_, _, cx| befriend(person, cx)),
+        None => item("app.personMenu.addFriend", icon::USER_PLUS)
+            .on_pick_waiting(move |_, _, cx| befriend(person, cx)),
+    }
+}
+
+/// `at`: where the pointer is.
+pub fn show_menu(
+    home: &Entity<Home>,
+    person: i64,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let directory = home.read(cx).directory();
+    let name: SharedString = directory.name(person).to_owned().into();
+    let (is_gone, is_bot) =
+        directory.profile(person).map_or((false, false), |it| (it.deleted_at.is_some(), it.is_bot));
+    let is_blocked = directory.is_blocked(person);
+    let mut all: Vec<Entry> = Vec::new();
+    if person != directory.me() {
+        let message = Item::new(cx.t("app.personMenu.message")).icon(icon::MESSAGE);
+        all.push(message.on_pick(move |_, cx| go(Route::Direct(person), cx)).into());
+        if directory.has(List::Friends) && !is_bot && !is_gone && !is_blocked {
+            let relation = directory.friends().relation(person);
+            all.push(friend_item(person, &name, relation, cx).into());
+        }
+        all.push(Entry::Line);
+        if !is_gone {
+            all.extend(safety::items(person, &name, is_blocked, cx).map(Entry::from));
+            all.push(Entry::Line);
+        }
+    }
+    drop(directory);
+    all.push(copy_id(person, cx).into());
+    menu::open(name, menu::at(at), all, window, cx);
+}
+
+pub fn copy_id(person: i64, cx: &App) -> Item {
+    let copy = Item::new(cx.t("common.copyId.user")).icon(icon::ID_CARD);
+    copy.on_pick(move |_, cx| {
+        cx.write_to_clipboard(ClipboardItem::new_string(person.to_string()));
+    })
+}

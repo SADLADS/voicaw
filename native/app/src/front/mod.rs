@@ -17,6 +17,7 @@ use crate::button::{Button, Kind, Size};
 use crate::direct::Direct;
 use crate::directs::Directs;
 use crate::frame::Page;
+use crate::friends::FriendsPage;
 use crate::home::Home;
 use crate::layout::{Layout, List, Shown};
 use crate::look::Looks;
@@ -117,6 +118,9 @@ fn shows(route: &Route, sides: Option<&Sides>, window: &mut Window, cx: &mut App
     let page = match (person, sides) {
         (Some(person), Some(Sides { home, .. })) => {
             Page::new(cx.new(|cx| Direct::new(home.clone(), person, window, cx)))
+        }
+        (None, Some(Sides { home, .. })) if *route == Route::Friends => {
+            Page::new(cx.new(|cx| FriendsPage::new(home.clone(), window, cx)))
         }
         _ => {
             let line = route.is_direct().then(|| cx.new(NoRecoveryCode::new));

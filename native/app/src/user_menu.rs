@@ -322,7 +322,7 @@ impl UserMenu {
             Self::small("no-status-emoji", says, None, press, window, cx)
                 .px(px(4.))
                 .py(px(2.))
-                .child(sign_in_line(icon::XMARK, 11., 1., muted))
+                .child(sign_in_line(icon::XMARK, 11., muted))
         });
         div().flex_none().ml(px(-7.)).flex().items_center().child(button).children(clear)
     }
@@ -374,7 +374,7 @@ impl UserMenu {
                 .flex_none()
                 .px(px(6.))
                 .py(px(2.))
-                .child(sign_in_line(icon::XMARK, TEXT_SM, 1., muted))
+                .child(sign_in_line(icon::XMARK, TEXT_SM, muted))
         });
         row.child(emoji).child(words).children(clear)
     }

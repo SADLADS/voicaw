@@ -461,9 +461,12 @@ impl Menu {
                         .into_any_element(),
                 )
             }
-            (_, None, Some(path)) if !self.is_over => {
-                Some(icon(path).size(px(TEXT_MD)).text_color(front).into_any_element())
-            }
+            (_, None, Some(path)) if !self.is_over => Some(
+                icon(path)
+                    .size(px(TEXT_MD * icon::wide(path)))
+                    .text_color(front)
+                    .into_any_element(),
+            ),
             _ => None,
         };
         let hint = item.hint.clone().map(|hint| {
@@ -477,7 +480,7 @@ impl Menu {
                 .child(text(hint))
         });
         let first = item.icon.filter(|_| self.is_over).map(|path| {
-            let sign = icon(path).size(px(TEXT_MD)).text_color(front);
+            let sign = icon(path).size(px(TEXT_MD * icon::wide(path))).text_color(front);
             div().flex_none().w(px(TEXT_MD * 1.25)).flex().justify_center().child(sign)
         });
         let has_submenu = item.opens().is_some();

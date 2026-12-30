@@ -155,7 +155,7 @@ impl Directs {
                 let profile = directory.profile(person).cloned().unwrap_or_default();
                 let status = directory.status(person);
                 let says = own_status(&profile, TEXT_SM, store).or_else(|| {
-                    directory.activities(person).first().map(|it| doing(it, TEXT_SM, cx))
+                    directory.activities(person).first().map(|it| doing(it, TEXT_SM, muted, cx))
                 });
                 let face = there.picture(person, px(PICTURE), store);
                 let face = avatar(person, profile.username, face, px(PICTURE));
@@ -210,11 +210,11 @@ impl Directs {
             _ => return None,
         };
         let marks = [
-            (of.is_muted, icon::BELL_SLASH, 576. / 512., cx.t("chat.dmList.muted")),
-            (of.is_pinned, icon::THUMBTACK, 1., cx.t("chat.dmList.pinned")),
+            (of.is_muted, icon::BELL_SLASH, cx.t("chat.dmList.muted")),
+            (of.is_pinned, icon::THUMBTACK, cx.t("chat.dmList.pinned")),
         ];
         let marks = marks.into_iter().filter(|(is_there, ..)| *is_there);
-        let marks = marks.enumerate().map(|(at, (_, path, wide, says))| {
+        let marks = marks.enumerate().map(|(at, (_, path, says))| {
             div()
                 .id(path)
                 .flex_none()
@@ -223,7 +223,7 @@ impl Directs {
                 .role(Role::Image)
                 .aria_label(says.clone())
                 .tooltip(tip(says))
-                .child(sign_in_line(path, TEXT_XS, wide, muted))
+                .child(sign_in_line(path, TEXT_XS, muted))
         });
         let words = words.min_w_0().line_height(relative(1.2)).opacity(seen);
         let inside = div()

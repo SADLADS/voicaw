@@ -164,28 +164,25 @@ pub fn own_status(profile: &Profile, size: f32, store: &str) -> Option<Div> {
     Some(div().min_w_0().flex().items_center().text_size(px(size)).children(emoji).children(words))
 }
 
-/// An icon as high as letters of `size`, in the room that every icon has beside them. `wide`: how wide it is for its height,
-/// if that's more than 1.
-pub fn sign_in_line(path: &'static str, size: f32, wide: f32, shade: Hsla) -> Div {
+/// An icon as high as letters of `size`, in the room that every icon has beside them.
+pub fn sign_in_line(path: &'static str, size: f32, shade: Hsla) -> Div {
     let place = div().flex_none().w(px(size * 1.25)).h(px(size)).flex();
     let place = place.items_center().justify_center();
-    place.child(icon(path).size(px(size * wide)).text_color(shade))
+    place.child(icon(path).size(px(size * icon::wide(path))).text_color(shade))
 }
 
-/// What they're doing, "Playing **Hades**": the latest of it.
-pub fn doing(activity: &Activity, size: f32, cx: &App) -> Div {
+/// What they're doing, "Playing **Hades**": the latest of it. `shade`: of its sign.
+pub fn doing(activity: &Activity, size: f32, shade: Hsla, cx: &App) -> Div {
     let sign = match activity.kind {
-        1 => Some((icon::TOWER_BROADCAST, 576. / 512.)),
-        2 => Some((icon::MUSIC, 1.)),
-        3 => Some((icon::TV, 576. / 512.)),
+        1 => Some(icon::TOWER_BROADCAST),
+        2 => Some(icon::MUSIC),
+        3 => Some(icon::TV),
         // A bot's own words.
         4 => None,
-        5 => Some((icon::TROPHY, 1.)),
-        _ => Some((icon::GAMEPAD, 640. / 512.)),
+        5 => Some(icon::TROPHY),
+        _ => Some(icon::GAMEPAD),
     };
-    let sign = sign.map(|(path, wide)| {
-        sign_in_line(path, size * 0.9, wide, colour(cx.side_colours().fg_muted)).mr(px(4.))
-    });
+    let sign = sign.map(|path| sign_in_line(path, size * 0.9, shade).mr(px(4.)));
     let words = with_bold(&activity.line(cx.language()), FontWeight::SEMIBOLD, None);
     let words = div().min_w_0().truncate().child(words);
     div().min_w_0().flex().items_center().text_size(px(size)).children(sign).child(words)
