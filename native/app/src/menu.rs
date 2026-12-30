@@ -16,7 +16,7 @@ use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_SM, TEXT_MD, TEXT_SM
 use crate::assets::icon;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::scroll::{Bar, scrolls};
+use crate::scroll::{Bar, scrolls, show_row};
 use crate::ui::{colour, ease_out, icon, lifted, text, tip};
 
 /// How near the window's edges it comes.
@@ -209,11 +209,28 @@ impl Menu {
         })
         .detach();
         cx.observe_window_bounds(window, |_, _, cx| cx.emit(DismissEvent)).detach();
+        let entries: Rc<[Entry]> = entries.into_iter().collect();
+        let panel = Panel::default();
+        // A long one begins at what's chosen.
+        let is_chosen =
+            |entry: &Entry| matches!(entry, Entry::Item(item) if item.chosen == Some(true));
+        if let Some(row) = entries.iter().position(is_chosen) {
+            let row = row.saturating_sub(count_pictures(&entries));
+            // Once it's drawn: before that nobody knows where its rows are.
+            // The next frame begins before that.
+            cx.on_next_frame(window, move |_, window, cx| {
+                cx.on_next_frame(window, move |this, _, cx| {
+                    show_row(&this.panel.scroll, row);
+                    cx.notify();
+                });
+                cx.notify();
+            });
+        }
         Self {
             label,
-            entries: entries.into_iter().collect(),
+            entries,
             anchor,
-            panel: Panel::default(),
+            panel,
             open: None,
             doing: None,
             trouble: None,
@@ -315,7 +332,7 @@ impl Menu {
         let Some(row) = rows.get(next) else { return };
         panel.at = Some(*row);
         if let Some(row) = row.checked_sub(count_pictures(&entries)) {
-            panel.scroll.scroll_to_item(row);
+            show_row(&panel.scroll, row);
         }
         cx.notify();
     }

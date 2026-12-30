@@ -276,7 +276,7 @@ only processes you started, by PID.
   - [x] Previews of links in what's sent (`linkPreviewService.js`).
   - [x] Polls: voting, answers of anybody's, ending one, who voted.
   - [x] Making and editing a poll (`PollDialog.jsx`).
-  - [ ] The timestamps dialog (`TimestampDialog.jsx`).
+  - [x] The timestamps dialog (`TimestampDialog.jsx`).
   - [ ] The rest of the box, below.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
         only a picture that opens the browser. A small trial first, on both systems: does the player scroll with the list, get
@@ -926,3 +926,9 @@ only processes you started, by PID.
   first). What the keyboard goes to in the dialog is scrolled to. The server's told when a poll closes once it's sent, after a retry too:
   `pair.mjs` has `line.asked` for what the app asked for. GPUI leaves out half pixels of a line's height: use whole ones where lines add
   up. Different: a ticked box that can't be changed is a pale accent, Chrome's is grey.
+- 2026-12-30: D4, the timestamps dialog (`app/src/timestamp_dialog.rs`). New for every form: `when.rs`, a date and a time as a browser's fields
+  have them (each part typed, stepped or emptied by itself; a calendar; a list of half hours), whose logic is `dates/typed.rs`, and
+  `form::dot`. The events' form needs it too. `compare/timestamps.mjs` types and picks times and reads what's sent. It found that the
+  arrow keys didn't scroll a long menu, nor suggestions: the toolkit's `scroll_to_item` does nothing for what `scrolls` scrolls. Use
+  `scroll::show_row`. A long menu now begins at what's chosen. Different: the fields follow Settings -> Date & time, where Chrome's
+  follow its own language; the list of times has half hours, Chrome's has every hour and minute; the calendar has no "Today" or "Clear".

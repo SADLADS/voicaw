@@ -520,6 +520,19 @@ pub fn scrolls(
     around(id, handle, bar, content.overflow_hidden().track_scroll(handle), window, cx)
 }
 
+/// No further than it takes to see all of a row, by its number. Nothing until it's been drawn. The toolkit's own
+/// `scroll_to_item` does nothing here: it's only for what scrolls by itself, and [`scrolls`] does that.
+pub fn show_row(handle: &ScrollHandle, row: usize) {
+    let Some(it) = handle.bounds_for_item(row) else { return };
+    let (seen, mut offset) = (handle.bounds(), handle.offset());
+    if it.top() + offset.y < seen.top() {
+        offset.y = seen.top() - it.top();
+    } else if it.bottom() + offset.y > seen.bottom() {
+        offset.y = seen.bottom() - it.bottom();
+    }
+    handle.set_offset(offset);
+}
+
 /// `content`, as wide as it is, and the bar under it.
 pub fn sideways(
     id: impl Into<ElementId>,

@@ -7676,19 +7676,21 @@ Verify: `node e2e/polls.mjs`; no test of its own; through `src/components/Compos
 
 ### `components/TimestampDialog.jsx`
 
-**missing** · 87 lines · One format to choose: how the time reads in it (a relative one counting), and its name.
+**partial** · 87 lines · One format to choose: how the time reads in it (a relative one counting), and its name.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `components/guild/Modal.jsx`, `utils/eventDisplay.js`, `utils/timestamps.js`
+
+Native: `app/src/timestamp_dialog.rs`, `when.rs`, `client/src/dates/typed.rs`. `node native/compare/timestamps.mjs`.
 
 Verify: `node e2e/timestamps.mjs`; no test of its own; through `src/components/Composer.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | radio | 13 | missing | by hand |
-| click | button “Cancel” | 46 | missing | by hand |
-| submit | form `.vc-form` | 53 | missing | by hand |
-| change | date “Date” | 56 | missing | timestamps.mjs |
-| change | time “Time” | 64 | missing | timestamps.mjs |
+| change | radio | 13 | partial | by hand |
+| click | button “Cancel” | 46 | partial | by hand |
+| submit | form `.vc-form` | 53 | partial | by hand |
+| change | date “Date” | 56 | partial | timestamps.mjs |
+| change | time “Time” | 64 | partial | timestamps.mjs |
 
 ### `utils/forwardPreview.js`
 

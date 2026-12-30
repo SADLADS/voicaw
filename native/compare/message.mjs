@@ -166,6 +166,27 @@ export function todaysPollDialog(text, typed) {
   });
 }
 
+/** The timestamps dialog (TimestampDialog), at this moment and in this style. */
+export function todaysTimestampDialog(date, time, style) {
+  return withToday(async ({ load, h, html, pictured }) => {
+    const { default: TimestampDialog } = await load('/src/components/TimestampDialog.jsx');
+    const { timestampText, formatTimestamp } = await load('/src/utils/timestamps.js');
+    html(h(TimestampDialog, { onInsert() {}, onClose() {} }));
+    const dialog = window.document.querySelector('.vc-dialog').parentElement;
+    const unix = Math.floor(new Date(`${date}T${time}`).getTime() / 1000);
+    dialog.querySelector('input[type=date]').setAttribute('value', date);
+    dialog.querySelector('input[type=time]').setAttribute('value', time);
+    for (const row of dialog.querySelectorAll('.timestamp-style')) {
+      const own = row.querySelector('input').value;
+      row.classList.toggle('checked', own === style);
+      row.querySelector('input').toggleAttribute('checked', own === style);
+      row.querySelector('.timestamp-style-preview').textContent = formatTimestamp(unix, own);
+    }
+    dialog.querySelector('.timestamp-dialog-code code').textContent = timestampText(unix, style);
+    return pictured(dialog.outerHTML);
+  });
+}
+
 /** Who voted for what (PollVoters), those of the answer `first`: in its dialog. `names`: by their ids. */
 export function todaysVoters(text, reactions, names, first) {
   return withToday(async ({ load, h, html, pictured }) => {

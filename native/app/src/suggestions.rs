@@ -19,7 +19,7 @@ use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::picture;
 use crate::named::Named;
-use crate::scroll::{Bar, scrolls};
+use crate::scroll::{Bar, scrolls, show_row};
 use crate::title_bar;
 use crate::ui::{colour, icon, lifted, text, with_bold};
 
@@ -113,7 +113,7 @@ impl Suggestions {
             "down" | "up" => {
                 self.go_to((at + if key == "down" { 1 } else { many - 1 }) % many, cx);
                 // After what they are.
-                self.scroll.scroll_to_item(self.at + 1);
+                show_row(&self.scroll, self.at + 1);
             }
             "enter" | "tab" => self.pick(at, window, cx),
             _ => return false,
@@ -264,7 +264,7 @@ impl Suggestions {
 }
 
 /// Of a time's styles.
-fn style_name(style: char) -> &'static str {
+pub(crate) fn style_name(style: char) -> &'static str {
     match style {
         't' => "chat.timestampDialog.styles.t",
         'T' => "chat.timestampDialog.styles.T",

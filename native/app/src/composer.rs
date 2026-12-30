@@ -30,6 +30,7 @@ use crate::named::Named;
 use crate::poll_dialog::show_poll_dialog;
 use crate::recorder::{Recorder, Told};
 use crate::suggestions::Suggestions;
+use crate::timestamp_dialog::show_timestamp_dialog;
 use crate::tray::{Asked, Tray};
 use crate::ui::{Moves, colour, icon, moving, placed, text, with_bold};
 
@@ -202,7 +203,7 @@ impl Composer {
         window.focus(&self.message_box.focus_handle(cx), cx);
         let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx).with_gifs());
         cx.subscribe(&picker, |this, picker, picked, cx| match picked {
-            Picked::Emoji(emoji) => this.write_emoji(emoji.clone(), cx),
+            Picked::Emoji(emoji) => this.write(emoji, cx),
             Picked::Gif(gif) => this.send_gif(gif, cx),
             Picked::Closed => {
                 this.picker.take_if(|it| *it == picker);
@@ -214,9 +215,10 @@ impl Composer {
         cx.notify();
     }
 
-    fn write_emoji(&self, emoji: String, cx: &mut Context<Self>) {
-        let around = self.around.clone();
-        self.with_box(cx, move |editor| editor.insert(&Content::parse(&emoji, &*around)));
+    /// Where the cursor is.
+    fn write(&self, said: &str, cx: &mut Context<Self>) {
+        let content = Content::parse(said, &*self.around);
+        self.with_box(cx, move |editor| editor.insert(&content));
     }
 
     /// Changes what's written, and gives the box the keyboard.
@@ -401,7 +403,18 @@ impl Composer {
         let poll = poll.on_pick(move |window, cx| {
             let _ = this.update(cx, |this, cx| this.make_poll(window, cx));
         });
-        let entries = [upload, poll, voice].map(Entry::from);
+        let this = cx.weak_entity();
+        let time = Item::new(cx.t("chat.composer.timestamps")).icon(icon::CLOCK);
+        let time = time.on_pick(move |window, cx| {
+            let this = this.clone();
+            let insert = move |at: i64, style: char, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    this.write(&format!("<t:{at}:{style}> "), cx);
+                });
+            };
+            show_timestamp_dialog(insert, window, cx);
+        });
+        let entries = [upload, poll, voice, time].map(Entry::from);
         let menu = cx.new(|cx| Menu::new(label, at, entries, window, cx).over());
         cx.observe_release(&menu, |this, _, cx| {
             this.menu = None;

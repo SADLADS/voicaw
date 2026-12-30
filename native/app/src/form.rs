@@ -235,6 +235,28 @@ impl Check {
     }
 }
 
+/// The browser's own, by whether the theme is a light one: a line, and what's in it.
+fn unticked(cx: &App) -> (u32, u32) {
+    let is_light = matches!(cx.theme(), Theme::Light | Theme::Slack);
+    if is_light { (0x76_7676, 0xff_ffff) } else { (0x85_8585, 0x3b_3b3b) }
+}
+
+/// Chrome's dot, for one of some of which only one can be chosen.
+pub(crate) fn dot(is_on: bool, focus: &FocusHandle, window: &Window, cx: &App) -> Div {
+    let colours = cx.colours();
+    let round = |side: f32| {
+        div().flex().flex_none().items_center().justify_center().size(px(side)).rounded_full()
+    };
+    let it = round(13.).relative();
+    if !is_on {
+        let (line, inside) = unticked(cx);
+        return it.border_1().border_color(gpui::rgb(line)).bg(gpui::rgb(inside));
+    }
+    let accent = colour(colours.accent);
+    let inside = round(11.).bg(colour(colours.on_accent)).child(round(8.).bg(accent));
+    it.bg(accent).child(inside).children(ring(focus, 6.5, 0., window, cx))
+}
+
 /// Chrome's box, `side` across, without the room it has around it (Bootstrap takes that away).
 pub(crate) fn tick(
     is_on: bool,
@@ -245,9 +267,7 @@ pub(crate) fn tick(
 ) -> AnyElement {
     const RADIUS: f32 = 2.;
     let colours = cx.colours();
-    // The browser's own, by whether the theme is a light one.
-    let is_light = matches!(cx.theme(), Theme::Light | Theme::Slack);
-    let (line, inside) = if is_light { (0x76_7676, 0xff_ffff) } else { (0x85_8585, 0x3b_3b3b) };
+    let (line, inside) = unticked(cx);
     let front = colour(colours.on_accent);
     let mark = canvas(
         |_, _, _| {},

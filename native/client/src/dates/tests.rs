@@ -143,3 +143,110 @@ fn reads_times_in_words_as_todays_app_does() {
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+mod typed {
+    use jiff::{civil, tz::TimeZone};
+
+    use super::super::typed::{After, Part, Typed, weeks_of};
+    use super::super::{Hours, Order};
+    use super::dates;
+
+    fn typed(counts_twice: bool) -> Typed {
+        // 2026-10-09 18:00.
+        Typed::new(1_791_568_800, counts_twice, &TimeZone::UTC)
+    }
+
+    #[test]
+    fn a_time_is_typed_part_by_part() {
+        let mut it = typed(false);
+        assert_eq!(it.at(&TimeZone::UTC), Some(1_791_568_800));
+        assert_eq!(it.digit(Part::Day, 3), After::Stays);
+        assert_eq!(it.digit(Part::Day, 1), After::Next);
+        assert_eq!(it.digit(Part::Day, 4), After::Next, "no day starts with it");
+        assert_eq!(it.part(Part::Day), Some(4));
+        assert_eq!(
+            [it.digit(Part::Month, 0), it.digit(Part::Month, 2)],
+            [After::Stays, After::Next]
+        );
+        let year = [2, 0, 2, 8].map(|digit| it.digit(Part::Year, digit));
+        assert_eq!(year, [After::Stays, After::Stays, After::Stays, After::Next]);
+        assert_eq!([it.digit(Part::Hour, 0), it.digit(Part::Hour, 7)], [After::Stays, After::Next]);
+        assert_eq!(
+            [it.digit(Part::Minute, 0), it.digit(Part::Minute, 5)],
+            [After::Stays, After::Next]
+        );
+        assert_eq!(it.date(), Some(civil::date(2028, 2, 4)));
+        assert_eq!(it.time(), Some(civil::time(7, 5, 0, 0)));
+        // There's no 30 February, and no month 0.
+        it.digit(Part::Day, 3);
+        it.digit(Part::Day, 0);
+        assert_eq!(it.at(&TimeZone::UTC), None);
+        it.digit(Part::Month, 0);
+        it.stop();
+        assert_eq!(it.part(Part::Month), None);
+        it.clear(Part::Hour);
+        assert_eq!(it.time(), None);
+    }
+
+    #[test]
+    fn hours_can_count_twice() {
+        let mut it = typed(true);
+        assert_eq!((it.part(Part::Hour), it.part(Part::Half)), (Some(6), Some(1)));
+        it.set_time(civil::time(0, 30, 0, 0));
+        assert_eq!((it.part(Part::Hour), it.part(Part::Half)), (Some(12), Some(0)));
+        assert_eq!(it.time(), Some(civil::time(0, 30, 0, 0)));
+        it.set_half(true);
+        assert_eq!(it.time(), Some(civil::time(12, 30, 0, 0)));
+        it.step(Part::Hour, 1, &typed(true));
+        assert_eq!(it.time(), Some(civil::time(13, 30, 0, 0)));
+    }
+
+    #[test]
+    fn steps_go_round() {
+        let mut it = typed(false);
+        it.step(Part::Hour, 6, &typed(false));
+        it.step(Part::Minute, -1, &typed(false));
+        assert_eq!(it.time(), Some(civil::time(0, 59, 0, 0)));
+        it.clear(Part::Year);
+        it.step(Part::Year, 1, &typed(false));
+        it.clear(Part::Month);
+        it.step(Part::Month, -1, &typed(false));
+        assert_eq!(it.date(), Some(civil::date(2026, 12, 9)));
+    }
+
+    #[test]
+    fn a_skipped_hour_is_later_as_in_javascript() {
+        let Ok(zone) = TimeZone::get("Europe/Amsterdam") else { return };
+        let mut it = typed(false);
+        it.set_date(civil::date(2026, 3, 29));
+        it.set_time(civil::time(2, 30, 0, 0));
+        assert_eq!(it.at(&zone), Some(1_774_747_800));
+        // Of the two at 02:30, the first.
+        it.set_date(civil::date(2026, 10, 25));
+        assert_eq!(it.at(&zone), Some(1_792_888_200));
+    }
+
+    #[test]
+    fn parts_are_in_the_order_dates_are_shown_in() {
+        let of = |tag, order| dates(tag, order, Hours::Auto).parts();
+        assert_eq!(of("en-GB", Order::Auto), ([Part::Day, Part::Month, Part::Year], "/"));
+        assert_eq!(of("en-US", Order::Auto), ([Part::Month, Part::Day, Part::Year], "/"));
+        assert_eq!(of("de-DE", Order::Auto), ([Part::Day, Part::Month, Part::Year], "."));
+        assert_eq!(of("de-DE", Order::Ymd), ([Part::Year, Part::Month, Part::Day], "-"));
+        let american = dates("en-US", Order::Auto, Hours::Auto);
+        assert!(american.counts_twice() && american.starts_on_sunday());
+        assert_eq!([american.half(false), american.half(true)], ["AM", "PM"]);
+        let british = dates("en-GB", Order::Auto, Hours::Auto);
+        assert!(!british.counts_twice() && !british.starts_on_sunday());
+    }
+
+    #[test]
+    fn a_month_has_six_weeks() {
+        let from = |sunday| weeks_of(civil::date(2026, 12, 30), sunday)[0];
+        assert_eq!(
+            [from(false), from(true)],
+            [civil::date(2026, 11, 30), civil::date(2026, 11, 29)]
+        );
+        assert_eq!(weeks_of(civil::date(2026, 2, 1), false).len(), 42);
+    }
+}

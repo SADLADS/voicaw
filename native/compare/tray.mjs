@@ -55,9 +55,9 @@ try {
   let asked = 1;
   const pick = async (names) => {
     await app.click('add');
-    // The first of three.
+    // The first of four.
     const [x, y, width, height] = await app.place('menu');
-    await app.click([x + width / 2, y + height * 0.2]);
+    await app.click([x + width / 2, y + height * 0.15]);
     asked += 1;
     await until('the dialog', () => portal.said.length === asked);
     portal.stdin.write(`${names.map(at).join('\t')}\n`);
@@ -108,7 +108,9 @@ try {
     const second = `<button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${wide} ${high}"><path fill="currentColor" d="${microphone}"/></svg> Voice message</button>`;
     const [across, down, poll] = JSON.parse(icon)['square-poll-horizontal'];
     const between = `<button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${across} ${down}"><path fill="currentColor" d="${poll}"/></svg> Create poll</button>`;
-    const menu = `<div class="composer-add-menu"><button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${width} ${height}"><path fill="currentColor" d="${path}"/></svg> Upload a file</button>${between}${second}</div>`;
+    const [breadth, length, clock] = JSON.parse(icon).clock;
+    const times = `<button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${breadth} ${length}"><path fill="currentColor" d="${clock}"/></svg> Timestamps</button>`;
+    const menu = `<div class="composer-add-menu"><button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${width} ${height}"><path fill="currentColor" d="${path}"/></svg> Upload a file</button>${between}${second}${times}</div>`;
     await both(theme, 'menu', empty.replace(/(<button class="attach-button"[^>]*aria-expanded=")false(".*?<\/button>)/s, `$1true$2${menu}`));
     await app.key('Escape');
     await app.gone('menu');

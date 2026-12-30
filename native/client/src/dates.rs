@@ -12,6 +12,7 @@ use crate::i18n::Language;
 mod phrase;
 #[cfg(test)]
 mod tests;
+pub mod typed;
 
 /// How each language writes them, made by assets/dates.mjs, which says what's in it.
 const TABLE: &str = include_str!("../../assets/dates.txt");
