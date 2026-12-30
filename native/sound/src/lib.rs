@@ -1,5 +1,6 @@
 //! Sound for calls and the microphone test: what `client/src/voice`'s noise suppression, gate and
-//! settings do today in the browser. All of it on this device; nothing here sends anything.
+//! settings do today in the browser, and voice messages being recorded. All of it on this device; nothing here sends
+//! anything.
 //!
 //! Everything is mono, 48,000 samples a second, in frames of 10 ms: what the noise suppression, the
 //! echo canceller and calls all work in.
@@ -9,8 +10,10 @@ mod devices;
 mod gate;
 mod microphone;
 mod noise;
+mod opus;
 #[cfg(target_os = "linux")]
 mod pulse;
+mod recording;
 #[cfg(windows)]
 mod shared;
 mod speakers;
@@ -25,6 +28,7 @@ pub use chain::{Chain, Level, Noise, Settings, strong_is_too_slow};
 pub use devices::{Device, Devices, Error, Sound};
 pub use gate::{ALWAYS_OPEN_DB, Opens};
 pub use microphone::{Heard, Microphone};
+pub use recording::Recording;
 #[cfg(windows)]
 pub use shared::{Others, Whose};
 pub use speakers::{Playing, Speakers};

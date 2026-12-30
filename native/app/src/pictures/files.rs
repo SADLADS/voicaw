@@ -150,7 +150,7 @@ pub async fn keep_sent(sent: Vec<(Attached, Arc<str>)>, cx: &mut AsyncApp) {
         let Some(of) = Address::read(&address).map(Arc::new) else { continue };
         let (stored, from) = match shown_here(file.address(), &file.name) {
             _ if of.poster.is_some() => (Stored::Small(of), Stored::Small(file.address().into())),
-            Shown::Picture(here) => (Stored::File(of), Stored::File(here)),
+            Shown::Picture(here) | Shown::Voice(here) => (Stored::File(of), Stored::File(here)),
             _ => continue,
         };
         let coming = cx.update(|cx| self::file(&Source::Stored(from), cx));

@@ -56,6 +56,8 @@ pub struct Voice {
     /// In seconds, as the file has it: known once it's been here.
     length: Option<f64>,
     is_held: bool,
+    /// In the message box, before it's sent.
+    is_in_box: bool,
     /// Draws it again when the next bar's reached, or the next second.
     next: Option<Task<()>>,
 }
@@ -85,7 +87,24 @@ impl Voice {
     pub fn new(of: Arc<Address>, name: SharedString) -> Self {
         let bars = bars(of.voice.iter().flatten().next().map(Vec::as_slice));
         let state = State::Waiting;
-        Self { of, name, bars, state, speed: 0, from: 0., length: None, is_held: false, next: None }
+        Self {
+            of,
+            name,
+            bars,
+            state,
+            speed: 0,
+            from: 0.,
+            length: None,
+            is_held: false,
+            is_in_box: false,
+            next: None,
+        }
+    }
+
+    /// As wide as there's room, and lower.
+    pub fn in_the_box(mut self) -> Self {
+        self.is_in_box = true;
+        self
     }
 
     fn player(&self) -> Option<&Player> {
@@ -485,11 +504,10 @@ impl Render for Voice {
             .on_click(move |_: &ClickEvent, _, cx| downloads::save(&of, &name, cx))
             .child(mark.group_hover("save", |it| it.text_color(colour(colours.fg))));
         div()
-            .w(px(340.))
-            .max_w_full()
-            .my(px(4.))
-            .px(px(10.))
-            .py(px(8.))
+            .map(|it| match self.is_in_box {
+                true => it.flex_1().min_w_0().px(px(8.)).py(px(4.)),
+                false => it.w(px(340.)).max_w_full().my(px(4.)).px(px(10.)).py(px(8.)),
+            })
             .flex()
             .items_center()
             .gap(px(10.))
@@ -502,7 +520,8 @@ impl Render for Voice {
             .child(self.wave(window, cx))
             .child(time)
             .child(speed)
-            .child(save)
+            // One that isn't sent yet is only listened to.
+            .children((!self.is_in_box).then_some(save))
     }
 }
 

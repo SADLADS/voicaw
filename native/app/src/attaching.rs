@@ -211,7 +211,7 @@ fn video(file: &Source) -> Option<Known> {
         small: still().map(Arc::from),
         shape: Some((shape.width, shape.height)),
         length: about.length.map(|length| length.as_secs_f64()).filter(|length| *length > 0.),
-        pages: None,
+        ..Known::default()
     })
 }
 
@@ -232,7 +232,7 @@ fn pdf(file: &[u8]) -> Option<Known> {
     };
     let small = first().map(Arc::from);
     let shape = small.is_some().then_some((width.into(), height.into()));
-    Some(Known { shape, length: None, pages, small })
+    Some(Known { shape, pages, small, ..Known::default() })
 }
 
 #[cfg(test)]

@@ -163,6 +163,16 @@ export function todaysFiles(drafts, name) {
   });
 }
 
+/** A voice message being recorded (VoiceRecorderBar), for each of useVoiceRecording's states. */
+export function todaysRecorder(states) {
+  return withToday(async ({ load, h, html }) => {
+    const { default: VoiceRecorderBar } = await load('/src/components/VoiceRecorder.jsx');
+    const nothing = () => {};
+    const voice = { locked: true, seconds: 0, levels: [], take: null, stop: nothing, send: nothing, cancel: nothing };
+    return states.map((state) => html(h(VoiceRecorderBar, { voice: { ...voice, ...state } })));
+  });
+}
+
 // What's offered over the composer (EditorSuggestions) for `kind` and `query`. `people`: who can be mentioned.
 export function todaysSuggestions(people, states) {
   return withToday(async ({ load, h, html }) => {

@@ -2354,6 +2354,8 @@ Verify: `npx vitest run src/services/chunkedAttachment.test.js`
 
 **partial** · 227 lines · Voice messages (as Discord's): recorded on the device (MediaRecorder), sent as an ordinary encrypted attachment, its own message, with its length and a waveform in the attachment URL ('vm=1&d=…&wf=…', see attachmentCrypto.js).
 
+Native: `native/client/src/voice_message.rs` (today's own numbers, `vectors/voice.mjs`), `native/sound/src/recording.rs` (always Opus in WebM, with its length). `node native/compare/recording.mjs`. Not on a page yet.
+
 Needs: `voice/audioSettings.js`, `services/chunkedAttachment.js`
 
 Verify: `npx vitest run src/services/voiceMessage.test.js`
@@ -2366,25 +2368,25 @@ Verify: `npx vitest run src/services/voiceMessage.test.js`
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | voice messages > records in the first type the browser has | missing | unit |
-| voice messages > scales loudness to the loudest, linearly, leaving near-silence flat | missing | unit |
-| voice messages > turns the loudness into a fixed-length waveform | missing | unit |
-| voice messages > keeps one level per 100 ms of recording when the timer runs late | missing | unit |
+| voice messages > scales loudness to the loudest, linearly, leaving near-silence flat | partial | unit |
+| voice messages > turns the loudness into a fixed-length waveform | partial | unit |
+| voice messages > keeps one level per 100 ms of recording when the timer runs late | partial | unit |
 | voice messages > draws any number of bars from a waveform | done | unit |
-| voice messages > puts the length and waveform in the attachment URL, and reads them back | missing | unit |
+| voice messages > puts the length and waveform in the attachment URL, and reads them back | partial | unit |
 | voice messages > doesn't take a malformed waveform | missing | unit |
 | voice messages > is a voice message only alone, and says so in previews | missing | unit |
 | voice messages > finds the length of a recording whose file doesn't say | partial | unit |
-| How often the level is measured while recording. | missing | line 15 |
+| How often the level is measured while recording. | partial | line 15 |
 | What this browser records in, the first it has: Opus in WebM (Chrome, Android, Firefox), Opus in Ogg (Firefox), AAC in MP4 (Safari). | missing | line 20 |
-| A recording whose loudest moment is quieter than this (about -36 dB) isn't stretched to the full height: near-silence stays a flat line rather than its noise drawn as speech. | missing | line 33 |
-| The loudest of 'values', but never under QUIET\_RMS (a loop: 20 minutes is 12000 levels). | missing | line 37 |
-| Loudness measured (RMS, one per LEVEL\_INTERVAL\_MS) as heights 0..1, relative to the loudest (as WhatsApp's and Telegram's waveforms are). | missing | line 44 |
-| The loudness measured (RMS, one per LEVEL\_INTERVAL\_MS) as 'length' bytes: each the average (RMS) of its share of the recording (a short one repeats levels instead), relative to… | missing | line 52 |
+| A recording whose loudest moment is quieter than this (about -36 dB) isn't stretched to the full height: near-silence stays a flat line rather than its noise drawn as speech. | partial | line 33 |
+| The loudest of 'values', but never under QUIET\_RMS (a loop: 20 minutes is 12000 levels). | partial | line 37 |
+| Loudness measured (RMS, one per LEVEL\_INTERVAL\_MS) as heights 0..1, relative to the loudest (as WhatsApp's and Telegram's waveforms are). | partial | line 44 |
+| The loudness measured (RMS, one per LEVEL\_INTERVAL\_MS) as 'length' bytes: each the average (RMS) of its share of the recording (a short one repeats levels instead), relative to… | partial | line 52 |
 | A MediaRecorder file from Chrome has no length in it (its &lt;audio> says Infinity, and won't seek): asking for a time past the end makes it read through and find it. | missing | line 105 |
-| Starts recording from the microphone (Settings → Voice's, with the browser's echo cancellation, noise suppression and gain: it's a message, not a call). | missing | line 123 |
-| The level, from an analyser beside the recorder (the recording isn't touched). | missing | line 155 |
+| Starts recording from the microphone (Settings → Voice's, with the browser's echo cancellation, noise suppression and gain: it's a message, not a call). | partial | line 123 |
+| The level, from an analyser beside the recorder (the recording isn't touched). | partial | line 155 |
 | no waveform, still a recording | missing | line 164 |
-| One level per LEVEL\_INTERVAL\_MS of recording, however late the timer ran (a page out of sight gets fewer ticks): the gap takes this level, so the waveform keeps time with the… | missing | line 190 |
+| One level per LEVEL\_INTERVAL\_MS of recording, however late the timer ran (a page out of sight gets fewer ticks): the gap takes this level, so the waveform keeps time with the… | partial | line 190 |
 
 ### `services/attachmentCrypto.js`
 
@@ -6423,7 +6425,9 @@ Verify: `npx vitest run src/components/AttachmentTray.test.jsx`; `node e2e/draft
 
 ### `components/VoiceRecorder.jsx`
 
-**missing** · 206 lines · How far a hold slides to cancel (left) or to lock (up), in pixels.
+**partial** · 206 lines · How far a hold slides to cancel (left) or to lock (up), in pixels.
+
+Native: `native/app/src/recorder.rs`: the bar; the button that's held is a phone's. `node native/compare/recording.mjs`. Not on a page yet.
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `services/voiceMessage.js`, `components/Icon.jsx`, `components/VoiceMessage.jsx`
 
@@ -6432,11 +6436,11 @@ Verify: `node e2e/voicemessages.mjs`, `node e2e/keyboard.mjs`; no test of its ow
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | pointerdown, pointermove, pointerup, pointercancel, contextmenu, click | button “Record a voice message” | 85 | missing | voicemessages.mjs |
-| click | button “Delete recording” | 161 | missing | voicemessages.mjs |
-| click | button “Stop recording” | 180 | missing | voicemessages.mjs |
-| click | button “Send voice message” | 192 | missing | voicemessages.mjs |
-| key | `Escape` |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “Delete recording” | 161 | partial | voicemessages.mjs |
+| click | button “Stop recording” | 180 | partial | voicemessages.mjs |
+| click | button “Send voice message” | 192 | partial | voicemessages.mjs |
+| key | `Escape` |  | partial | by hand |
+| listens | `keydown` on window |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -6444,7 +6448,7 @@ Verify: `node e2e/voicemessages.mjs`, `node e2e/keyboard.mjs`; no test of its ow
 | the message box keeps (or doesn't get) the focus | missing | line 42 |
 | The finger taken away by the phone (leaving the app does this, before the page is hidden): locked, so the recording is kept (and stopped if the app was left), never sent. | missing | line 68 |
 | A keyboard (or a screen reader's tap) records on its own instead: no hold. | missing | line 95 |
-| What the message box shows while a voice message is recorded (in its place). | missing | line 113 |
+| What the message box shows while a voice message is recorded (in its place). | partial | line 113 |
 
 ### `hooks/useAttachmentDrafts.js`
 
@@ -6461,7 +6465,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 | The ids of the drafts now attached (right after 'chatId' changed, those brought back). | partial | line 53 |
 | Record image/video sizes (sent in the attachment URL) so receivers can reserve the right space before the file loads; for videos also the duration and a poster, for big images a… | partial | line 85 |
 | A book's cover or a PDF's first page, shown in the tray and the message while it's sent. | partial | line 93 |
-| A recorded voice message (services/voiceMessage.js) as a draft of its own: never in the box nor the tray, as it's sent straight away as its own message. | missing | line 103 |
+| A recorded voice message (services/voiceMessage.js) as a draft of its own: never in the box nor the tray, as it's sent straight away as its own message. | partial | line 103 |
 | Marks an image or video as a spoiler (or not): it's sent blurred until clicked. | partial | line 119 |
 | On send: the drafts the text still references ('ids') go with the message; the rest (their placeholders were deleted) are dropped. | partial | line 130 |
 | The final attachment URL has a fixed shape (see attachmentCrypto/attachmentUpload), so a same-length stand-in lets us check the message length before uploading anything. | partial | line 139 |
@@ -6471,7 +6475,9 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 ### `hooks/useVoiceRecording.js`
 
-**missing** · 130 lines · A voice message being recorded in the message box (services/voiceMessage.js).
+**partial** · 130 lines · A voice message being recorded in the message box (services/voiceMessage.js).
+
+Native: `native/app/src/recorder.rs`. `node native/compare/recording.mjs`. Not on a page yet. The screen isn't kept on yet.
 
 Needs: `i18n/index.js`, `utils/keepScreenOn.js`, `services/voiceMessage.js`
 
@@ -6485,11 +6491,11 @@ Verify: `npx vitest run src/hooks/useVoiceRecording.test.js`
 |---|---|---|
 | useVoiceRecording > on a phone, leaving the app stops the recording and keeps it to listen to | missing | unit |
 | useVoiceRecording > keeps the screen on while recording, and lets it go once stopped | missing | unit |
-| useVoiceRecording > on a computer, recording carries on out of sight | missing | unit |
-| Each start gets a number, so a start still waiting for the microphone can tell it was cancelled meanwhile. | missing | line 23 |
-| Stopped: the take, to listen to before sending. | missing | line 40 |
-| The longest there is: stopped, to be sent (or not). | missing | line 62 |
-| Sends what's recorded (stopping first if it's still going). | missing | line 84 |
+| useVoiceRecording > on a computer, recording carries on out of sight | partial | unit |
+| Each start gets a number, so a start still waiting for the microphone can tell it was cancelled meanwhile. | partial | line 23 |
+| Stopped: the take, to listen to before sending. | partial | line 40 |
+| The longest there is: stopped, to be sent (or not). | partial | line 62 |
+| Sends what's recorded (stopping first if it's still going). | partial | line 84 |
 | A phone's hold let go (not locked): sent, unless it was too short to be anything (or the microphone wasn't there yet). | missing | line 95 |
 | The screen kept on while recording: a phone's screen timing out (someone talking into a locked recording touches nothing) hides the page, which stops it below. | missing | line 111 |
 
@@ -7735,7 +7741,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | The conversation an edit ('editing') started in, while there is one. | missing | line 136 |
 | Emoji from the picker (Unicode, or '&lt;:name:id>'). | missing | line 148 |
 | Mobile: not focused (as emoji), so the + panel stays open for more and the keyboard down. | missing | line 159 |
-| Voice messages: what's being recorded, and (a phone's hold) how far the finger slid left. | missing | line 164 |
+| Voice messages: what's being recorded, and (a phone's hold) how far the finger slid left. | partial | line 164 |
 | Files dragged in anywhere on the window are attached (FileDropOverlay while dragging). | partial | line 170 |
 | A photo picked in the + panel and tapped again: taken back out of the message. | missing | line 212 |
 | The message being edited isn't a draft, nor typing; putting a draft back isn't typing (nor turns its ":shortcode:" into emoji). | missing | line 240 |
@@ -7746,7 +7752,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | Starting an edit puts the message in the box, ready to type (the keyboard comes up); ending it empties the box, unless the conversation changed meanwhile (its draft is there). | missing | line 358 |
 | Only when another message starts or stops being edited, not when this one changes. eslint-disable-next-line react-hooks/exhaustive-deps | missing | line 373 |
 | A GIF from the picker goes straight out as its own message (like Discord), replying if a reply is set up; whatever is typed in the box stays there. | missing | line 377 |
-| A recorded voice message goes out as its own message (as Discord's), replying if a reply is set up; whatever is typed stays in the box. | missing | line 390 |
+| A recorded voice message goes out as its own message (as Discord's), replying if a reply is set up; whatever is typed stays in the box. | partial | line 390 |
 | A poll goes out as its own message, replying if a reply is set up (like a GIF). | missing | line 420 |
 | Opening a conversation puts back what was left typed in it, with its attachments (brought back by useAttachmentDrafts just before: its effect runs first). | partial | line 427 |
 | Only when the conversation changes ('attachments' is new every render). eslint-disable-next-line react-hooks/exhaustive-deps | missing | line 440 |

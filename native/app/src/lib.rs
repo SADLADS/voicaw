@@ -34,6 +34,7 @@ pub mod pages;
 pub mod pdf;
 pub mod pictures;
 pub mod rail;
+mod recorder;
 pub mod rich_text;
 pub mod scroll;
 pub mod selecting;

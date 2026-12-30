@@ -513,6 +513,14 @@ impl Render for ChatPane {
             .flex()
             .flex_col()
             .on_key_down(cx.listener(Self::key))
+            // Wherever the keyboard is.
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape"
+                    && this.composer.update(cx, |it, cx| it.delete_recording(cx))
+                {
+                    cx.stop_propagation();
+                }
+            }))
             .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, window, cx| {
                 this.dragged_over(window, cx);
             }))

@@ -69,7 +69,7 @@ impl Attached {
             shape: known.shape,
             length: known.length,
             pages: known.pages,
-            voice: None,
+            voice: known.voice,
             is_spoiler: self.is_spoiler,
             small: known.small,
         }
@@ -77,7 +77,7 @@ impl Attached {
 
     /// As a message has it until it's sent: with what's known of it by now.
     pub fn address(&self) -> Address {
-        let Known { shape, length, pages, small } = self.known().unwrap_or_default();
+        let Known { shape, length, pages, small, voice } = self.known().unwrap_or_default();
         let url = format!("attachment:{}", self.number);
         Address {
             poster: small.as_ref().map(|_| format!("{url}:small")),
@@ -90,7 +90,7 @@ impl Attached {
             is_spoiler: self.is_spoiler,
             pages,
             length,
-            voice: None,
+            voice: voice.map(Some),
             here: Some(Here { file: self.source.clone(), small }),
         }
     }
@@ -111,7 +111,7 @@ impl Attached {
             poster: known.small.map(|_| name),
             pages: known.pages,
             length: known.length,
-            voice: None,
+            voice: known.voice.map(Some),
             here: None,
         };
         address.written()

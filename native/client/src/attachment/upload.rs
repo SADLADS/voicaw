@@ -126,12 +126,14 @@ impl Source {
 pub struct Known {
     /// Width and height of a picture or video.
     pub shape: Option<(u32, u32)>,
-    /// Of a video, in seconds.
+    /// Of a video or a voice message, in seconds.
     pub length: Option<f64>,
     /// Of a PDF.
     pub pages: Option<u32>,
     /// A smaller picture of it, as a file.
     pub small: Option<Arc<[u8]>>,
+    /// It's a voice message, this loud.
+    pub voice: Option<Vec<u8>>,
 }
 
 /// A file to send, and what's known of it.

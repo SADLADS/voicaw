@@ -27,5 +27,6 @@ pub mod theme;
 #[cfg(test)]
 #[cfg(target_os = "linux")]
 mod throwaway;
+pub mod voice_message;
 
 pub use voicaw_core::{link_cleaner, post_quantum, search};

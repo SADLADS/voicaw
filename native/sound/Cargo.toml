@@ -12,6 +12,7 @@ ndarray = "0.16"
 nnnoiseless.workspace = true
 rtrb.workspace = true
 sonora.workspace = true
+unsafe-libopus.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal.workspace = true

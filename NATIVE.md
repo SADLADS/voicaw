@@ -271,7 +271,7 @@ only processes you started, by PID.
         (`largest_file`), their tray (`AttachmentTray.jsx`), spoilers, how far they are (`Chat::uploaded`), the message shown from
         its files while they go (`Message::files`, `Address::here`) and not fetched after (`keep_sent`); the + menu, with only
         "Upload a file" until the steps below add theirs. A picture in the tray opens once there's a viewer (E).
-  - [ ] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
+  - [x] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
   - [ ] The rest of the box, below.
@@ -309,6 +309,8 @@ only processes you started, by PID.
       over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
       all around it (bar, contents, password, the place it was left).
 - [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
+      The screen stays on during a call, and while a voice message is recorded (`keepScreenOn.js`, not there yet); that uses
+      the system's microphone until Settings has one to choose (`Recorder::new` in `app/src/recorder.rs`).
       `native/call` joins, sends and receives, and says `NotEncrypted` when someone in a call sends without its key: the
       call is to be left then, as `onUnencrypted` does in `voiceClient.js`. Once the app itself uses it,
       `check-windows.sh` can't compile the app any more (LiveKit's library is only for Microsoft's compiler): it needs
@@ -891,3 +893,9 @@ only processes you started, by PID.
   sent yet is an `Address` with the file in it (`here`), so everything that shows, plays or saves one works for it. Naming a part
   (`.named`) makes it `relative`: never name what's placed `absolute`, or only the driven build puts it elsewhere. Dashes are
   shorter than Chrome's (the toolkit's). Folders are passed over with "Upload failed", which today's app only says once it's sent.
+- 2026-12-30: D4, recording voice messages (`recorder.rs`, `sound/src/recording.rs`). Opus comes from `unsafe-libopus`: libopus
+  itself, translated to Rust (BSD, no libraries of its own), because the C one would clash by name with the one in LiveKit's
+  WebRTC. The WebM round it is ours, and says its length and where to go to, which Chrome's doesn't. `compare/recording.mjs` records from a pretend
+  microphone on a sound server of its own, sends it to today's app, and Chrome plays what arrives. Not tried on a real
+  microphone, nor on Windows by hand. Different: if the microphone goes away, what was said until then can still be sent, and the time
+  counts what was heard, not what the clock says. The pretend microphone needs up to 2 s to begin if nobody listens to it.

@@ -14,6 +14,7 @@ use gpui::{
 use voicaw_client::chat::{Attached, Message, Onward, attached_in, brief, length_with};
 use voicaw_client::editor::{Content, Editor};
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_MD};
+use voicaw_sound::Recording;
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
@@ -24,6 +25,7 @@ use crate::menu::{self, Entry, Item, Menu};
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::OpenChat;
 use crate::named::Named;
+use crate::recorder::{Recorder, Told};
 use crate::suggestions::Suggestions;
 use crate::tray::{Asked, Tray};
 use crate::ui::{Moves, colour, icon, moving, placed, text, with_bold};
@@ -65,6 +67,8 @@ pub struct Composer {
     add_button: Rc<Cell<Bounds<Pixels>>>,
     /// It's pressed while its menu is open, which only closes it.
     closes_menu: bool,
+    /// A voice message that's being recorded, in the box's place.
+    recorder: Option<Entity<Recorder>>,
 }
 
 impl Focusable for Composer {
@@ -152,6 +156,7 @@ impl Composer {
             menu: None,
             add_button: Rc::default(),
             closes_menu: false,
+            recorder: None,
         }
     }
 
@@ -221,6 +226,63 @@ impl Composer {
         });
     }
 
+    fn record(&mut self, cx: &mut Context<Self>) {
+        if self.recorder.is_some() {
+            return;
+        }
+        let Some(recording) = Recording::new() else {
+            return self.say(Some(cx.t("media.voice.micFailed")), cx);
+        };
+        let recorder = cx.new(|cx| Recorder::new(recording, cx));
+        cx.subscribe(&recorder, |this, _, told, cx| match told {
+            Told::Over(why) => this.stop_recording(why.clone(), cx),
+            Told::Send(file) => this.send_voice(file.clone(), cx),
+        })
+        .detach();
+        let focus = recorder.focus_handle(cx);
+        self.recorder = Some(recorder);
+        let id = cx.entity_id();
+        cx.defer(move |cx| {
+            cx.with_window(id, |window, cx| window.focus(&focus, cx));
+        });
+        cx.notify();
+    }
+
+    /// Without sending it. Typing goes on. `why`: something went wrong.
+    fn stop_recording(&mut self, why: Option<SharedString>, cx: &mut Context<Self>) {
+        self.recorder = None;
+        if why.is_some() {
+            self.trouble = why;
+        }
+        self.with_box(cx, |_| {});
+        cx.notify();
+    }
+
+    /// Whether there was a recording to delete.
+    pub fn delete_recording(&mut self, cx: &mut Context<Self>) -> bool {
+        let is_one = self.recorder.is_some();
+        if is_one {
+            self.stop_recording(None, cx);
+        }
+        is_one
+    }
+
+    /// As a message of its own: what's typed stays.
+    fn send_voice(&mut self, file: Attached, cx: &mut Context<Self>) {
+        self.stop_recording(None, cx);
+        let text = format!("![{}](attachment:{})", file.name, file.number);
+        let files = [file];
+        let store = self.around.store().unwrap_or_default();
+        if length_with(&text, &files, &store) > self.longest {
+            return self.say(Some(cx.t("media.voice.tooLong")), cx);
+        }
+        self.say(None, cx);
+        let reply_to = self.set_reply(None, cx);
+        self.chat.update(cx, |chat, cx| {
+            chat.send(&[(&text, &files, reply_to.as_deref())], cx);
+        });
+    }
+
     pub(crate) fn name(&self) -> &SharedString {
         &self.name
     }
@@ -287,8 +349,14 @@ impl Composer {
             // Fails when the chat's been left.
             let _ = this.update(cx, |this, cx| this.pick_files(cx));
         });
+        let this = cx.weak_entity();
+        let voice = Item::new(cx.t("media.voice.menuItem")).icon(icon::MICROPHONE);
+        let voice = voice.on_pick(move |_, cx| {
+            let _ = this.update(cx, |this, cx| this.record(cx));
+        });
         let (label, at) = (cx.t("common.add"), self.add_button.get());
-        let menu = cx.new(|cx| Menu::new(label, at, [Entry::from(upload)], window, cx).over());
+        let entries = [upload, voice].map(Entry::from);
+        let menu = cx.new(|cx| Menu::new(label, at, entries, window, cx).over());
         cx.observe_release(&menu, |this, _, cx| {
             this.menu = None;
             cx.notify();
@@ -576,6 +644,36 @@ impl Render for Composer {
             .justify_center()
             .child(placed(&self.add_button))
             .child(add.named("add"));
+        let row = match self.recorder.clone() {
+            Some(recorder) => div().m(px(8.)).flex().child(recorder),
+            None => div()
+                .m(px(8.))
+                .flex()
+                .child(add)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .self_center()
+                        // Before the box hears it.
+                        .capture_key_down(cx.listener(|this, event, window, cx| {
+                            if this.suggestions.update(cx, |it, cx| it.key(event, window, cx)) {
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .child(self.message_box.clone())
+                        .named("message-box"),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_start()
+                        .gap(px(10.))
+                        .child(emoji.named("emoji"))
+                        .child(send.named("send")),
+                ),
+        };
         let edge = if is_writing { colours.border_light } else { colours.border_dark };
         let whole = div()
             .relative()
@@ -595,35 +693,7 @@ impl Render for Composer {
             .child(self.tray.clone())
             .child(self.suggestions.clone())
             .children(picker)
-            .child(
-                div()
-                    .m(px(8.))
-                    .flex()
-                    .child(add)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .self_center()
-                            // Before the box hears it.
-                            .capture_key_down(cx.listener(|this, event, window, cx| {
-                                if this.suggestions.update(cx, |it, cx| it.key(event, window, cx)) {
-                                    cx.stop_propagation();
-                                }
-                            }))
-                            .child(self.message_box.clone())
-                            .named("message-box"),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_start()
-                            .gap(px(10.))
-                            .child(emoji.named("emoji"))
-                            .child(send.named("send")),
-                    ),
-            );
+            .child(row);
         div().flex_none().flex().flex_col().child(whole).children(self.how_far(cx))
     }
 }
