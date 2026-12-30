@@ -1,15 +1,19 @@
-//! Over all of the screen.
+//! Over all of the screen: a video, or somebody's screen or camera in a call.
 
 use gpui::{
     App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render,
     Window, div, prelude::*,
 };
 
-use super::{Film, PopOut};
 use crate::frame::{self, Over, keep_inside};
 
-struct Full {
-    film: Entity<Film>,
+/// What can be that large. It's drawn there and nowhere else meanwhile.
+pub trait Fills: Render + Focusable + EventEmitter<Leave> {
+    fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>);
+}
+
+struct Full<V> {
+    fills: Entity<V>,
     focus: FocusHandle,
     /// The window was as large before.
     was_full: bool,
@@ -17,20 +21,17 @@ struct Full {
     has_been: bool,
 }
 
-/// What asks for the one that's there to go.
-struct Leave;
+/// It isn't to be that large any more.
+pub struct Leave;
 
-impl EventEmitter<Leave> for Film {}
-
-pub fn toggle(film: Entity<Film>, is_full: bool, window: &mut Window, cx: &mut Context<Film>) {
+pub fn toggle<V: Fills>(fills: Entity<V>, is_full: bool, window: &mut Window, cx: &mut Context<V>) {
     if is_full {
         return cx.emit(Leave);
     }
     let was_full = window.is_fullscreen();
     let view = cx.new(|cx| {
-        cx.subscribe(&film, |_, _, _: &Leave, cx| cx.emit(DismissEvent)).detach();
-        cx.subscribe(&film, |_, _, _: &PopOut, cx| cx.emit(DismissEvent)).detach();
-        cx.observe_window_bounds(window, |this: &mut Full, window, cx| {
+        cx.subscribe(&fills, |_, _, _: &Leave, cx| cx.emit(DismissEvent)).detach();
+        cx.observe_window_bounds(window, |this: &mut Full<V>, window, cx| {
             // However else somebody made it smaller again.
             let is_full = window.is_fullscreen();
             if this.has_been && !is_full {
@@ -40,16 +41,16 @@ pub fn toggle(film: Entity<Film>, is_full: bool, window: &mut Window, cx: &mut C
         })
         .detach();
         // Whichever way it goes.
-        cx.on_release_in(window, |this: &mut Full, window, cx| {
+        cx.on_release_in(window, |this: &mut Full<V>, window, cx| {
             if window.is_fullscreen() && !this.was_full {
                 window.toggle_fullscreen();
             }
-            this.film.update(cx, |film, cx| {
-                film.set_full(false, cx);
+            this.fills.update(cx, |fills, cx| {
+                fills.set_full(false, cx);
             });
         })
         .detach();
-        Full { film: film.clone(), focus: cx.focus_handle(), was_full, has_been: was_full }
+        Full { fills: fills.clone(), focus: cx.focus_handle(), was_full, has_been: was_full }
     });
     if !was_full {
         window.toggle_fullscreen();
@@ -57,21 +58,21 @@ pub fn toggle(film: Entity<Film>, is_full: bool, window: &mut Window, cx: &mut C
     frame::open_over(view, window, cx);
     // Its message has room for it until it's back.
     window.defer(cx, move |_, cx| {
-        film.update(cx, |film, cx| {
-            film.set_full(true, cx);
+        fills.update(cx, |fills, cx| {
+            fills.set_full(true, cx);
         });
     });
 }
 
-impl EventEmitter<DismissEvent> for Full {}
+impl<V: Fills> EventEmitter<DismissEvent> for Full<V> {}
 
-impl Focusable for Full {
+impl<V: Fills> Focusable for Full<V> {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.film.read(cx).focus.clone()
+        self.fills.focus_handle(cx)
     }
 }
 
-impl Over for Full {
+impl<V: Fills> Over for Full<V> {
     fn own_focus(&self) -> &FocusHandle {
         &self.focus
     }
@@ -85,7 +86,7 @@ impl Over for Full {
     }
 }
 
-impl Render for Full {
+impl<V: Fills> Render for Full<V> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let key = cx.listener(|this, event: &KeyDownEvent, window, cx| {
             match event.keystroke.key.as_str() {
@@ -102,6 +103,6 @@ impl Render for Full {
             .track_focus(&self.focus)
             .on_key_down(key)
             .bg(gpui::black())
-            .child(self.film.clone())
+            .child(self.fills.clone())
     }
 }

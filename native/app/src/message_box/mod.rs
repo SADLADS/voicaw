@@ -43,6 +43,9 @@ pub mod look;
 mod right_click;
 mod spoken;
 
+/// Around every key that's typed into one of these.
+pub const TYPING: &str = "Typing";
+
 const MAX_HEIGHT: Pixels = px(200.);
 /// Of a password.
 const DOT: char = '•';
@@ -982,6 +985,7 @@ impl Render for MessageBox {
         div()
             .id("message-box")
             .track_focus(&self.focus)
+            .key_context(TYPING)
             .when_some(spoken, |it, spoken| {
                 let role = match self.field {
                     None | Some(Field::Lines | Field::Wrapped) => Role::MultilineTextInput,

@@ -1078,13 +1078,13 @@ Verify: no test of its own; through `src/voice/audioSettings.test.js`, `src/voic
 
 ### `voice/userVolumes.js`
 
-**partial** · 101 lines · How loud each person is on this device (like Discord's User Volume and Stream Volume): 0–200% of their voice, and separately of their screen share's sound, on top of the output volume (audioSettings.js).
+**done** · 101 lines · How loud each person is on this device (like Discord's User Volume and Stream Volume): 0–200% of their voice, and separately of their screen share's sound, on top of the output volume (audioSettings.js).
 
 Uses, from later phases: `voice/audioSettings.js` (2). Leave those parts out until then.
 
 Needs: `utils/server.js`
 
-Native: `client/src/volumes.rs`, `app/src/calling/mix.rs`; `app/tests/calling.rs`, `node native/compare/calling.mjs`. A stream's own volume is played, but nothing sets it yet.
+Native: `client/src/volumes.rs`, `app/src/calling/mix.rs`; `app/tests/calling.rs`, `node native/compare/calling.mjs`, `compare/watching.mjs`.
 
 Verify: `npx vitest run src/voice/userVolumes.test.js`
 
@@ -1094,7 +1094,7 @@ Verify: `npx vitest run src/voice/userVolumes.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| stream volumes > are kept apart from the person’s own volume | partial (nothing shows it yet) | unit |
+| stream volumes > are kept apart from the person’s own volume | done | unit |
 | cleanUserVolumes > keeps user ids with volumes, clamped to 0–200%, and drops 100% | done | unit |
 | cleanUserVolumes > takes anything else as nothing saved | done | unit |
 | playbackVolume > multiplies the output volume by the person’s | done | unit |
@@ -1105,7 +1105,7 @@ Verify: `npx vitest run src/voice/userVolumes.test.js`
 | canBoostVolume > plays through Web Audio on iPhones, which ignore a media element’s volume | n/a (browser) | unit |
 | canBoostVolume > stops at 100% where only media elements can choose the speakers (Firefox), or without Web Audio | n/a (browser) | unit |
 | Whether others' voices play through Web Audio here, so a person can be turned up past 100%: not where the browser can choose the speakers for a media element but not for an… | n/a (browser) | line 15 |
-| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | partial (nothing shows it yet) | line 94 |
+| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | done | line 94 |
 
 ### `voice/videoSettings.js`
 
@@ -1141,16 +1141,16 @@ Verify: `npx vitest run src/voice/streamSettings.test.js`
 
 ### `voice/streamViewSettings.js`
 
-**partial** · 50 lines · Which copy of others' screen shares this device downloads (the viewer's Stream quality, in the stream bar; localStorage 'streamViewQuality').
+**done** · 50 lines · Which copy of others' screen shares this device downloads (the viewer's Stream quality, in the stream bar; localStorage 'streamViewQuality').
 
-Native: `ViewQuality` in `client/src/settings.rs`; `app/tests/calling.rs`.
+Native: `ViewQuality` in `client/src/settings.rs`; `app/tests/calling.rs`, `node native/compare/watching.mjs`.
 
 Verify: `npx vitest run src/voice/streamViewSettings.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| streamViewSettings > keeps a known quality and reads anything else as auto | partial (nothing shows it yet) | unit |
-| streamViewSettings > tells listeners of a change, once | partial (nothing shows it yet) | unit |
+| streamViewSettings > keeps a known quality and reads anything else as auto | done | unit |
+| streamViewSettings > tells listeners of a change, once | done | unit |
 
 ### `utils/keepScreenOn.js`
 
@@ -8520,7 +8520,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient mute and deafen > the mic test mutes and deafens until it ends, then puts both back | missing | unit |
 | voiceClient mute and deafen > after the mic test, someone already muted stays muted | missing | unit |
 | voiceClient mute and deafen > deafened, a voice stays silent when LiveKit rebuilds its audio | done | unit |
-| voiceClient mute and deafen > a stream’s sound follows the stream’s volume, the microphone the person’s | partial (nothing shows it yet) | unit |
+| voiceClient mute and deafen > a stream’s sound follows the stream’s volume, the microphone the person’s | done | unit |
 | voiceClient mute and deafen > without Web Audio, a stream at 0 has its element muted | n/a (browser) | unit |
 | voiceClient mute and deafen > starts an interrupted audio context again when the page is back | n/a (browser) | unit |
 | voiceClient channel settings > sends the microphone at the channel's bitrate, and follows a change | missing | unit |
@@ -8534,16 +8534,16 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
 | voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | missing | unit |
 | voiceClient screen share quality > lists who's in the room, you first, as people come and go | partial (known, not shown yet) | unit |
-| voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | partial (nothing shows it yet) | unit |
+| voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | done | unit |
 | voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | done | unit |
-| voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | partial (nothing shows it yet) | unit |
+| voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | done | unit |
 | voiceClient camera > switches a phone's camera between front and back, and keeps the choice until leaving | missing | unit |
-| voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | partial (nothing shows it yet) | unit |
-| voiceClient camera > does not focus a camera that is not there, and forgets the focus on leaving | partial (nothing shows it yet) | unit |
-| voiceClient camera > keeps a watched stream through a focus, and watching one brings it back | partial (nothing shows it yet) | unit |
+| voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | done | unit |
+| voiceClient camera > does not focus a camera that is not there, and forgets the focus on leaving | done | unit |
+| voiceClient camera > keeps a watched stream through a focus, and watching one brings it back | done | unit |
 | voiceClient camera > keeps downloading a camera shown in a pop-out window while the page is hidden | missing | unit |
-| voiceClient camera > keeps a camera moving from one place to another subscribed, and lets go of one no longer shown | missing | unit |
-| voiceClient camera > never asks for more of a camera than 360p on Data saver | partial (nothing shows it yet) | unit |
+| voiceClient camera > keeps a camera moving from one place to another subscribed, and lets go of one no longer shown | partial (written, not measured) | unit |
+| voiceClient camera > never asks for more of a camera than 360p on Data saver | done | unit |
 | voiceClient camera > keeps the screen on while the camera is on and shown | missing | unit |
 | voiceClient camera > pauses a phone's camera while the page is hidden, rather than leaving it frozen | missing | unit |
 | voiceClient camera > turns a phone's camera off when it can't come back | missing | unit |
@@ -8573,17 +8573,17 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | After this sync: the handler leaves the room. | done | line 271 |
 | Asks LiveKit for the copy of the watched stream this device's Stream quality picks (streamViewSettings.js): at most the full size ('auto', LiveKit's server still moving to the… | partial | line 289 |
 | LiveKit only takes it for a publication we've asked for. | partial | line 295 |
-| Data saver (streamViewSettings.js) never asks for more of a camera than its middle layer. | partial (nothing shows it yet) | line 315 |
-| Plays the camera's track (when there is one) in every element showing it. | missing | line 337 |
-| A camera that stops being shown is let go a moment later: it may only be moving (a tile to the stage, the page to the corner), where it should carry on without a blink. | missing | line 346 |
-| Shows 'identity''s camera (yours too) in 'element', a &lt;video>: it's downloaded while at least one element shows it. | missing | line 356 |
+| Data saver (streamViewSettings.js) never asks for more of a camera than its middle layer. | done | line 315 |
+| Plays the camera's track (when there is one) in every element showing it. | done | line 337 |
+| A camera that stops being shown is let go a moment later: it may only be moving (a tile to the stage, the page to the corner), where it should carry on without a blink. | partial (written, not measured) | line 346 |
+| Shows 'identity''s camera (yours too) in 'element', a &lt;video>: it's downloaded while at least one element shows it. | done | line 356 |
 | Yours is on while it's published, paused (muted while the page is hidden) or not. | missing | line 398 |
-| A focused camera that's gone (turned off, or they left) ends the focus; one that's only paused doesn't: it comes back. | partial (nothing shows it yet) | line 400 |
+| A focused camera that's gone (turned off, or they left) ends the focus; one that's only paused doesn't: it comes back. | done | line 400 |
 | While your camera is on and the page is shown, the screen is kept on (keepScreenOn), so a phone doesn't time out and go to sleep in the middle of a video, as video calls do. | missing | line 408 |
 | The video track of 'identity''s screen share, once there (yours is local). | missing | line 430 |
-| Who watches each live stream in 'streams', from the others' 'watching' attributes (set by the server, see reportWatching). | partial | line 439 |
-| What we last told the server we watch, for which LiveKit session (a rejoin is a new one, without the attribute). | partial (nothing shows it yet) | line 457 |
-| Tells the server whose stream this device watches (not our own preview), once per change. | partial (nothing shows it yet) | line 461 |
+| Who watches each live stream in 'streams', from the others' 'watching' attributes (set by the server, see reportWatching). | done | line 439 |
+| What we last told the server we watch, for which LiveKit session (a rejoin is a new one, without the attribute). | done | line 457 |
+| Tells the server whose stream this device watches (not our own preview), once per change. | done | line 461 |
 | Everything that changes the microphone runs one at a time, each reading the state when its turn comes. | done | line 539 |
 | Our chain goes on once per track (LiveKit keeps it through mute and mic changes). | done | line 564 |
 | Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | done | line 574 |
@@ -8591,7 +8591,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Push to talk: its key works anywhere in the page, and a sound says when it starts and stops sending (only when that's heard: in voice, allowed to speak and not muted). | partial (without its sounds yet) | line 594 |
 | A device plugged in or out while voices play: the chosen speakers may be back. | missing | line 603 |
 | Voice settings changed (Settings → Voice & video): a new microphone or processing means capturing it again (or, while muted, dropping the track so unmuting captures it afresh). | done | line 615 |
-| Deafen, the output volume and each person's volume (their stream's volume for a screen share's sound), on every voice we receive. | partial (nothing shows it yet) | line 645 |
+| Deafen, the output volume and each person's volume (their stream's volume for a screen share's sound), on every voice we receive. | done | line 645 |
 | Through Web Audio, each voice's volume (deafen's 0 included) is a gain of our own that LiveKit puts in front of its own one (a "plugin"), not LiveKit's: LiveKit only re-applies a… | n/a (browser) | line 658 |
 | Media elements only (Web Audio keeps them muted itself). | n/a (browser) | line 680 |
 | Our own voice as it's sent (LiveKit's track is the processed one, after the gate); with the microphone off, we aren't talking (without waiting for LiveKit to say so). | done | line 704 |
@@ -8630,7 +8630,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Ours, not LiveKit's (true): it won't stop it or try to capture it again itself. | missing | line 1397 |
 | LiveKit set the encodings for the frames' own size: keep the chosen resolution instead. | missing | line 1410 |
 | Can this browser share a screen at all? (Phones' browsers can't; they can still watch.) | missing | line 1452 |
-| Shows 'identity''s stream on this device (null: stop watching). | partial (nothing shows it yet) | line 1457 |
+| Shows 'identity''s stream on this device (null: stop watching). | done | line 1457 |
 | The name 'identity' joined with (from their token), for places drawn without a member list (the corner, a pop-out window): their profile may not have reached this device. | missing | line 1467 |
 | Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | missing | line 1500 |
 | A phone's other camera (front ↔ back) while yours is on: the same track, restarted on the other one (the old one is let go first, as phones open one camera at a time), so it isn't… | missing | line 1544 |
@@ -9099,98 +9099,104 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`, `src/compo
 
 ### `hooks/useStreamZoom.js`
 
-**missing** · 178 lines · Zooming into a watched stream (StreamView): the wheel zooms on the point under the pointer, two fingers pinch, one pointer drags a zoomed stream around, and the bar's buttons and slider call zoomBy / setScale (on the middle).
+**done** · 178 lines · Zooming into a watched stream (StreamView): the wheel zooms on the point under the pointer, two fingers pinch, one pointer drags a zoomed stream around, and the bar's buttons and slider call zoomBy / setScale (on the middle).
 
 Needs: `utils/imageZoom.js`
+
+Native: `Screen` in `client/src/zoom.rs`, `app/src/calling/stage.rs`. `cargo test -p voicaw-client zoom`, `node native/compare/watching.mjs`.
 
 Verify: `npx vitest run src/hooks/useStreamZoom.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `wheel` on el |  | missing | by hand |
+| listens | `wheel` on el |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| stream zoom geometry > keeps the point under the wheel where it is, even while the picture is shorter than the stage | missing | unit |
-| stream zoom geometry > keeps a short side inside the stage and a long one covering it | missing | unit |
-| stream zoom geometry > is centred at 100% and stops at 800% | missing | unit |
-| Several moves can come before the next render (two fingers, a fast drag): each builds on the last. | missing | line 74 |
-| React's wheel listener is passive, so it can't stop the page from scrolling. | missing | line 118 |
+| stream zoom geometry > keeps the point under the wheel where it is, even while the picture is shorter than the stage | done | unit |
+| stream zoom geometry > keeps a short side inside the stage and a long one covering it | done | unit |
+| stream zoom geometry > is centred at 100% and stops at 800% | done | unit |
+| Several moves can come before the next render (two fingers, a fast drag): each builds on the last. | done | line 74 |
+| React's wheel listener is passive, so it can't stop the page from scrolling. | n/a (browser) | line 118 |
 
 ### `voice/fullScreen.js`
 
-**missing** · 18 lines · Full screen for a voice view's element (a watched stream, a focused camera), in the document it's in (a pop-out window's, when it's there): leaves full screen if anything is in it, else puts 'element' in it.
+**done** · 18 lines · Full screen for a voice view's element (a watched stream, a focused camera), in the document it's in (a pop-out window's, when it's there): leaves full screen if anything is in it, else puts 'element' in it.
+
+Native: `app/src/full.rs`, with videos. `node native/compare/watching.mjs`, `node native/compare/film.mjs`.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/voice/StreamView.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
 ### `components/voice/StreamView.jsx`
 
-**missing** · 401 lines · The screen share being watched, big (the voice channel view's stage, or its own window when popped out) or small in a corner ('corner', StreamCorner, while no page shows it; 'onOpen' goes to its channel or call, 'openLabel' saying which): the video, whose it is, who else is watching it (like Discord's viewers; never you), its volume, its quality (which copy this device downloads; not in the corner, no room), zoom…
+**partial** · 401 lines · The screen share being watched, big (the voice channel view's stage, or its own window when popped out) or small in a corner ('corner', StreamCorner, while no page shows it; 'onOpen' goes to its channel or call, 'openLabel' saying which): the video, whose it is, who else is watching it (like Discord's viewers; never you), its volume, its quality (which copy this device downloads; not in the corner, no room), zoom…
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/userVolumes.js`, `voice/streamViewSettings.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `components/voice/UserAvatar.jsx`, `components/voice/VoiceIcons.jsx`, `voice/streamWindow.js`, `hooks/useStreamOnPage.js` and 3 more
+
+Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`. The corner, a window of its own and one's own come with the next pieces of E2.
 
 Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/camerafocus.mjs`, `node e2e/streamzoom.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streamvolume.mjs` (and 9 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| doubleclick | div `.stream-view` | 87 | missing | unit |
-| click | button `.stream-button` | 121 | missing | streampopout.mjs |
+| doubleclick | div `.stream-view` | 87 | done | unit |
+| click | button `.stream-button` | 121 | done | streampopout.mjs |
 | click | button “Bring back” | 126 | missing | camerafocus.mjs |
 | click | button “Pop out” | 130 | missing | unit |
-| click | button “Full screen” | 135 | missing | unit |
-| click | button `.stream-button` | 139 | missing | streampopout.mjs |
-| click, blur, doubleclick | button `.stream-watchers-button` | 186 | missing | streamwatchers.mjs |
-| click, doubleclick | button “Fit the stream (back to 100%)” | 228 | missing | unit |
-| click, doubleclick | button “Zoom out” | 242 | missing | unit |
-| change, doubleclick | range “Zoom” | 253 | missing | unit |
-| click, doubleclick | button “Zoom in” | 266 | missing | unit |
-| click, blur, keydown, doubleclick | button `.stream-button` | 291 | missing | streampopout.mjs |
-| doubleclick | div `.stream-view-quality-list` | 308 | missing | streamviewquality.mjs |
-| mousedown, click | button `.stream-view-quality-item` | 311 | missing | camerafocus.mjs |
-| click | button “You're deafened” | 373 | missing | by hand |
-| change, doubleclick | range “{{percent}}%” | 384 | missing | by hand |
-| key | `Escape` |  | missing | by hand |
-| listens | `resize` on video |  | missing | unit |
-| listens | `loadedmetadata` on video |  | missing | by hand |
-| listens | `pointermove` on stage |  | missing | by hand |
+| click | button “Full screen” | 135 | done | unit |
+| click | button `.stream-button` | 139 | done | streampopout.mjs |
+| click, blur, doubleclick | button `.stream-watchers-button` | 186 | done | streamwatchers.mjs |
+| click, doubleclick | button “Fit the stream (back to 100%)” | 228 | done | unit |
+| click, doubleclick | button “Zoom out” | 242 | done | unit |
+| change, doubleclick | range “Zoom” | 253 | done | unit |
+| click, doubleclick | button “Zoom in” | 266 | done | unit |
+| click, blur, keydown, doubleclick | button `.stream-button` | 291 | done | streampopout.mjs |
+| doubleclick | div `.stream-view-quality-list` | 308 | done | streamviewquality.mjs |
+| mousedown, click | button `.stream-view-quality-item` | 311 | done | camerafocus.mjs |
+| click | button “You're deafened” | 373 | done | by hand |
+| change, doubleclick | range “{{percent}}%” | 384 | done | by hand |
+| key | `Escape` |  | done | by hand |
+| listens | `resize` on video |  | done | unit |
+| listens | `loadedmetadata` on video |  | n/a (browser) | by hand |
+| listens | `pointermove` on stage |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| StreamView volume > sets the stream’s own volume, up to 200% | missing | unit |
-| StreamView volume > stops at 100% where voices can’t be boosted | missing | unit |
-| StreamView volume > mutes, and unmuting goes back to the volume it had | missing | unit |
-| StreamView volume > is disabled while deafened | missing | unit |
+| StreamView volume > sets the stream’s own volume, up to 200% | done | unit |
+| StreamView volume > stops at 100% where voices can’t be boosted | n/a (browser) | unit |
+| StreamView volume > mutes, and unmuting goes back to the volume it had | done | unit |
+| StreamView volume > is disabled while deafened | done | unit |
 | StreamView volume > isn’t offered for our own stream | missing | unit |
-| StreamView with a camera > shows the camera, not a screen: no Live, nobody watching, no zoom buttons | missing | unit |
-| StreamView with a camera > sets the person’s volume, not a stream’s, and mutes back to what it was | missing | unit |
-| StreamView with a camera > ✕ goes back to everyone and leaves a watched stream alone | missing | unit |
+| StreamView with a camera > shows the camera, not a screen: no Live, nobody watching, no zoom buttons | done | unit |
+| StreamView with a camera > sets the person’s volume, not a stream’s, and mutes back to what it was | done | unit |
+| StreamView with a camera > ✕ goes back to everyone and leaves a watched stream alone | done | unit |
 | StreamView with a camera > is called Close where going back to everyone means nothing | missing | unit |
-| StreamView with a camera > rings them while they talk, and says when their mic is off | missing | unit |
-| StreamView with a camera > says so while the camera is paused | missing | unit |
+| StreamView with a camera > rings them while they talk, and says when their mic is off | done | unit |
+| StreamView with a camera > says so while the camera is paused | partial (not checked with a real one) | unit |
 | StreamView with a camera > has no volume or quality for your own, mirrored, also while zoomed | missing | unit |
-| StreamView watchers > shows how many others watch, and lists them on a click | missing | unit |
-| StreamView watchers > shows nothing when nobody else watches | missing | unit |
-| StreamView quality > picks which copy of others’ streams this device downloads, and shows the size arriving | missing | unit |
+| StreamView watchers > shows how many others watch, and lists them on a click | done | unit |
+| StreamView watchers > shows nothing when nobody else watches | done | unit |
+| StreamView quality > picks which copy of others’ streams this device downloads, and shows the size arriving | done | unit |
 | StreamView quality > isn’t offered for our own stream or in the corner | missing | unit |
-| StreamView zoom > zooms in and out with the buttons, and the percentage fits it again | missing | unit |
-| StreamView zoom > moves in powers of two along the slider, up to 800% | missing | unit |
-| StreamView zoom > zooms on the point under the wheel, and drags around inside the picture | missing | unit |
+| StreamView zoom > zooms in and out with the buttons, and the percentage fits it again | done | unit |
+| StreamView zoom > moves in powers of two along the slider, up to 800% | done | unit |
+| StreamView zoom > zooms on the point under the wheel, and drags around inside the picture | done | unit |
 | StreamView zoom > isn’t in the corner | missing | unit |
-| The bar fades after a few seconds without the pointer moving over the stage (with a mouse: fingers have no pointer to move), unless the pointer is on it or something in it has the… | missing | line 147 |
-| How many others watch ('watchers': [{ id, username }], voiceClient), with their pictures (not in the corner or on a phone: no room); a click lists their names. | missing | line 173 |
-| Zoom out, a slider and zoom in, then (while zoomed) the percentage, which fits it again. | missing | line 219 |
+| The bar fades after a few seconds without the pointer moving over the stage (with a mouse: fingers have no pointer to move), unless the pointer is on it or something in it has the… | done | line 147 |
+| How many others watch ('watchers': [{ id, username }], voiceClient), with their pictures (not in the corner or on a phone: no room); a click lists their names. | done | line 173 |
+| Zoom out, a slider and zoom in, then (while zoomed) the percentage, which fits it again. | done | line 219 |
 
 ### `voice/stage.js`
 
 **partial** · 17 lines · What a voice page shows big, on this device: the focused camera, else the watched stream.
 
-Native: `app/src/calling/looking.rs`. The corner, and one's own, come with the next pieces of E2.
+Native: `app/src/calling/looking.rs`. `node native/compare/watching.mjs`. The corner, and one's own, come with the next pieces of E2.
 
 Verify: `npx vitest run src/voice/stage.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| stageOf > shows the focused camera over a watched stream, else the stream | partial (nothing shows it yet) | unit |
+| stageOf > shows the focused camera over a watched stream, else the stream | done | unit |
 | cornerOf > never shows your own, falling back to a stream you watch | missing | unit |
 | What goes small in the corner once no page shows the stage: never your own (you know what you look like, and your screen is your screen), so a watched stream if your own camera is… | missing | line 10 |
 
@@ -9423,48 +9429,56 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `components/voice/CameraVideo.jsx`
 
-**missing** · 37 lines · Someone's camera (yours mirrored, as in a mirror, unless it's a phone's back camera), filling its tile, their picture showing through until the first frame arrives.
+**partial** · 37 lines · Someone's camera (yours mirrored, as in a mirror, unless it's a phone's back camera), filling its tile, their picture showing through until the first frame arrives.
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `components/voice/UserAvatar.jsx`
+
+Native: `camera` in `app/src/calling/streams.rs`, `show.rs`. `node native/compare/watching.mjs`. One's own comes with the camera.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
 ### `hooks/useCameraFocus.js`
 
-**missing** · 46 lines · What clicking someone's camera does (useVolumeMenu's 'action'): focuses it, or goes back to everyone from the one focused.
+**partial** · 46 lines · What clicking someone's camera does (useVolumeMenu's 'action'): focuses it, or goes back to everyone from the one focused.
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`
+
+Native: `Panel::key` in `app/src/calling/panel.rs`. `node native/compare/watching.mjs`. One's own comes with the camera.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| key | `Escape` |  | missing | by hand |
-| key | `ArrowLeft` |  | missing | by hand |
-| key | `ArrowRight` |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| key | `Escape` |  | done | by hand |
+| key | `ArrowLeft` |  | done | by hand |
+| key | `ArrowRight` |  | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| While a camera is focused on a page: Escape goes back to everyone, the left and right arrows step through the cameras (on a slider, they're the slider's). | missing | line 20 |
+| While a camera is focused on a page: Escape goes back to everyone, the left and right arrows step through the cameras (on a slider, they're the slider's). | done | line 20 |
 
 ### `components/voice/StreamTile.jsx`
 
-**missing** · 56 lines · A stream being watched while a camera is focused: still playing, with its sound, small among the people.
+**partial** · 56 lines · A stream being watched while a camera is focused: still playing, with its sound, small among the people.
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `voice/fullScreen.js`
+
+Native: `small` in `app/src/calling/streams.rs`. `node native/compare/watching.mjs`. One's own comes with sharing.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/camera.mjs`, `node e2e/gamecapture.mjs` (and 18 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click, doubleclick, keydown | button “Stop watching” | 35 | missing | screenshare.mjs |
+| click, doubleclick, keydown | button “Stop watching” | 35 | done | screenshare.mjs |
 
 ### `components/call/CallStream.jsx`
 
-**missing** · 57 lines · The stage of a DM or group call (the call panel, while you're in it): the watched screen share or the focused camera big (or a note while it's popped out into its own window); a stream watched while a camera is focused small under it; and a Watch Stream for every other one.
+**partial** · 57 lines · The stage of a DM or group call (the call panel, while you're in it): the watched screen share or the focused camera big (or a note while it's popped out into its own window); a stream watched while a camera is focused small under it; and a Watch Stream for every other one.
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`, `components/voice/StreamTile.jsx`
+
+Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`. The note while it's in a window of its own comes with that.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamecapture.mjs`, `node e2e/screenshare.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`
 
@@ -9472,7 +9486,7 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamec
 |---|---|---|---|---|
 | click | button “Bring back” | 36 | missing | camerafocus.mjs |
 | click | button “Back to everyone / Stop watching” | 37 | missing | camerafocus.mjs |
-| click | button “Watch Stream” | 51 | missing | camerafocus.mjs |
+| click | button “Watch Stream” | 51 | done | camerafocus.mjs |
 
 ### `components/call/CallPanel.jsx`
 
@@ -9480,30 +9494,30 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamec
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx` and 10 more
 
-Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. Cameras and screens come later in E2.
+Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/watching.mjs`. One's own camera and screen come later in E2.
 
 Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`, `node e2e/camerafocus.mjs`, `node e2e/android.mjs` (and 6 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| doubleclick | div `.call-panel-person` | 80 | missing | unit |
+| doubleclick | div `.call-panel-person` | 80 | done | unit |
 | click | button “Hang up” | 116 | done | callscreenshare.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Focusing a camera in a call > focuses on a click, opens the volume on a right click or Enter never | missing | unit |
-| Focusing a camera in a call > ignores the second click of a double click | missing | unit |
-| Focusing a camera in a call > opens the volume on a long press | missing | unit |
+| Focusing a camera in a call > focuses on a click, opens the volume on a right click or Enter never | done | unit |
+| Focusing a camera in a call > ignores the second click of a double click | done | unit |
+| Focusing a camera in a call > opens the volume on a long press | n/a (phone) | unit |
 | Focusing a camera in a call > lets you focus your own, without a volume | missing | unit |
-| Focusing a camera in a call > shows the focused camera big once, with the person’s picture in their place; a click there goes back | missing | unit |
-| Focusing a camera in a call > keeps a watched stream playing small under a focused camera, one click from coming back | missing | unit |
-| Focusing a camera in a call > doesn’t push a focused camera aside when the other person starts sharing | missing | unit |
-| Focusing a camera in a call > Escape goes back to everyone, arrows step through the cameras; not over the volume menu | missing | unit |
+| Focusing a camera in a call > shows the focused camera big once, with the person’s picture in their place; a click there goes back | done | unit |
+| Focusing a camera in a call > keeps a watched stream playing small under a focused camera, one click from coming back | done | unit |
+| Focusing a camera in a call > doesn’t push a focused camera aside when the other person starts sharing | partial (written, not checked) | unit |
+| Focusing a camera in a call > Escape goes back to everyone, arrows step through the cameras; not over the volume menu | done | unit |
 | Screen sharing in a 1:1 call > offers sharing your screen | missing | unit |
-| Screen sharing in a 1:1 call > opens the other person’s stream on its own, marked Live | missing | unit |
+| Screen sharing in a 1:1 call > opens the other person’s stream on its own, marked Live | done | unit |
 | Screen sharing in a 1:1 call > doesn’t take over a stream already being watched (your own preview) | missing | unit |
-| Screen sharing in a 1:1 call > shows the watched stream | missing | unit |
-| Screen sharing in a group call > waits for Watch Stream | missing | unit |
+| Screen sharing in a 1:1 call > shows the watched stream | done | unit |
+| Screen sharing in a group call > waits for Watch Stream | done | unit |
 
 ### `components/group/GroupCallPanel.jsx`
 
@@ -9511,13 +9525,13 @@ Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/calls
 
 Needs: `contexts.js`, `i18n/index.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx`, `components/voice/UserVolumeMenu.jsx`, `components/voice/VoiceIcons.jsx` and 8 more
 
-Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`. Cameras and screens come with the next piece of E2; a press on somebody's picture opens their volume until there are profile cards (E5).
+Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`, `compare/watching.mjs`. One's own camera and screen come later in E2; a press on somebody's picture opens their volume until there are profile cards (E5).
 
 Verify: `node e2e/camera.mjs`, `node e2e/callscreenshare.mjs`, `node e2e/camerafocus.mjs`, `node e2e/streamcorner.mjs` (and 32 more scripts that touch it); no test of its own; through `src/App.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| doubleclick | div `.call-panel-person` | 60 | missing | camera.mjs |
+| doubleclick | div `.call-panel-person` | 60 | done | camera.mjs |
 | click | button “Leave call” | 97 | done | camera.mjs |
 | click | button “Join call” | 102 | done | groups.mjs |
 

@@ -30,6 +30,7 @@ pub struct Slider {
     value: f32,
     change: Change,
     focus: Option<FocusHandle>,
+    is_disabled: bool,
 }
 
 impl Slider {
@@ -41,12 +42,26 @@ impl Slider {
         value: f32,
         change: impl Fn(f32, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { id: id.into(), label, range, step, value, change: Rc::new(change), focus: None }
+        Self {
+            id: id.into(),
+            label,
+            range,
+            step,
+            value,
+            change: Rc::new(change),
+            focus: None,
+            is_disabled: false,
+        }
     }
 
     /// One of the caller's, to give it the keyboard. It has its own otherwise.
     pub fn focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+
+    pub fn disabled(mut self, is_disabled: bool) -> Self {
+        self.is_disabled = is_disabled;
         self
     }
 }
@@ -57,12 +72,17 @@ struct Held(Option<Pixels>);
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, label, range, step, value, change, focus } = self;
+        let Self { id, label, range, step, value, change, focus, is_disabled } = self;
         let (least, most) = (*range.start(), *range.end());
         let at = ((value - least) / (most - least)).clamp(0., 1.);
-        let focus = focus.unwrap_or_else(|| own_focus(id.clone(), window, cx)).tab_stop(true);
+        let focus = focus.unwrap_or_else(|| own_focus(id.clone(), window, cx));
+        let focus = focus.tab_stop(!is_disabled);
         let held = window.use_keyed_state((id.clone(), "held"), cx, |_, _| Held::default());
-        let accent = colour(cx.colours().accent);
+        // The browser's own grey.
+        let accent = match is_disabled {
+            true => gpui::rgb(0xcb_cbcb).into(),
+            false => colour(cx.colours().accent),
+        };
         let to = {
             let change = change.clone();
             // Where the thumb's middle should be.
@@ -120,7 +140,8 @@ impl RenderOnce for Slider {
             .rounded(px(LINE / 2.))
             .border_1()
             .border_color(gpui::rgb(0xb2_b2b2))
-            .bg(gpui::rgb(0xef_efef));
+            .bg(gpui::rgb(0xef_efef))
+            .when(is_disabled, |it| it.opacity(0.3));
         let thumb = div().absolute().top_0().right(px(-THUMB)).size(px(THUMB));
         let done = div().absolute().left_0().right(px(-THUMB / 2.)).top(px((THUMB - LINE) / 2.));
         // As wide as the thumb has been moved, out of the room it has.
@@ -144,23 +165,25 @@ impl RenderOnce for Slider {
             .flex_1()
             .min_w_0()
             .h(px(THUMB))
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let page = (most - least) / 10.;
-                let to = match event.keystroke.key.as_str() {
-                    "left" | "down" => value - step,
-                    "right" | "up" => value + step,
-                    "pagedown" => value - page,
-                    "pageup" => value + page,
-                    "home" => least,
-                    "end" => most,
-                    _ => return,
-                };
-                cx.stop_propagation();
-                change(to.clamp(least, most), window, cx);
+            .when(!is_disabled, |it| {
+                it.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    let page = (most - least) / 10.;
+                    let to = match event.keystroke.key.as_str() {
+                        "left" | "down" => value - step,
+                        "right" | "up" => value + step,
+                        "pagedown" => value - page,
+                        "pageup" => value + page,
+                        "home" => least,
+                        "end" => most,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    change(to.clamp(least, most), window, cx);
+                })
             })
             .child(track)
             .child(moved)
-            .child(over.absolute().inset_0())
+            .children((!is_disabled).then(|| over.absolute().inset_0()))
             .children(ring(&focus, 3., 0., window, cx))
     }
 }

@@ -16,6 +16,7 @@ use voicaw_video::Status;
 use super::{Bar, Film, PopOut, STEP, Spot, Where};
 use crate::assets::icon;
 use crate::button::own_focus;
+use crate::full::Leave;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::ui::{Moves, colour, falls, icon, moving, text, tip, under_pointer};
@@ -134,6 +135,7 @@ impl Film {
         tool("pop-out", icon::ARROW_UP_RIGHT_FROM_SQUARE, words, window, cx).on_click(cx.listener(
             |_, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
+                cx.emit(Leave);
                 cx.emit(PopOut);
             },
         ))

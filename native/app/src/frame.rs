@@ -156,6 +156,10 @@ impl Frame {
         !self.over.is_empty()
     }
 
+    pub fn has_menu(&self) -> bool {
+        self.menu.is_some()
+    }
+
     pub fn show_menu(&mut self, menu: Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) {
         self.close_menu(window, cx);
         let before = window.focused(cx);

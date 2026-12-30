@@ -2,7 +2,7 @@
 //! and `y` away from the middle of the room there is.
 
 /// The most, unless it's shown larger to begin with.
-const MOST: f32 = 8.;
+pub const MOST: f32 = 8.;
 /// With a key or a button.
 pub const STEP: f32 = 1.5;
 
@@ -73,9 +73,79 @@ impl Fit {
     }
 }
 
+/// A screen or camera that's shown as large as there's room, which is a scale of 1 (`useStreamZoom.js`). Unlike a picture
+/// in the viewer, one that's still smaller than the room on a side may be off its middle there, so that what's under the
+/// pointer stays from the first step on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    pub room: Extent,
+    /// How large its pictures come. None before the first.
+    pub natural: Option<Extent>,
+}
+
+impl Screen {
+    pub const WHOLE: View = View { scale: 1., x: 0., y: 0. };
+
+    pub fn is_zoomed(view: &View) -> bool {
+        view.scale > 1.001
+    }
+
+    /// How large all of it's shown.
+    pub fn whole(&self) -> Extent {
+        let (Some((width, height)), (across, down)) = (self.natural, self.room) else {
+            return self.room;
+        };
+        if [width, height, across, down].iter().any(|side| *side <= 0.) {
+            return self.room;
+        }
+        let scale = (across / width).min(down / height);
+        (width * scale, height * scale)
+    }
+
+    pub fn within(&self, view: View) -> View {
+        let scale = view.scale.clamp(1., MOST);
+        if !Self::is_zoomed(&View { scale, ..view }) {
+            return Self::WHOLE;
+        }
+        let whole = self.whole();
+        let along = |at: f32, side: f32, room: f32| {
+            let most = (side * scale - room).abs() / 2.;
+            at.clamp(-most, most)
+        };
+        View {
+            scale,
+            x: along(view.x, whole.0, self.room.0),
+            y: along(view.y, whole.1, self.room.1),
+        }
+    }
+
+    /// What's at `at`, from the middle of the room, stays there.
+    pub fn zoomed(&self, view: &View, scale: f32, at: (f32, f32)) -> View {
+        let scale = scale.clamp(1., MOST);
+        let by = scale / view.scale;
+        self.within(View { scale, x: at.0 - (at.0 - view.x) * by, y: at.1 - (at.1 - view.y) * by })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As high as half of the room.
+    const WIDE: Screen = Screen { room: (800., 800.), natural: Some((1600., 800.)) };
+
+    #[test]
+    fn a_screen_stays_under_the_pointer_and_in_the_room() {
+        assert_eq!(WIDE.whole(), (800., 400.));
+        assert_eq!(Screen { natural: None, ..WIDE }.whole(), (800., 800.));
+        let next = WIDE.zoomed(&Screen::WHOLE, 1.5, (100., 50.));
+        assert_eq!(next, view(1.5, -50., -25.));
+        // Its short side stays inside, and its long one leaves nothing empty.
+        assert_eq!(WIDE.within(view(1.5, 900., 900.)), view(1.5, 200., 100.));
+        assert_eq!(WIDE.within(view(4., -5000., -5000.)), view(4., -1200., -400.));
+        assert_eq!(WIDE.within(view(1.0005, 50., 50.)), Screen::WHOLE);
+        assert_eq!(WIDE.zoomed(&Screen::WHOLE, 90., (0., 0.)).scale, 8.);
+    }
 
     const PHOTO: Fit = Fit { room: (1000., 800.), picture: (4000., 2000.) };
     const SMALL: Fit = Fit { room: (1000., 800.), picture: (100., 50.) };

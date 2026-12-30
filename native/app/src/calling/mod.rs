@@ -10,14 +10,21 @@ mod mix;
 pub mod panel;
 pub mod ringing;
 pub mod room;
+mod show;
 pub mod sight;
+mod stage;
+mod stage_bar;
+mod streams;
 mod volume;
 pub mod ways;
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Div, Entity, SharedString, Stateful, Task, Window,
+    App, AppContext, ClickEvent, Context, Div, Entity, EntityId, SharedString, Stateful, Task,
+    Window,
 };
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -46,6 +53,9 @@ use crate::sounds;
 use crate::ui::colour;
 use crate::video::Heard;
 
+/// How long a camera that isn't shown any more still comes.
+const MOVES: Duration = Duration::from_millis(300);
+
 /// To be observed.
 pub struct Calling {
     calls: Calls,
@@ -58,6 +68,8 @@ pub struct Calling {
     /// How it was when it was last looked at.
     before: Option<Now>,
     looking: Looking,
+    /// Where cameras are shown, by whose and what shows them, and how large in pixels.
+    cameras: HashMap<(String, EntityId), (u32, u32)>,
     /// In which session the others were last told whose screen we watch, and whose.
     told: (String, Option<String>),
     _follows: Vec<Task<()>>,
@@ -135,6 +147,7 @@ impl Calling {
                 awake: None,
                 before: None,
                 looking: Looking::default(),
+                cameras: HashMap::new(),
                 told: Default::default(),
                 _follows: follows,
             }
@@ -162,6 +175,38 @@ impl Calling {
     /// Somebody's camera is to be large, or everybody's as before.
     pub fn focus(&mut self, who: Option<&str>, cx: &mut Context<Self>) {
         self.looks(|looking| looking.focus(who), cx);
+    }
+
+    /// It's shown there from now on, or as large as this.
+    fn camera_shown(&mut self, who: &str, by: EntityId, size: (u32, u32)) {
+        if self.cameras.insert((who.to_owned(), by), size) != Some(size) {
+            self.wish_for_cameras();
+        }
+    }
+
+    /// Whatever showed it is gone. It's only let go a moment later, as something else may show it right after.
+    fn camera_gone(&mut self, by: EntityId, cx: &mut Context<Self>) {
+        self.cameras.retain(|(_, shows), _| *shows != by);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(MOVES).await;
+            // Unless they've logged out.
+            let _ = this.update(cx, |this, _| this.wish_for_cameras());
+        })
+        .detach();
+    }
+
+    /// Each as large as the largest place it's shown in.
+    fn wish_for_cameras(&self) {
+        let mut cameras = BTreeMap::<String, (u32, u32)>::new();
+        for ((who, _), size) in &self.cameras {
+            let most = cameras.entry(who.clone()).or_default();
+            *most = (most.0.max(size.0), most.1.max(size.1));
+        }
+        self.wishes.send_if_modified(|wishes| {
+            let is_new = wishes.cameras != cameras;
+            wishes.cameras = cameras;
+            is_new
+        });
     }
 
     fn looks(&mut self, change: impl FnOnce(&mut Looking), cx: &mut Context<Self>) {

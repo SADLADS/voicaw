@@ -8,14 +8,14 @@ use futures::FutureExt;
 use gpui::{
     Bounds, Context, Corners, CursorStyle, DispatchPhase, EventEmitter, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, Render, Role,
-    ScrollDelta, ScrollEvent, Task, Window, canvas, div, point, prelude::*, px, size,
+    ScrollEvent, Task, Window, canvas, div, point, prelude::*, px, size,
 };
 use voicaw_client::zoom::{Fit, View};
 
 use crate::look::Looks;
 use crate::pictures::decode::{Drawn, Whole, follow, play, whole};
 use crate::pictures::{Shot, file};
-use crate::ui::{colour, ease_out, text};
+use crate::ui::{colour, ease_out, text, zooms};
 
 /// Moved less than this, and let go of sooner than that, it was only pressed.
 const STILL: f32 = 8.;
@@ -29,8 +29,6 @@ const FAR_PART: f32 = 0.15;
 /// How much it follows where there's no other.
 const HELD_BACK: f32 = 0.3;
 const GLIDES: f32 = 0.18;
-/// Of the wheel, which comes in lines.
-const LINE: f32 = 40.;
 /// What a frame of one that moves has at most, in the screen's pixels.
 const MOVING: (u32, u32) = (4096, 4096);
 
@@ -235,14 +233,8 @@ impl Stage {
     fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let Some(fit) = self.fit() else { return };
-        // Down is less than nothing here, and more in a browser.
-        let by = match event.delta {
-            ScrollDelta::Lines(by) => by.y * LINE,
-            ScrollDelta::Pixels(by) => by.y.into(),
-        };
-        let by = (by * if event.modifiers.control { 0.01 } else { 0.002 }).exp();
-        let at = self.off_middle(event.position);
-        self.look(fit.zoomed(&self.view, self.view.scale * by, at), false, cx);
+        let (scale, at) = (self.view.scale * zooms(event), self.off_middle(event.position));
+        self.look(fit.zoomed(&self.view, scale, at), false, cx);
     }
 
     fn pinch(&mut self, event: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {

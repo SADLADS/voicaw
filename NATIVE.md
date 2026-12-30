@@ -366,8 +366,9 @@ only processes you started, by PID.
       - [x] Others' screens and cameras, without a window: only what's wanted comes (`Wishes::watching` and `cameras`), each picture made as large as
             it's shown (`calling/sight.rs`, in `Now::sights`), a screen's sound with its own volume (`Settings::stream_volumes`), which
             size comes (`view_quality`), what's looked at (`calling/looking.rs`), and the others told whose screen that is.
-      - [ ] The same on the page: cameras in place of pictures, the stage with its bar, zoomed, over all of the screen, Watch Stream, who else watches.
-            Somebody's screen opens by itself in a call with them. A camera that isn't shown any more is only let go a moment later.
+      - [x] The same on the page: cameras in place of pictures, the stage with its bar, zoomed, over all of the screen, Watch Stream, who else watches.
+            Somebody's screen opens by itself in a call with them. A camera that isn't shown any more is only let go a moment later
+            (`calling/show.rs`, `stage.rs`, `stage_bar.rs`, `streams.rs`; full screen is `full.rs`, for videos too).
       - [ ] And away from it: in the corner (with videos: first come, first served), in a window.
       - [ ] One's own screen and camera, with a program's sound, and games on Windows.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
@@ -393,6 +394,9 @@ only processes you started, by PID.
 ## Questions for the user
 
 - Nothing holds anything up.
+
+- Found in today's app: the list of a stream's qualities is meant to have a line over "Receiving…", but it has none: `voice.css` asks for
+  `--vc-border`, which no theme has. The native app has none either until then. `--vc-border-light` in both?
 
 - Found in today's app: with "Show pictures and videos from links straight away" off, a card's small picture waits behind a
   button that's meant to be 80 px square, but is 43 px wide (`.embed .embed-thumbnail` wins over `.link-media-show` in `dms.css`).
@@ -1248,3 +1252,13 @@ only processes you started, by PID.
   the same one when that changes, as a screen on which nothing moves sends no other. What was one piece is three now. Not
   tried: a screen's sound (only that it's mixed with its own volume), and whether the others are told whose screen it is: both with the next piece,
   against today's app. The Windows build of `ba4e1341` passed, with the web player's test that failed before; why it did isn't known.
+- 2026-12-30: E2, seventh piece: others' screens and cameras on the page. `compare/watching.mjs` has the real program in a group's call and in one with
+  somebody, with two people in today's app in Chrome, one of whom shares a drawing with a sound and a pretend camera: it's seen in its
+  colours and moves, is heard as loud as it's set apart from their voice, zoomed with the wheel, buttons and slider, goes over all of the
+  screen and back, comes smaller to save data, and the others are told who watches, and that nobody does any more. Beside today's in the six themes it's the same but
+  for letters' edges, what moves, who's just talking, and 1 or 2 px in the list of qualities. Found by it: the panel took as much room as a
+  stage as high as it's wide would, so the chat under it was gone; one of the bar's lists closed the other as it opened; and the bar
+  stayed in full screen, where nothing told of the pointer leaving it. Full screen is one thing for videos and calls now (`full.rs`). Not
+  as today's: while a camera has all of the screen, the arrow keys don't go to the next one (there, that ends full screen). With the
+  pinned messages open, Escape closes them and also goes back from a large camera (there only the first). Not tried: a camera that's paused, as phones do, a
+  real screen or a large one's cost, two fingers on a touchpad, more than three who watch, and Wayland.

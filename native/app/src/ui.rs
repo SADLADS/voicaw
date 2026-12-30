@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyView, App, Bounds, BoxShadow, Context, DispatchPhase, Div, ElementId, FontWeight,
     HighlightStyle, HitboxBehavior, Hsla, MouseMoveEvent, Pixels, Render, RenderImage, Role,
-    SharedString, Stateful, StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative,
-    rgba, svg,
+    ScrollDelta, ScrollEvent, SharedString, Stateful, StyledText, Svg, Window, canvas, div, point,
+    prelude::*, px, relative, rgba, svg,
 };
 use image::{Frame, RgbaImage};
 use voicaw_client::emoji::emoji_ranges;
@@ -22,6 +22,8 @@ use crate::named::Named;
 
 /// How big it is where nothing says otherwise.
 pub const TEXT: f32 = 16.;
+/// Of the wheel, which comes in lines.
+const LINE: f32 = 40.;
 
 /// Text, with its emoji as Twemoji whatever the system's look like.
 pub fn text(content: impl Into<SharedString>) -> StyledText {
@@ -91,6 +93,16 @@ pub fn image(pixels: Vec<u8>, width: u32, height: u32) -> Option<Arc<RenderImage
 /// `--vc-elevation-2`: what lies over the page.
 pub fn lifted(colours: &Colours) -> Vec<BoxShadow> {
     vec![falls(colours.shadow, 1., 3.), falls(colours.popup_shadow, 12., 32.)]
+}
+
+/// How many times larger something gets by the wheel, or two fingers on a touchpad.
+pub fn zooms(event: &ScrollEvent) -> f32 {
+    // Down is less than nothing here, and more in a browser.
+    let by = match event.delta {
+        ScrollDelta::Lines(by) => by.y * LINE,
+        ScrollDelta::Pixels(by) => by.y.into(),
+    };
+    (by * if event.modifiers.control { 0.01 } else { 0.002 }).exp()
 }
 
 /// A shadow, so far down.

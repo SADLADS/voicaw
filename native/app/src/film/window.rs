@@ -9,6 +9,7 @@ use gpui::{
 use super::{Away, Film};
 use crate::assets::FONT;
 use crate::frame::edges;
+use crate::full::Fills;
 use crate::look::Looks;
 use crate::shell::ID;
 use crate::title_bar::TitleBar;

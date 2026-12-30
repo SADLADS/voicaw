@@ -32,6 +32,7 @@ pub mod forward;
 pub mod frame;
 mod friends;
 pub mod front;
+pub mod full;
 mod gif_picker;
 mod group;
 mod header_button;

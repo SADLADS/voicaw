@@ -3,7 +3,6 @@
 
 mod away;
 mod controls;
-mod full;
 mod save;
 mod window;
 
@@ -25,6 +24,7 @@ use voicaw_video::{Failed, Status};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::downloads::{self, Downloads};
+use crate::full::{self, Fills, Leave};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pictures::PictureView;
@@ -57,6 +57,7 @@ pub enum Spot {
 /// It's to go into a window of its own.
 pub struct PopOut;
 impl EventEmitter<PopOut> for Film {}
+impl EventEmitter<Leave> for Film {}
 
 pub struct Film {
     video: Entity<VideoView>,
@@ -185,11 +186,6 @@ impl Film {
         // The pointer isn't on it there.
         (self.is_over, self.is_over_volume, self.is_active) = (false, false, false);
         (self.hides, self.held, self.pointed, self.dragged) = (None, None, None, None);
-        cx.notify();
-    }
-
-    fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>) {
-        self.is_full = is_full;
         cx.notify();
     }
 
@@ -384,7 +380,7 @@ pub fn answer(
 }
 
 /// Until it's moved.
-fn hide_pointer() {
+pub fn hide_pointer() {
     #[cfg(target_os = "linux")]
     gpui_platform_linux::hide_cursor_until_mouse_moves();
     #[cfg(windows)]
@@ -451,6 +447,13 @@ fn waits(cx: &App) -> AnyElement {
             .into_any_element(),
     };
     middle().child(ring).into_any_element()
+}
+
+impl Fills for Film {
+    fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>) {
+        self.is_full = is_full;
+        cx.notify();
+    }
 }
 
 impl Focusable for Film {
