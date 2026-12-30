@@ -4,8 +4,10 @@ import { writeFileSync } from 'node:fs';
 import { load } from './app.mjs';
 
 const { JSDOM } = createRequire(new URL('../../client/package.json', import.meta.url))('jsdom');
-globalThis.DOMParser = new JSDOM('').window.DOMParser;
-const app = await load(['utils/zip', 'services/epub/epubPackage', 'test/epubFixture', 'test/zipFixture']);
+globalThis.window = new JSDOM('').window;
+globalThis.DOMParser = window.DOMParser;
+globalThis.XMLSerializer = window.XMLSerializer;
+const app = await load(['utils/zip', 'services/epub/epubPackage', 'services/epub/epubBook', 'services/epub/sanitize', 'test/epubFixture', 'test/zipFixture']);
 const { epub, xhtml, zip, PNG } = app;
 const base64 = (bytes) => Buffer.from(bytes).toString('base64');
 const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
@@ -16,6 +18,10 @@ const page = (body, more = {}) => ({ files: { 'cover.xhtml': body, 'images/c.png
 const container = (path) => `<?xml version="1.0"?><container><rootfiles><rootfile full-path="${path}"/></rootfiles></container>`;
 const opf = (inside, more = '') => `<package>${more}<metadata/><manifest>${inside}</manifest><spine><itemref idref="a"/></spine></package>`;
 const book = (package_, more = {}) => zip({ mimetype: 'x', 'META-INF/container.xml': container('book.opf'), 'book.opf': package_, 'c.png': PNG, 'a.xhtml': xhtml(''), ...more });
+const two = { 'one.xhtml': xhtml('<p>1</p>'), 'two.xhtml': xhtml('<p>2</p>') };
+const contents = (body, more = {}) => ({ files: { ...two, 'nav.xhtml': xhtml(body), ...more }, properties: { 'nav.xhtml': 'nav' }, spine: ['a', 'b'] });
+const point = (label, src, inside = '') => `<navPoint><navLabel><text>${label}</text></navLabel><content src="${src}"/>${inside}</navPoint>`;
+const ncx = `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>${point('One', 'one.xhtml', point('In\n it', 'one.xhtml#x'))}${point('', 'gone.xhtml')}<navPoint/>${point('Two', 'two.xhtml')}</navMap></ncx>`;
 const books = {
   'one with none': await epub({ files, spine: ['a'] }),
   'one that says': await epub({ files, properties: { 'images/c.png': 'svg cover-image' }, spine: ['a'] }),
@@ -49,12 +55,51 @@ const books = {
   'no package': await zip({ mimetype: 'x', 'META-INF/container.xml': '<container/>' }),
   'no container': await zip({ mimetype: 'x', 'a.txt': 'y' }),
   'no book': new Blob(['this is no book']),
+  'contents': await epub(contents('<nav><ol><li><a href="one.xhtml">no</a></li></ol></nav><nav epub:type="landmarks toc"><h1>x</h1><ol><li><a href="one.xhtml">One <i>and\n a half</i></a><ol><li><a href="two.xhtml#a%20b">1.1</a></li></ol></li><li><span>Part</span><ol><li><a href="../x/two.xhtml?q#%zz"> </a></li></ol></li><li>nothing</li><li><a href="https://e.com/">out</a></li><li><div><a href="one.xhtml">deep</a></div></li></ol></nav>')),
+  'contents without a mark': await epub(contents('<nav><ol><li><a href="two.xhtml">Two</a></li></ol></nav>')),
+  'contents without a list, and older ones': await epub(contents('<nav epub:type="toc"><p/></nav>', { 'toc.ncx': ncx })),
+  'contents that are no XML': await epub(contents('<nav epub:type="toc"><ol><li><a href=one.xhtml>One<br></a></ol></nav>')),
+  'older contents': await epub({ files: { ...two, 'toc.ncx': ncx }, spine: ['a', 'b'] }),
+  'older contents by id': await epub({ files: { ...two, 'other.ncx': '<ncx/>', 'toc.ncx': ncx }, spine: ['a', 'b'], toc: 'd' }),
+  'older contents that are broken': await epub({ files: { ...two, 'toc.ncx': ncx.replace('</navMap>', '') }, spine: ['a', 'b'] }),
+  'a chapter twice': await epub({ files: { ...two, 'toc.ncx': ncx }, spine: ['b', 'a', 'b'] }),
+  'two titles': await epub({ files, metadata: '<dc:title>Another</dc:title><dc:creator>B</dc:creator>', spine: ['a'] }),
+  'no title': await book(opf('<item id="a" href="a.xhtml"/>').replace('<metadata/>', '<metadata><title> </title><creator> <b>A\n B</b> </creator></metadata>')),
 };
 const made = [];
 for (const [name, file] of Object.entries(books)) {
   let opened;
   try { opened = await app.openEpubPackage(file); } catch { /* it isn't one */ }
-  made.push({ name, file: base64(await bytesOf(file)), opens: Boolean(opened), cover: opened ? await app.findCoverPath(opened) : null });
+  let read = null;
+  try { read = await app.openBook(file); } catch { /* it has no chapters */ }
+  const entries = (all) => all.map((it) => [it.label, it.index, it.fragment, entries(it.children)]);
+  if (read) read = { title: read.title, author: read.author, chapters: read.chapterCount, contents: entries(read.contents) };
+  made.push({ name, file: base64(await bytesOf(file)), opens: Boolean(opened), cover: opened ? await app.findCoverPath(opened) : null, read });
+}
+
+// ---- chapters: what's left of each once it's fit to show
+const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>no</title><rect width="9" height="9"/></svg>';
+const pages = [
+  '<h1>A &amp; b</h1><p>One <b>two</b>\n three</p><ul><li>four</li></ul><pre>five\n six</pre>',
+  '<p><a href="1.xhtml#x%20y">in</a> <a href="#z">here</a> <a href="gone.xhtml">gone</a> <a href="https://e.com/?a=b">out</a> <a href="MAILTO:a@e.com">mail</a> <a href="javascript:alert(1)">no</a> <a href="//e.com/">no</a> <a href="file:///etc/passwd">no</a> <a href="data:text/html,x">no</a></p>',
+  '<p><img src="p.png" alt="p"/><img src="d.svg"/><img src="lie.png"/><img src="gone.png"/><img src="https://e.com/p.png"/><img src="data:image/png;base64,AA=="/></p>',
+  '<script>no</script><style>p { color: red }</style><noscript>no</noscript><iframe>no</iframe><object>no</object><video>no</video><audio>no</audio><template>no</template><form>yes <input value="no"/><button>yes</button><textarea>yes</textarea></form><math><mi>x</mi></math><marquee>yes</marquee><nosuch>yes</nosuch><p onclick="no()">yes</p>',
+  '<p>not<br>XML <b>at <i>all</b> &nbsp;&copy;</i><p>two',
+];
+const chapterFiles = { 'p.png': PNG, 'd.svg': drawing, 'lie.png': 'this is no picture', ...Object.fromEntries(pages.map((body, n) => [`${n}.xhtml`, xhtml(body)])) };
+const chaptersBook = await epub({ files: chapterFiles, ids: Object.fromEntries(pages.map((_, n) => [`${n}.xhtml`, `c${n}`])), spine: pages.map((_, n) => `c${n}`) });
+URL.createObjectURL = () => 'blob:pixels';
+const shown = await app.openBook(chaptersBook);
+const chapters = [];
+for (let at = 0; at < pages.length; at += 1) {
+  const { fragment } = await shown.chapter(at);
+  const links = [...fragment.querySelectorAll('a[href]')].map((a) => {
+    const inside = app.INTERNAL_LINK.exec(a.getAttribute('href'));
+    return inside ? `${inside[1]}:${decodeURIComponent(inside[2])}` : a.getAttribute('href');
+  });
+  const pictures = [...fragment.querySelectorAll('img, .epub-svg-image')].map((it) => (it.localName !== 'img' ? 'drawing' : it.src.startsWith('blob:') ? 'pixels' : 'none'));
+  fragment.querySelectorAll('style, svg').forEach((it) => it.remove());
+  chapters.push({ at, text: fragment.textContent.replace(/\s+/g, ''), links, pictures });
 }
 
 // ---- zips: in Rust with at most 10 files of 1000 bytes too
@@ -93,6 +138,6 @@ for (const [name, bytes] of Object.entries(zips)) {
 const paths = ['./a\\b/../c%20d.png', '../../x', 'a//b/', '100%.png', '%zz/a', '%ff', '%C3%BC', 'a%2Fb', '/a', '', 'a/%2e%2e/b', '%e2%82'].map((path) => [path, app.normalisePath(path)]);
 const links = [
   ['x/y.html', 'a.png'], ['x/y.html', '../a.png'], ['x/y.html', '/a.png'], ['y.html', ' a.png '], ['x/y.html', '#it'], ['x/y.html', ''], ['x/y.html', 'a.png?b#c'], ['x/y.html', '//e.com/a'],
-  ['x/y.html', 'HTTP://e.com/a'], ['x/y.html', 'data:image/png,x'], ['x/y.html', 'a:b'], ['x/y.html', './a%20b'], ['x/y.html', 'a#b?c'],
-].map(([from, link]) => [from, link, app.resolveHref(from, link)?.path ?? null]);
-writeFileSync(new URL('data/books.json', import.meta.url), `${JSON.stringify({ books: made, zips: read, paths, links })}\n`);
+  ['x/y.html', 'HTTP://e.com/a'], ['x/y.html', 'data:image/png,x'], ['x/y.html', 'a:b'], ['x/y.html', './a%20b'], ['x/y.html', 'a#b?c'], ['x/y.html', '#%C3%BC%zz'], ['x/y.html', '#%C3%BC'], ['x/y.html', '?a#b'],
+].map(([from, link]) => [from, link, app.resolveHref(from, link)?.path ?? null, app.resolveHref(from, link)?.fragment ?? null]);
+writeFileSync(new URL('data/books.json', import.meta.url), `${JSON.stringify({ books: made, zips: read, paths, links, chapters, chapters_book: base64(await bytesOf(chaptersBook)) })}\n`);

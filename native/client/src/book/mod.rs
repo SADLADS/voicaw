@@ -1,14 +1,27 @@
 //! Books (EPUB): a `.zip` with a file in it that says what the others are (`client/src/services/epub/epubPackage.js`).
 //! Anybody can have made one, so nothing in it is believed: not how large it is, nor what kind.
 
+mod chapter;
+mod page;
+mod sheet;
+mod style;
 mod zip;
 
+use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Seek};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::{Document, Node};
 
+pub use chapter::{
+    Cell, Chapter, Flow, Frame, Inset, Link, Look, Picture, Piece, Source, Table, Text, What,
+};
+use chapter::{Made, chapter};
+use page::{At, Page, xml};
+use sheet::Sheet;
+pub use style::{Align, Family, Length, Sides};
+use zip::decoded;
 pub use zip::{Zip, plain_path};
 
 const MOST_FILES: u64 = 20_000;
@@ -16,11 +29,39 @@ const MOST_CHAPTERS: usize = 5_000;
 /// Of a file that says what's in the book.
 const MOST_TEXT: u64 = 5 * 1024 * 1024;
 const MOST_COVER: u64 = 20 * 1024 * 1024;
-const LINKS: &str = "http://www.w3.org/1999/xlink";
+const MOST_PAGE: u64 = 10 * 1024 * 1024;
+const MOST_SHEET: u64 = 2 * 1024 * 1024;
+const MOST_DRAWING: u64 = 5 * 1024 * 1024;
+const MOST_PICTURE: u64 = 50 * 1024 * 1024;
+/// Of what's in its contents, and how deep.
+const MOST_ENTRIES: usize = 5_000;
+const DEEPEST_ENTRY: usize = 100;
+
+/// One of a book's contents.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub label: String,
+    /// None if it leads to none.
+    pub chapter: Option<usize>,
+    /// What in it.
+    pub place: String,
+    pub under: Vec<Entry>,
+}
+
+/// A picture of the book's own.
+pub enum Drawn {
+    /// PNG, JPEG, GIF or WebP.
+    Pixels(Vec<u8>),
+    /// SVG, and where it is, which its own pictures' links are from.
+    Drawing(String, String),
+}
 
 struct Item {
     id: String,
     path: String,
+    /// Which kind it says it is.
+    kind: String,
+    is_contents: bool,
     is_cover: bool,
 }
 
@@ -30,16 +71,16 @@ pub struct Book<File> {
     chapters: Vec<usize>,
     items: Vec<Item>,
     cover: Option<usize>,
+    title: Option<String>,
+    author: Option<String>,
+    /// Of `items`: its contents as they were before EPUB 3.
+    old_contents: Option<usize>,
+    /// Those that have been read.
+    sheets: HashMap<String, Arc<Sheet>>,
 }
 
 fn broken() -> io::Error {
     ErrorKind::InvalidData.into()
-}
-
-/// None if it isn't quite right. Nothing it names is ever fetched.
-fn xml(text: &str) -> Option<Document<'_>> {
-    let options = ParsingOptions { allow_dtd: true, ..ParsingOptions::default() };
-    Document::parse_with_options(text, options).ok()
 }
 
 /// Whatever they call where such names are from.
@@ -47,28 +88,44 @@ fn named<'a, 'b>(document: &'a Document<'b>, name: &'a str) -> impl Iterator<Ite
     document.descendants().filter(move |node| node.is_element() && node.tag_name().name() == name)
 }
 
-/// Where a link in a file of the book's leads, in the book. None if that's another site.
-fn target(from: &str, link: &str) -> Option<String> {
+fn is_site(link: &str) -> bool {
     static SITE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^(?i:[a-z][a-z0-9+.-]*:|//)").expect("it's a pattern"));
-    let link = link.trim();
-    if SITE.is_match(link) {
-        return None;
-    }
-    let link = link.split(['#', '?']).next().unwrap_or_default();
-    if link.is_empty() {
-        return Some(from.to_owned());
-    }
-    let folder = from.rfind('/').map_or("", |end| &from[..=end]);
-    Some(plain_path(&if link.starts_with('/') {
-        link.to_owned()
-    } else {
-        format!("{folder}{link}")
-    }))
+    SITE.is_match(link)
 }
 
-fn text<File: Read + Seek>(zip: &mut Zip<File>, path: &str) -> io::Result<String> {
-    let text = zip.file(path, MOST_TEXT)?;
+/// Where a link in a file of the book's leads, in the book, and what in that. None if that's another site.
+fn target(from: &str, link: &str) -> Option<(String, String)> {
+    let link = link.trim();
+    if is_site(link) {
+        return None;
+    }
+    let (link, place) = link.split_once('#').unwrap_or((link, ""));
+    let place = decoded(place).into_owned();
+    let link = link.split('?').next().unwrap_or_default();
+    if link.is_empty() {
+        return Some((from.to_owned(), place));
+    }
+    let folder = from.rfind('/').map_or("", |end| &from[..=end]);
+    let path = if link.starts_with('/') { link.to_owned() } else { format!("{folder}{link}") };
+    Some((plain_path(&path), place))
+}
+
+/// What it is by its first bytes, whatever the book says.
+fn is_pixels(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG")
+        || bytes.starts_with(b"\xff\xd8\xff")
+        || bytes.starts_with(b"GIF8")
+        || bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+}
+
+/// Its text on one line.
+fn label(page: &Page, at: At) -> String {
+    page.text(at).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn text<File: Read + Seek>(zip: &mut Zip<File>, path: &str, most: u64) -> io::Result<String> {
+    let text = zip.file(path, most)?;
     let text = String::from_utf8_lossy(&text);
     Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
 }
@@ -76,24 +133,31 @@ fn text<File: Read + Seek>(zip: &mut Zip<File>, path: &str) -> io::Result<String
 impl<File: Read + Seek> Book<File> {
     pub fn open(file: File) -> io::Result<Self> {
         let mut zip = Zip::open(file, MOST_FILES)?;
-        let container = text(&mut zip, "META-INF/container.xml")?;
+        let container = text(&mut zip, "META-INF/container.xml", MOST_TEXT)?;
         let place = xml(&container).and_then(|container| {
             let mut places =
                 named(&container, "rootfile").filter_map(|it| it.attribute("full-path"));
             places.find(|place| !place.is_empty()).map(plain_path)
         });
         let place = place.ok_or_else(broken)?;
-        let package = text(&mut zip, &place)?;
+        let package = text(&mut zip, &place, MOST_TEXT)?;
         let package = xml(&package).ok_or_else(broken)?;
 
         let mut items: Vec<Item> = Vec::new();
         for item in named(&package, "item") {
             let get = |name| item.attribute(name).filter(|it| !it.is_empty());
             let (Some(id), Some(link)) = (get("id"), get("href")) else { continue };
-            let Some(path) = target(&place, link) else { continue };
-            let is_cover = get("properties")
-                .is_some_and(|all| all.split_whitespace().any(|one| one == "cover-image"));
-            let item = Item { id: id.to_owned(), path, is_cover };
+            let Some((path, _)) = target(&place, link) else { continue };
+            let is = |what: &str| {
+                get("properties").is_some_and(|all| all.split_whitespace().any(|one| one == what))
+            };
+            let item = Item {
+                id: id.to_owned(),
+                path,
+                kind: get("media-type").unwrap_or_default().to_ascii_lowercase(),
+                is_contents: is("nav"),
+                is_cover: is("cover-image"),
+            };
             match items.iter_mut().find(|it| it.id == item.id) {
                 Some(before) => *before = item,
                 None => items.push(item),
@@ -117,7 +181,19 @@ impl<File: Read + Seek> Book<File> {
         let cover = (items.iter().position(|item| item.is_cover))
             .or_else(|| said.and_then(of))
             .or_else(|| said.and_then(ends));
-        Ok(Self { zip, chapters, items, cover })
+        let old_contents = named(&package, "spine")
+            .next()
+            .and_then(|spine| of(spine.attribute("toc")?))
+            .or_else(|| items.iter().position(|item| item.kind == "application/x-dtbncx+xml"));
+        let first = |name| {
+            let node = named(&package, name).next()?;
+            let text = node.descendants().filter(Node::is_text).filter_map(|it| it.text());
+            let text = text.collect::<String>().trim().to_owned();
+            Some(text).filter(|text| !text.is_empty())
+        };
+        let (title, author) = (first("title"), first("creator"));
+        let sheets = HashMap::new();
+        Ok(Self { zip, chapters, items, cover, title, author, old_contents, sheets })
     }
 
     /// Where its cover is: what it says is that, or else the first picture on a first page that's called a cover.
@@ -133,8 +209,8 @@ impl<File: Read + Seek> Book<File> {
             return None;
         }
         let path = first.path.clone();
-        let page = text(&mut self.zip, &path).ok()?;
-        let links = pictures(&page).into_iter().filter_map(|link| target(&path, &link));
+        let page = text(&mut self.zip, &path, MOST_TEXT).ok()?;
+        let links = pictures(&page).into_iter().filter_map(|link| Some(target(&path, &link)?.0));
         links.into_iter().find(|link| self.zip.find(link).is_some())
     }
 
@@ -143,36 +219,204 @@ impl<File: Read + Seek> Book<File> {
         let path = self.cover_path()?;
         self.zip.file(&path, MOST_COVER).ok()
     }
+
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn author(&self) -> Option<&str> {
+        self.author.as_deref()
+    }
+
+    /// How many chapters there are.
+    pub fn chapters(&self) -> usize {
+        self.chapters.len()
+    }
+
+    /// Which chapter each file is: the first, if it's there more than once.
+    fn places(&self) -> HashMap<String, usize> {
+        let paths = self.chapters.iter().map(|at| self.items[*at].path.clone());
+        // Of two of the same name the last counts.
+        paths.enumerate().map(|(at, path)| (path, at)).rev().collect()
+    }
+
+    /// From its page of contents, or from what books had before those. Empty if it has neither.
+    pub fn contents(&mut self) -> Vec<Entry> {
+        let chapters = self.places();
+        let new = self.items.iter().find(|item| item.is_contents).map(|item| item.path.clone());
+        if let Some(from) = new {
+            let page = Page::read(&text(&mut self.zip, &from, MOST_TEXT).unwrap_or_default());
+            let is_contents = |nav: &At| {
+                let kinds = page.attribute(*nav, "epub:type").unwrap_or_default();
+                kinds.split_whitespace().any(|kind| kind == "toc")
+            };
+            let nav = page.named("nav").find(is_contents).or_else(|| page.named("nav").next());
+            let list = nav.and_then(|nav| page.elements(nav).find(|at| page.name(*at) == "ol"));
+            if let Some(list) = list {
+                let mut reads = Entries { page: &page, from: &from, chapters: &chapters, count: 0 };
+                return reads.list(list, 0);
+            }
+        }
+        let Some(from) = self.old_contents.map(|at| self.items[at].path.clone()) else {
+            return Vec::new();
+        };
+        let text = text(&mut self.zip, &from, MOST_TEXT).unwrap_or_default();
+        if xml(&text).is_none() {
+            return Vec::new();
+        }
+        let page = Page::read(&text);
+        let mut reads = Entries { page: &page, from: &from, chapters: &chapters, count: 0 };
+        page.named("navMap").next().map(|map| reads.points(map, 0)).unwrap_or_default()
+    }
+
+    /// `size`: how large its text is.
+    pub fn chapter(&mut self, number: usize, size: f32) -> io::Result<Chapter> {
+        let at = *self.chapters.get(number).ok_or(ErrorKind::NotFound)?;
+        let path = self.items[at].path.clone();
+        let page = Page::read(&text(&mut self.zip, &path, MOST_PAGE)?);
+        let mut sheets = Vec::new();
+        let head = page.named("head").next();
+        for at in head.into_iter().flat_map(|head| page.elements(head)) {
+            let is_sheet = || {
+                let kinds = page.attribute(at, "rel").unwrap_or_default();
+                kinds.split_whitespace().any(|kind| kind.eq_ignore_ascii_case("stylesheet"))
+            };
+            match page.name(at) {
+                "style" => sheets.push(Arc::new(Sheet::read(&page.text(at)))),
+                "link" if is_sheet() => {
+                    let link = page.attribute(at, "href").unwrap_or_default();
+                    sheets.extend(target(&path, link).map(|(sheet, _)| self.sheet(sheet)));
+                }
+                _ => {}
+            }
+        }
+        let chapters = self.places();
+        let link = |link: &str| {
+            let link = link.trim();
+            let start = link.split(':').next().unwrap_or_default();
+            let is_shown =
+                ["http", "https", "mailto"].iter().any(|it| start.eq_ignore_ascii_case(it));
+            if is_site(link) {
+                return (is_shown && start.len() < link.len()).then(|| Link::Web(link.to_owned()));
+            }
+            let (to, place) = target(&path, link)?;
+            chapters.get(&to).map(|chapter| Link::Place(*chapter, place))
+        };
+        let zip = &self.zip;
+        let file = |link: &str| {
+            let file = target(&path, link)?.0;
+            zip.find(&file).map(str::to_owned)
+        };
+        Ok(chapter(&Made {
+            page: &page,
+            sheets: &sheets,
+            size,
+            link: &link,
+            file: &file,
+            path: &path,
+        }))
+    }
+
+    fn sheet(&mut self, path: String) -> Arc<Sheet> {
+        if let Some(sheet) = self.sheets.get(&path) {
+            return sheet.clone();
+        }
+        let text = text(&mut self.zip, &path, MOST_SHEET).unwrap_or_default();
+        let sheet = Arc::new(Sheet::read(&text));
+        self.sheets.insert(path, sheet.clone());
+        sheet
+    }
+
+    /// None if it isn't one that's shown.
+    pub fn picture(&mut self, source: &Source) -> Option<Drawn> {
+        static DRAWING: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)<svg[\s>]").expect("it's a pattern"));
+        let path = match source {
+            Source::Drawing(drawing, from) => {
+                return Some(Drawn::Drawing(drawing.clone(), from.clone()));
+            }
+            Source::File(path) => path,
+        };
+        let bytes = self.zip.file(path, MOST_PICTURE).ok()?;
+        if is_pixels(&bytes) {
+            return Some(Drawn::Pixels(bytes));
+        }
+        if bytes.len() as u64 > MOST_DRAWING {
+            return None;
+        }
+        let drawing = String::from_utf8_lossy(&bytes);
+        DRAWING.is_match(&drawing).then(|| Drawn::Drawing(drawing.into_owned(), path.clone()))
+    }
+
+    /// Of a picture in a drawing at `from`: only the book's own, and no drawings.
+    pub fn picture_in(&mut self, from: &str, link: &str) -> Option<Vec<u8>> {
+        let (path, _) = target(from, link)?;
+        self.zip.file(&path, MOST_PICTURE).ok().filter(|bytes| is_pixels(bytes))
+    }
+}
+
+struct Entries<'a> {
+    page: &'a Page,
+    /// The file that they're in.
+    from: &'a str,
+    chapters: &'a HashMap<String, usize>,
+    count: usize,
+}
+
+impl Entries<'_> {
+    fn is_full(&mut self, depth: usize) -> bool {
+        self.count += 1;
+        self.count > MOST_ENTRIES || depth > DEEPEST_ENTRY
+    }
+
+    fn child(&self, of: At, names: &[&str]) -> Option<At> {
+        self.page.elements(of).find(|at| names.contains(&self.page.name(*at)))
+    }
+
+    fn entry(&self, label: String, link: Option<&str>, under: Vec<Entry>) -> Entry {
+        let link = link.filter(|link| !link.is_empty());
+        let (path, place) = link.and_then(|link| target(self.from, link)).unwrap_or_default();
+        Entry { label, chapter: self.chapters.get(&path).copied(), place, under }
+    }
+
+    fn list(&mut self, list: At, depth: usize) -> Vec<Entry> {
+        let mut all = Vec::new();
+        for item in self.page.elements(list).filter(|at| self.page.name(*at) == "li") {
+            if self.is_full(depth) {
+                break;
+            }
+            let name = self.child(item, &["a", "span"]);
+            let under = self.child(item, &["ol"]);
+            let under = under.map(|under| self.list(under, depth + 1)).unwrap_or_default();
+            let link = name.and_then(|name| self.page.attribute(name, "href"));
+            let label = name.map(|name| label(self.page, name)).unwrap_or_default();
+            all.push(self.entry(label, link, under));
+        }
+        all
+    }
+
+    fn points(&mut self, around: At, depth: usize) -> Vec<Entry> {
+        let mut all = Vec::new();
+        for point in self.page.elements(around).filter(|at| self.page.name(*at) == "navPoint") {
+            if self.is_full(depth) {
+                break;
+            }
+            let name = self.child(point, &["navLabel"]);
+            let content = self.child(point, &["content"]);
+            let under = self.points(point, depth + 1);
+            let link = content.and_then(|content| self.page.attribute(content, "src"));
+            let label = name.map(|name| label(self.page, name)).unwrap_or_default();
+            all.push(self.entry(label, link, under));
+        }
+        all
+    }
 }
 
 /// The links of a page's pictures: first those of HTML's own, then a drawing's.
 fn pictures(page: &str) -> Vec<String> {
-    if let Some(page) = xml(page) {
-        let link = |node: Node<'_, '_>| {
-            let link = node
-                .attribute("src")
-                .or_else(|| node.attribute((LINKS, "href")))
-                .or_else(|| node.attribute("href"));
-            link.filter(|link| !link.is_empty()).map(str::to_owned)
-        };
-        return named(&page, "img").chain(named(&page, "image")).filter_map(link).collect();
-    }
-    // Many pages aren't quite XML. That's enough of them to find a picture; the reader reads them properly.
-    static PICTURE: LazyLock<Regex> = LazyLock::new(|| {
-        let link = r#"(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#;
-        let quoted = r#"(?:[^>"']|"[^"]*"|'[^']*')*?"#;
-        let pattern = format!(
-            r"(?is)<!--.*?-->|<ima?ge?\s(?:{quoted}\s)??(?:src|xlink:href|href)\s*=\s*{link}"
-        );
-        Regex::new(&pattern).expect("it's a pattern")
-    });
-    let found = PICTURE.captures_iter(page);
-    found
-        .filter_map(|it| {
-            it.iter().skip(1).flatten().next().map(|link| link.as_str().replace("&amp;", "&"))
-        })
-        .filter(|link| !link.is_empty())
-        .collect()
+    let page = Page::read(page);
+    let all = page.named("img").chain(page.named("image"));
+    all.filter_map(|at| page.link(at)).filter(|link| !link.is_empty()).map(str::to_owned).collect()
 }
 
 #[cfg(test)]
@@ -207,6 +451,67 @@ mod tests {
         }
     }
 
+    fn entries(of: &[Entry]) -> Value {
+        let entry = |it: &Entry| {
+            let chapter = it.chapter.map_or(-1, |at| i64::try_from(at).unwrap());
+            serde_json::json!([it.label, chapter, it.place, entries(&it.under)])
+        };
+        of.iter().map(entry).collect()
+    }
+
+    #[test]
+    fn what_a_book_says_of_itself_is_the_same_as_in_todays_app() {
+        let recorded = recorded();
+        let books = recorded["books"].as_array().unwrap().iter();
+        let mut count = 0;
+        for book in books.filter(|book| !book["read"].is_null()) {
+            let mut opened = Book::open(Cursor::new(bytes(&book["file"]))).unwrap();
+            let read = &book["read"];
+            assert_eq!(opened.title(), read["title"].as_str(), "{}", book["name"]);
+            assert_eq!(opened.author(), read["author"].as_str(), "{}", book["name"]);
+            assert_eq!(opened.chapters(), read["chapters"], "{}", book["name"]);
+            assert_eq!(entries(&opened.contents()), read["contents"], "{}", book["name"]);
+            count += 1;
+        }
+        assert!(count > 25);
+    }
+
+    /// The same text, links and pictures, as far as they're shown.
+    #[test]
+    fn chapters_are_what_todays_app_shows() {
+        let recorded = recorded();
+        for case in recorded["chapters"].as_array().unwrap() {
+            let mut book = Book::open(Cursor::new(bytes(&recorded["chapters_book"]))).unwrap();
+            let at = usize::try_from(case["at"].as_u64().unwrap()).unwrap();
+            let made = book.chapter(at, 15.).unwrap();
+            let (mut words, mut links, mut pictures) = (String::new(), Vec::new(), Vec::new());
+            for piece in &made.flow.pieces {
+                let What::Text(text) = &piece.what else { continue };
+                words += &format!("{} ", text.text);
+                links.extend(text.links.iter().map(|(_, link)| match link {
+                    Link::Web(link) => link.clone(),
+                    Link::Place(chapter, place) => format!("{chapter}:{place}"),
+                }));
+                pictures.extend(text.pictures.iter().map(
+                    |(_, it)| match book.picture(&it.source) {
+                        Some(Drawn::Pixels(_)) => "pixels",
+                        Some(Drawn::Drawing(..)) => "drawing",
+                        None => "none",
+                    },
+                ));
+            }
+            let words: String = words.replace(chapter::OBJECT, "").split_whitespace().collect();
+            assert_eq!(words, case["text"], "{at}");
+            assert_eq!(serde_json::json!(links), case["links"], "{at}");
+            // Those that aren't in the book are only what they're said to be.
+            let shown = |all: &Value| {
+                let all = all.as_array().unwrap().iter().filter(|it| *it != "none").cloned();
+                all.collect::<Vec<_>>()
+            };
+            assert_eq!(shown(&serde_json::json!(pictures)), shown(&case["pictures"]), "{at}");
+        }
+    }
+
     #[test]
     fn zips_are_read_as_todays_app_does() {
         for zip in recorded()["zips"].as_array().unwrap() {
@@ -233,7 +538,9 @@ mod tests {
         }
         for link in recorded()["links"].as_array().unwrap() {
             let found = target(link[0].as_str().unwrap(), link[1].as_str().unwrap());
-            assert_eq!(found.as_deref(), link[2].as_str(), "{link}");
+            let (path, place) = found.unzip();
+            assert_eq!(path.as_deref(), link[2].as_str(), "{link}");
+            assert_eq!(place.as_deref(), link[3].as_str(), "{link}");
         }
     }
 }

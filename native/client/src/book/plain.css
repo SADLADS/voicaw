@@ -1,0 +1,53 @@
+/* What browsers do with pages that say nothing themselves, as far as it's known here (Chrome's html.css). */
+address, article, aside, blockquote, center, dd, details, dir, div, dl, dt, fieldset, figcaption, figure,
+footer, h1, h2, h3, h4, h5, h6, header, hgroup, hr, legend, main, menu, nav, ol, p, pre,
+search, section, summary, ul { display: block }
+li { display: list-item }
+table { display: table }
+thead, tbody, tfoot { display: table-row-group }
+tr { display: table-row }
+td, th { display: table-cell; padding: 1px }
+caption { display: table-caption; text-align: center }
+rp, area, param, col, colgroup, [hidden] { display: none }
+
+p, dl, menu, dir { margin: 1em 0 }
+blockquote, figure { margin: 1em 40px }
+dd { margin-left: 40px }
+ul, ol, menu, dir { padding-left: 40px }
+ul, ol { margin: 1em 0 }
+ol { list-style-type: decimal }
+ul, menu, dir { list-style-type: disc }
+:is(ol, ul, menu, dir) ul, :is(ol, ul, menu, dir) menu { list-style-type: circle }
+:is(ol, ul, menu, dir) :is(ol, ul, menu, dir) ul { list-style-type: square }
+:is(ol, ul, menu, dir, dl) :is(ol, ul, menu, dir, dl) { margin-top: 0; margin-bottom: 0 }
+[type="1"] { list-style-type: decimal }
+ol[type="a"], li[type="a"] { list-style-type: lower-alpha }
+ol[type="A"], li[type="A"] { list-style-type: upper-alpha }
+ol[type="i"], li[type="i"] { list-style-type: lower-roman }
+ol[type="I"], li[type="I"] { list-style-type: upper-roman }
+
+h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
+h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
+h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }
+h4 { margin: 1.33em 0; font-weight: bold }
+h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
+h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
+hr { margin: 0.5em 0; border: 1px solid }
+fieldset { margin: 0 2px; border: 2px solid; padding: 0.35em 0.75em 0.625em }
+
+b, strong { font-weight: bolder }
+th { font-weight: bold; text-align: center }
+i, em, cite, var, dfn, address { font-style: italic }
+u, ins { text-decoration: underline }
+a[href] { text-decoration: underline }
+s, strike, del { text-decoration: line-through }
+big { font-size: larger }
+small { font-size: smaller }
+sub { vertical-align: sub; font-size: smaller }
+sup { vertical-align: super; font-size: smaller }
+rt { vertical-align: super; font-size: 50% }
+tt, code, kbd, samp, pre { font-family: monospace; font-size: 0.8125em }
+:is(pre, code, kbd, samp, tt) :is(pre, code, kbd, samp, tt) { font-size: 1em }
+pre { margin: 1em 0; white-space: pre }
+center { text-align: center }
+table { text-indent: 0 }

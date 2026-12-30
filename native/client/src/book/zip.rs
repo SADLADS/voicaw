@@ -1,6 +1,7 @@
 //! A `.zip` read in place (`client/src/utils/zip.js`): its directory from its end, and each file in it only once it's asked
 //! for, so a big one is never in memory whole. Encrypted files, and any that are packed in a way of their own, are left out.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 
@@ -59,14 +60,19 @@ pub struct Zip<File> {
     small: HashMap<String, String>,
 }
 
+/// With what's written as `%20` decoded, or as it is if any of that's wrong.
+pub fn decoded(text: &str) -> Cow<'_, str> {
+    let is_encoded = text.split('%').skip(1).all(|rest| {
+        rest.as_bytes().first_chunk::<2>().is_some_and(|it| it.iter().all(u8::is_ascii_hexdigit))
+    });
+    let decoded = percent_decode_str(text).decode_utf8().ok().filter(|_| is_encoded);
+    decoded.unwrap_or(Cow::Borrowed(text))
+}
+
 /// A path as zips and the files in them write it: without "." or "..", and what's written as `%20` decoded.
 pub fn plain_path(path: &str) -> String {
     let path = path.replace('\\', "/");
-    let is_encoded = path.split('%').skip(1).all(|rest| {
-        rest.as_bytes().first_chunk::<2>().is_some_and(|it| it.iter().all(u8::is_ascii_hexdigit))
-    });
-    let decoded = percent_decode_str(&path).decode_utf8().ok().filter(|_| is_encoded);
-    let decoded = decoded.as_deref().unwrap_or(&path);
+    let decoded = decoded(&path);
     let mut parts = Vec::new();
     for part in decoded.split('/') {
         match part {
