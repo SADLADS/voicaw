@@ -272,7 +272,8 @@ only processes you started, by PID.
         its files while they go (`Message::files`, `Address::here`) and not fetched after (`keep_sent`); the + menu, with only
         "Upload a file" until the steps below add theirs. A picture in the tray opens once there's a viewer (E).
   - [x] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
-  - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
+  - [x] The GIF picker (`GifPicker.jsx`), in the emoji picker of the box.
+  - [ ] Previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
   - [ ] The rest of the box, below.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
@@ -899,3 +900,7 @@ only processes you started, by PID.
   microphone on a sound server of its own, sends it to today's app, and Chrome plays what arrives. Not tried on a real
   microphone, nor on Windows by hand. Different: if the microphone goes away, what was said until then can still be sent, and the time
   counts what was heard, not what the clock says. The pretend microphone needs up to 2 s to begin if nobody listens to it.
+- 2026-12-30: D4, the GIF picker (`gif_picker.rs`, `client/src/gifs.rs`). A page that has one gives `Known::gifs`, only if
+  `Config::has_gifs`. Only the GIFs that are seen, and those just beside them, are kept drawn. `compare/gifs.mjs` doesn't ask Klipy:
+  a server between answers for it. Klipy's own answers, through a real key, haven't been tried. Different: one under the
+  pointer is made brighter by a thin white, as GPUI has no `brightness()`.

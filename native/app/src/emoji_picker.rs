@@ -14,10 +14,12 @@ use gpui::{
 };
 use voicaw_client::editor::Field;
 use voicaw_client::emoji::{self, KINDS, Used};
+use voicaw_client::gifs::Gif;
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
+use crate::gif_picker::{Chosen, GifPicker, tab};
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
@@ -27,6 +29,8 @@ use crate::scroll::{Bar, Place, Reach, around};
 use crate::ui::{colour, ease_out, icon, lifted, text, tip, under_pointer};
 
 pub const WIDTH: f32 = 360.;
+/// With GIFs, so that two beside each other aren't tiny.
+const WIDER: f32 = 420.;
 const HIGHEST: f32 = 420.;
 /// How high a row is, and the least that one of it is wide.
 const SIDE: f32 = 36.;
@@ -47,6 +51,7 @@ pub fn height(window: &Window) -> Pixels {
 pub enum Picked {
     /// This, as it's written in a message.
     Emoji(String),
+    Gif(Gif),
     /// It's done with.
     Closed,
 }
@@ -147,6 +152,10 @@ pub struct EmojiPicker {
     goes_to: Option<usize>,
     grid: Grid,
     place: Place,
+    /// A GIF can be picked as well.
+    has_gifs: bool,
+    /// While they're shown instead.
+    gifs: Option<Entity<GifPicker>>,
     keys: FocusHandle,
     focus: FocusHandle,
     /// Who has the keyboard again afterwards.
@@ -172,19 +181,7 @@ impl EmojiPicker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (label, hint) =
-            (cx.t("chat.emojiPicker.searchEmoji"), cx.t("chat.emojiPicker.searchPlaceholder"));
-        let search = cx.new(|cx| {
-            let mut field = MessageBox::field(Field::Line, "", None, label, hint, window, cx);
-            field.set_padding(size(px(8.), px(5.)));
-            field
-        });
-        cx.subscribe(&search, |this, _, event, cx| {
-            if let BoxEvent::Changed { edited: true } = event {
-                this.find(cx);
-            }
-        })
-        .detach();
+        let search = Self::search(false, window, cx);
         let before = window.focused(cx);
         window.focus(&search.focus_handle(cx), cx);
         let mut this = Self {
@@ -201,6 +198,8 @@ impl EmojiPicker {
             goes_to: None,
             grid: Grid::default(),
             place: Place::default(),
+            has_gifs: false,
+            gifs: None,
             keys: cx.focus_handle().tab_stop(true),
             focus: cx.focus_handle(),
             before,
@@ -209,6 +208,62 @@ impl EmojiPicker {
         };
         this.show_all(cx);
         this
+    }
+
+    /// With GIFs too, if the server has any.
+    pub fn with_gifs(mut self) -> Self {
+        self.has_gifs = self.known.gifs().is_some();
+        self
+    }
+
+    fn search(
+        is_for_gifs: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<MessageBox> {
+        let (label, hint) = match is_for_gifs {
+            true => ("chat.emojiPicker.searchGifs", "chat.emojiPicker.searchKlipy"),
+            false => ("chat.emojiPicker.searchEmoji", "chat.emojiPicker.searchPlaceholder"),
+        };
+        let (label, hint) = (cx.t(label), cx.t(hint));
+        let search = cx.new(|cx| {
+            let mut field = MessageBox::field(Field::Line, "", None, label, hint, window, cx);
+            field.set_padding(size(px(8.), px(5.)));
+            field
+        });
+        cx.subscribe(&search, |this, search, event, cx| {
+            if let BoxEvent::Changed { edited: true } = event {
+                match &this.gifs {
+                    Some(gifs) => {
+                        let words = search.read(cx).editor().text().to_string();
+                        gifs.update(cx, |gifs, cx| gifs.search(&words, cx));
+                        cx.notify();
+                    }
+                    None => this.find(cx),
+                }
+            }
+        })
+        .detach();
+        search
+    }
+
+    /// To the GIFs, or back. What was searched for is forgotten.
+    fn show_gifs(&mut self, is_wanted: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.search = Self::search(is_wanted, window, cx);
+        window.focus(&self.search.focus_handle(cx), cx);
+        self.has_tones = false;
+        let all = self.known.gifs().filter(|_| is_wanted).cloned();
+        self.gifs = all.map(|all| {
+            let gifs = cx.new(|_| GifPicker::new(all));
+            cx.subscribe_in(&gifs, window, |this, _, Chosen(gif), window, cx| {
+                cx.emit(Picked::Gif(gif.clone()));
+                this.close(window, cx);
+            })
+            .detach();
+            gifs
+        });
+        // As if it had just been emptied.
+        self.find(cx);
     }
 
     /// Whether the keyboard's in it.
@@ -284,7 +339,7 @@ impl EmojiPicker {
         let is_searching = self.search.focus_handle(cx).is_focused(window);
         if event.keystroke.key == "enter" && is_searching {
             cx.stop_propagation();
-            if self.wanted.is_some() {
+            if self.gifs.is_none() && self.wanted.is_some() {
                 self.pick(0, event.keystroke.modifiers.shift, window, cx);
             }
         }
@@ -545,6 +600,23 @@ impl EmojiPicker {
             .children(all)
     }
 
+    fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut one = |name: &'static str, label: &'static str, is_gifs: bool| {
+            let label = cx.t(label);
+            tab(name, label, self.gifs.is_some() == is_gifs, false, window, cx)
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.show_gifs(is_gifs, window, cx);
+                }))
+                .named(name)
+        };
+        let all = [
+            one("emoji-tab", "chat.emojiPicker.emojiTab", false),
+            one("gifs-tab", "chat.emojiPicker.gifsTab", true),
+        ];
+        let row = div().id("tabs").role(Role::TabList).aria_label(cx.t("chat.emojiPicker.tabs"));
+        row.flex_none().flex().gap(px(4.)).pt(px(8.)).px(px(8.)).children(all)
+    }
+
     /// The hand that shows which tone they have.
     fn tone_button(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let hand = emoji::by_id(HAND)?.in_tone(self.tone);
@@ -691,9 +763,16 @@ impl Render for EmojiPicker {
             .border_b_1()
             .border_color(edge)
             .child(search)
-            .children(self.tone_button(window, cx));
-        let kinds = self.wanted.is_none().then(|| self.kinds(window, cx));
-        let body = div().flex_1().min_h_0().flex().children(kinds).child(self.grid(window, cx));
+            .children(if self.gifs.is_none() { self.tone_button(window, cx) } else { None });
+        let tabs = self.has_gifs.then(|| self.tabs(window, cx));
+        let body = match self.gifs.clone() {
+            Some(gifs) => div().flex_1().min_h_0().flex().flex_col().child(gifs),
+            None => {
+                let kinds = self.wanted.is_none().then(|| self.kinds(window, cx));
+                let body = div().flex_1().min_h_0().flex();
+                body.children(kinds).child(self.grid(window, cx))
+            }
+        };
         let bounds = self.bounds.clone();
         let this = cx.weak_entity();
         // Whatever's pressed outside of it gets the press as well.
@@ -725,7 +804,7 @@ impl Render for EmojiPicker {
             .on_key_down(cx.listener(Self::key))
             .occlude()
             .relative()
-            .w(px(WIDTH))
+            .w(px(if self.gifs.is_some() { WIDER } else { WIDTH }))
             .h(height(window))
             .flex()
             .flex_col()
@@ -737,9 +816,10 @@ impl Render for EmojiPicker {
             .shadow(lifted(colours))
             .text_color(colour(colours.fg))
             .child(outside.absolute().inset(px(-1.)))
+            .children(tabs)
             .child(header)
             .child(body)
-            .child(self.shown(cx))
+            .children(self.gifs.is_none().then(|| self.shown(cx)))
             .children(self.tones(window, cx))
             .named("emoji-picker")
             .with_animation("comes", comes.with_easing(ease_out), |it, at| it.opacity(at))

@@ -20,6 +20,7 @@ use voicaw_app::{
     message_box::Around,
     messages::{OpenChat, Told},
     named::Named,
+    pictures,
     ui::colour,
 };
 use voicaw_client::{
@@ -28,13 +29,14 @@ use voicaw_client::{
     device::{Device, Keyring},
     editor::Names,
     emoji::Used,
+    gifs::Gifs,
     server::{Live, News, Place, Presence, Server},
     suggestions::{Mentionable, Person},
     theme::{Colour, Theme},
 };
 
 /// Ann, who it is, and ben, by their ids.
-struct Someone(i64, i64, Option<Used>);
+struct Someone(i64, i64, Option<Used>, Option<Gifs>);
 
 impl Names for Someone {
     fn person(&self, id: &str) -> Option<String> {
@@ -55,6 +57,9 @@ impl Known for Someone {
     }
     fn used(&self) -> Option<&Used> {
         self.2.as_ref()
+    }
+    fn gifs(&self) -> Option<&Gifs> {
+        self.3.as_ref()
     }
     fn mentionable(&self) -> Mentionable {
         // One of them is called something else.
@@ -85,6 +90,25 @@ impl Around for Someone {
     fn clean_links(&self, text: &str) -> String {
         text.into()
     }
+}
+
+/// The GIFs of a server that has some, with their pictures here already.
+struct Theirs(Gifs);
+
+impl gpui::Global for Theirs {}
+
+fn start_gifs(server: &Server, cx: &mut App) {
+    let Ok(at) = std::env::var("GIFS") else { return };
+    let server = Server::new(place(&at), server.login()).expect("certificates");
+    cx.set_global(Theirs(Gifs::new(&server)));
+    let folder = std::env::var("GIF_FILES").expect("a folder");
+    for file in std::fs::read_dir(folder).expect("a folder").flatten() {
+        let name = file.file_name().into_string().expect("a name");
+        let bytes = std::fs::read(file.path()).expect("one");
+        let of = pictures::Source::Gif(format!("https://static.klipy.com/{name}"));
+        pictures::keep(&of, bytes, cx);
+    }
+    cx.change_settings(|settings| settings.privacy.gifs = std::env::var("ASKS").is_err());
 }
 
 struct Shown(Entity<ChatPane>, Used);
@@ -168,7 +192,12 @@ async fn open(given: &[String]) -> (Server, Used, Chat) {
 fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
     let empty = |cx: &App| cx.t("chat.pane.empty");
     let pane = cx.new(|cx| {
-        let around = Rc::new(Someone(chat.me(), ben(), Some(used)));
+        let around = Rc::new(Someone(
+            chat.me(),
+            ben(),
+            Some(used),
+            cx.try_global::<Theirs>().map(|it| it.0.clone()),
+        ));
         let pane = ChatPane::new(chat, around, "ben".into(), empty, 5000, window, cx);
         cx.subscribe(pane.messages(), told).detach();
         cx.observe(pane.messages(), say).detach();
@@ -178,7 +207,7 @@ fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<Cha
         .subscribe(&pane, cx, |pane, told: &Told, window, cx| {
             let Told::Forward(what) = told else { return };
             let (known, chat) =
-                (Someone(0, 0, None), pane.read(cx).messages().read(cx).chat().clone());
+                (Someone(0, 0, None, None), pane.read(cx).messages().read(cx).chat().clone());
             let to = move |to: &str, what: Onward, _: &mut Window, _: &mut App| {
                 println!("on to {to}");
                 chat.chats().set_onward(to, Some(what));
@@ -242,6 +271,7 @@ fn main() -> ExitCode {
             let (live, mut news) = Live::start(&server, Presence::default());
             let (tell, told) = futures::channel::oneshot::channel();
             let window = cx.update(|cx| {
+                start_gifs(&server, cx);
                 let options = WindowOptions {
                     window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::centered(
                         None,

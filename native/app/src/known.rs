@@ -3,6 +3,7 @@
 use gpui::ImageSource;
 use voicaw_client::editor::Names;
 use voicaw_client::emoji::{Quick, Used};
+use voicaw_client::gifs::Gifs;
 use voicaw_client::server::Place;
 use voicaw_client::suggestions::Mentionable;
 use voicaw_client::theme::Colour;
@@ -67,6 +68,10 @@ pub trait Known: Names {
     }
     /// How often they use each emoji.
     fn used(&self) -> Option<&Used> {
+        None
+    }
+    /// None if the server has none.
+    fn gifs(&self) -> Option<&Gifs> {
         None
     }
     /// The picture of an emoji somebody added.

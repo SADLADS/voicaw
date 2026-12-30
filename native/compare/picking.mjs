@@ -113,10 +113,13 @@ try {
   await app.type('tada');
   await app.key('Return');
   await app.gone('emoji-picker');
+  const [plus] = await app.place('another');
   await app.click('another');
   await app.type('eyes');
   await app.key('Return');
   await becomes('the same again stays, and another comes with it', reactions, 'ann 🎉, ann 👀');
+  // It's further on once the other is shown.
+  await until('both to be shown', async () => (await app.place('another'))[0] > plus);
   await app.click('another');
   await app.place('emoji-picker');
   await app.click('another');

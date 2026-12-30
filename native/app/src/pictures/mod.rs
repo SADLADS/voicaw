@@ -23,7 +23,7 @@ use crate::look::Looks;
 use crate::spaced::spaced;
 use crate::ui::{colour, ease, falls, icon, text, tip, under_pointer};
 use decode::{Drawn, Extent, Opened, fit};
-pub use files::{Source, file, keep, keep_sent};
+pub use files::{Source, file, keep, keep_sent, want};
 
 /// How it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +40,8 @@ pub enum Shape {
     Over,
     /// All over what it's in, with nothing left out.
     Within,
+    /// One of the GIFs to pick from.
+    Picked,
     /// All over one of the tray's.
     Tile,
     /// The same, blurred.
@@ -60,6 +62,8 @@ impl Shape {
             Self::Book => (BOOK, BOOK * 8.),
             Self::Over => (500., 500.),
             Self::Within => (420., 360.),
+            // As wide as its column, however high.
+            Self::Picked => (200., 800.),
             // What's as long as four of them is still sharp.
             Self::Tile | Self::Veiled => (TILE * 4., TILE * 4.),
         }
@@ -75,12 +79,12 @@ impl Shape {
 
     /// It has no place of its own.
     fn is_filling(self) -> bool {
-        matches!(self, Self::Over | Self::Within | Self::Tile | Self::Veiled)
+        matches!(self, Self::Over | Self::Within | Self::Picked | Self::Tile | Self::Veiled)
     }
 
     fn radius(self) -> Pixels {
         px(match self {
-            Self::Alone => 6.,
+            Self::Alone | Self::Picked => 6.,
             Self::Wide | Self::Small | Self::Book => 4.,
             Self::Over => 0.,
             // Inside its edge.
@@ -313,7 +317,7 @@ impl PictureView {
     /// As large as it is, or is going to be. None if that isn't known yet.
     fn place(&self) -> Option<Div> {
         let natural = match self.shape {
-            Shape::Over | Shape::Within | Shape::Tile | Shape::Veiled => {
+            Shape::Over | Shape::Within | Shape::Picked | Shape::Tile | Shape::Veiled => {
                 return Some(div().size_full());
             }
             // What its message says stays, so that nothing moves.
@@ -328,9 +332,12 @@ impl PictureView {
             // Whatever there is, or as wide as makes it as high as it may be.
             Shape::Wide => div().w_full().max_w(px(300. * ratio)).aspect_ratio(ratio),
             Shape::Small | Shape::Book => div().flex_none().w(px(width)).h(px(height)),
-            Shape::Alone | Shape::Over | Shape::Within | Shape::Tile | Shape::Veiled => {
-                div().w(px(width)).max_w_full().aspect_ratio(ratio)
-            }
+            Shape::Alone
+            | Shape::Over
+            | Shape::Within
+            | Shape::Picked
+            | Shape::Tile
+            | Shape::Veiled => div().w(px(width)).max_w_full().aspect_ratio(ratio),
         })
     }
 
@@ -489,7 +496,9 @@ impl Render for PictureView {
             _ if self.is_covered => ObjectFit::Fill,
             // No black hair beside one that's all but as wide or high.
             Shape::Within if self.is_as_wide() => ObjectFit::Cover,
-            Shape::Over | Shape::Book | Shape::Tile | Shape::Veiled => ObjectFit::Cover,
+            Shape::Over | Shape::Book | Shape::Picked | Shape::Tile | Shape::Veiled => {
+                ObjectFit::Cover
+            }
             _ => ObjectFit::Contain,
         };
         let radius = self.shape.radius();

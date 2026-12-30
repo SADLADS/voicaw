@@ -325,11 +325,11 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/emoji-usage` | `load` | `emoji/emojiUsage.js`:198 | missing | `emoji/emojiUsage.test.js`, server `emojiUsage.test.js` |
 | `PUT` | `/dictionary` | `save` | `spellcheck/personalDictionary.js`:99 | missing | `components/Attachment.test.jsx`, server `dictionary.test.js` |
 | `GET` | `/dictionary` | `load` | `spellcheck/personalDictionary.js`:126 | missing | `components/Attachment.test.jsx`, server `dictionary.test.js` |
-| `GET` | `/gifs/trending` | `trendingGifs` | `services/gifService.js`:8 | missing | `components/GifPicker.test.jsx`, server `gifs.test.js` |
-| `GET` | `/gifs/search` | `searchGifs` | `services/gifService.js`:13 | missing | `components/GifPicker.test.jsx`, server `gifs.test.js` |
-| `GET` | `/gif-favorites` | `getGifFavorites` | `services/gifService.js`:19 | missing | `components/GifPicker.test.jsx`, server `gifs.test.js` |
-| `PUT` | `/gif-favorites/:gifId` | `addGifFavorite` | `services/gifService.js`:24 | missing | `components/GifPicker.test.jsx`, server `gifs.test.js` |
-| `DELETE` | `/gif-favorites/:id` | `removeGifFavorite` | `services/gifService.js`:28 | missing | `components/GifPicker.test.jsx`, server `gifs.test.js` |
+| `GET` | `/gifs/trending` | `trendingGifs` | `services/gifService.js`:8 | partial | `components/GifPicker.test.jsx`, server `gifs.test.js` |
+| `GET` | `/gifs/search` | `searchGifs` | `services/gifService.js`:13 | partial | `components/GifPicker.test.jsx`, server `gifs.test.js` |
+| `GET` | `/gif-favorites` | `getGifFavorites` | `services/gifService.js`:19 | partial | `components/GifPicker.test.jsx`, server `gifs.test.js` |
+| `PUT` | `/gif-favorites/:gifId` | `addGifFavorite` | `services/gifService.js`:24 | partial | `components/GifPicker.test.jsx`, server `gifs.test.js` |
+| `DELETE` | `/gif-favorites/:id` | `removeGifFavorite` | `services/gifService.js`:28 | partial | `components/GifPicker.test.jsx`, server `gifs.test.js` |
 | `POST` | `/profile/:kind` | `uploadProfilePicture` | `services/profileService.js`:19 | missing | `components/UserProfile.test.jsx`, server `avatars.test.js` |
 | `POST` | `/profile/:kind/:uploadId/ready` | `uploadProfilePicture` | `services/profileService.js`:28 | missing | `components/UserProfile.test.jsx`, server `avatars.test.js` |
 | `DELETE` | `/profile/banner` | `removeBanner` | `services/profileService.js`:33 | missing | `components/UserProfile.test.jsx`, server `avatars.test.js` |
@@ -3018,13 +3018,13 @@ Verify: `npx vitest run src/services/attachmentSave.test.js`
 
 **partial** · 24 lines · A GIF from the picker is sent as a markdown image of Klipy's file, with its size in the URL fragment (never sent to the server), so the message reserves its box before it loads: '![GIF](https://static.klipy.com/…webp#gif&w=498&h=374)'.
 
-Native: `native/client/src/attachment/shown.rs`
+Native: `native/client/src/attachment/shown.rs`, `native/client/src/gifs.rs`
 
 Verify: `npx vitest run src/utils/gifMarkup.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| gifMarkup > writes a markdown image carrying the size | missing | unit |
+| gifMarkup > writes a markdown image carrying the size | partial | unit |
 | gifMarkup > reads the size back, and only from GIF URLs | done | unit |
 
 ### `utils/preferences.js`
@@ -4306,7 +4306,9 @@ Verify: `npx vitest run src/components/ImageCropper.test.jsx`; `node e2e/userpro
 
 ### `services/gifService.js`
 
-**missing** · 30 lines · GIFs from Klipy, through our server (server/routes/gifs.js), which keeps the API key.
+**partial** · 30 lines · GIFs from Klipy, through our server (server/routes/gifs.js), which keeps the API key.
+
+Native: `native/client/src/gifs.rs`. `node native/compare/gifs.mjs`. Not on a page yet.
 
 Needs: `utils/api.js`
 
@@ -4314,7 +4316,9 @@ Verify: no test of its own; through `src/components/GifPicker.test.jsx`; on scre
 
 ### `components/GifPicker.jsx`
 
-**missing** · 255 lines · The privacy warning was accepted since the app was opened (see GifPicker).
+**partial** · 255 lines · The privacy warning was accepted since the app was opened (see GifPicker).
+
+Native: `native/app/src/gif_picker.rs`, `native/client/src/gifs.rs`. `node native/compare/gifs.mjs`. Not on a page yet.
 
 Needs: `i18n/index.js`, `utils/privacy.js`, `utils/errors.js`, `components/Icon.jsx`, `services/gifService.js`
 
@@ -4322,26 +4326,26 @@ Verify: `npx vitest run src/components/GifPicker.test.jsx`; `node e2e/embedpriva
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click, mousedown | button “GIF” | 106 | missing | unit |
-| click, mousedown | button “Remove from favourites / Add to favourites” | 116 | missing | unit |
-| click, mousedown | button `.view` | 179 | missing | unit |
-| scroll | div `.emoji-picker-scroll` | 193 | missing | emojisheets.mjs |
-| click, mousedown | button “Show GIFs anyway” | 241 | missing | unit |
+| click, mousedown | button “GIF” | 106 | partial | unit |
+| click, mousedown | button “Remove from favourites / Add to favourites” | 116 | partial | unit |
+| click, mousedown | button `.view` | 179 | partial | unit |
+| scroll | div `.emoji-picker-scroll` | 193 | partial | emojisheets.mjs |
+| click, mousedown | button “Show GIFs anyway” | 241 | partial | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| GIFs tab > warns before loading previews when Settings → Privacy says not to show GIFs | missing | unit |
-| GIFs tab > only exists when the server has GIFs set up | missing | unit |
-| GIFs tab > shows trending, searches, and sends the picked GIF | missing | unit |
-| GIFs tab > focuses the search box on switching tab | missing | unit |
-| GIFs tab > searches with the shared search box | missing | unit |
-| GIFs tab > opens on Emoji again after closing on GIFs | missing | unit |
-| GIFs tab > keeps favourites | missing | unit |
-| Optimistic; put it back as it was if the server says no. | missing | line 43 |
-| Masonry: each GIF goes into the column that's shortest so far, so pages can be appended without anything above moving. | missing | line 90 |
-| The GIFs and their tabs, once they may be shown (GifPicker). | missing | line 130 |
-| A short first page may not fill the box, so there'd be nothing to scroll. | missing | line 157 |
-| The emoji picker's GIFs tab (Klipy). 'query' is the picker's search box. | missing | line 221 |
+| GIFs tab > warns before loading previews when Settings → Privacy says not to show GIFs | partial | unit |
+| GIFs tab > only exists when the server has GIFs set up | partial | unit |
+| GIFs tab > shows trending, searches, and sends the picked GIF | partial | unit |
+| GIFs tab > focuses the search box on switching tab | partial | unit |
+| GIFs tab > searches with the shared search box | partial | unit |
+| GIFs tab > opens on Emoji again after closing on GIFs | partial | unit |
+| GIFs tab > keeps favourites | partial | unit |
+| Optimistic; put it back as it was if the server says no. | partial | line 43 |
+| Masonry: each GIF goes into the column that's shortest so far, so pages can be appended without anything above moving. | partial | line 90 |
+| The GIFs and their tabs, once they may be shown (GifPicker). | partial | line 130 |
+| A short first page may not fill the box, so there'd be nothing to scroll. | partial | line 157 |
+| The emoji picker's GIFs tab (Klipy). 'query' is the picker's search box. | partial | line 221 |
 
 ### `hooks/useSheetDrag.js`
 
@@ -7751,7 +7755,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | Emptied (or only whitespace left): the same as cancelling. | missing | line 343 |
 | Starting an edit puts the message in the box, ready to type (the keyboard comes up); ending it empties the box, unless the conversation changed meanwhile (its draft is there). | missing | line 358 |
 | Only when another message starts or stops being edited, not when this one changes. eslint-disable-next-line react-hooks/exhaustive-deps | missing | line 373 |
-| A GIF from the picker goes straight out as its own message (like Discord), replying if a reply is set up; whatever is typed in the box stays there. | missing | line 377 |
+| A GIF from the picker goes straight out as its own message (like Discord), replying if a reply is set up; whatever is typed in the box stays there. | partial | line 377 |
 | A recorded voice message goes out as its own message (as Discord's), replying if a reply is set up; whatever is typed stays in the box. | partial | line 390 |
 | A poll goes out as its own message, replying if a reply is set up (like a GIF). | missing | line 420 |
 | Opening a conversation puts back what was left typed in it, with its attachments (brought back by useAttachmentDrafts just before: its effect runs first). | partial | line 427 |

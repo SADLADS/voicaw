@@ -220,6 +220,8 @@ impl ChatPane {
         let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx));
         cx.subscribe(&picker, move |this, picker, picked, cx| match picked {
             Picked::Emoji(emoji) => this.picked_reaction(id, emoji, cx),
+            // It was made without them.
+            Picked::Gif(_) => {}
             Picked::Closed => {
                 if this.reacting.take_if(|it| it.picker == picker).is_some() {
                     this.show_reacting(None, cx);

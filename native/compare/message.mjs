@@ -126,6 +126,24 @@ export function todaysPicker(wanted) {
   });
 }
 
+/** Today's emoji picker with its GIFs, as HTML: before any may be shown, those that are liked, and the favourites. `folder`: where their pictures are. */
+export function todaysGifs(gifs, favorites, folder) {
+  return withToday(async ({ load, h, html }) => {
+    localStorage.setItem('privacy', JSON.stringify({ gifs: false }));
+    const { default: api } = await load('/src/utils/api.js');
+    api.defaults.adapter = async (config) => ({ data: config.url === '/gif-favorites' ? { favorites } : { gifs, next: null }, status: 200, statusText: '', headers: {}, config });
+    const { default: EmojiPicker } = await load('/src/components/EmojiPicker.jsx');
+    const { ConfigContext } = await load('/src/contexts.js');
+    html(h(ConfigContext.Provider, { value: { s3Endpoint: 'https://s3', gifsEnabled: true } }, h(EmojiPicker, { onSelect() {}, onGif() {}, onClose() {} })));
+    const picker = window.document.querySelector('.emoji-picker');
+    const shown = () => picker.outerHTML.replaceAll('https://static.klipy.com/', `file://${folder}/`);
+    const press = async (what) => { what.click(); await new Promise((done) => { setTimeout(done, 100); }); return shown(); };
+    const warning = await press(picker.querySelectorAll('.emoji-picker-tabs button')[1]);
+    const liked = await press(picker.querySelector('.gif-picker-warning button'));
+    return { warning, liked, favourites: await press(picker.querySelectorAll('.gif-picker-views button')[1]) };
+  });
+}
+
 /** Today's composer with who's typing over it, for each of these: { forward, reply, trouble, typed, typing }. */
 export function todaysComposer(states) {
   return withToday(async ({ load, h, html }) => {

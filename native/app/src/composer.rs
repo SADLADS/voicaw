@@ -13,6 +13,7 @@ use gpui::{
 };
 use voicaw_client::chat::{Attached, Message, Onward, attached_in, brief, length_with};
 use voicaw_client::editor::{Content, Editor};
+use voicaw_client::gifs::Gif;
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_MD};
 use voicaw_sound::Recording;
 
@@ -197,9 +198,10 @@ impl Composer {
         let (known, opener) = (self.around.clone(), self.emoji_button.clone());
         // It comes back to the box, wherever the keyboard was.
         window.focus(&self.message_box.focus_handle(cx), cx);
-        let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx));
+        let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx).with_gifs());
         cx.subscribe(&picker, |this, picker, picked, cx| match picked {
             Picked::Emoji(emoji) => this.write_emoji(emoji.clone(), cx),
+            Picked::Gif(gif) => this.send_gif(gif, cx),
             Picked::Closed => {
                 this.picker.take_if(|it| *it == picker);
                 cx.notify();
@@ -280,6 +282,15 @@ impl Composer {
         let reply_to = self.set_reply(None, cx);
         self.chat.update(cx, |chat, cx| {
             chat.send(&[(&text, &files, reply_to.as_deref())], cx);
+        });
+    }
+
+    /// Likewise.
+    fn send_gif(&mut self, gif: &Gif, cx: &mut Context<Self>) {
+        self.say(None, cx);
+        let reply_to = self.set_reply(None, cx);
+        self.chat.update(cx, |chat, cx| {
+            chat.send(&[(&gif.written(), &[], reply_to.as_deref())], cx);
         });
     }
 

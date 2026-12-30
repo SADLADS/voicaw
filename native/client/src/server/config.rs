@@ -27,6 +27,9 @@ pub struct Config {
     /// How many bytes an upload may have, encrypted.
     #[serde(rename = "maxUploadBytes", deserialize_with = "or_usual_upload")]
     pub largest_upload: u64,
+    /// It has GIFs to pick from.
+    #[serde(rename = "gifsEnabled", deserialize_with = "or_usual")]
+    pub has_gifs: bool,
     #[serde(rename = "signupMode", deserialize_with = "or_usual")]
     pub sign_ups: SignUps,
     /// Somebody who asks to be let in has to say why.
@@ -44,6 +47,7 @@ impl Default for Config {
             s3_endpoint: String::new(),
             longest_message: LONGEST_MESSAGE,
             largest_upload: LARGEST_UPLOAD,
+            has_gifs: false,
             sign_ups: SignUps::default(),
             needs_reason: false,
             terms_version: None,
@@ -86,10 +90,10 @@ mod tests {
     fn reads_older_and_newer_servers() {
         let read = |said| serde_json::from_value::<Config>(said).unwrap();
         assert_eq!(read(json!({})), Config::default());
-        let said = json!({ "signupMode": "request", "signupReason": "required", "termsVersion": "2026-11-01", "maxPlaintextLength": 9000, "more": 1 });
+        let said = json!({ "signupMode": "request", "signupReason": "required", "termsVersion": "2026-11-01", "maxPlaintextLength": 9000, "gifsEnabled": true, "more": 1 });
         let config = read(said);
         assert_eq!((config.sign_ups, config.needs_reason), (SignUps::Request, true));
-        assert_eq!(config.longest_message, 9000);
+        assert_eq!((config.longest_message, config.has_gifs), (9000, true));
         assert_eq!(read(json!({ "maxPlaintextLength": "long" })).longest_message, 5000);
         for (says, largest) in
             [(json!(7), 7), (json!(0), LARGEST_UPLOAD), (json!("much"), LARGEST_UPLOAD)]

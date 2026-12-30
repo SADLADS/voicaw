@@ -11,6 +11,7 @@ pub mod editor;
 pub mod emoji;
 pub mod encryption;
 pub mod formatted;
+pub mod gifs;
 pub mod highlight;
 pub mod i18n;
 pub mod member;
