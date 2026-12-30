@@ -1195,22 +1195,26 @@ Verify: no test of its own; through `src/services/attachmentUpload.test.js`; on 
 
 ### `utils/zip.js`
 
-**missing** · 125 lines · A .zip read in place, from a Blob or File (the history import's archives, EPUB books): its directory from the end of the file, then each entry's bytes sliced out and inflated by the browser (DecompressionStream) only when asked for, so a big zip is never in memory at once.
+**done** · 125 lines · A .zip read in place, from a Blob or File (the history import's archives, EPUB books): its directory from the end of the file, then each entry's bytes sliced out and inflated by the browser (DecompressionStream) only when asked for, so a big zip is never in memory at once.
+
+Native: `native/client/src/book/zip.rs` (`vectors/books.mjs`)
 
 Verify: `npx vitest run src/utils/zip.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| zip > normalises paths | missing | unit |
-| zip > reads stored and deflated entries | missing | unit |
-| zip > refuses an entry over the cap, stored or deflated | missing | unit |
-| zip > stops inflating past the size the directory gave (a zip bomb) | missing | unit |
-| zip > refuses a directory with too many entries | missing | unit |
-| Passes bytes on until more than 'limit' have come, then fails: an entry inflating past the size its directory said (or past the caller's cap) is a zip bomb, or broken. | missing | line 34 |
+| zip > normalises paths | done | unit |
+| zip > reads stored and deflated entries | done | unit |
+| zip > refuses an entry over the cap, stored or deflated | done | unit |
+| zip > stops inflating past the size the directory gave (a zip bomb) | done | unit |
+| zip > refuses a directory with too many entries | done | unit |
+| Passes bytes on until more than 'limit' have come, then fails: an entry inflating past the size its directory said (or past the caller's cap) is a zip bomb, or broken. | done | line 34 |
 
 ### `services/epub/epubPackage.js`
 
-**missing** · 188 lines · An EPUB's package (docs/uploads.md, EPUB reader): the zip, then META-INF/container.xml naming the package file (the OPF), whose manifest lists the book's files, whose spine orders its chapters, and which says where the contents and the cover are.
+**partial** · 188 lines · An EPUB's package (docs/uploads.md, EPUB reader): the zip, then META-INF/container.xml naming the package file (the OPF), whose manifest lists the book's files, whose spine orders its chapters, and which says where the contents and the cover are.
+
+Native: `native/client/src/book` (`vectors/books.mjs`) opens one and finds its cover; its title, contents and pages as HTML come with the reader (E1)
 
 Needs: `utils/zip.js`
 
@@ -1218,17 +1222,19 @@ Verify: no test of its own; through `src/services/epub/epubBook.test.js`, `src/s
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Books are small; these only keep a broken or hostile file from taking the device's memory. | missing | line 9 |
-| any one file, once inflated | missing | line 10 |
-| Parses XML, or null when it isn't well-formed. | missing | line 20 |
+| Books are small; these only keep a broken or hostile file from taking the device's memory. | done | line 9 |
+| any one file, once inflated | done | line 10 |
+| Parses XML, or null when it isn't well-formed. | done | line 20 |
 | A chapter (or any of the book's pages) as a document: XHTML as it should be, else read as HTML (books' XHTML often isn't well-formed). | missing | line 26 |
-| An address another site's (a scheme, or "//host"), not a file of the book's. | missing | line 32 |
+| An address another site's (a scheme, or "//host"), not a file of the book's. | done | line 32 |
 | Opens 'blob' as an EPUB: { title, author, manifest (Map id -> { id, path, type, properties }), spine ([{ id, path }]), navPath, ncxPath, coverId, entry(path), text(path, max) }. | missing | line 61 |
 | The book's contents as [{ label, path, fragment, children }], from its EPUB 3 contents page (the 'nav' marked as the toc) or its EPUB 2 NCX; [] when it has neither. | missing | line 145 |
 
 ### `services/epub/imageType.js`
 
-**missing** · 13 lines · The picture type a book's file really is, from its first bytes, never from what the book's manifest says: only PNG, JPEG, GIF and WebP (pictures a browser can't run), else null.
+**partial** · 13 lines · The picture type a book's file really is, from its first bytes, never from what the book's manifest says: only PNG, JPEG, GIF and WebP (pictures a browser can't run), else null.
+
+Native: `native/app/src/attaching.rs` for covers
 
 Verify: no test of its own; through `src/services/epub/epubBook.test.js`, `src/services/epub/epubCover.test.js`; on screen through `node e2e/epubreader.mjs`
 
@@ -2518,7 +2524,9 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 ### `services/epub/epubCover.js`
 
-**missing** · 42 lines · A book's cover, read on the sender's device when the book is attached (useAttachmentDrafts -> readMediaDimensions), sent encrypted beside it as its thumbnail ('p='), so others see the cover without downloading the book.
+**done** · 42 lines · A book's cover, read on the sender's device when the book is attached (useAttachmentDrafts -> readMediaDimensions), sent encrypted beside it as its thumbnail ('p='), so others see the cover without downloading the book.
+
+Native: `native/client/src/book`, `native/app/src/attaching.rs` (`compare/attaching.mjs`)
 
 Needs: `services/epub/epubPackage.js`, `services/epub/imageType.js`
 
@@ -2526,8 +2534,8 @@ Verify: `npx vitest run src/services/epub/epubCover.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| book covers > redraws the cover as a small JPEG, of the bytes typed by what they are | missing | unit |
-| book covers > gives no cover for an SVG one, a missing one, or bytes that are no picture | missing | unit |
+| book covers > redraws the cover as a small JPEG, of the bytes typed by what they are | done | unit |
+| book covers > gives no cover for an SVG one, a missing one, or bytes that are no picture | done | unit |
 
 ### `services/pdf/pdfjs.js`
 
@@ -2571,9 +2579,9 @@ Verify: `node e2e/videoerrors.mjs`; through `src/components/VideoPlayer.test.jsx
 
 ### `utils/mediaDimensions.js`
 
-**partial** · 198 lines · Images bigger than this aren't decoded when attached, and without a thumbnail are shown as a file to download rather than in the chat (Attachment.jsx).
+**done** · 198 lines · Images bigger than this aren't decoded when attached, and without a thumbnail are shown as a file to download rather than in the chat (Attachment.jsx).
 
-Native: `native/app/src/attaching.rs` (`compare/attaching.mjs`); a book's cover is still to come
+Native: `native/app/src/attaching.rs` (`compare/attaching.mjs`)
 
 Needs: `utils/pdf.js`, `utils/epub.js`, `utils/mediaBox.js`, `services/epub/epubCover.js`, `services/pdf/pdfPreview.js`
 
@@ -2591,7 +2599,7 @@ Verify: `npx vitest run src/utils/mediaDimensions.test.js`
 | mayBeAnimated > never reads JPEGs | done | unit |
 | makeThumbnail > leaves small images, GIFs and SVGs as they are | done | unit |
 | stillType > tells JPEG, PNG and WebP thumbnails apart by their first bytes | done | unit |
-| readMediaDimensions > gives a book its cover as the thumbnail, found by type or name, or nothing | missing | unit |
+| readMediaDimensions > gives a book its cover as the thumbnail, found by type or name, or nothing | done | unit |
 | Reads an image or video file's pixel size so its space in the chat can be reserved before it has downloaded. | done | line 9 |
 | PDF.js reads the whole file into memory: too much for a phone past this. | done | line 24 |
 | Decoding it would take more memory than a phone has; it's sent as a plain file. | done | line 30 |

@@ -11,6 +11,7 @@ aes-gcm.workspace = true
 argon2.workspace = true
 bytes.workspace = true
 data-encoding.workspace = true
+flate2.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 hkdf.workspace = true
@@ -29,6 +30,7 @@ postcard.workspace = true
 redb.workspace = true
 regex.workspace = true
 reqwest.workspace = true
+roxmltree.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 sha2.workspace = true

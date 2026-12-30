@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launchChrome } from '../../e2e/helpers.mjs';
+import { load } from '../vectors/app.mjs';
 
 const [out] = process.argv.slice(2);
 if (!out) throw new Error('Which folder?');
@@ -42,6 +43,13 @@ const about = Buffer.from('45786966000049492a00080000000100120103000100000006000
 writeFileSync(join(given, 'upright.jpg'), Buffer.concat([photo.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, about.length + 2]), about, photo.subarray(2)]));
 writeFileSync(join(given, 'broken.png'), readFileSync(join(given, 'opaque.png')).subarray(0, 9000));
 writeFileSync(join(given, 'broken.pdf'), 'not a PDF');
+// Books: today's tests make them.
+const { epub, xhtml } = await load(['test/epubFixture']);
+const cover = (name) => readFileSync(join(given, name));
+const writeBook = async (name, book) => writeFileSync(join(given, name), Buffer.from(await (await epub(book)).arrayBuffer()));
+await writeBook('says.epub', { files: { 'one.xhtml': xhtml('<p>1</p>'), 'c.jpg': cover('upright.jpg') }, properties: { 'c.jpg': 'cover-image' }, spine: ['a'] });
+await writeBook('page.epub', { files: { 'cover.xhtml': '<html><p><br><img src=c.png>', 'c.png': cover('holes.png') }, spine: ['a'] });
+await writeBook('none.epub', { files: { 'one.xhtml': xhtml('<p>1</p>'), 'c.png': '<svg xmlns="http://www.w3.org/2000/svg"/>' }, properties: { 'c.png': 'cover-image' }, spine: ['a'] });
 const samples = at('../decoder/tests/samples/');
 const films = readdirSync(samples).filter((name) => /^(h264|big-h264|left|vp9|av1|narrow|fragmented|still|turned)\.(mp4|mov|webm|avif)$/.test(name));
 

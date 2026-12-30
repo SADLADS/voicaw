@@ -262,8 +262,8 @@ only processes you started, by PID.
   - [x] Attachments to send, 1: encrypting and uploading them (`attachmentUpload.js`), no window yet.
   - [x] Attachments to send, 2: what's read from a file when it's attached (`mediaDimensions.js`, `pdfPreview.js`, `fileTypeFromName.js`):
         its type, size, length, a smaller picture, a video's still, a PDF's first page.
-  - [ ] A book's cover (`epubCover.js`): a `.zip` read in place (`utils/zip.js`) and a book's package (`epubPackage.js`), which its
-        reader (E1) needs too. `attaching.rs` `look` is where it goes.
+  - [x] A book's cover (`epubCover.js`): a `.zip` read in place (`utils/zip.js`) and a book's package (`epubPackage.js`), which its
+        reader (E1) needs too.
   - [ ] Attachments to send, 3: in the box: picked, pasted or dropped, their tray (`AttachmentTray.jsx`), spoilers, how far they
         are, kept with the draft (`draftStore.js`), the message shown while they go; the + menu.
   - [ ] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
@@ -871,3 +871,8 @@ only processes you started, by PID.
   without loss, eight times larger). A picture's profile of colours goes along, as its colours aren't turned into the usual ones here as a
   browser does; with holes that one's without loss. A video whose pixels aren't square is given in our decoder's size: the same
   proportions as Chrome's, smaller. One too large to decode here still says its size.
+- 2026-12-30: D4, a book's cover: `client/src/book` reads zips in place (`flate2`) and a book's package (`roxmltree`), both libraries
+  the app had already. `vectors/books.mjs` has today's code judge 32 books and 12 zips, broken and hostile ones too: all the same, and
+  the covers look like Chrome's (`compare/attaching.mjs`). A first page that isn't quite XML is only searched for its pictures; the
+  reader (E1) needs a real HTML parser, and the title and contents. A test of `remote.rs` failed once on a busy host: the
+  stand-in for a site noted what it was asked after it had answered. It notes it first now.

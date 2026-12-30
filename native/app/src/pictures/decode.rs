@@ -116,7 +116,7 @@ fn image_of(frame: voicaw_video::Frame) -> Option<(Extent, RgbaImage, Duration)>
 }
 
 /// All of one, the way up it's meant to be. The first of those that move.
-fn still(file: &[u8]) -> Option<RgbaImage> {
+pub fn still(file: &[u8]) -> Option<RgbaImage> {
     if is_avif(file) {
         return Some(image_of(avif(file)?.frame().ok()??)?.1);
     }

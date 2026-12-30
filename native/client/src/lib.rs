@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod attachment;
+pub mod book;
 pub mod chat;
 pub mod dates;
 pub mod device;

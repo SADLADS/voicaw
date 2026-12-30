@@ -41,6 +41,7 @@ percent-encoding = "2"
 opaque-ke = { version = "3", features = ["argon2"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "getrandom", "pkcs8", "precomputed-tables", "std"] }
 bytes = "1"
+flate2 = "1"
 http-body = "1"
 image = { version = "0.25", default-features = false }
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
@@ -60,6 +61,7 @@ reqwest = { version = "0.12", default-features = false, features = ["gzip", "htt
 rsmpeg = { version = "=0.18.0", default-features = false, features = ["ffmpeg8"] }
 rtrb = "0.3"
 rustix = { version = "1", features = ["pipe", "process"] }
+roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 sonora = "0.3"

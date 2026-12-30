@@ -11,10 +11,11 @@ use image::imageops::{FilterType, resize};
 use image::metadata::Orientation;
 use image::{
     DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageError, ImageFormat,
-    ImageReader, RgbImage, RgbaImage,
+    ImageReader, Rgb, RgbImage, RgbaImage,
 };
 use jpeg_encoder::{ChromaSubsamplingMethod, ColorType, SamplingFactor};
 use voicaw_client::attachment::{Source, is_book, is_pdf};
+use voicaw_client::book::Book;
 use voicaw_pdf::{Document, Part};
 use voicaw_video::{Size, Video};
 
@@ -27,6 +28,7 @@ const MOST_READ: u64 = 50 * 1024 * 1024;
 const PICTURE: (f32, f32) = (840., 720.);
 /// The longest side of a video's still.
 const STILL: u32 = 720;
+/// Of a PDF, and of a book.
 const PAGE: (f32, f32) = (280., 400.);
 /// Of the file's size: a smaller picture that isn't smaller than this isn't worth another download.
 const WORTH: f32 = 0.75;
@@ -51,8 +53,7 @@ pub struct Known {
 /// `kind`: its type.
 pub fn look(file: &Source, kind: &str, name: &str) -> Known {
     let found = if is_book(kind, name) {
-        // Its cover: with the book's reader.
-        None
+        file.open().ok().and_then(|file| book(Book::open(file).ok()?.cover()?))
     } else if is_pdf(kind, name) {
         read(file).and_then(|file| pdf(&file))
     } else if kind.starts_with("image/") {
@@ -116,6 +117,25 @@ fn picture(file: &[u8]) -> Option<Known> {
     let small = smaller(image, scaled(shape, scale), format, profile)
         .filter(|small| (small.len() as f32) < file.len() as f32 * WORTH);
     Some(Known { shape: Some(shape), small: small.map(Arc::from), ..Known::default() })
+}
+
+/// Drawn anew on white, like a page: nothing of the book's own file goes along.
+fn book(cover: Vec<u8>) -> Option<Known> {
+    // What a browser can't run, whatever the book says it is.
+    use ImageFormat::{Gif, Jpeg, Png, WebP};
+    image::guess_format(&cover).ok().filter(|it| [Gif, Jpeg, Png, WebP].contains(it))?;
+    let cover = decode::still(&cover)?;
+    let size = cover.dimensions();
+    let on_white = RgbImage::from_fn(size.0, size.1, |x, y| {
+        let [shades @ .., seen] = cover.get_pixel(x, y).0;
+        let seen = u32::from(seen);
+        Rgb(shades.map(|shade| ((u32::from(shade) * seen + 255 * (255 - seen) + 127) / 255) as u8))
+    });
+    let scale = (PAGE.0 / size.0 as f32).min(PAGE.1 / size.1 as f32).min(1.);
+    let size = scaled(size, scale);
+    let small = resize(&on_white, size.0, size.1, FilterType::CatmullRom);
+    let small = jpeg(&small, QUALITY, None)?;
+    Some(Known { shape: Some(size), small: Some(small.into()), ..Known::default() })
 }
 
 fn scaled(shape: (u32, u32), scale: f32) -> (u32, u32) {

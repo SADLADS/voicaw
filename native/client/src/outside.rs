@@ -199,9 +199,12 @@ pub(crate) mod a_site {
                 let mut read = [0; 4096];
                 let length = stream.read(&mut read).unwrap_or(0);
                 let request = String::from_utf8_lossy(&read[..length]).into_owned();
+                // Told first: whoever has the answer may look at once.
+                let answer = answer(&request);
+                let is_heard = tell.send(request).is_ok();
                 // It may have heard enough.
-                let _ = stream.write_all(&answer(&request));
-                if tell.send(request).is_err() {
+                let _ = stream.write_all(&answer);
+                if !is_heard {
                     return;
                 }
             }
