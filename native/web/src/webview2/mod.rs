@@ -6,6 +6,7 @@ mod keys;
 mod pictures;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::fmt::Debug;
 use std::io::{self, stdin, stdout};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
@@ -28,7 +29,7 @@ use windows::Win32::UI::HiDpi::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PostMessageW,
     RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, TranslateMessage,
-    WM_APP, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+    WM_APP, WNDCLASSW, WS_EX_NOACTIVATE, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, Interface, PWSTR, w};
 
@@ -69,7 +70,7 @@ pub fn serve() -> io::Result<()> {
             (page, window)
         }
         Err(error) => {
-            return say(&mut stdout().lock(), &News::Unavailable(format!("{error:?}")), &[]);
+            return say(&mut stdout().lock(), &News::Unavailable(error), &[]);
         }
     };
     PAGE.with(|it| {
@@ -134,17 +135,23 @@ fn given<T: Default>(
 
 // SAFETY, of all below: it's all on the one thread that WebView2 was started on, and what's pointed to outlives the call.
 
-fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Result<Page, Error> {
+/// What was being done when it went wrong, and how.
+fn during<E: Debug>(what: &str) -> impl Fn(E) -> String + '_ {
+    move |error| format!("{what}: {error:?}")
+}
+
+fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Result<Page, String> {
     unsafe {
         // Fails if something set it already.
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().map_err(during("COM"))?;
         let class = w!("voicaw.web");
         let about =
             WNDCLASSW { lpfnWndProc: Some(received), lpszClassName: class, ..WNDCLASSW::default() };
         RegisterClassW(&about);
         let window = CreateWindowExW(
-            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            // It keeps it out of the taskbar too. A tool window would be as well, but Windows takes no pictures of those.
+            WS_EX_NOACTIVATE,
             class,
             class,
             WS_POPUP | WS_VISIBLE,
@@ -156,17 +163,19 @@ fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Resu
             None,
             None,
             None,
-        )?;
-        let environment = environment()?;
-        let controller = controller(&environment, window)?;
-        let view = controller.CoreWebView2()?;
-        settle(&controller, &view)?;
-        follow(&environment, &view, address, referer)?;
+        )
+        .map_err(during("a window"))?;
+        let environment = environment().map_err(during("WebView2"))?;
+        let controller = controller(&environment, window).map_err(during("a view"))?;
+        let view = controller.CoreWebView2().map_err(during("a page"))?;
+        settle(&controller, &view).map_err(during("settings"))?;
+        follow(&view, address, referer).map_err(during("following"))?;
 
         let to = window.0 as isize;
+        let pictures = Pictures::of(window, move || post(to, DRAWN)).map_err(during("pictures"))?;
         let page = Page {
             window,
-            pictures: RefCell::new(Pictures::of(window, move || post(to, DRAWN))?),
+            pictures: RefCell::new(pictures),
             controller,
             view,
             asked,
@@ -175,8 +184,8 @@ fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Resu
             scale: Cell::new(1.),
         };
         page.resize(size);
-        page.controller.SetIsVisible(true)?;
-        page.view.Navigate(&HSTRING::from(address))?;
+        page.controller.SetIsVisible(true).map_err(during("showing it"))?;
+        page.view.Navigate(&HSTRING::from(address)).map_err(during("going there"))?;
         Ok(page)
     }
 }
@@ -255,13 +264,7 @@ unsafe fn settle(controller: &ICoreWebView2Controller, view: &ICoreWebView2) -> 
 }
 
 /// What becomes of what the page does.
-unsafe fn follow(
-    environment: &ICoreWebView2Environment,
-    view: &ICoreWebView2,
-    address: &str,
-    referer: &str,
-) -> Result<(), Error> {
-    let _ = environment;
+unsafe fn follow(view: &ICoreWebView2, address: &str, referer: &str) -> Result<(), Error> {
     let mut token = 0;
     let site = origin(address).to_owned();
     let elsewhere = |address: String| {
@@ -417,7 +420,10 @@ impl Page {
             }
             Ok(None) => {}
             // The graphics card's gone, perhaps.
-            Err(_) => std::process::exit(1),
+            Err(error) => {
+                tell(&News::Unavailable(during("a picture")(error)), &[]);
+                std::process::exit(1);
+            }
         }
     }
 
