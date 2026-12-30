@@ -29,6 +29,7 @@ pub struct Between {
     pub used: Used,
     pub gifs: Gifs,
     pub config: RefCell<Rc<Config>>,
+    pub name: RefCell<SharedString>,
     /// What the message box is called.
     pub label: RefCell<SharedString>,
 }
@@ -78,6 +79,9 @@ impl Known for Between {
             Route::Notes => Some(self.directory.borrow().me()),
             _ => None,
         }
+    }
+    fn chat(&self) -> Option<(Route, SharedString)> {
+        Some((self.of.clone(), self.name.borrow().clone()))
     }
     fn username(&self, id: &str) -> Option<String> {
         let directory = self.directory.borrow();

@@ -1388,7 +1388,9 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 ### `utils/pipPrefs.js`
 
-**missing** · 45 lines · Settings → Appearance → Picture in picture, per device (localStorage 'pipPrefs'): what a video in a message does when it leaves the screen while playing (services/floatingVideo.js).
+**partial** · 45 lines · Settings → Appearance → Picture in picture, per device (localStorage 'pipPrefs'): what a video in a message does when it leaves the screen while playing (services/floatingVideo.js).
+
+Native: `client/src/settings.rs` `PictureInPicture`; its page in Settings comes with E5
 
 Verify: no test of its own; through `src/components/PipSettings.test.jsx`; on screen through `node e2e/video.mjs`, `node e2e/videocorner.mjs`
 
@@ -3413,17 +3415,17 @@ Verify: `npx vitest run src/services/cornerSlot.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the corner, one player at a time > is free until someone wants it, then theirs | missing | unit |
-| the corner, one player at a time > goes to whoever wanted it first, and the next in line gets it once they let go | missing | unit |
-| the corner, one player at a time > doesn't queue the same player twice, nor move it back in line | missing | unit |
-| Whether 'kind' could take the corner now (it's free, or already its own). | missing | line 25 |
-| For a player that wants the corner while 'wants': whether it has it. | missing | line 46 |
+| the corner, one player at a time > is free until someone wants it, then theirs | missing | with calls (E2) |
+| the corner, one player at a time > goes to whoever wanted it first, and the next in line gets it once they let go | missing | with calls (E2) |
+| the corner, one player at a time > doesn't queue the same player twice, nor move it back in line | missing | with calls (E2) |
+| Whether 'kind' could take the corner now (it's free, or already its own). | missing | with calls (E2) |
+| For a player that wants the corner while 'wants': whether it has it. | missing | with calls (E2) |
 
 ### `utils/videoPlayer.js`
 
 **partial** · 101 lines · Small pieces of the video player (components/VideoPlayer.jsx).
 
-Native: `voice::clock`, `Reader::parts` (what is loaded), `settings::Loudness`; the corner comes later
+Native: `voice::clock`, `Reader::parts` (what is loaded), `settings::Loudness`, `video::Plays` (one at a time)
 
 Verify: `npx vitest run src/utils/videoPlayer.test.js`
 
@@ -3432,42 +3434,44 @@ Verify: `npx vitest run src/utils/videoPlayer.test.js`
 | videoPlayer > formats durations like players do | done | unit |
 | videoPlayer > turns a media element's buffered ranges into fractions | done | unit |
 | Private mode or storage blocked: just not remembered. | done | line 43 |
-| Only one video plays at a time: starting one pauses the one before (and closes one playing on in the corner or its own window, services/floatingVideo.js). | partial | line 47 |
+| Only one video plays at a time: starting one pauses the one before (and closes one playing on in the corner or its own window, services/floatingVideo.js). | done | `compare/corner.mjs` |
 
 ### `services/floatingVideo.js`
 
-**missing** · 218 lines · A video from a message playing on outside its message (components/VideoPlayer.jsx): small in the corner (VideoCorner) once you left its chat or page while it played (or scrolled it out of view, Settings → Appearance → Picture in picture), or in a window of its own (Pop out, VideoPopout).
+**partial** · 218 lines · A video from a message playing on outside its message (components/VideoPlayer.jsx): small in the corner (VideoCorner) once you left its chat or page while it played (or scrolled it out of view, Settings → Appearance → Picture in picture), or in a window of its own (Pop out, VideoPopout).
 
 Needs: `services/cornerSlot.js`, `utils/videoPlayer.js`
+
+Native: `native/app/src/film/away.rs`
 
 Verify: `npx vitest run src/services/floatingVideo.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `loadedmetadata` on element |  | missing | by hand |
-| listens | `pagehide` on window |  | missing | by hand |
+| listens | `loadedmetadata` on element |  | done | `compare/corner.mjs` |
+| listens | `pagehide` on window |  | n/a (browser) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| a video playing on outside its message > goes to the corner (taking it) and waits in the page, playing, until the corner holds it | missing | unit |
-| a video playing on outside its message > is refused the corner while a stream or Watch Together has it (first come, first served) | missing | unit |
-| a video playing on outside its message > gives the corner up when it moves to a window, and back only if still free | missing | unit |
-| a video playing on outside its message > is taken back by its own player only | missing | unit |
-| a video playing on outside its message > closing stops it and frees what it held | missing | unit |
-| a video playing on outside its message > another video starting replaces it; playing it again does not | missing | unit |
-| a video playing on outside its message > a second video floating closes the first | missing | unit |
-| a video playing on outside its message > Bring back hands it to its message's player if one is on the page, else the corner | missing | unit |
-| a video playing on outside its message > Bring back with nowhere to go (no player, corner taken) stops it | missing | unit |
-| a deleted message\'s video > stops in the corner (or its window) when its message is deleted | missing | unit |
-| a deleted message\'s video > isn't handed to the corner once deleted (its player going with the message) | missing | unit |
-| a deleted message\'s video > stops when its whole thread or bot conversation is deleted | missing | unit |
-| Where a handed-off video waits (in the page, playing) until the corner or the window takes it: moving it there in the same task as its player going keeps it playing. | missing | line 42 |
-| Messages (and chats) deleted, by anyone on any device: a video from one stops rather than carrying on in the corner or its window. | missing | line 83 |
-| A websocket event (utils/ws-client.js, before the chats hear of it): if it deletes a message or a chat, its video stops. | missing | line 119 |
-| A player letting its playing video go on: to the corner (refused, false, while a stream or Watch Together has it, or when its message was deleted) or a window. | missing | line 133 |
-| A player on a page for 'key': 'take(entry)' gets the video back when it's brought back. | missing | line 153 |
-| The player for 'key' takes its video back (it's showing again): the entry, or null when it isn't this one's. | missing | line 165 |
-| Bring back (the window's note or the window closing): to its message's player if one is on the page, else to the corner if free; else it stops. | missing | line 174 |
+| a video playing on outside its message > goes to the corner (taking it) and waits in the page, playing, until the corner holds it | done | `compare/corner.mjs` |
+| a video playing on outside its message > is refused the corner while a stream or Watch Together has it (first come, first served) | missing | with calls (E2) |
+| a video playing on outside its message > gives the corner up when it moves to a window, and back only if still free | missing | with calls (E2) |
+| a video playing on outside its message > is taken back by its own player only | done | `compare/corner.mjs` |
+| a video playing on outside its message > closing stops it and frees what it held | done | `compare/corner.mjs` |
+| a video playing on outside its message > another video starting replaces it; playing it again does not | done | `compare/corner.mjs` |
+| a video playing on outside its message > a second video floating closes the first | done | `compare/corner.mjs` |
+| a video playing on outside its message > Bring back hands it to its message's player if one is on the page, else the corner | done | `compare/corner.mjs` |
+| a video playing on outside its message > Bring back with nowhere to go (no player, corner taken) stops it | missing | with calls (E2) |
+| a deleted message\'s video > stops in the corner (or its window) when its message is deleted | done | `compare/corner.mjs` |
+| a deleted message\'s video > isn't handed to the corner once deleted (its player going with the message) | partial | written, not tried |
+| a deleted message\'s video > stops when its whole thread or bot conversation is deleted | partial | bots' chats are written, not tried; threads come with guilds (E3) |
+| Where a handed-off video waits (in the page, playing) until the corner or the window takes it: moving it there in the same task as its player going keeps it playing. | n/a (browser) | line 42 |
+| Messages (and chats) deleted, by anyone on any device: a video from one stops rather than carrying on in the corner or its window. | partial | a direct message: `compare/corner.mjs`; groups, guilds and bots not tried |
+| A websocket event (utils/ws-client.js, before the chats hear of it): if it deletes a message or a chat, its video stops. | partial | a direct message: `compare/corner.mjs`; groups, guilds and bots not tried |
+| A player letting its playing video go on: to the corner (refused, false, while a stream or Watch Together has it, or when its message was deleted) or a window. | done | `compare/corner.mjs` |
+| A player on a page for 'key': 'take(entry)' gets the video back when it's brought back. | done | `compare/corner.mjs` |
+| The player for 'key' takes its video back (it's showing again): the entry, or null when it isn't this one's. | done | `compare/corner.mjs` |
+| Bring back (the window's note or the window closing): to its message's player if one is on the page, else to the corner if free; else it stops. | done | `compare/corner.mjs` |
 
 ### `sounds/sounds.js`
 
@@ -5177,26 +5181,28 @@ Verify: `npx vitest run src/utils/imageZoom.test.js`
 
 ### `hooks/useCornerDrag.js`
 
-**missing** · 94 lines · The corner players (Layout's .corner-players: a watched stream, a message's video, Watch Together's mini player) are dragged as one, from anywhere on them but their controls, and snap to the nearest of the screen's four corners when let go, like Discord's picture in picture.
+**done** · 94 lines · The corner players (Layout's .corner-players: a watched stream, a message's video, Watch Together's mini player) are dragged as one, from anywhere on them but their controls, and snap to the nearest of the screen's four corners when let go, like Discord's picture in picture.
 
 Needs: `utils/swallowNextClick.js`
+
+Native: `native/app/src/film/away.rs`
 
 Verify: `npx vitest run src/hooks/useCornerDrag.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `pointermove` on box |  | missing | by hand |
-| listens | `pointerup` on box |  | missing | by hand |
-| listens | `pointercancel` on box |  | missing | by hand |
+| listens | `pointermove` on box |  | done | `compare/corner.mjs` |
+| listens | `pointerup` on box |  | done | `compare/corner.mjs` |
+| listens | `pointercancel` on box |  | n/a (browser) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| cornerFor > picks the corner nearest the middle of the box | missing | unit |
-| dragging the corner players > follows the pointer, snaps to the nearest corner and keeps it | missing | unit |
-| dragging the corner players > leaves clicks alone: a small move, or on a button | missing | unit |
-| Under this, it's a click, not a drag. | missing | line 10 |
-| What's dragged: the small players, not a docked or full-screen one, nor their controls. | missing | line 12 |
-| Not text selection or the video's own dragging. | missing | line 53 |
+| cornerFor > picks the corner nearest the middle of the box | done | unit |
+| dragging the corner players > follows the pointer, snaps to the nearest corner and keeps it | done | `compare/corner.mjs` |
+| dragging the corner players > leaves clicks alone: a small move, or on a button | done | `compare/corner.mjs` |
+| Under this, it's a click, not a drag. | done | `compare/corner.mjs` |
+| What's dragged: the small players, not a docked or full-screen one, nor their controls. | done | `compare/corner.mjs` |
+| Not text selection or the video's own dragging. | n/a (browser) | line 53 |
 
 ### `hooks/useSheetDismiss.js`
 
@@ -6007,7 +6013,7 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `components/Icon.jsx`
 
-Native: `native/app/src/film/controls.rs`, `film/save.rs`; Pop out comes with the window of its own
+Native: `native/app/src/film/controls.rs`, `film/save.rs`
 
 Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`; no test of its own; through `src/components/FloatingVideo.test.jsx`
 
@@ -6019,7 +6025,7 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`; no test of its own; th
 | click | button “Play / Pause” | 146 | done | `compare/film.mjs` |
 | click | button “Unmute / Mute” | 156 | done | `compare/film.mjs` |
 | change | range “Volume” | 165 | done | `compare/film.mjs` |
-| click | button “Pop out” | 183 | missing | videocorner.mjs |
+| click | button “Pop out” | 183 | done | `compare/corner.mjs` |
 | click | button “Exit full screen / Full screen” | 194 | done | `compare/film.mjs` |
 | key | `Home` |  | done | `compare/film.mjs` |
 | key | `End` |  | done | `compare/film.mjs` |
@@ -6040,35 +6046,39 @@ Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on 
 
 ### `voice/popoutWindow.js`
 
-**missing** · 158 lines · A window of its own (Pop out, like Discord's) that this page draws into with a portal: the watched screen share (streamWindow.js) or Watch Together's player (watchPartyWindow.js).
+**partial** · 158 lines · A window of its own (Pop out, like Discord's) that this page draws into with a portal: the watched screen share (streamWindow.js) or Watch Together's player (watchPartyWindow.js).
+
+Native: `native/app/src/film/window.rs`; a stream's and Watch Together's come with E2
 
 Verify: `npx vitest run src/voice/popoutWindow.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `pagehide` on window |  | missing | by hand |
+| listens | `pagehide` on window |  | n/a (browser) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| a pop-out window on a page of ours > opens the page, and draws into it only once it has loaded | missing | unit |
-| a pop-out window on a page of ours > gives up waiting when it's closed first | missing | unit |
-| Copies the page's stylesheets (and any added later: lazily loaded parts, Vite in development) and keeps &lt;html>'s theme attributes in step with the page's. | missing | line 17 |
-| Noticing it closed ('closed' is the only thing every browser reliably reports), and closing it when this page goes. | missing | line 69 |
-| The same window again (one left open by an earlier copy of this page): start afresh. | missing | line 89 |
-| Our page loading in it: drawn into once it has (its document replaces the blank one the window starts with). | missing | line 105 |
-| The element drawn into, or null when it isn't open (or still loading). | missing | line 150 |
+| a pop-out window on a page of ours > opens the page, and draws into it only once it has loaded | n/a (browser) | unit |
+| a pop-out window on a page of ours > gives up waiting when it's closed first | n/a (browser) | unit |
+| Copies the page's stylesheets (and any added later: lazily loaded parts, Vite in development) and keeps &lt;html>'s theme attributes in step with the page's. | n/a (browser) | line 17 |
+| Noticing it closed ('closed' is the only thing every browser reliably reports), and closing it when this page goes. | done | `compare/corner.mjs` |
+| The same window again (one left open by an earlier copy of this page): start afresh. | n/a (browser) | line 89 |
+| Our page loading in it: drawn into once it has (its document replaces the blank one the window starts with). | n/a (browser) | line 105 |
+| The element drawn into, or null when it isn't open (or still loading). | n/a (browser) | line 150 |
 
 ### `services/videoWindow.js`
 
-**missing** · 25 lines · A video from a message in a window of its own (Pop out; voice/popoutWindow.js, like a stream's): a blank window that VideoPopout draws into.
+**done** · 25 lines · A video from a message in a window of its own (Pop out; voice/popoutWindow.js, like a stream's): a blank window that VideoPopout draws into.
 
 Needs: `i18n/index.js`, `voice/popoutWindow.js`
+
+Native: `native/app/src/film/window.rs`
 
 Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on screen through `node e2e/videocorner.mjs`, `node e2e/video.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The element the popped-out video is drawn into, or null when it isn't open. | missing | line 21 |
+| The element the popped-out video is drawn into, or null when it isn't open. | done | `compare/corner.mjs` |
 
 ### `components/VideoPlayer.jsx`
 
@@ -6084,25 +6094,25 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 | click, doubleclick | span `.video-surface` | 420 | done | `compare/clip.mjs`, `compare/film.mjs` |
 | click | button “Play {{name}}” | 424 | done | `compare/clip.mjs` |
 | click | button “Retry” | 450 | done | `compare/clip.mjs` |
-| click | button “Bring back” | 464 | missing | by hand |
+| click | button “Bring back” | 464 | done | `compare/corner.mjs` |
 | listens | `fullscreenchange` on document |  | done | `compare/film.mjs` |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | A video in a message, Discord style: the poster (or first frame) with a play button and its length, and, once played, our own controls (seek bar showing what's loaded, time,… | partial | line 49 |
-| The router's location (none in a test without one): read while this page is the one shown. | missing | line 69 |
-| Its video is elsewhere: the element it holds, or, newly shown (back in its chat), the one with its file (it hasn't taken that back yet, and its own new element mustn't take the… | missing | line 91 |
-| Lets the playing video go on in the corner (or a window). | missing | line 121 |
-| The element this player made for itself (shown again while its video was away) isn't needed: out of the slot, so it can't sit over the playing one as a still frame. | missing | line 141 |
-| Shown again (you came back to its chat): its video comes back from the corner. | missing | line 159 |
-| Only when it first shows. eslint-disable-next-line react-hooks/exhaustive-deps | missing | line 163 |
-| Going (another chat or page) while it plays: on in the corner. | missing | line 167 |
-| Already elsewhere (or never taken back): not ours to stop, nor its file ours to let go. | missing | line 172 |
-| Out of sight while playing, though still on the page: its whole chat (a phone's chat pane slid away to the list, a side chat closed) counts as leaving it; the player alone… | missing | line 180 |
-| A pane slid off ends up touching the screen's edge, which still counts as intersecting (at 0): next to nothing showing is gone. | missing | line 203 |
-| The element in its place, with its source, once there is one (and while it's here). | missing | line 229 |
-| This player's own part in the element's events (while it's here, not elsewhere). | missing | line 247 |
-| Android's WebView gives a video without a poster its own (grey, with a play sign) and keeps it up, like any poster, until the video plays or seeks: a seek to the first instant… | missing | line 257 |
+| The router's location (none in a test without one): read while this page is the one shown. | done | `compare/corner.mjs` |
+| Its video is elsewhere: the element it holds, or, newly shown (back in its chat), the one with its file (it hasn't taken that back yet, and its own new element mustn't take the… | done | `compare/corner.mjs` |
+| Lets the playing video go on in the corner (or a window). | done | `compare/corner.mjs` |
+| The element this player made for itself (shown again while its video was away) isn't needed: out of the slot, so it can't sit over the playing one as a still frame. | n/a (browser) | line 141 |
+| Shown again (you came back to its chat): its video comes back from the corner. | done | `compare/corner.mjs` |
+| Only when it first shows. eslint-disable-next-line react-hooks/exhaustive-deps | n/a (browser) | line 163 |
+| Going (another chat or page) while it plays: on in the corner. | done | `compare/corner.mjs` |
+| Already elsewhere (or never taken back): not ours to stop, nor its file ours to let go. | done | `compare/corner.mjs` |
+| Out of sight while playing, though still on the page: its whole chat (a phone's chat pane slid away to the list, a side chat closed) counts as leaving it; the player alone… | done | `compare/corner.mjs` |
+| A pane slid off ends up touching the screen's edge, which still counts as intersecting (at 0): next to nothing showing is gone. | n/a (browser) | line 203 |
+| The element in its place, with its source, once there is one (and while it's here). | n/a (browser) | line 229 |
+| This player's own part in the element's events (while it's here, not elsewhere). | n/a (browser) | line 247 |
+| Android's WebView gives a video without a poster its own (grey, with a play sign) and keeps it up, like any poster, until the video plays or seeks: a seek to the first instant… | n/a (phone) | line 257 |
 | iPhones only put the video element itself full screen (with the system's controls). | n/a (phone) | |
 | It fails: a decrypted copy that can't be read is downloaded again, one played from its address loaded once more after a second, both from the point it had got to and playing only if it was. Once by itself, then only by Retry. | done | `compare/clip.mjs`; `attachment/remote.rs` tests |
 | "This video can't play…" only when its data can be had (`utils/mediaReachable.js`), else "Couldn't load this video" with Retry. The native decoder knows which it was: no second request needed. | done | `decoder/tests/player.rs` |
@@ -6407,39 +6417,41 @@ Verify: `npx vitest run src/services/linkRules.test.js`
 
 ### `components/FloatingVideo.jsx`
 
-**missing** · 267 lines · The corner's size for a video of this shape: as wide as the other corner players, never taller than a 4:3 one.
+**partial** · 267 lines · The corner's size for a video of this shape: as wide as the other corner players, never taller than a 4:3 one.
 
 Needs: `contexts.js`, `i18n/index.js`, `services/cornerSlot.js`, `utils/videoPlayer.js`, `services/floatingVideo.js`, `components/Icon.jsx`, `components/VideoControls.jsx`, `hooks/useMediaState.js`, `services/videoWindow.js`
+
+Native: `native/app/src/film/away.rs`, `film/window.rs`; calls' streams share the corner from E2
 
 Verify: `npx vitest run src/components/FloatingVideo.test.jsx`; `node e2e/videocorner.mjs`, `node e2e/video.mjs`, `node e2e/webviewposter.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| keydown | div “Video: {{name}}” | 154 | missing | by hand |
-| click | button “Go to message” | 169 | missing | unit |
-| click | button “Pop out” | 174 | missing | videocorner.mjs |
-| click | button “Close” | 178 | missing | unit |
-| pointermove, pointerleave | span `.video-player` | 183 | missing | unit |
-| click, doubleclick | span `.video-surface` | 195 | missing | videocorner.mjs |
-| listens | `fullscreenchange` on doc |  | missing | by hand |
-| listens | `play` on element |  | missing | unit |
+| keydown | div “Video: {{name}}” | 154 | partial | keys in its window: `compare/corner.mjs`; in the corner not tried |
+| click | button “Go to message” | 169 | done | `compare/corner.mjs` |
+| click | button “Pop out” | 174 | done | `compare/corner.mjs` |
+| click | button “Close” | 178 | done | `compare/corner.mjs` |
+| pointermove, pointerleave | span `.video-player` | 183 | done | `compare/corner.mjs` |
+| click, doubleclick | span `.video-surface` | 195 | done | `compare/corner.mjs` |
+| listens | `fullscreenchange` on doc |  | partial | full screen from the corner not tried |
+| listens | `play` on element |  | done | `compare/corner.mjs` |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| a video playing on in the corner > moves the same playing element to the corner when its message goes, never pausing it | missing | unit |
-| a video playing on in the corner > Go to message opens its chat at that message | missing | unit |
-| a video playing on in the corner > comes back into its message, still playing, when that shows again | missing | unit |
-| a video playing on in the corner > Close stops it and lets go of its file | missing | unit |
-| a video playing on in the corner > a paused video just stops, as before | missing | unit |
-| a video playing on in the corner > stops instead with the setting off | missing | unit |
-| a video playing on in the corner > stops while a stream or Watch Together has the corner (first come, first served) | missing | unit |
-| a video playing on in the corner > starting another video replaces it | missing | unit |
-| A video from a message playing on away from it (services/floatingVideo.js): 'corner' small in the corner, with its name, Go to message, Pop out and Close; 'popout' filling its own… | missing | line 30 |
-| The corner holds the element itself; a window shows a copy of its picture, or, when the browser won't copy it (another site's video), holds it too (it reloads there, carrying on… | missing | line 50 |
-| Still floating, just not here (moved to a window, the corner taken back): it waits in the page, playing. | missing | line 79 |
-| Playing it here is still playing it (one video at a time). | missing | line 100 |
-| The corner's video (Layout's .corner-players), while it has the corner. | missing | line 229 |
-| The popped-out video's window: drawn into while it's there, closed once it isn't; closing it by hand brings the video back (its message, or the corner). | missing | line 237 |
+| a video playing on in the corner > moves the same playing element to the corner when its message goes, never pausing it | done | `compare/corner.mjs` |
+| a video playing on in the corner > Go to message opens its chat at that message | done | `compare/corner.mjs` |
+| a video playing on in the corner > comes back into its message, still playing, when that shows again | done | `compare/corner.mjs` |
+| a video playing on in the corner > Close stops it and lets go of its file | done | `compare/corner.mjs` |
+| a video playing on in the corner > a paused video just stops, as before | partial | written, not tried |
+| a video playing on in the corner > stops instead with the setting off | done | `compare/corner.mjs` |
+| a video playing on in the corner > stops while a stream or Watch Together has the corner (first come, first served) | missing | with calls (E2) |
+| a video playing on in the corner > starting another video replaces it | done | `compare/corner.mjs` |
+| A video from a message playing on away from it (services/floatingVideo.js): 'corner' small in the corner, with its name, Go to message, Pop out and Close; 'popout' filling its own… | done | `compare/corner.mjs` |
+| The corner holds the element itself; a window shows a copy of its picture, or, when the browser won't copy it (another site's video), holds it too (it reloads there, carrying on… | done | one player, drawn wherever it is |
+| Still floating, just not here (moved to a window, the corner taken back): it waits in the page, playing. | done | `compare/corner.mjs` |
+| Playing it here is still playing it (one video at a time). | done | `compare/corner.mjs` |
+| The corner's video (Layout's .corner-players), while it has the corner. | done | `compare/corner.mjs` |
+| The popped-out video's window: drawn into while it's there, closed once it isn't; closing it by hand brings the video back (its message, or the corner). | done | `compare/corner.mjs` |
 
 ### `hooks/useDeviceMedia.js`
 

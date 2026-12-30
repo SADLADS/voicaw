@@ -123,6 +123,10 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       resize: ({ width, height }) => send(`size ${width} ${height}`),
       type: (text) => send(`type ${JSON.stringify(text)}`),
       key: (name) => send(`key ${name}`),
+      /** Puts the app's window over the others, or the one that's called that. */
+      front: (title = '') => send(`front ${title}`.trim()),
+      /** Asks that window to close. */
+      closes: (title) => send(`close ${title}`),
       /** Fails unless the mouse's pointer is hidden, or isn't. */
       hidden: (is = true) => send(`hidden ${Number(is)}`),
     };

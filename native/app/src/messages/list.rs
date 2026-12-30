@@ -50,6 +50,8 @@ pub struct MessageList {
     /// What the first one is in the selection.
     first: u64,
     column: Column,
+    /// The numbers of those that are drawn.
+    drawn: Range<u64>,
     selection: Entity<Selection>,
     has_more: bool,
     /// Older ones were asked for.
@@ -73,6 +75,7 @@ impl MessageList {
             views: Vec::new(),
             first: FIRST,
             column: Column::new(ROOM),
+            drawn: 0..0,
             selection,
             has_more: false,
             is_asked: false,
@@ -302,6 +305,14 @@ impl MessageList {
             cx.emit(Event::NearsStart);
         }
         let drawn = self.column.drawn();
+        let now = self.number(drawn.start)..self.number(drawn.end);
+        for number in std::mem::replace(&mut self.drawn, now.clone()) {
+            let at = number.checked_sub(self.first).map(|at| at as usize);
+            let view = at.and_then(|at| self.views.get(at)?.clone());
+            if let Some(view) = view.filter(|_| !now.contains(&number)) {
+                view.update(cx, |view, cx| view.out_of_sight(cx));
+            }
+        }
         let near = drawn.start.saturating_sub(KEPT)..drawn.end + KEPT;
         for (at, view) in self.views.iter_mut().enumerate() {
             // One with something opened in it stays that way.

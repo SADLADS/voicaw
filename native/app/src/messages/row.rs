@@ -332,8 +332,13 @@ impl MessageRow {
     /// Something hidden in it was opened.
     pub fn is_opened(&self, cx: &App) -> bool {
         self.is_edited_now
-            || self.text.read(cx).is_opened()
+            || self.text.read(cx).is_opened(cx)
             || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used(cx))
+    }
+
+    /// It isn't drawn any more: it was scrolled away.
+    pub fn out_of_sight(&self, cx: &mut App) {
+        MessageText::out_of_sight(&self.text, cx);
     }
 
     /// Where its text ends.
@@ -362,6 +367,8 @@ impl MessageRow {
         let has_others = self.row.message.embeds != row.message.embeds
             || self.row.message.plain != row.message.plain;
         self.row = row;
+        // It may just have been stored.
+        self.text.read(cx).set_message(self.row.message.id.stored());
         let before = self.poll.take();
         self.poll = polled(&self.row.message, before, &self.known, cx);
         self.show_kept(cx);
@@ -489,8 +496,13 @@ pub(super) fn said<V: Shows>(
         Body::Forged => cx.t("groups.messages.forged"),
         _ => cx.t("groups.messages.unreadable"),
     };
-    let files = message.files.clone();
-    heard(cx.new(|cx| MessageText::with_files(&words, files, false, known.clone(), cx)), cx)
+    let (files, id) = (message.files.clone(), message.id.stored());
+    let made = |cx: &mut Context<MessageText>| {
+        let text = MessageText::with_files(&words, files, false, known.clone(), cx);
+        text.set_message(id);
+        text
+    };
+    heard(cx.new(made), cx)
 }
 
 /// What's pressed in it is told on.

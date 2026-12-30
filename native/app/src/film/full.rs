@@ -5,7 +5,7 @@ use gpui::{
     Window, div, prelude::*,
 };
 
-use super::Film;
+use super::{Film, PopOut};
 use crate::frame::{self, Over, keep_inside};
 
 struct Full {
@@ -29,6 +29,7 @@ pub fn toggle(film: Entity<Film>, is_full: bool, window: &mut Window, cx: &mut C
     let was_full = window.is_fullscreen();
     let view = cx.new(|cx| {
         cx.subscribe(&film, |_, _, _: &Leave, cx| cx.emit(DismissEvent)).detach();
+        cx.subscribe(&film, |_, _, _: &PopOut, cx| cx.emit(DismissEvent)).detach();
         cx.observe_window_bounds(window, |this: &mut Full, window, cx| {
             // However else somebody made it smaller again.
             let is_full = window.is_fullscreen();
@@ -44,8 +45,7 @@ pub fn toggle(film: Entity<Film>, is_full: bool, window: &mut Window, cx: &mut C
                 window.toggle_fullscreen();
             }
             this.film.update(cx, |film, cx| {
-                film.is_full = false;
-                cx.notify();
+                film.set_full(false, cx);
             });
         })
         .detach();
@@ -58,8 +58,7 @@ pub fn toggle(film: Entity<Film>, is_full: bool, window: &mut Window, cx: &mut C
     // Its message has room for it until it's back.
     window.defer(cx, move |_, cx| {
         film.update(cx, |film, cx| {
-            film.is_full = true;
-            cx.notify();
+            film.set_full(true, cx);
         });
     });
 }

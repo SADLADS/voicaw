@@ -333,7 +333,7 @@ only processes you started, by PID.
       - [x] Pictures by themselves, and their menu (`app/src/viewer`, `picture_menu.rs`).
       - [x] Saving: that it's saved, and what can be done with it (`app/src/saved.rs`).
       - [x] Videos: the controls and full screen (`app/src/film`).
-      - [ ] Videos: the corner and a window of its own.
+      - [x] Videos: the corner and a window of its own (`app/src/film/away.rs`, `film/window.rs`).
       - [ ] The PDF reader.
       - [ ] The book reader (EPUB). It needs a real parser for HTML.
       `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. Whatever saves a file asks
@@ -411,6 +411,10 @@ only processes you started, by PID.
 - **Found in today's app:** an emoji somebody added under the name of a standard one (`cat`, `fire`, `ok`) shows as
   `<🐱12>` in messages: `:cat:` inside its `<:cat:12>` is replaced first (`remark-emoji` before `rehypeTwemoji`). The
   native app shows their emoji. Fix it in today's too?
+
+- **Found in today's app:** in Chrome, a click on the picture of a video that plays in the corner doesn't pause it, though it's meant to:
+  what follows a drag (`useCornerDrag.js`, `setPointerCapture`) takes the click. Its button does pause it. The native app pauses it on a
+  click. Fix today's too?
 
 ## Answered
 
@@ -1114,3 +1118,12 @@ only processes you started, by PID.
   `patched/README.md`, and one call on Windows. What's loaded is drawn as Chrome does, by how far into the file it is; it's less, as only
   6 MB are kept. How loud it is counts for every video at once; in today's, those already on the page keep theirs. Not tried: that it's
   heard as loud as it says, a file with only a sound in it, full screen under a real window manager, on Wayland and on Windows.
+- 2026-12-30: E1, a video that goes on in the corner or in a window of its own (`app/src/film/away.rs`, `film/window.rs`): `node
+  native/compare/corner.mjs <folder> all` (after `source env.sh`): the corner and what its message says meanwhile, beside today's in the
+  six themes (`--pictures`: only those; `--does`: only what follows), then leaving the chat, scrolling it away and back, a click, dragging
+  it to another corner and that it's kept, its window and closing that, going to its message, another video, closing it, deleting its
+  message, and not wanting any of it. One player goes from place to place, so nothing loads again. It gives way to calls' streams from
+  E2, and Settings has its two choices from E5 (`pip` in `settings.json` until then). Not as today's: a drag that starts between the
+  corner's controls doesn't move it. Not tried: leaving while it's paused, full screen and keys in the corner, logging out meanwhile, a deleted
+  message in a group, a guild or a bot's chat, its window under a real window manager, on Wayland and on Windows. `messages.mjs`
+  uses screens 98 and up, so nothing may run beside it.

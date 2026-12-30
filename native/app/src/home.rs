@@ -24,6 +24,7 @@ use voicaw_client::spelling::OwnWords;
 
 use crate::clock::now;
 use crate::connection::Connection;
+use crate::film::Away;
 use crate::look::Looks;
 use crate::menu::Picked;
 use crate::pages::Pages;
@@ -373,6 +374,7 @@ impl Home {
     }
 
     pub fn hear(&mut self, news: &Rc<News>, cx: &mut Context<Self>) {
+        Away::of(cx).update(cx, |away, cx| away.hear(news, cx));
         let after = self.directory.borrow_mut().hear(news);
         for after in after {
             match after {
@@ -405,6 +407,9 @@ impl Home {
             let group = group.clone();
             let forget = async move { drop(chats.forget_group(&group).await) };
             cx.background_spawn(forget).detach();
+        }
+        if matches!(route, Route::Bot(_)) {
+            Away::of(cx).update(cx, |away, cx| away.chat_deleted(route.clone(), cx));
         }
         self.leave(&route, cx);
     }

@@ -11,6 +11,7 @@ mod preview;
 mod stops;
 mod words;
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::iter::Enumerate;
 use std::rc::Rc;
@@ -28,7 +29,7 @@ use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read_on};
 use voicaw_client::theme::{Colour, Colours, RADIUS_LG, Theme};
 
-use crate::clip::Clip;
+use crate::clip::{Clip, Of};
 use crate::clock::when_changed;
 use crate::known::Known;
 use crate::look::Looks;
@@ -193,6 +194,8 @@ pub struct MessageText {
     pictures: Vec<Entity<PictureView>>,
     /// Of links.
     videos: Vec<Entity<Clip>>,
+    /// The message it's of, for those in it. None if it isn't stored yet.
+    message: Rc<Cell<Option<i64>>>,
     codes: Vec<Code>,
     colouring: Option<Task<()>>,
     /// What it can be selected in, and which it is there.
@@ -272,6 +275,7 @@ impl MessageText {
             players: Vec::new(),
             pictures: Vec::new(),
             videos: Vec::new(),
+            message: Rc::default(),
             codes: Vec::new(),
             colouring,
             selecting,
@@ -313,10 +317,11 @@ impl MessageText {
         // Those that were opened may be others now.
         self.texts.shown.retain(|spoiler| *spoiler <= self.spoilers);
         let before = std::mem::take(&mut self.enclosed);
+        let of = self.of();
         let file = |file: &File| {
             let is_it = |one: &&Entity<Enclosed>| one.read(cx).is_of(file);
             before.iter().find(is_it).cloned().unwrap_or_else(|| {
-                let view = cx.new(|cx| Enclosed::new(file.clone(), cx));
+                let view = cx.new(|cx| Enclosed::new(file.clone(), of.clone(), cx));
                 cx.subscribe(&view, |this, _, Pressed(target), cx| {
                     this.press(target.clone(), false, cx);
                 })
@@ -352,8 +357,30 @@ impl MessageText {
         self.made(cx).lines.is_empty()
     }
 
-    pub fn is_opened(&self) -> bool {
-        !self.texts.shown.is_empty()
+    /// Something in it isn't as it was at first.
+    pub fn is_opened(&self, cx: &App) -> bool {
+        !self.texts.shown.is_empty() || self.clips(cx).any(|clip| clip.read(cx).plays_here(cx))
+    }
+
+    pub fn set_message(&self, id: Option<i64>) {
+        self.message.set(id);
+    }
+
+    fn of(&self) -> Of {
+        Of { known: self.texts.known.clone(), message: self.message.clone() }
+    }
+
+    /// All the videos in it.
+    fn clips<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = &'a Entity<Clip>> {
+        let attached = self.texts.attached.values().filter_map(|(it, _)| it.read(cx).video());
+        let enclosed = self.enclosed.iter().filter_map(|it| it.read(cx).video());
+        attached.chain(enclosed).chain(&self.videos)
+    }
+
+    /// It isn't drawn any more: it was scrolled away.
+    pub fn out_of_sight(this: &Entity<Self>, cx: &mut App) {
+        let clips: Vec<_> = this.read(cx).clips(cx).cloned().collect();
+        clips.iter().for_each(|clip| Clip::seen(clip, 0., cx));
     }
 
     /// Whether it's one that couldn't be sent.

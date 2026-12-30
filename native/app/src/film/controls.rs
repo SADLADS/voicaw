@@ -13,7 +13,7 @@ use voicaw_client::settings::Loudness;
 use voicaw_client::theme::Colour;
 use voicaw_video::Status;
 
-use super::{Bar, Film, STEP, Where};
+use super::{Bar, Film, PopOut, STEP, Spot, Where};
 use crate::assets::icon;
 use crate::button::own_focus;
 use crate::look::Looks;
@@ -78,7 +78,7 @@ impl Film {
                 linear_color_stop(gpui::black().opacity(to), 1.),
             )
         };
-        let radius = px(self.radius());
+        let (_, radius) = self.radius();
         let low = div().absolute().bottom_0().left_0().w_full().h(relative(0.6));
         let high = div().absolute().top_0().left_0().w_full().h(relative(0.4));
         let row = div()
@@ -90,7 +90,10 @@ impl Film {
             .child(self.loud(window, cx))
             .child(self.time(status, cx))
             .child(div().flex_1())
-            .children(self.save_button(Where::Row, window, cx))
+            // Elsewhere it's only played.
+            .when(self.spot == Spot::Message, |it| {
+                it.children(self.save_button(Where::Row, window, cx)).child(Self::out(window, cx))
+            })
             .child(self.full(window, cx));
         let controls = div()
             .id("controls")
@@ -122,6 +125,16 @@ impl Film {
             |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 this.toggle(window, cx);
+            },
+        ))
+    }
+
+    fn out(window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let words = ("media.video.popOut", "media.video.popOut");
+        tool("pop-out", icon::ARROW_UP_RIGHT_FROM_SQUARE, words, window, cx).on_click(cx.listener(
+            |_, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                cx.emit(PopOut);
             },
         ))
     }

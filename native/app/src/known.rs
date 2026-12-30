@@ -4,6 +4,7 @@ use gpui::{ImageSource, SharedString, px};
 use voicaw_client::editor::{Names, NoNames};
 use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::gifs::Gifs;
+use voicaw_client::pages::Route;
 use voicaw_client::server::Place;
 use voicaw_client::suggestions::Mentionable;
 use voicaw_client::theme::Colour;
@@ -35,6 +36,10 @@ pub trait Known: Names {
     }
     /// Who a chat with one person is with. None if it's with several.
     fn other(&self) -> Option<i64> {
+        None
+    }
+    /// The chat it's in, and what that's called.
+    fn chat(&self) -> Option<(Route, SharedString)> {
         None
     }
     /// Which a picture of somebody without one starts with.

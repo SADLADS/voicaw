@@ -25,6 +25,7 @@ use super::list::{Event, MessageList};
 use super::new_line::NewLine;
 use crate::clock::now;
 use crate::failed::Failed;
+use crate::film::Away;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::Target;
@@ -95,6 +96,7 @@ type Words = Box<dyn Fn(&App) -> SharedString>;
 
 pub struct OpenChat {
     chat: Chat,
+    known: Rc<dyn Known>,
     timeline: Timeline,
     from: From,
     list: Entity<MessageList>,
@@ -133,7 +135,7 @@ impl OpenChat {
         empty: impl Fn(&App) -> SharedString + 'static,
         cx: &mut Context<Self>,
     ) -> Self {
-        let list = cx.new(|cx| MessageList::new(known, cx));
+        let list = cx.new(|cx| MessageList::new(known.clone(), cx));
         cx.subscribe(&list, Self::told_by_list).detach();
         let (jobs, given) = unbounded();
         let (keeps, kept) = unbounded();
@@ -155,6 +157,7 @@ impl OpenChat {
         });
         let this = Self {
             chat,
+            known,
             timeline: Timeline::default(),
             from: From::Nowhere,
             list,
@@ -432,6 +435,9 @@ impl OpenChat {
         // It may be of one that isn't here.
         if matches!(change, Change::Pinned { .. }) {
             cx.emit(Told::PinsChanged);
+        }
+        if let (Change::Deleted(id), Some((of, _))) = (&change, self.known.chat()) {
+            Away::of(cx).update(cx, |away, cx| away.message_deleted(&of, *id, cx));
         }
         if self.timeline.apply(change) {
             self.changed(cx);

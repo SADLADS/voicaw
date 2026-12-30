@@ -5,6 +5,8 @@ a line and answers "ok", with what it asks for, or "error ...":
   size W H          the app's window at the top left corner, this big, with the keyboard
   move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES [ctrl|shift|alt] (down is positive)
   time X Y W H N    the ms from pressing a letter to that part of the screen changing, N times
+  front [TITLE]     the app's window over the others, or that one
+  close TITLE       asks that window to close
   hidden 1|0        fails unless the pointer is, or isn't
   drag X1 Y1 X2 Y2 [MS it stays there [a held key]] | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
@@ -114,6 +116,42 @@ def find(title):
     window = ctypes.c_ulong(int(windows[0], 16))
 
 
+def front(*title):
+    """That window over the others, with the keyboard: the app's own without a title. As a window manager would."""
+    global window
+    own = window
+    try:
+        if title:
+            find(" ".join(title))
+        x.XRaiseWindow(display, window)
+        x.XSetInputFocus(display, window, 1, 0)
+        x.XSync(display, 0)
+    finally:
+        window = own
+
+
+class Message(ctypes.Structure):
+    """XClientMessageEvent, with the room every event has."""
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("sent", ctypes.c_int), ("display", ctypes.c_void_p),
+                ("window", ctypes.c_ulong), ("kind", ctypes.c_ulong), ("format", ctypes.c_int), ("data", ctypes.c_long * 5),
+                ("room", ctypes.c_long * 12)]
+
+
+def close(*title):
+    """Asks that window to close, as the button of a window manager does."""
+    global window
+    own = window
+    try:
+        find(" ".join(title))
+        x.XInternAtom.restype = ctypes.c_ulong
+        protocols, gone = (x.XInternAtom(display, name, 0) for name in (b"WM_PROTOCOLS", b"WM_DELETE_WINDOW"))
+        message = Message(type=33, window=window.value, kind=protocols, format=32, data=(gone, 0))
+        x.XSendEvent(display, window, 0, ctypes.c_long(0), ctypes.byref(message))
+        x.XSync(display, 0)
+    finally:
+        window = own
+
+
 def size(width, height):
     x.XMoveResizeWindow(display, window, 0, 0, int(width), int(height))
     # There's no window manager here to give it the keyboard.
@@ -176,7 +214,7 @@ def time_typing(a, b, width, height, times):
     return json.dumps(took)
 
 
-COMMANDS = {"find": find, "hidden": hidden, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
+COMMANDS = {"find": find, "front": front, "close": close, "hidden": hidden, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
             "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")

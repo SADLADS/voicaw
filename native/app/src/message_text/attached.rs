@@ -13,7 +13,7 @@ use super::words::Target;
 use super::{MessageText, Pressed};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
-use crate::clip::Clip;
+use crate::clip::{Clip, Of};
 use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
@@ -37,12 +37,13 @@ pub(super) struct Attached {
 impl EventEmitter<Pressed> for Attached {}
 
 impl Attached {
-    /// `store`: where the server's files are. `here`: it, if it isn't sent yet.
+    /// `store`: where the server's files are. `here`: it, if it isn't sent yet. `message`: the one it's in.
     pub fn new(
         address: &str,
         name: &str,
         store: Option<&str>,
         here: Option<&chat::Attached>,
+        message: Of,
         cx: &mut Context<Self>,
     ) -> Self {
         let shown = match here {
@@ -50,12 +51,12 @@ impl Attached {
             None => shown(address, name, store),
         };
         if let Some(here) = here.filter(|here| here.known().is_none()).cloned() {
-            let (address, name) = (address.to_owned(), name.to_owned());
+            let (address, name, message) = (address.to_owned(), name.to_owned(), message.clone());
             cx.spawn(async move |this, cx| {
                 here.look().await;
                 // Fails when it's gone.
                 let _ = this.update(cx, |this, cx| {
-                    *this = Self::new(&address, &name, None, Some(&here), cx);
+                    *this = Self::new(&address, &name, None, Some(&here), message, cx);
                     cx.notify();
                 });
             })
@@ -111,7 +112,9 @@ impl Attached {
             _ => None,
         };
         let video = match &shown {
-            Shown::Video(it) => Some(cx.new(|cx| Clip::stored(it.clone(), name.clone(), cx))),
+            Shown::Video(it) => {
+                Some(cx.new(|cx| Clip::stored(it.clone(), name.clone(), message, cx)))
+            }
             _ => None,
         };
         Self { name, shown, picture, voice, video, status }
@@ -130,6 +133,10 @@ impl Attached {
         let is_document = matches!(self.shown, Shown::Book(_) | Shown::Pdf(_));
         let picture = self.picture.as_ref().filter(|_| !is_document)?.read(cx);
         picture.is_open(cx).then(|| picture.shot())
+    }
+
+    pub fn video(&self) -> Option<&Entity<Clip>> {
+        self.video.as_ref()
     }
 
     pub fn is_waiting(&self) -> bool {
@@ -394,8 +401,9 @@ impl MessageText {
             }
             let number = address.strip_prefix("attachment:").and_then(|it| it.parse().ok());
             let here = self.texts.here.iter().find(|file| Some(file.number) == number).cloned();
-            let view =
-                cx.new(|cx| Attached::new(&address, &name, store.as_deref(), here.as_ref(), cx));
+            let of = self.of();
+            let view = cx
+                .new(|cx| Attached::new(&address, &name, store.as_deref(), here.as_ref(), of, cx));
             cx.subscribe(&view, |this, _, Pressed(target), cx| {
                 this.press(target.clone(), false, cx);
             })

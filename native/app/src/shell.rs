@@ -21,7 +21,7 @@ use crate::look::{self, Looks};
 /// Given when it's started with the computer.
 pub const HIDDEN: &str = "--hidden";
 /// What the system knows it by: its .desktop file on Linux, its AppUserModelID on Windows.
-const ID: &str = if cfg!(windows) { "com.voicaw.app" } else { "voicaw" };
+pub const ID: &str = if cfg!(windows) { "com.voicaw.app" } else { "voicaw" };
 pub const NAME: &str = "Voicaw";
 
 /// Where the app keeps what's its own on this computer. None without a home.

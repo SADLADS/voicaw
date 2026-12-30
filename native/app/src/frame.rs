@@ -316,7 +316,7 @@ fn hears_input() -> impl IntoElement {
 }
 
 /// Windows has its own edges, outside the window.
-fn edges(window: &Window) -> Vec<AnyElement> {
+pub fn edges(window: &Window) -> Vec<AnyElement> {
     let Decorations::Client { tiling } = window.window_decorations() else { return Vec::new() };
     if cfg!(windows) || !window.is_resizable() {
         return Vec::new();

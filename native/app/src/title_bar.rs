@@ -19,6 +19,9 @@ pub const HEIGHT: f32 = 32.;
 
 pub struct TitleBar {
     pages: Entity<Pages>,
+    /// Of a window that has only one thing in it: what it's called.
+    only: Option<SharedString>,
+    closes: fn(&mut Window, &mut App),
     /// What the system calls the window by now.
     called: SharedString,
     /// Pressed, but not moved yet: a click moves nothing.
@@ -31,7 +34,17 @@ impl TitleBar {
         cx.observe_window_bounds(window, |_, _, cx| cx.notify()).detach();
         let pages = Pages::of(cx);
         cx.observe(&pages, |_, _, cx| cx.notify()).detach();
-        Self { pages, called: NAME.into(), is_pressed: false }
+        Self { pages, only: None, closes: Shell::close, called: NAME.into(), is_pressed: false }
+    }
+
+    /// Of another window than the app's own, which `closes` closes.
+    pub fn called(
+        name: SharedString,
+        closes: fn(&mut Window, &mut App),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self { only: Some(name.clone()), called: name, closes, ..Self::new(window, cx) }
     }
 
     /// Back and forward, on every page.
@@ -90,7 +103,7 @@ impl TitleBar {
             .child(move_button("forward", words.1, icon::ARROW_RIGHT, forward, Pages::forward))
     }
 
-    fn window_buttons(window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    fn window_buttons(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let is_big = window.is_maximized() || window.is_fullscreen();
         let maximise = if is_big {
             (cx.t("app.titleBar.restore"), icon::WINDOW_RESTORE)
@@ -121,7 +134,7 @@ impl TitleBar {
             .child({
                 let words = (cx.t("app.titleBar.close"), icon::WINDOW_CLOSE);
                 let button = button("close", words, WindowControlArea::Close, cx).named("close");
-                on_press(button, Shell::close)
+                on_press(button, self.closes)
             })
     }
 }
@@ -174,7 +187,7 @@ impl Render for TitleBar {
         // Where a system insists on its own title bar, that one has the buttons.
         let has_buttons =
             cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
-        let title = self.pages.read(cx).title(cx);
+        let title = self.only.clone().unwrap_or_else(|| self.pages.read(cx).title(cx));
         if self.called != title {
             window.set_window_title(&title);
             self.called = title.clone();
@@ -209,7 +222,11 @@ impl Render for TitleBar {
                     window.show_window_menu(press.position);
                 })
             })
-            .child(side().pl(px(8.)).child(self.moves(window, cx)))
+            .child(
+                side()
+                    .pl(px(8.))
+                    .when(self.only.is_none(), |side| side.child(self.moves(window, cx))),
+            )
             .child(
                 div()
                     .min_w_0()
@@ -223,7 +240,7 @@ impl Render for TitleBar {
             .child(
                 side()
                     .justify_end()
-                    .when(has_buttons, |side| side.child(Self::window_buttons(window, cx))),
+                    .when(has_buttons, |side| side.child(self.window_buttons(window, cx))),
             )
     }
 }

@@ -135,14 +135,16 @@ impl MessageText {
             pictures.push(view.clone());
             view
         };
+        let of = self.of();
         let videos_before = std::mem::take(&mut self.videos);
         let mut videos = Vec::new();
         let mut video =
             |file: Media, link: &str, poster: Option<String>, cx: &mut Context<Self>| {
                 let is_it = |one: &&Entity<Clip>| one.read(cx).is_of_site(&file.url);
                 let view = videos_before.iter().find(is_it).cloned();
-                let view =
-                    view.unwrap_or_else(|| cx.new(|cx| Clip::of_site(file, link, poster, cx)));
+                let view = view.unwrap_or_else(|| {
+                    cx.new(|cx| Clip::of_site(file, link, poster, of.clone(), cx))
+                });
                 videos.push(view.clone());
                 view
             };

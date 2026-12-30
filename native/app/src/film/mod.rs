@@ -1,9 +1,11 @@
 //! A video that's played, with its controls (`VideoPlayer.jsx`, `VideoControls.jsx`): in its message, or over all of the
-//! screen. It's the same one in each place, so nothing stops when it goes from one to the other.
+//! screen, in a corner or in a window of its own. It's the same one in each place, so nothing stops when it goes from one to the other.
 
+mod away;
 mod controls;
 mod full;
 mod save;
+mod window;
 
 use std::cell::Cell;
 use std::f32::consts::TAU;
@@ -12,10 +14,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, Div, Entity,
-    FocusHandle, FontWeight, Hsla, KeyDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point,
-    Render, Role, SharedString, Task, Window, canvas, div, linear_color_stop, linear_gradient,
-    point, prelude::*, px,
+    Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, Corners, Div, Entity,
+    EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent, MouseMoveEvent,
+    PathBuilder, Pixels, Point, Render, Role, SharedString, Stateful, Styled, Task, Window, canvas,
+    div, linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 use voicaw_client::attachment::Address;
 use voicaw_video::{Failed, Status};
@@ -29,6 +31,7 @@ use crate::pictures::PictureView;
 use crate::ui::{colour, icon, placed, text, under_pointer};
 use crate::video::{Changed, Opens, VideoView};
 
+pub use away::{Away, Going, Origin};
 pub use save::Where;
 
 /// How far an arrow key goes, in seconds.
@@ -43,6 +46,18 @@ enum Bar {
     Volume,
 }
 
+/// Where it's shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Message,
+    Corner,
+    Window,
+}
+
+/// It's to go into a window of its own.
+pub struct PopOut;
+impl EventEmitter<PopOut> for Film {}
+
 pub struct Film {
     video: Entity<VideoView>,
     name: SharedString,
@@ -53,6 +68,7 @@ pub struct Film {
     poster: Option<Entity<PictureView>>,
     radius: f32,
     has_started: bool,
+    spot: Spot,
     is_full: bool,
     /// Somebody was just busy with it.
     is_active: bool,
@@ -90,6 +106,7 @@ impl Film {
             poster,
             radius,
             has_started: false,
+            spot: Spot::Message,
             is_full: false,
             is_active: false,
             is_over: false,
@@ -129,9 +146,55 @@ impl Film {
         self.has_started
     }
 
-    /// It isn't in its message now.
-    pub fn is_away(&self) -> bool {
+    pub fn name(&self) -> &SharedString {
+        &self.name
+    }
+
+    pub fn poster(&self) -> Option<&Entity<PictureView>> {
+        self.poster.as_ref()
+    }
+
+    pub fn spot(&self) -> Spot {
+        self.spot
+    }
+
+    /// Over all of the screen, wherever it's from.
+    pub fn is_full(&self) -> bool {
         self.is_full
+    }
+
+    pub fn is_playing(&self, cx: &App) -> bool {
+        let status = self.status(cx);
+        status.playing && status.failed.is_none() && !status.ended
+    }
+
+    /// No other one was started since.
+    fn is_the_one(&self, cx: &App) -> bool {
+        VideoView::is_the_one(&self.video, cx)
+    }
+
+    /// Its width and height, once that's known.
+    pub fn shape(&self, cx: &App) -> Option<(u32, u32)> {
+        let size = self.status(cx).about.and_then(|about| about.picture)?;
+        Some((size.width, size.height))
+    }
+
+    fn goes_to(&mut self, spot: Spot, cx: &mut Context<Self>) {
+        self.spot = spot;
+        self.is_full = false;
+        // The pointer isn't on it there.
+        (self.is_over, self.is_over_volume, self.is_active) = (false, false, false);
+        (self.hides, self.held, self.pointed, self.dragged) = (None, None, None, None);
+        cx.notify();
+    }
+
+    fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>) {
+        self.is_full = is_full;
+        cx.notify();
+    }
+
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        self.video.update(cx, VideoView::pause);
     }
 
     /// Of the whole of it, in seconds, or 0 while nobody knows.
@@ -226,40 +289,24 @@ impl Film {
     fn toggle_full(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Its buttons are others there.
         window.focus(&self.focus, cx);
+        if self.spot == Spot::Window {
+            return window.toggle_fullscreen();
+        }
         full::toggle(cx.entity(), self.is_full, window, cx);
     }
 
     fn trouble(&self, failed: Failed, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let is_gone = failed == Failed::Stopped;
         let says = if is_gone { "media.video.loadFailed" } else { "native.videoCantPlay" };
-        let focus = own_focus("again".into(), window, cx).tab_stop(true);
         let again = is_gone.then(|| {
-            div()
-                .id("again")
-                .role(Role::Button)
-                .aria_label(cx.t("media.video.retry"))
-                .track_focus(&focus)
-                .relative()
-                .h(px(32.))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .gap(px(9.))
-                .rounded(px(6.))
-                .bg(gpui::white().opacity(0.15))
-                .hover(|it| it.bg(gpui::white().opacity(0.25)))
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .cursor_pointer()
+            answer("again", "media.video.retry", window, cx)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     cx.stop_propagation();
                     this.has_started = true;
                     this.video.update(cx, |video, cx| video.play(cx));
                 }))
-                .child(under_pointer())
                 .child(icon(icon::ROTATE_RIGHT).size(px(13.)).text_color(gpui::white()))
                 .child(text(cx.t("media.video.retry")))
-                .children(ring(&focus, 6., 0., window, cx))
         });
         let warns = colour(cx.colours().warning);
         div()
@@ -274,7 +321,7 @@ impl Film {
             .justify_center()
             .gap(px(8.))
             .p(px(12.))
-            .rounded(px(self.radius()))
+            .map(|it| self.rounded(it))
             .bg(gpui::black().opacity(0.72))
             .text_size(px(14.))
             .text_center()
@@ -288,10 +335,52 @@ impl Film {
             .into_any_element()
     }
 
-    /// Of its corners where it is.
-    fn radius(&self) -> f32 {
-        if self.is_full { 0. } else { self.radius }
+    /// How round its corners are where it is, the upper and the lower ones.
+    fn radius(&self) -> (Pixels, Pixels) {
+        let round = px(self.radius);
+        match self.spot {
+            _ if self.is_full => (px(0.), px(0.)),
+            Spot::Message => (round, round),
+            // Its bar is above it.
+            Spot::Corner => (px(0.), round),
+            Spot::Window => (px(0.), px(0.)),
+        }
     }
+
+    fn rounded<E: Styled>(&self, it: E) -> E {
+        let (upper, lower) = self.radius();
+        it.rounded_t(upper).rounded_b(lower)
+    }
+}
+
+/// A button over a darkened picture.
+pub fn answer(
+    id: &'static str,
+    label: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let focus = own_focus(id.into(), window, cx).tab_stop(true);
+    div()
+        .id(id)
+        .named(id)
+        .role(Role::Button)
+        .aria_label(cx.t(label))
+        .track_focus(&focus)
+        .relative()
+        .h(px(32.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(9.))
+        .rounded(px(6.))
+        .bg(gpui::white().opacity(0.15))
+        .hover(|it| it.bg(gpui::white().opacity(0.25)))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .child(under_pointer())
+        .children(ring(&focus, 6., 0., window, cx))
 }
 
 /// Until it's moved.
@@ -364,11 +453,19 @@ fn waits(cx: &App) -> AnyElement {
     middle().child(ring).into_any_element()
 }
 
+impl Focusable for Film {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
 impl Render for Film {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let status = self.status(cx);
-        let radius = self.radius();
-        self.video.update(cx, |video, _| video.set_radius(px(radius)));
+        let (upper, lower) = self.radius();
+        let corners =
+            Corners { top_left: upper, top_right: upper, bottom_left: lower, bottom_right: lower };
+        self.video.update(cx, |video, _| video.set_corners(corners));
         let poster = self.poster.clone().filter(|it| !it.read(cx).has_failed());
         let has_picture = self.video.read(cx).has_picture();
         let is_seen = has_picture && (self.has_started || poster.is_none());
@@ -381,7 +478,7 @@ impl Render for Film {
             // Black, as what plays is.
             None if self.has_started => None,
             // Today's has a film there, of which its button leaves nothing to be seen.
-            None => Some(blank(radius, cx).into_any_element()),
+            None => Some(blank(self.radius, cx).into_any_element()),
         };
         let surface = div().id("surface").absolute().inset_0().cursor_pointer().on_click(
             cx.listener(|this, click: &ClickEvent, window, cx| {
@@ -410,7 +507,7 @@ impl Render for Film {
                 }
                 cx.notify();
             }))
-            .rounded(px(radius))
+            .map(|it| self.rounded(it))
             // It would show round a blank one's corners.
             .when(!is_blank, |it| it.bg(gpui::black()))
             .text_color(gpui::white())
@@ -421,7 +518,9 @@ impl Render for Film {
             .when(status.waiting, |it| it.child(waits(cx)))
             .children(self.controls(&status, window, cx))
             .children(status.failed.map(|failed| self.trouble(failed, window, cx)))
-            .when(!self.is_full, |it| it.children(ring(&self.focus, radius, 0., window, cx)))
+            .when(self.spot == Spot::Message && !self.is_full, |it| {
+                it.children(ring(&self.focus, self.radius, 0., window, cx))
+            })
             .named("film")
     }
 }

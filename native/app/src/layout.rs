@@ -10,6 +10,7 @@ use voicaw_client::pages::Route;
 use voicaw_client::theme::SIDEBAR_WIDTH;
 
 use crate::connection::Strip;
+use crate::film::Away;
 use crate::frame::Page;
 use crate::look::Looks;
 use crate::named::Named;
@@ -49,6 +50,7 @@ pub struct Layout {
     rail: Entity<Rail>,
     strip: Entity<Strip>,
     wrong_codes: Entity<WrongCodes>,
+    corner: Entity<Away>,
     edge: FocusHandle,
     /// While the list's edge is dragged. It's kept once it's let go.
     dragged: Option<Dragged>,
@@ -82,6 +84,7 @@ impl Layout {
             rail: cx.new(Rail::new),
             strip: cx.new(Strip::new),
             wrong_codes: cx.new(WrongCodes::new),
+            corner: Away::of(cx),
             edge: cx.focus_handle().tab_stop(true),
             dragged: None,
         }
@@ -321,6 +324,7 @@ impl Render for Layout {
             )
             .child(Self::follow(cx))
             .child(self.wrong_codes.clone())
+            .child(deferred(self.corner.clone()))
             // The pointer stays the arrows it was, wherever it goes, and nothing under it lights up.
             .when(self.dragged.is_some_and(|it| it.width != it.width_before), |it| {
                 let over = div().absolute().inset_0().occlude();

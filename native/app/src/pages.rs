@@ -13,6 +13,8 @@ pub struct Pages {
     history: Option<History>,
     /// By something that going back closes.
     is_covered: bool,
+    /// The message somebody's to be brought to there.
+    wanted: Option<(Route, i64)>,
 }
 
 /// Another one's open than before.
@@ -23,11 +25,24 @@ impl EventEmitter<Turned> for Pages {}
 pub struct Uncover;
 impl EventEmitter<Uncover> for Pages {}
 
+/// Somebody's to be brought to a message on the page that's open: `wanted` has it.
+pub struct Wanted;
+impl EventEmitter<Wanted> for Pages {}
+
 struct Shared(Entity<Pages>);
 impl Global for Shared {}
 
 pub fn go(route: Route, cx: &mut App) {
     Pages::of(cx).update(cx, |pages, cx| pages.go(route, cx));
+}
+
+/// To where a message is.
+pub fn go_to_message(route: Route, message: i64, cx: &mut App) {
+    Pages::of(cx).update(cx, |pages, cx| {
+        pages.go(route.clone(), cx);
+        pages.wanted = Some((route, message));
+        cx.emit(Wanted);
+    });
 }
 
 impl Pages {
@@ -44,28 +59,34 @@ impl Pages {
     /// Somebody's logged in.
     pub fn start(&mut self, first: Route, cx: &mut Context<Self>) {
         self.history = Some(History::new(first));
-        Self::turned(cx);
+        self.turned(cx);
     }
 
     /// Nobody's to see where they were.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.history = None;
-        Self::turned(cx);
+        self.turned(cx);
     }
 
-    fn turned(cx: &mut Context<Self>) {
+    fn turned(&mut self, cx: &mut Context<Self>) {
+        self.wanted = None;
         cx.emit(Turned);
         cx.notify();
     }
 
     fn change(&mut self, change: impl FnOnce(&mut History) -> bool, cx: &mut Context<Self>) {
         if self.history.as_mut().is_some_and(change) {
-            Self::turned(cx);
+            self.turned(cx);
         }
     }
 
     pub fn now(&self) -> Option<&Route> {
         self.history.as_ref().map(History::now)
+    }
+
+    /// The message somebody's to be brought to in that chat. Told once.
+    pub fn wanted(&mut self, chat: &Route) -> Option<i64> {
+        self.wanted.take_if(|(route, _)| route == chat).map(|(_, message)| message)
     }
 
     /// Back, and forward.

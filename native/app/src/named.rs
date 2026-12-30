@@ -48,7 +48,9 @@ mod places {
         rc::Rc,
     };
 
-    use gpui::{App, Bounds, Global, IntoElement, Pixels, RenderOnce, Window, canvas, prelude::*};
+    use gpui::{
+        App, Bounds, Global, IntoElement, Pixels, RenderOnce, Window, WindowId, canvas, prelude::*,
+    };
 
     #[derive(IntoElement)]
     pub struct Place(pub &'static str);
@@ -73,7 +75,7 @@ mod places {
     }
 
     #[derive(Default)]
-    struct Shared(Rc<RefCell<Places>>);
+    struct Shared(Vec<(WindowId, Rc<RefCell<Places>>)>);
     impl Global for Shared {}
 
     impl RenderOnce for Place {
@@ -85,7 +87,18 @@ mod places {
     }
 
     fn draw(name: &'static str, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let places = cx.default_global::<Shared>().0.clone();
+        let id = window.window_handle().window_id();
+        let all = &mut cx.default_global::<Shared>().0;
+        let at = all.iter().position(|(one, _)| *one == id).unwrap_or_else(|| {
+            all.push((id, Rc::default()));
+            all.len() - 1
+        });
+        let places = all[at].1.clone();
+        // In another window than the first: where it is on the screen.
+        let (name, bounds) = match at {
+            0 => (name, bounds),
+            _ => (kept(format!("other {name}")), bounds + window.bounds().origin),
+        };
         let first = places.borrow().drawn.is_empty();
         places.borrow_mut().drawn.insert(name, bounds);
         if first {

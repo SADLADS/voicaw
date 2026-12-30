@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{
-    Bounds, Context, Corners, EventEmitter, Global, Pixels, Render, RenderImage, WeakEntity,
-    Window, WindowId, canvas, point, prelude::*, px, size,
+    App, Bounds, Context, Corners, Entity, EventEmitter, Global, Pixels, Render, RenderImage,
+    WeakEntity, Window, WindowId, canvas, point, prelude::*, px, size,
 };
 use voicaw_client::attachment::{Stream, Want, Wanted, wanted};
 use voicaw_sound::{Playing, Sound, Speakers};
@@ -63,7 +63,7 @@ pub fn open(file: Box<dyn Stream>, graphics_card: bool) -> Result<Video<Box<dyn 
 }
 
 /// The one that plays: another one that starts stops it.
-struct Plays(WeakEntity<VideoView>);
+pub struct Plays(WeakEntity<VideoView>);
 
 impl Global for Plays {}
 
@@ -81,7 +81,7 @@ pub struct VideoView {
     is_peeking: bool,
     /// The window where it looks for the next picture at the next frame.
     looking: Option<WindowId>,
-    radius: Pixels,
+    corners: Corners<Pixels>,
     /// From 0 to 1.
     loud: f32,
     /// Where it was when it was drawn.
@@ -114,15 +114,15 @@ impl VideoView {
             picture: None,
             is_peeking: false,
             looking: None,
-            radius: px(0.),
+            corners: Corners::default(),
             loud: cx.settings().video_loudness.heard(),
             drawn: Duration::ZERO,
         }
     }
 
-    /// Of its corners.
-    pub fn set_radius(&mut self, radius: Pixels) {
-        self.radius = radius;
+    /// How round they are.
+    pub fn set_corners(&mut self, corners: Corners<Pixels>) {
+        self.corners = corners;
     }
 
     /// The parts of it that needn't be fetched, from 0 to 1.
@@ -167,6 +167,11 @@ impl VideoView {
             player.seek(to);
         }
         cx.emit(Changed);
+    }
+
+    /// The last one that was started.
+    pub fn is_the_one(this: &Entity<Self>, cx: &App) -> bool {
+        cx.try_global::<Plays>().is_some_and(|Plays(one)| *one == this.downgrade())
     }
 
     /// Opened, and the only one.
@@ -244,8 +249,8 @@ impl VideoView {
             let (at, size) = (picture.at, picture.size);
             if let Some(image) = ui::image(picture.pixels, size.width, size.height) {
                 if let Some((old, _)) = self.picture.replace((image, size)) {
-                    // It would stay in the graphics card for a while, and there are many. Fails only if it isn't there.
-                    let _ = window.drop_image(old);
+                    // It would stay in the graphics card for a while, and there are many. It may have been in another window.
+                    cx.drop_image(old, Some(window));
                 } else {
                     cx.emit(Changed);
                 }
@@ -290,7 +295,7 @@ impl VideoView {
         let is_all = |shown: Pixels, all: Pixels| (shown - all).abs() < px(1.5);
         let is_whole = is_all(place.size.width, bounds.size.width)
             && is_all(place.size.height, bounds.size.height);
-        let corners = Corners::all(if is_whole { self.radius } else { px(0.) });
+        let corners = if is_whole { self.corners } else { Corners::default() };
         // Fails only when the graphics card has no room: the next one may fit.
         let place = if is_whole { bounds } else { place };
         let _ = window.paint_image(place, place, corners, image.clone(), 0, false);

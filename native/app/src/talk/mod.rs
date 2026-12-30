@@ -12,8 +12,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Div, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString, Window,
-    div, prelude::*, px,
+    AnyElement, App, Div, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString,
+    Subscription, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{Chat, Group, Message, Onward};
 use voicaw_client::editor::Names;
@@ -29,7 +29,7 @@ use crate::look::Looks;
 use crate::message_text::Target;
 use crate::messages::Told;
 use crate::named::Named;
-use crate::pages::go;
+use crate::pages::{Pages, Wanted, go};
 use crate::picture_menu;
 use crate::report_dialog::{self, show_report_dialog};
 use crate::session::Sessions;
@@ -45,6 +45,7 @@ pub struct Talk {
     pane: Entity<ChatPane>,
     pins: Entity<Pins>,
     finder: Entity<Finder>,
+    _wanted: Subscription,
 }
 
 impl Talk {
@@ -70,6 +71,7 @@ impl Talk {
             used: opened.used.clone(),
             gifs: opened.gifs.clone(),
             config: RefCell::new(config),
+            name: RefCell::new(name.clone()),
             label: RefCell::default(),
         });
         let with = around.clone();
@@ -102,7 +104,16 @@ impl Talk {
                 told => does.told(told, true, window, cx),
             })
             .detach();
-        Some(Self { around, pane, pins, finder })
+        let pages = Pages::of(cx);
+        let (messages, of) = (pane.read(cx).messages().downgrade(), around.of.clone());
+        let bring = move |pages: Entity<Pages>, cx: &mut App| {
+            if let Some(message) = pages.update(cx, |pages, _| pages.wanted(&of)) {
+                let _ = messages.update(cx, |chat, cx| chat.find(message, cx));
+            }
+        };
+        bring(pages.clone(), cx);
+        let wanted = cx.subscribe(&pages, move |pages, _: &Wanted, cx| bring(pages, cx));
+        Some(Self { around, pane, pins, finder, _wanted: wanted })
     }
 
     pub fn pane(&self) -> &Entity<ChatPane> {
@@ -135,6 +146,7 @@ impl Talk {
     pub fn faces_changed(&self, name: SharedString, closed: Option<SharedString>, cx: &mut App) {
         let label = cx.t_with("chat.composer.messagePlaceholder", &[("name", &name)]);
         self.around.label.replace(label);
+        self.around.name.replace(name.clone());
         self.finder.update(cx, |finder, cx| finder.faces_changed(&name, cx));
         self.pane.update(cx, |pane, cx| {
             pane.faces_changed(name, cx);

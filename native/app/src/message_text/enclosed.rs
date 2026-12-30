@@ -12,7 +12,7 @@ use super::attached::{read_button, saving};
 use super::words::Target;
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
-use crate::clip::Clip;
+use crate::clip::{Clip, Of};
 use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::named::Named;
@@ -51,7 +51,8 @@ fn in_words(bytes: u64, cx: &App) -> SharedString {
 }
 
 impl Enclosed {
-    pub fn new(of: File, cx: &mut Context<Self>) -> Self {
+    /// `message`: the one it's in.
+    pub fn new(of: File, message: Of, cx: &mut Context<Self>) -> Self {
         let (address, name) = (of.address.clone(), SharedString::from(of.name.clone()));
         let is = match shown_here((*address).clone(), &name) {
             Shown::Picture(_) => {
@@ -69,7 +70,7 @@ impl Enclosed {
                 .detach();
                 Is::Picture(view)
             }
-            Shown::Video(it) => Is::Video(cx.new(|cx| Clip::stored(it, name.clone(), cx))),
+            Shown::Video(it) => Is::Video(cx.new(|cx| Clip::stored(it, name.clone(), message, cx))),
             Shown::Book(_) => Is::Book,
             Shown::Pdf(_) => Is::Pdf,
             _ if address.kind.starts_with("audio/") => {
@@ -93,6 +94,10 @@ impl Enclosed {
         let Is::Picture(view) = &self.is else { return None };
         let picture = view.read(cx);
         picture.is_open(cx).then(|| picture.shot())
+    }
+
+    pub fn video(&self) -> Option<&Entity<Clip>> {
+        if let Is::Video(clip) = &self.is { Some(clip) } else { None }
     }
 
     pub fn is_of(&self, file: &File) -> bool {

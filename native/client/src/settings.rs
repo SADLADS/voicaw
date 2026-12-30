@@ -54,6 +54,8 @@ pub struct Settings {
     /// Of every video in a message.
     #[serde(deserialize_with = "or_usual")]
     pub video_loudness: Loudness,
+    #[serde(deserialize_with = "or_usual")]
+    pub pip: PictureInPicture,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,
@@ -102,6 +104,48 @@ impl Loudness {
     pub fn toggled(self) -> Self {
         let volume = if self.volume > 0. { self.volume } else { 1. };
         Self { volume, is_muted: !self.is_muted }
+    }
+}
+
+/// Settings -> Appearance -> Picture in picture: what a video in a message does when it leaves the screen while it plays.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(default)]
+pub struct PictureInPicture {
+    /// It goes on in a corner when somebody goes to another chat or page.
+    #[serde(deserialize_with = "or_on")]
+    pub on_leave: bool,
+    /// Also when it's scrolled out of sight. Only with the other one.
+    #[serde(deserialize_with = "or_usual")]
+    pub on_scroll: bool,
+    /// Where it was last dragged to.
+    #[serde(deserialize_with = "or_usual")]
+    pub corner: Corner,
+}
+
+impl Default for PictureInPicture {
+    fn default() -> Self {
+        Self { on_leave: true, on_scroll: false, corner: Corner::default() }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    #[default]
+    BottomRight,
+}
+
+impl Corner {
+    pub fn of(is_left: bool, is_top: bool) -> Self {
+        match (is_left, is_top) {
+            (true, true) => Self::TopLeft,
+            (false, true) => Self::TopRight,
+            (true, false) => Self::BottomLeft,
+            (false, false) => Self::BottomRight,
+        }
     }
 }
 
@@ -353,6 +397,16 @@ mod tests {
         let read = |json: Value| read(json!({ "video_loudness": json })).video_loudness.heard();
         assert_eq!(read(json!({ "volume": 7, "is_muted": false })), 1.);
         assert_eq!(read(json!("loud")), 1.);
+    }
+
+    #[test]
+    fn a_video_goes_on_unless_somebody_said_otherwise() {
+        let read = |json: Value| read(json!({ "pip": json })).pip;
+        assert_eq!(read(json!(null)), PictureInPicture::default());
+        let usual = PictureInPicture { corner: Corner::TopLeft, ..PictureInPicture::default() };
+        assert_eq!(read(json!({ "corner": "top-left", "on_scroll": 3 })), usual);
+        assert_eq!(read(json!({ "corner": "middle" })), PictureInPicture::default());
+        assert!(!read(json!({ "on_leave": false })).on_leave);
     }
 
     #[test]
