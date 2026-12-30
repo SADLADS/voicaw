@@ -1,7 +1,5 @@
 //! What only its owner reads: the words they taught the spellchecker, and which emoji they use.
 
-use std::collections::BTreeMap;
-
 use super::account::EncryptionKey;
 use super::json::{Fields, Value, parse, quoted, whole};
 use super::key::Key;
@@ -53,9 +51,9 @@ pub struct OwnKeys {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EmojiUsage {
-    /// How often each was used, by its id.
-    pub counts: BTreeMap<String, i64>,
-    pub reactions: BTreeMap<String, i64>,
+    /// How often each was used, by its id. Of those used as often the first here goes first.
+    pub counts: Vec<(String, i64)>,
+    pub reactions: Vec<(String, i64)>,
     /// 0 to 5, if one was chosen.
     pub tone: Option<u8>,
 }
@@ -94,7 +92,7 @@ impl OwnKeys {
 
     /// Those used least are left out if there are more than fit.
     pub fn seal_emoji(&self, usage: &EmojiUsage) -> String {
-        let most_used = |counts: &BTreeMap<String, i64>| {
+        let most_used = |counts: &[(String, i64)]| {
             let mut counts: Vec<_> = counts.iter().map(|(id, uses)| (*uses, quoted(id))).collect();
             // Stable: the same order every time.
             counts.sort_by_key(|(uses, _)| std::cmp::Reverse(*uses));
@@ -128,7 +126,7 @@ impl OwnKeys {
                     counts.iter().filter_map(|(id, uses)| Some((id.to_string(), whole(uses)?)));
                 counts.filter(|(_, uses)| *uses > 0).collect()
             }
-            _ => BTreeMap::new(),
+            _ => Vec::new(),
         };
         let used = json
             .get("counts")

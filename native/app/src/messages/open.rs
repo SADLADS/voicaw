@@ -1,6 +1,7 @@
 //! A chat that's open: what this device kept of it at once, then what the server has, older ones as they're neared, and
 //! what happens to it meanwhile (`hooks/useConversation.js`, `useGroupConversation.js`, `useOfflineChat.js`).
 
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +15,8 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{
-    Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Timeline, Trouble, changes,
+    Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Reaction, Timeline,
+    Trouble, changes,
 };
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
@@ -25,6 +27,7 @@ use crate::failed::Failed;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::Target;
+use crate::toast;
 use crate::ui::colour;
 
 /// After something couldn't be asked.
@@ -99,6 +102,8 @@ pub struct OpenChat {
     /// The newest one of somebody else's that was marked as read.
     read_to: Option<i64>,
     again: Option<Task<()>>,
+    /// Being added or taken back: which message's, and which.
+    reacting: HashSet<(i64, Arc<str>)>,
 }
 
 impl EventEmitter<Told> for OpenChat {}
@@ -147,6 +152,7 @@ impl OpenChat {
             _unsent: unsent,
             read_to: None,
             again: None,
+            reacting: HashSet::new(),
         };
         this.ask();
         this
@@ -206,6 +212,49 @@ impl OpenChat {
     ) -> Task<Result<(), Trouble>> {
         let chat = self.chat.clone();
         self.make(async move { chat.set_pinned(message, is_pinned).await }, cx)
+    }
+
+    /// Adds that reaction of theirs, or takes it back. A second press before that's done does nothing.
+    pub fn react(&mut self, message: i64, emoji: &Arc<str>, cx: &mut Context<Self>) {
+        let key = (message, emoji.clone());
+        let Some(of) = self.timeline.find(message).filter(|_| !self.is_kept()).cloned() else {
+            return;
+        };
+        if !self.reacting.insert(key.clone()) {
+            return;
+        }
+        let me = self.chat.me();
+        let is_mine = |one: &&Reaction| one.by == me && one.emoji == *emoji;
+        let mine: Vec<_> = of.reactions.iter().filter(is_mine).map(|one| one.id).collect();
+        let chat = self.chat.clone();
+        cx.spawn(async move |this, cx| {
+            let mut all = Vec::new();
+            if mine.is_empty() {
+                all.push(chat.react(&of, &key.1).await);
+            }
+            // Two of their devices may have been as quick as each other.
+            for reaction in mine {
+                all.push(chat.unreact(message, reaction).await);
+            }
+            // Fails when the chat's been left.
+            let _ = this.update(cx, |this, cx| {
+                this.reacting.remove(&key);
+                for change in all {
+                    match change {
+                        Ok(change) => {
+                            if this.timeline.apply(change) {
+                                this.changed(cx);
+                            }
+                        }
+                        Err(trouble) => {
+                            let title = cx.t("chat.reactions.updateFailed");
+                            toast::error(title, Problem::chat(&trouble, cx.language()), cx);
+                        }
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     /// Something that's shown once the server did it. It goes on when nobody waits for it.

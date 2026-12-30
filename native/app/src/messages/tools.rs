@@ -1,26 +1,36 @@
 //! What can be done with a message: the buttons over it (`.message-menu`), and its menu (`MessageMenu.jsx`).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, App, Context, MouseButton, Role, SharedString, Window, div,
     prelude::*, px,
 };
-use voicaw_client::chat::{Body, Forward, Id, Message, Onward, Poll, is_voice};
+use voicaw_client::chat::{Body, Forward, Id, Message, Onward, Poll, Reaction, is_voice, reacted};
+use voicaw_client::emoji::Quick;
 use voicaw_client::theme::{DURATION_FAST, RADIUS_MD, RADIUS_SM, TEXT_MD};
 
+use super::reactions::{kept_picture, picture};
 use super::row::MessageRow;
 use crate::assets::icon;
-use crate::known::Known;
+use crate::known::{Known, quick};
 use crate::look::Looks;
 use crate::menu::{Entry, Item};
 use crate::message_text::{Act, Pressed, Target};
 use crate::named::Named;
 use crate::ui::{colour, ease_out, falls, icon, lifted, tip};
 
+/// How many they react with most are beside a message, and in its menu.
+const BESIDE: usize = 3;
+const IN_MENU: usize = 6;
+
 /// Which of it goes for a message.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
+    pub react: bool,
+    /// To see who did.
+    pub reactions: bool,
     pub reply: bool,
     pub forward: bool,
     pub edit: bool,
@@ -36,8 +46,9 @@ impl Allowed {
         let text = message.body.text();
         let copy = text.is_some_and(|text| !text.is_empty());
         let (is_stored, is_notice) = (message.id.stored().is_some(), message.is_notice());
+        let reactions = is_stored && !reacted(&message.reactions).is_empty();
         if !can_write {
-            return Self { copy, ..Self::default() };
+            return Self { copy, reactions, ..Self::default() };
         }
         let is_mine = known.is_me(&message.by.to_string());
         // Which can be edited in its place.
@@ -46,6 +57,8 @@ impl Allowed {
         });
         Self {
             reply: is_stored && (!is_notice || matches!(message.body, Body::PollEnded { .. })),
+            react: is_stored,
+            reactions,
             forward: Onward::of(message).is_some(),
             edit: is_stored && is_mine && is_written,
             pin: is_stored && !is_notice,
@@ -57,13 +70,14 @@ impl Allowed {
 
     /// Beside it. One that couldn't be sent can only go.
     fn beside(self) -> bool {
-        self.reply || self.delete
+        self.react || self.delete
     }
 
     /// What's in its menu. `does`: what's done when one is picked.
     pub fn menu(
         self,
-        is_pinned: bool,
+        message: &Message,
+        known: &dyn Known,
         cx: &App,
         does: impl Fn(Act, &mut App) + Clone + 'static,
     ) -> Vec<Entry> {
@@ -71,8 +85,13 @@ impl Allowed {
             let does = does.clone();
             Item::new(cx.t(name)).icon(path).on_pick(move |_, cx| does(act.clone(), cx))
         };
+        let is_pinned = message.pin.is_some();
         let pin = if is_pinned { "chat.messageMenu.unpin" } else { "chat.messageMenu.pin" };
         let mut all: Vec<Entry> = [
+            (
+                self.reactions,
+                one("chat.messageMenu.viewReactions", icon::USER_GROUP, Act::Reactions(None)),
+            ),
             (self.reply, one("common.reply", icon::REPLY, Act::Reply)),
             (self.forward, one("chat.messageMenu.forward", icon::SHARE, Act::Forward)),
             (self.edit, one("chat.messageMenu.edit", icon::PEN_TO_SQUARE, Act::Edit)),
@@ -86,6 +105,21 @@ impl Allowed {
         .into_iter()
         .filter_map(|(is_there, item)| is_there.then_some(item.into()))
         .collect();
+        if self.react {
+            let quick = quick(known, IN_MENU).into_iter().map(|one| {
+                let (does, text) = (does.clone(), Arc::<str>::from(&*one.text));
+                let label = cx.t_with("chat.messageMenu.reactWith", &[("name", &one.name)]);
+                let is_mine = has_mine(message, &one.text, known);
+                let shown = kept_picture(&one.text, px(22.), known);
+                let item = Item::new(label).picture(
+                    move || shown().into_any_element(),
+                    format!(":{}:", one.code),
+                    is_mine,
+                );
+                item.on_pick(move |_, cx| does(Act::React(text.clone()), cx)).into()
+            });
+            all.splice(0..0, quick);
+        }
         // One that never got there is done with below it.
         if self.delete && self.pin {
             let does = does.clone();
@@ -98,6 +132,12 @@ impl Allowed {
         }
         all
     }
+}
+
+/// They reacted with it.
+fn has_mine(message: &Message, reaction: &str, known: &dyn Known) -> bool {
+    let is_it = |one: &Reaction| &*one.emoji == reaction && known.is_me(&one.by.to_string());
+    message.reactions.iter().any(is_it)
 }
 
 /// What a poll said before is mostly that it hadn't ended.
@@ -130,6 +170,11 @@ impl MessageRow {
                 self.tool(name, cx.t(words), path, is_on, act, cx)
             })
             .collect();
+        let quick = if can.react { quick(self.known(), BESIDE) } else { Vec::new() };
+        let quick: Vec<_> =
+            quick.into_iter().enumerate().map(|(at, one)| self.quick(at, one, cx)).collect();
+        let line = || div().w(px(1.)).my(px(3.)).bg(colour(colours.border_dark)).into_any_element();
+        let line = (!quick.is_empty()).then(line);
         let near = [(1., 2.), (2., 8.)].map(|(down, blur)| falls(colours.shadow, down, blur));
         let appears = Animation::new(Duration::from_secs_f32(DURATION_FAST / 1000.));
         Some(
@@ -153,12 +198,44 @@ impl MessageRow {
                         .bg(colour(colours.bg_elevated))
                         .shadow(near.into())
                         .hover(|it| it.shadow(lifted(colours)))
+                        .children(quick)
+                        .children(line)
                         .children(buttons)
                         .with_animation("appears", appears.with_easing(ease_out), |it, at| {
                             it.opacity(at)
                         }),
                 ),
         )
+    }
+
+    /// One that they react with often.
+    fn quick(&self, at: usize, one: Quick, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colours = cx.colours();
+        let is_mine = has_mine(self.message(), &one.text, self.known());
+        let label = cx.t_with("chat.messageMenu.reactWith", &[("name", &one.name)]);
+        let text: Arc<str> = one.text.into();
+        let shown = picture(&text, px(18.), self.known());
+        div()
+            .id(("quick", at))
+            .role(Role::Button)
+            .aria_label(label)
+            .tooltip(tip(format!(":{}:", one.code)))
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(30.))
+            .h(px(28.))
+            .rounded(px(RADIUS_SM))
+            .when(is_mine, |it| it.bg(colour(colours.accent_soft)))
+            .when(!is_mine, |it| it.hover(|it| it.bg(colour(colours.bg_elevated_hover))))
+            .cursor_pointer()
+            // Whoever types goes on.
+            .on_mouse_down(MouseButton::Left, |_, window: &mut Window, _| window.prevent_default())
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(Pressed(Target::Do(Act::React(text.clone()))));
+            }))
+            .child(shown)
+            .named("quick")
     }
 
     fn tool(

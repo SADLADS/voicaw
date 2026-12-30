@@ -6,10 +6,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Bounds, Context, DismissEvent,
-    EventEmitter, FocusHandle, Focusable, KeyDownEvent, Modifiers, MouseDownEvent, MouseMoveEvent,
-    Pixels, Render, Role, ScrollHandle, SharedString, Task, Toggled, Window, anchored, canvas,
-    deferred, div, point, prelude::*, px,
+    Anchor, Animation, AnimationExt, AnyElement, App, Bounds, Context, DismissEvent, EventEmitter,
+    FocusHandle, Focusable, KeyDownEvent, Modifiers, MouseDownEvent, MouseMoveEvent, Pixels,
+    Render, Role, ScrollHandle, SharedString, Task, Toggled, Window, anchored, canvas, deferred,
+    div, point, prelude::*, px,
 };
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_SM, TEXT_MD, TEXT_SM};
 
@@ -17,16 +17,21 @@ use crate::assets::icon;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::scroll::{Bar, scrolls};
-use crate::ui::{colour, ease_out, icon, lifted, text};
+use crate::ui::{colour, ease_out, icon, lifted, text, tip};
 
 /// How near the window's edges it comes.
 const MARGIN: f32 = 8.;
 const PADDING: f32 = 6.;
+const LOWEST_WIDTH: f32 = 210.;
+/// Between those shown by themselves.
+const PICTURE_GAP: f32 = 4.;
 
 /// What picking something comes to: the menu closes once it's done, or says why it isn't.
 pub type Picked = Task<Result<(), SharedString>>;
 
 type Pick = Rc<dyn Fn(Modifiers, &mut Window, &mut App) -> Picked>;
+
+type Picture = Rc<dyn Fn() -> AnyElement>;
 
 pub enum Entry {
     Item(Item),
@@ -37,6 +42,9 @@ pub struct Item {
     label: SharedString,
     hint: Option<SharedString>,
     icon: Option<&'static str>,
+    /// Shown by itself, with what the pointer's told: those before the first one without go beside each other, over
+    /// the rest.
+    picture: Option<(Picture, SharedString)>,
     is_danger: bool,
     is_disabled: bool,
     /// One of several to choose from: whether it's the one.
@@ -57,6 +65,7 @@ impl Item {
             label,
             hint: None,
             icon: None,
+            picture: None,
             is_danger: false,
             is_disabled: false,
             chosen: None,
@@ -72,6 +81,17 @@ impl Item {
 
     pub fn icon(mut self, icon: &'static str) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    pub fn picture(
+        mut self,
+        picture: impl Fn() -> AnyElement + 'static,
+        name: impl Into<SharedString>,
+        is_on: bool,
+    ) -> Self {
+        self.picture = Some((Rc::new(picture), name.into()));
+        self.chosen = Some(is_on);
         self
     }
 
@@ -127,6 +147,12 @@ impl From<Item> for Entry {
     }
 }
 
+/// How many are shown by themselves, over the rest.
+fn count_pictures(entries: &[Entry]) -> usize {
+    let is_one = |entry: &&Entry| matches!(entry, Entry::Item(item) if item.picture.is_some());
+    entries.iter().take_while(is_one).count()
+}
+
 /// The menu itself, or its submenu.
 #[derive(Default)]
 struct Panel {
@@ -148,8 +174,6 @@ struct Open {
 pub struct Menu {
     label: SharedString,
     entries: Rc<[Entry]>,
-    /// Above the entries: a message's quick reactions.
-    header: Option<AnyView>,
     anchor: Bounds<Pixels>,
     panel: Panel,
     open: Option<Open>,
@@ -186,7 +210,6 @@ impl Menu {
         Self {
             label,
             entries: entries.into_iter().collect(),
-            header: None,
             anchor,
             panel: Panel::default(),
             open: None,
@@ -194,11 +217,6 @@ impl Menu {
             trouble: None,
             focus: cx.focus_handle(),
         }
-    }
-
-    pub fn with_header(mut self, header: AnyView) -> Self {
-        self.header = Some(header);
-        self
     }
 
     /// The submenu's if that's open and `is_sub`, else the menu's.
@@ -245,7 +263,8 @@ impl Menu {
             _ if item.is_disabled => return,
             Does::Pick(pick) => pick.clone(),
             Does::Open(_) => {
-                let beside = panel.scroll.bounds_for_item(row).unwrap_or(anchor);
+                let beside =
+                    panel.scroll.bounds_for_item(row - count_pictures(&entries)).unwrap_or(anchor);
                 return self.open_submenu(row, beside, by_key, cx);
             }
             Does::Nothing => return cx.emit(DismissEvent),
@@ -286,7 +305,9 @@ impl Menu {
         };
         let Some(row) = rows.get(next) else { return };
         panel.at = Some(*row);
-        panel.scroll.scroll_to_item(*row);
+        if let Some(row) = row.checked_sub(count_pictures(&entries)) {
+            panel.scroll.scroll_to_item(row);
+        }
         cx.notify();
     }
 
@@ -320,7 +341,61 @@ impl Menu {
         }
     }
 
+    fn pictured(
+        &self,
+        row: usize,
+        item: &Item,
+        (picture, name): &(Picture, SharedString),
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let colours = cx.colours();
+        // As much as there's room for, beside each other.
+        let count = count_pictures(&self.entries) as f32;
+        let room = self.panel.bounds.get().size.width.max(px(LOWEST_WIDTH));
+        let room = room - px(2. * (1. + PADDING + 2.) + PICTURE_GAP * (count - 1.));
+        // Rounded down: they never make it wider themselves.
+        let side = (room / count).floor().min(px(38.));
+        let is_on = item.chosen == Some(true);
+        let edge = match () {
+            () if is_on => colour(colours.accent),
+            () if self.panel.at == Some(row) => colour(colours.border_dark),
+            () => gpui::transparent_black(),
+        };
+        let is_lit = is_on || self.panel.at == Some(row);
+        let behind = if is_lit { colours.accent_soft } else { colours.bg_elevated_hover };
+        div()
+            .id(("picture", row))
+            .role(Role::MenuItemCheckBox)
+            .aria_label(item.label.clone())
+            .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
+            .when(self.panel.at == Some(row), |it| it.aria_active_descendant())
+            .tooltip(tip(name.clone()))
+            .flex_none()
+            .size(side)
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_1()
+            .border_color(edge)
+            .rounded_full()
+            .bg(colour(behind))
+            .when(!is_on, |it| {
+                it.hover(|it| {
+                    it.border_color(colour(colours.border_dark)).bg(colour(colours.accent_soft))
+                })
+            })
+            .on_click(
+                cx.listener(move |menu, _, window, cx| menu.pick(false, row, false, window, cx)),
+            )
+            .child(picture())
+            .named("picture")
+            .into_any_element()
+    }
+
     fn row(&self, is_sub: bool, row: usize, item: &Item, cx: &Context<Self>) -> AnyElement {
+        if let Some(picture) = &item.picture {
+            return self.pictured(row, item, picture, cx);
+        }
         let colours = cx.colours();
         let panel = match &self.open {
             Some(open) if is_sub => &open.panel,
@@ -404,7 +479,7 @@ impl Menu {
                     return;
                 }
                 (panel.under, panel.at) = (Some(row), None);
-                let beside = panel.scroll.bounds_for_item(row).unwrap_or_default();
+                let beside = panel.scroll.bounds_for_item(row - count_pictures(&entries)).unwrap_or_default();
                 let opens = matches!(&entries[row], Entry::Item(item) if item.opens().is_some() && !item.is_disabled);
                 if opens {
                     menu.open_submenu(row, beside, false, cx);
@@ -443,7 +518,8 @@ impl Menu {
                 .bg(colour(colours.border_dark))
                 .into_any_element(),
         });
-        let rows: Vec<_> = rows.collect();
+        let mut pictures: Vec<_> = rows.collect();
+        let rows = pictures.split_off(count_pictures(entries));
         let bounds = panel.bounds.clone();
         let label = match &self.open {
             Some(open) if is_sub => match &self.entries[open.row] {
@@ -453,6 +529,20 @@ impl Menu {
             _ => self.label.clone(),
         };
         let room = window.viewport_size() - gpui::size(px(2. * MARGIN), px(2. * MARGIN));
+        let pictures = (!pictures.is_empty()).then(|| {
+            div()
+                .flex_none()
+                .flex()
+                .justify_between()
+                .gap(px(PICTURE_GAP))
+                .pt(px(2.))
+                .px(px(2.))
+                .pb(px(8.))
+                .mb(px(4.))
+                .border_b_1()
+                .border_color(colour(colours.border_dark))
+                .children(pictures)
+        });
         let list = div().id("inside").flex().flex_col().children(rows);
         let id = if is_sub { "sub-rows" } else { "rows" };
         let list = scrolls(id, &panel.scroll, Bar::Page, list, window, cx);
@@ -464,7 +554,7 @@ impl Menu {
             .occlude()
             .flex()
             .flex_col()
-            .min_w(px(210.))
+            .min_w(px(LOWEST_WIDTH))
             .max_w(px(280.).min(room.width))
             .max_h(room.height)
             .p(px(PADDING))
@@ -476,7 +566,7 @@ impl Menu {
             .text_size(px(TEXT_MD))
             .font_weight(gpui::FontWeight::MEDIUM)
             .child(canvas(move |at, _, _| bounds.set(at), |_, (), _, _| {}).absolute().size_full())
-            .when(!is_sub, |it| it.children(self.header.clone()))
+            .children(pictures)
             .child(list)
             .when(!is_sub, |it| {
                 it.children(self.trouble.clone().map(|trouble| {
@@ -564,7 +654,7 @@ pub fn open(
     show(menu, window, cx);
 }
 
-/// One that's been made, with a header.
+/// One that's been made.
 pub fn show(menu: gpui::Entity<Menu>, window: &mut Window, cx: &mut App) {
     if let Some(Some(frame)) = window.root::<crate::frame::Frame>() {
         // After the click that asked for it, which gives the keyboard to what was clicked.

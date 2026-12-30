@@ -49,6 +49,9 @@ try {
   await app.key('Escape');
   await app.key('Return');
   await app.shows('something else is sent', is(['mine 1', 'back', 'mine 2', 'no answer'], []));
+  // One that's still on its way can't be answered.
+  await until('it to have arrived', async () => (await answers()).length === 4);
+  await wait(300);
   await app.key('F3');
   await app.type('an answer');
   await wait(300);

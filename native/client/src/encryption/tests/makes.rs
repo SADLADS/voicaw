@@ -2,7 +2,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use super::opens::{Input, address_json, answer, picture_json, whole};
+use super::opens::{Input, address_json, answer, by_id, picture_json, whole};
 use super::*;
 use crate::attachment::{Address, PIECE, Sealer};
 
@@ -160,18 +160,17 @@ fn direct(made: &mut Made, ann: &Person, bob: &Person) {
         tone: Some(3),
     };
     let input = json!({ "envelope": keys.seal_emoji(&usage) });
-    let result = json!({ "counts": usage.counts, "reactions": usage.reactions, "tone": 3 });
+    let result =
+        json!({ "counts": by_id(usage.counts), "reactions": by_id(usage.reactions), "tone": 3 });
     made.add("emoji", "emojiUsage.open", with(&own, input), result);
     let many = (0..2000).map(|at| (format!("emoji-number-{at}"), at + 1)).collect();
     let envelope = keys.seal_emoji(&EmojiUsage { counts: many, ..EmojiUsage::default() });
     assert_eq!(decode(&envelope[3..]).unwrap().len(), 12 + 8192 + 16);
     let kept = keys.open_emoji(&envelope).unwrap();
-    assert!(
-        kept.counts.contains_key("emoji-number-1999")
-            && !kept.counts.contains_key("emoji-number-0")
-    );
+    let is_kept = |id: &str| kept.counts.iter().any(|(one, _)| one == id);
+    assert!(is_kept("emoji-number-1999") && !is_kept("emoji-number-0"));
     let input = with(&own, json!({ "envelope": envelope }));
-    let result = json!({ "counts": kept.counts, "reactions": {}, "tone": null });
+    let result = json!({ "counts": by_id(kept.counts), "reactions": {}, "tone": null });
     made.add("more emoji than fit", "emojiUsage.open", input, result);
 }
 

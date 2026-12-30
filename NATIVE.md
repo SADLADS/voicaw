@@ -254,7 +254,9 @@ only processes you started, by PID.
   - [x] Editing in place, a message's menu and buttons, copying it, what it said before, deleting (after asking), pinning.
         Its suggestions come with the emoji picker, editing a poll with polls, "Report" and what's guilds' own with those.
   - [x] Forwarding (`ForwardDialog.jsx`, `forwardStore.js`): the menu's and the button, what waits in the composer.
-  - [ ] Reactions: pressing one, the "+", who it was under the pointer, all of them (`ReactionsDialog`).
+  - [x] Reactions: pressing one, who it was under the pointer, all of them (`ReactionsDialog`), those used most beside a message
+        and in its menu; which emoji there are and how often each is used (`client/src/emoji`).
+  - [ ] The "+" of reactions and "Add Reaction" (with the emoji picker, which they open), and `:name:` for an added emoji that is gone.
   - [ ] The emoji picker, and suggestions while typing (`EditorSuggestions`).
   - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
@@ -827,3 +829,9 @@ only processes you started, by PID.
   the composer shows and sends it, `forward.rs` asks where to. The pane only says `Told::Forward`: the page (D5) gives the
   places in today's order (`useChatDestinations.js`: notes, people and groups by their latest, then guilds' channels that can be
   written in) and opens the one that's picked. `Chats` has to go with a logout, as what waits is in it.
+- 2026-12-30: D4, reactions: `messages/reactions.rs` (the chips and the card over one), `reacted.rs` (who, with what),
+  `OpenChat::react`. All emoji are in the program (`assets/emoji.json`, made by `assets/emoji.mjs`): `emoji::search` finds what
+  today's does. `emoji::Used` is how often each is used, encrypted and kept with the account, and needs `hear` (every news) and
+  `save_now` (the window's closed or hidden) from the session (D5), and `Known::used`. A menu's items with a `picture` go
+  beside each other over the rest. `compare/reacting.mjs` does it all with somebody in today's app. What a double click on a
+  message does comes with its setting (E5): it's nothing until somebody chooses.

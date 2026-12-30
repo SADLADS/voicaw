@@ -2,6 +2,7 @@
 
 use gpui::ImageSource;
 use voicaw_client::editor::Names;
+use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::server::Place;
 use voicaw_client::theme::Colour;
 
@@ -51,6 +52,19 @@ pub trait Known: Names {
     fn linked_channel(&self, _link: &str) -> Option<String> {
         None
     }
+    /// What the emoji somebody added is called now, if it can be used here.
+    fn usable_emoji(&self, _id: &str) -> Option<String> {
+        None
+    }
+    /// How often they use each emoji.
+    fn used(&self) -> Option<&Used> {
+        None
+    }
     /// The picture of an emoji somebody added.
     fn emoji(&self, id: &str) -> ImageSource;
+}
+
+/// What they react with most, which can be used here.
+pub fn quick(known: &dyn Known, most: usize) -> Vec<Quick> {
+    known.used().map(|used| used.quick(most, |id| known.usable_emoji(id))).unwrap_or_default()
 }

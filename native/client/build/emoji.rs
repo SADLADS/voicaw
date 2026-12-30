@@ -2,6 +2,9 @@
 
 use std::{collections::BTreeMap, env, error::Error, fmt::Write, fs, path::Path};
 
+use serde::Deserialize;
+use serde_json::Value;
+
 const CSS: &str = "../../client/src/assets/css/twemoji-font.css";
 
 pub fn generate() -> Result<(), Box<dyn Error>> {
@@ -30,18 +33,39 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
 
 const NAMED: &str = "../assets/emoji.json";
 
-/// What `:name:` becomes, and each emoji there's a picture of with its id: both sorted, to search in.
+/// What `:name:` becomes, and each emoji there's a picture of with its id: both sorted, to search in. And all of them, a
+/// table for each kind.
 pub fn generate_names() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed={NAMED}");
     // Its maps are sorted, as strings are in Rust.
-    let named: BTreeMap<String, BTreeMap<String, String>> =
-        serde_json::from_str(&fs::read_to_string(NAMED)?)?;
+    let all: Value = serde_json::from_str(&fs::read_to_string(NAMED)?)?;
     let mut code = String::new();
     for (table, name) in [("NAMES", "names"), ("DRAWN", "drawn")] {
-        let pairs = &named[name];
+        let pairs = BTreeMap::<String, String>::deserialize(&all[name])?;
         writeln!(code, "static {table}: [(&str, &str); {}] = [", pairs.len())?;
         for (from, to) in pairs {
             writeln!(code, "    ({from:?}, {to:?}),")?;
+        }
+        code.push_str("];\n");
+    }
+    let kinds = BTreeMap::<String, Vec<Value>>::deserialize(&all["kinds"])?;
+    for (kind, all) in kinds {
+        writeln!(code, "static {}: [Emoji; {}] = [", kind.to_uppercase(), all.len())?;
+        for one in all {
+            let name = one["name"].as_str().ok_or("no name")?;
+            let lists =
+                ["keywords", "codes", "looks"].map(|list| Vec::<String>::deserialize(&one[list]));
+            let [keywords, codes, looks] = lists;
+            writeln!(
+                code,
+                "    Emoji {{ id: {:?}, name: {name:?}, small: {:?}, keywords: &{:?}, codes: &{:?}, looks: &{:?}, place: {} }},",
+                one["id"].as_str().ok_or("no id")?,
+                name.to_lowercase(),
+                keywords?,
+                codes?,
+                looks?,
+                one["place"],
+            )?;
         }
         code.push_str("];\n");
     }

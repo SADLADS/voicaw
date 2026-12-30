@@ -56,6 +56,10 @@ pub(super) enum Inline {
 pub enum Act {
     /// Its menu's wanted, here.
     Menu(Point<Pixels>),
+    /// With this, or not any more.
+    React(Arc<str>),
+    /// Who reacted, and with this first.
+    Reactions(Option<Arc<str>>),
     Reply,
     Forward,
     Edit,

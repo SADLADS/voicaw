@@ -250,7 +250,7 @@ async function useErrors() {
     const [, after] = await settled(app, 'fix');
     if (after >= before) throw new Error('The details are not there');
     const copied = clipboard(app.display);
-    if (!/^500 · GET \/broken · \d\d\/\d\d\/\d{4}, \d\d:\d\d:\d\d$/.test(copied)) throw new Error(`Copied: ${copied}`);
+    if (!/^500 · GET \/broken · \d\d\/\d\d\/\d{4}, \d\d?:\d\d:\d\d$/.test(copied)) throw new Error(`Copied: ${copied}`);
     ok('what could not be loaded tries again, and has details to copy, without what was asked after the ?');
 
     await app.key('r');

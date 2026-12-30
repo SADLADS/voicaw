@@ -27,11 +27,12 @@ use voicaw_client::{
     chat::{Chat, Chats, Onward},
     device::{Device, Keyring},
     editor::Names,
+    emoji::Used,
     server::{Live, News, Place, Presence, Server},
     theme::{Colour, Theme},
 };
 
-struct Someone(i64);
+struct Someone(i64, Option<Used>);
 
 impl Names for Someone {
     fn person(&self, _: &str) -> Option<String> {
@@ -49,6 +50,9 @@ impl Known for Someone {
     fn is_me(&self, id: &str) -> bool {
         id == self.0.to_string()
     }
+    fn used(&self) -> Option<&Used> {
+        self.1.as_ref()
+    }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
     }
@@ -63,7 +67,7 @@ impl Around for Someone {
     }
 }
 
-struct Shown(Entity<ChatPane>);
+struct Shown(Entity<ChatPane>, Used);
 
 impl Focusable for Shown {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -81,7 +85,7 @@ impl Render for Shown {
                 // It's left and opened again.
                 if key == "f6" {
                     let chat = this.0.read(cx).messages().read(cx).chat().clone();
-                    this.0 = pane(chat, window, cx);
+                    this.0 = pane(chat, this.1.clone(), window, cx);
                     return cx.notify();
                 }
                 if key == "f5" {
@@ -110,7 +114,7 @@ fn place(at: &str) -> Place {
 }
 
 /// The chat, once it's there: the first time that takes the server.
-async fn open(given: &[String]) -> (Server, Chat) {
+async fn open(given: &[String]) -> (Server, Used, Chat) {
     let [server, between, username, password, id, folder] = given else { panic!("six are needed") };
     let server = Server::new(place(server), None).expect("certificates");
     let LogIn::Done(session) = log_in(&server, username, password).await.expect("a login") else {
@@ -131,13 +135,14 @@ async fn open(given: &[String]) -> (Server, Chat) {
     let server = Server::new(place(between), Some(session.login.clone())).expect("certificates");
     let chats = Chats::new(&server, &session, &device, (true, true)).expect("chats");
     let chat = chats.direct(person).await.expect("a chat");
-    (server, chat.unwrap_or_else(|_| panic!("their key")))
+    let used = Used::new(&server, &session).expect("keys");
+    (server, used, chat.unwrap_or_else(|_| panic!("their key")))
 }
 
-fn pane(chat: Chat, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
+fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
     let empty = |cx: &App| cx.t("chat.pane.empty");
     let pane = cx.new(|cx| {
-        let around = Rc::new(Someone(chat.me()));
+        let around = Rc::new(Someone(chat.me(), Some(used)));
         let pane = ChatPane::new(chat, around, "ben".into(), empty, 5000, window, cx);
         cx.subscribe(pane.messages(), told).detach();
         cx.observe(pane.messages(), say).detach();
@@ -146,7 +151,8 @@ fn pane(chat: Chat, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
     window
         .subscribe(&pane, cx, |pane, told: &Told, window, cx| {
             let Told::Forward(what) = told else { return };
-            let (known, chat) = (Someone(0), pane.read(cx).messages().read(cx).chat().clone());
+            let (known, chat) =
+                (Someone(0, None), pane.read(cx).messages().read(cx).chat().clone());
             let to = move |to: &str, what: Onward, _: &mut Window, _: &mut App| {
                 println!("on to {to}");
                 chat.chats().set_onward(to, Some(what));
@@ -199,7 +205,7 @@ fn main() {
         look::start_with(theme.unwrap_or_default(), cx);
         cx.set_reduce_motion(std::env::var("STILL").is_ok_and(|still| !still.is_empty()));
         cx.spawn(async move |cx| {
-            let (server, chat) = open(&given).await;
+            let (server, used, chat) = open(&given).await;
             let (live, mut news) = Live::start(&server, Presence::default());
             let (tell, told) = futures::channel::oneshot::channel();
             let window = cx.update(|cx| {
@@ -216,8 +222,8 @@ fn main() {
                     ..Default::default()
                 };
                 cx.open_window(options, |window, cx| {
-                    let pane = pane(chat, window, cx);
-                    let shown = cx.new(|_| Shown(pane));
+                    let pane = pane(chat, used.clone(), window, cx);
+                    let shown = cx.new(|_| Shown(pane, used));
                     let _ = tell.send(shown.clone());
                     cx.new(|cx| Frame::new(Page::new(shown), window, cx))
                 })
@@ -227,6 +233,7 @@ fn main() {
             while let Some(news) = news.recv().await {
                 let news: Rc<News> = Rc::new(news);
                 shown.update(cx, |shown, cx| {
+                    shown.1.hear(&news);
                     shown.0.update(cx, |pane, cx| pane.told(&news, cx));
                 });
             }

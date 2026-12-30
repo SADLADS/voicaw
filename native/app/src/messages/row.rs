@@ -17,7 +17,7 @@ use voicaw_client::formatted::mentioned;
 use super::day::{LINE_ABOVE, LINE_BELOW, day_line, new_line};
 use super::notice::{lines, notice};
 use super::poll::{Closed, PollCard};
-use super::reactions::reactions;
+use super::reactions::Card;
 use super::snippet::{answered, snippet};
 use super::tools::{Allowed, has_versions};
 use crate::assets::icon;
@@ -71,6 +71,7 @@ pub struct MessageRow {
     can_write: bool,
     is_edited_now: bool,
     pointed: Pointed,
+    pub(super) card: Card,
     /// Somebody's just been brought to it: which time that was, and since when.
     lit: Option<(usize, Task<()>)>,
     /// As which of what's selected.
@@ -96,6 +97,7 @@ impl MessageRow {
             can_write: false,
             is_edited_now: false,
             pointed: Pointed::default(),
+            card: Card::default(),
             lit: None,
             selecting: None,
         }
@@ -171,6 +173,10 @@ impl MessageRow {
             self.text.update(cx, |text, cx| text.set_instead(view, cx));
             cx.notify();
         }
+    }
+
+    pub(super) fn known(&self) -> &dyn Known {
+        &*self.known
     }
 
     pub(super) fn allowed(&self) -> Allowed {
@@ -390,9 +396,9 @@ fn heard(text: Entity<MessageText>, cx: &mut Context<MessageRow>) -> Entity<Mess
 }
 
 impl Render for MessageRow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_compact = cx.settings().messages == Display::Compact;
-        let reactions = reactions(&self.row.message.reactions, &*self.known, cx);
+        let reactions = self.reactions(window, cx);
         if self.row.message.is_notice() {
             return self.told(reactions, cx);
         }

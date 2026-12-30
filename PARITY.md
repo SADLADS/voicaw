@@ -2728,7 +2728,7 @@ Verify: `npx vitest run src/emoji/customEmoji.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| custom emoji helpers > reads and writes the &lt;:name:id> form | missing | unit |
+| custom emoji helpers > reads and writes the &lt;:name:id> form | partial | unit |
 | custom emoji helpers > finds the image by id | missing | unit |
 | custom emoji helpers > searches by name, best match first | missing | unit |
 | custom emoji helpers > finds an emoji by name, in rail order when several guilds have one | missing | unit |
@@ -2779,7 +2779,7 @@ Verify: no test of its own; through `src/components/MessageActionSheet.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A reaction's name for "…reacted by": a custom emoji's name, or a Unicode emoji's shortcode ('thumbsup', from the emoji index, null until it's loaded or for one it doesn't know). | missing | line 21 |
+| A reaction's name for "…reacted by": a custom emoji's name, or a Unicode emoji's shortcode ('thumbsup', from the emoji index, null until it's loaded or for one it doesn't know). | partial | line 21 |
 
 ### `services/historyImport/importService.js`
 
@@ -3823,32 +3823,36 @@ Verify: no test of its own; through `src/components/EmojiPicker.test.jsx`, `src/
 
 ### `emoji/emojiIndex.js`
 
-**missing** · 159 lines · Default (Unicode) emoji, Discord-style: data from @emoji-mart/data (Unicode 15, Twitter set: only emoji Twemoji has art for) and images from @twemoji/svg, served by this app at /emoji/&lt;file>.svg (see the twemojiAssets plugin in vite.config.js), so nothing is fetched from a third party and a new install needs no setup.
+**partial** · 159 lines · Default (Unicode) emoji, Discord-style: data from @emoji-mart/data (Unicode 15, Twitter set: only emoji Twemoji has art for) and images from @twemoji/svg, served by this app at /emoji/&lt;file>.svg (see the twemojiAssets plugin in vite.config.js), so nothing is fetched from a third party and a new install needs no setup.
 
 Needs: `i18n/index.js`, `emoji/emojiSheets.js`, `emoji/twemojiFile.js`
+
+Native: `client/src/emoji.rs`, `client/src/emoji/all.rs`; the pictures are a font's. `cargo test -p voicaw-client emoji`. Not on a page yet.
 
 Verify: `npx vitest run src/emoji/emojiIndex.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| emoji index > has an image for every emoji and skin tone the picker can show | missing | unit |
-| emoji index > maps code points to Twemoji file names | missing | unit |
-| emoji index > groups emoji into Discord-like categories | missing | unit |
-| emoji index > looks up shortcodes and aliases | missing | unit |
-| emoji index > searches shortcodes first, then names and keywords | missing | unit |
-| emoji index > searches several words | missing | unit |
-| splitting text into emoji > finds emoji, preferring whole sequences over their parts | missing | unit |
-| splitting text into emoji > recognises emoji typed without the FE0F variation selector | missing | unit |
-| splitting text into emoji > leaves plain text and digits alone | missing | unit |
-| splitting text into emoji > detects emoji-only messages (up to 27) | missing | unit |
-| isEmojiOnly with custom emoji > counts custom emoji as emoji | missing | unit |
-| Discord shows messages made only of emoji (up to 27, custom ones included) larger. | missing | line 147 |
+| emoji index > has an image for every emoji and skin tone the picker can show | partial | unit |
+| emoji index > maps code points to Twemoji file names | partial | unit |
+| emoji index > groups emoji into Discord-like categories | partial | unit |
+| emoji index > looks up shortcodes and aliases | partial | unit |
+| emoji index > searches shortcodes first, then names and keywords | partial | unit |
+| emoji index > searches several words | partial | unit |
+| splitting text into emoji > finds emoji, preferring whole sequences over their parts | partial | unit |
+| splitting text into emoji > recognises emoji typed without the FE0F variation selector | partial | unit |
+| splitting text into emoji > leaves plain text and digits alone | partial | unit |
+| splitting text into emoji > detects emoji-only messages (up to 27) | partial | unit |
+| isEmojiOnly with custom emoji > counts custom emoji as emoji | partial | unit |
+| Discord shows messages made only of emoji (up to 27, custom ones included) larger. | partial | line 147 |
 
 ### `emoji/emojiUsage.js`
 
-**missing** · 234 lines · Your emoji preferences (like Discord's "Frequently Used" and skin tone), following your account to every device.
+**partial** · 234 lines · Your emoji preferences (like Discord's "Frequently Used" and skin tone), following your account to every device.
 
 Needs: `utils/api.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`
+
+Native: `client/src/emoji/used.rs`. `cargo test -p voicaw-client emoji` (with today's app). Not on a page yet.
 
 Verify: `npx vitest run src/emoji/emojiUsage.test.js`
 
@@ -3858,26 +3862,26 @@ Verify: `npx vitest run src/emoji/emojiUsage.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| emoji usage > loads the account's, counts uses and saves them encrypted, a burst at once | missing | unit |
-| emoji usage > counts reactions apart, saved encrypted and kept across another save | missing | unit |
-| emoji usage > reads a copy saved before reactions were counted apart, and keeps reaction counts fitting | missing | unit |
-| emoji usage > is the account's, not the device's: forgotten on logging out | missing | unit |
-| emoji usage > is always the same size, and only opens with the same account | missing | unit |
-| emoji usage > takes another device's newer save and adds this one's uses on top | missing | unit |
-| emoji usage > doesn't count twice when its own save's event beats the reply | missing | unit |
+| emoji usage > loads the account's, counts uses and saves them encrypted, a burst at once | partial | unit |
+| emoji usage > counts reactions apart, saved encrypted and kept across another save | partial | unit |
+| emoji usage > reads a copy saved before reactions were counted apart, and keeps reaction counts fitting | partial | unit |
+| emoji usage > is the account's, not the device's: forgotten on logging out | partial | unit |
+| emoji usage > is always the same size, and only opens with the same account | partial | unit |
+| emoji usage > takes another device's newer save and adds this one's uses on top | partial | unit |
+| emoji usage > doesn't count twice when its own save's event beats the reply | partial | unit |
 | emoji usage > moves what this device kept before into the account, the account's tone first | missing | unit |
 | emoji usage > takes this device's old tone when the account has none | missing | unit |
 | Where they were kept per device before; moved into the account at its first login here. | missing | line 15 |
-| the same, reactions only (the quick reactions) | missing | line 21 |
-| 0-5, undefined if never chosen | missing | line 22 |
+| the same, reactions only (the quick reactions) | partial | line 21 |
+| 0-5, undefined if never chosen | partial | line 22 |
 | A tone chosen before tones followed the account doesn't override the account's. | missing | line 31 |
-| One reaction added with this emoji (it counts for recordEmojiUse only if that's called too). | missing | line 47 |
-| The skin to use for an emoji given a tone (emoji without skin tones have one skin). | missing | line 78 |
+| One reaction added with this emoji (it counts for recordEmojiUse only if that's called too). | partial | line 47 |
+| The skin to use for an emoji given a tone (emoji without skin tones have one skin). | partial | line 78 |
 | What this device kept before (legacy localStorage), as changes to make to the account's. | missing | line 83 |
-| The server's copy from a load or another device's save. | missing | line 130 |
-| saved once the account's own have arrived | missing | line 142 |
-| Kept on this device until the next change or reconnect. | missing | line 169 |
-| Loads it for 'userId' and keeps it current (the 'emoji\_usage' event, and again after a reconnect); -> a function that stops and forgets it (logging out). | missing | line 182 |
+| The server's copy from a load or another device's save. | partial | line 130 |
+| saved once the account's own have arrived | partial | line 142 |
+| Kept on this device until the next change or reconnect. | partial | line 169 |
+| Loads it for 'userId' and keeps it current (the 'emoji\_usage' event, and again after a reconnect); -> a function that stops and forgets it (logging out). | partial | line 182 |
 | Closing the app (or a phone switching away) saves what's waiting. | missing | line 211 |
 
 ### `emoji/customEmojiContext.js`
@@ -3982,25 +3986,27 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 ### `emoji/quickReactions.js`
 
-**missing** · 47 lines · Only when fewer than 'count' emoji have been reacted with yet, after them.
+**partial** · 47 lines · Only when fewer than 'count' emoji have been reacted with yet, after them.
 
 Needs: `emoji/customEmoji.js`, `emoji/emojiIndex.js`, `emoji/emojiUsage.js`
+
+Native: `Used::quick`, `Used::reacted`. `node native/compare/reacting.mjs`. Not on a page yet.
 
 Verify: `npx vitest run src/emoji/quickReactions.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| quickReactions > offers the defaults before anything has been reacted with | missing | unit |
-| quickReactions > ignores emoji used anywhere but reactions | missing | unit |
-| quickReactions > puts the most used first, topping up with the defaults | missing | unit |
-| quickReactions > shows only your own once you have used enough | missing | unit |
-| quickReactions > offers custom emoji you can use, skipping those you no longer can | missing | unit |
-| quickReactions > uses your skin tone | missing | unit |
-| recordReactionUse > counts standard emoji (any skin tone) and custom emoji | missing | unit |
-| recordReactionUse > is also a use for Frequently Used, unless the picker already counted it | missing | unit |
-| Usage ids looked at, so emoji that can't be offered (a guild you've left) don't let the defaults back in. | missing | line 8 |
-| The reactions a message's actions offer in one tap (the mobile sheet, the right-click menu), the emoji the person reacts with most (custom ones from 'custom', the… | missing | line 12 |
-| Counts the reaction 'text' you just added (a standard emoji or '&lt;:name:id>'), so the emoji you react with most come first. | missing | line 37 |
+| quickReactions > offers the defaults before anything has been reacted with | partial | unit |
+| quickReactions > ignores emoji used anywhere but reactions | partial | unit |
+| quickReactions > puts the most used first, topping up with the defaults | partial | unit |
+| quickReactions > shows only your own once you have used enough | partial | unit |
+| quickReactions > offers custom emoji you can use, skipping those you no longer can | partial | unit |
+| quickReactions > uses your skin tone | partial | unit |
+| recordReactionUse > counts standard emoji (any skin tone) and custom emoji | partial | unit |
+| recordReactionUse > is also a use for Frequently Used, unless the picker already counted it | partial | unit |
+| Usage ids looked at, so emoji that can't be offered (a guild you've left) don't let the defaults back in. | partial | line 8 |
+| The reactions a message's actions offer in one tap (the mobile sheet, the right-click menu), the emoji the person reacts with most (custom ones from 'custom', the… | partial | line 12 |
+| Counts the reaction 'text' you just added (a standard emoji or '&lt;:name:id>'), so the emoji you react with most come first. | partial | line 37 |
 
 ### `emoji/rehypeTwemoji.js`
 
@@ -4408,63 +4414,67 @@ Verify: `npx vitest run src/hooks/useLongPress.test.jsx`
 
 ### `components/ReactionsDialog.jsx`
 
-**missing** · 82 lines · Who reacted with what, as PollVoters for a poll: a tab per emoji (with its count), starting on 'initialEmoji', and the people who reacted with the chosen one.
+**partial** · 82 lines · Who reacted with what, as PollVoters for a poll: a tab per emoji (with its count), starting on 'initialEmoji', and the people who reacted with the chosen one.
 
 Imports in a circle with `components/MessageReactions.jsx`: port together.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/Avatar.jsx`, `components/guild/Modal.jsx`, `emoji/emojiContext.js`, `utils/reactions.js`, `components/MessageReactions.jsx`
 
+Native: `app/src/messages/reacted.rs`. `node native/compare/reacting.mjs`. Not on a page yet.
+
 Verify: `node e2e/polls.mjs`, `node e2e/hiddenpolls.mjs`, `node e2e/reactioncard.mjs`; no test of its own; through `src/components/MessageReactions.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “{{emoji}}: {{count}} reactions” | 36 | missing | by hand |
-| click | button “Remove your reaction” | 63 | missing | reactioncard.mjs |
+| click | button “{{emoji}}: {{count}} reactions” | 36 | partial | by hand |
+| click | button “Remove your reaction” | 63 | partial | reactioncard.mjs |
 
 ### `components/MessageReactions.jsx`
 
-**missing** · 248 lines · A reaction's emoji: Unicode (as Twemoji), or a custom emoji's image (':name:' if deleted).
+**partial** · 248 lines · A reaction's emoji: Unicode (as Twemoji), or a custom emoji's image (':name:' if deleted).
 
 Imports in a circle with `components/ReactionsDialog.jsx`: port together.
 
 Needs: `contexts.js`, `i18n/index.js`, `emoji/customEmoji.js`, `emoji/emojiContext.js`, `emoji/emojiIndex.js`, `utils/reactions.js`, `hooks/useLongPress.js`, `components/ReactionsDialog.jsx`
+
+Native: `app/src/messages/reactions.rs`. `node native/compare/reacting.mjs`. Not on a page yet.
 
 Verify: `npx vitest run src/components/MessageReactions.test.jsx`; `node e2e/docs.mjs`, `node e2e/reactioncard.mjs`, `node e2e/frequentreactions.mjs`, `node e2e/messagemenu.mjs` (and 4 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | error | img `.emoji` | 23 | missing | unit |
-| mouseenter, mouseleave, click | button `.reaction-card` | 74 | missing | unit |
-| touchstart, touchend, clickcapture, touchcancel | div `.message-reactions` | 155 | missing | reactioncard.mjs |
-| pointerenter, pointerleave, click | button “{{emoji}} {{number}}, reacted by {{names}}” | 190 | missing | by hand |
+| mouseenter, mouseleave, click | button `.reaction-card` | 74 | partial | unit |
+| touchstart, touchend, clickcapture, touchcancel | div `.message-reactions` | 155 | n/a (phone) | reactioncard.mjs |
+| pointerenter, pointerleave, click | button “{{emoji}} {{number}}, reacted by {{names}}” | 190 | partial | by hand |
 | mousedown, click | button “Add reaction” | 208 | missing | by hand |
-| contextmenu, click | span | 222 | missing | by hand |
-| touchstart, touchend, contextmenu, click | span | 234 | missing | by hand |
-| listens | `scroll` on window |  | missing | by hand |
-| listens | `resize` on window |  | missing | by hand |
+| contextmenu, click | span | 222 | partial | by hand |
+| touchstart, touchend, contextmenu, click | span | 234 | n/a (phone) | by hand |
+| listens | `scroll` on window |  | partial | by hand |
+| listens | `resize` on window |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageReactions > hovering a chip shows who reacted, naming three and counting the rest | missing | unit |
-| MessageReactions > names everyone when there are three or fewer, and hides the card after leaving | missing | unit |
-| MessageReactions > doesn't show the card for touches | missing | unit |
-| MessageReactions > clicking the card opens every reaction, by emoji, and takes your own back | missing | unit |
+| MessageReactions > hovering a chip shows who reacted, naming three and counting the rest | partial | unit |
+| MessageReactions > names everyone when there are three or fewer, and hides the card after leaving | partial | unit |
+| MessageReactions > doesn't show the card for touches | n/a (phone) | unit |
+| MessageReactions > clicking the card opens every reaction, by emoji, and takes your own back | partial | unit |
 | MessageReactions > someone else's chip can't be tapped without permission to react, but still shows who reacted | missing | unit |
-| MessageReactions > on a phone, holding a chip opens the breakdown instead of the message actions | missing | unit |
-| MessageReactions > the breakdown closes itself when the last reaction goes | missing | unit |
-| How many people the hover card names before "and N others". | missing | line 30 |
-| Hovering a chip this long shows its card; leaving the chip (or the card) hides it after HIDE\_MS, so the pointer can cross the gap onto the card to click it. | missing | line 32 |
-| "Otto, Harry and Isaac", names bold; "Otto, Harry, Isaac" when 'more' follow ("and 275 others"). | missing | line 39 |
-| Discord's card over a hovered reaction: the emoji big, and ":pog: reacted by Otto, Harry, Isaac and 275 others". | missing | line 50 |
-| Discord-style reaction chips under a message: tap one to add or remove your own, '+' to pick another. | missing | line 94 |
-| From one chip straight to the next, the card follows at once. | missing | line 144 |
-| not the message's own click handling | missing | line 152 |
-| Holding a chip is about the reaction, not the message: the row's own long press (the action sheet) mustn't start too. | missing | line 158 |
-| Lifting the finger after a hold mustn't send the mouse events that follow a tap: they'd land on the breakdown's backdrop, which closes it. | missing | line 166 |
-| Only the row's own clicks (the tap ending a hold): not those in the portalled breakdown, which React passes through here too. | missing | line 175 |
-| Not 'disabled': it still shows who reacted when hovered or held. | missing | line 197 |
+| MessageReactions > on a phone, holding a chip opens the breakdown instead of the message actions | n/a (phone) | unit |
+| MessageReactions > the breakdown closes itself when the last reaction goes | partial | unit |
+| How many people the hover card names before "and N others". | partial | line 30 |
+| Hovering a chip this long shows its card; leaving the chip (or the card) hides it after HIDE\_MS, so the pointer can cross the gap onto the card to click it. | partial | line 32 |
+| "Otto, Harry and Isaac", names bold; "Otto, Harry, Isaac" when 'more' follow ("and 275 others"). | partial | line 39 |
+| Discord's card over a hovered reaction: the emoji big, and ":pog: reacted by Otto, Harry, Isaac and 275 others". | partial | line 50 |
+| Discord-style reaction chips under a message: tap one to add or remove your own, '+' to pick another. | partial | line 94 |
+| From one chip straight to the next, the card follows at once. | partial | line 144 |
+| not the message's own click handling | partial | line 152 |
+| Holding a chip is about the reaction, not the message: the row's own long press (the action sheet) mustn't start too. | n/a (phone) | line 158 |
+| Lifting the finger after a hold mustn't send the mouse events that follow a tap: they'd land on the breakdown's backdrop, which closes it. | n/a (phone) | line 166 |
+| Only the row's own clicks (the tap ending a hold): not those in the portalled breakdown, which React passes through here too. | n/a (phone) | line 175 |
+| Not 'disabled': it still shows who reacted when hovered or held. | partial | line 197 |
 | Keep the open picker's outside-click handler from closing it before this toggles it. | missing | line 213 |
-| Portalled out of the message, but React still passes their events up to it: a long press or right-click in them mustn't open the message's actions. | missing | line 219 |
+| Portalled out of the message, but React still passes their events up to it: a long press or right-click in them mustn't open the message's actions. | n/a (phone) | line 219 |
 
 ### `components/ProfileBanner.jsx`
 
@@ -7783,7 +7793,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 |---|---|---|---|---|
 | click | button “React with {{name}}” | 97 | missing | by hand |
 | menu item | “Add Reaction” |  | missing | unit |
-| menu item | “View Reactions” |  | missing | unit |
+| menu item | “View Reactions” |  | partial | unit |
 | menu item | “Reply” |  | partial | unit |
 | menu item | “Forward” |  | partial | unit |
 | menu item | “Edit Message” |  | partial | unit |
@@ -7805,10 +7815,10 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | MessageMenu > offers Forward after Reply when the message can be forwarded | partial | unit |
 | MessageMenu > only offers copying for a message still sending | partial | unit |
 | MessageMenu > doesn't offer reacting where you can't | missing | unit |
-| MessageMenu > offers View Reactions once the message has some, even to those who can't react | missing | unit |
-| MessageMenu > has no View Reactions without reactions (poll votes not counting) or without a handler | missing | unit |
-| MessageMenu > still offers View Reactions without Add Reactions | missing | unit |
-| MessageMenu > reacts in one click from the quick reactions, marking your own | missing | unit |
+| MessageMenu > offers View Reactions once the message has some, even to those who can't react | partial | unit |
+| MessageMenu > has no View Reactions without reactions (poll votes not counting) or without a handler | partial | unit |
+| MessageMenu > still offers View Reactions without Add Reactions | partial | unit |
+| MessageMenu > reacts in one click from the quick reactions, marking your own | partial | unit |
 | MessageMenu > runs the picked action and closes; Add Reaction opens the picker where it was clicked | missing | unit |
 | MessageMenu > passes the click to Delete (Shift skips the question) | partial | unit |
 | MessageMenu > closes as soon as the text is copied, saying nothing | partial | unit |
@@ -7875,18 +7885,20 @@ Verify: `node e2e/forward.mjs`, `node e2e/share.mjs`; no test of its own; throug
 
 ### `hooks/useReactions.js`
 
-**missing** · 167 lines · Reacting to messages in a conversation (useConversation) or channel (useChannel): adding and removing your own reactions, and which message the reaction picker is open for.
+**partial** · 167 lines · Reacting to messages in a conversation (useConversation) or channel (useChannel): adding and removing your own reactions, and which message the reaction picker is open for.
 
 Needs: `i18n/index.js`, `utils/pollMarkup.js`, `services/toasts.js`
+
+Native: `OpenChat::react`. `node native/compare/reacting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Reactions being added or removed ("&lt;messageId>\|&lt;emoji>"), so a double tap doesn't do it twice. | missing | line 30 |
+| Reactions being added or removed ("&lt;messageId>\|&lt;emoji>"), so a double tap doesn't do it twice. | partial | line 30 |
 | Opens the picker for 'msg' next to 'anchor' (again for the same message closes it). | missing | line 35 |
-| Adds 'emoji' to 'msg' as a reaction from this user, or removes it if they already have. | missing | line 47 |
-| The websocket may have delivered it already. | missing | line 61 |
+| Adds 'emoji' to 'msg' as a reaction from this user, or removes it if they already have. | partial | line 47 |
+| The websocket may have delivered it already. | partial | line 61 |
 | An emoji picked in the picker. Picking one you've already reacted with leaves it as is (tapping its chip removes it). | missing | line 74 |
 | The websocket may have delivered it already. | missing | line 87 |
 | Sets your vote in the poll 'msg' is to exactly 'optionIds' ([]: removes it; see planVotes). | missing | line 126 |

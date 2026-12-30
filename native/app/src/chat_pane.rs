@@ -8,7 +8,7 @@ use gpui::{
     AnyView, App, ClipboardItem, Context, Entity, EventEmitter, Focusable, FontWeight,
     KeyDownEvent, Pixels, Point, Render, Role, SharedString, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Chat, Id, Message, Onward, Trouble, copied, shortened};
+use voicaw_client::chat::{Chat, Id, Message, Onward, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 use voicaw_client::theme::RADIUS_LG;
@@ -20,7 +20,7 @@ use crate::look::Looks;
 use crate::menu::{self, Menu};
 use crate::message_box::{Around, is_writing_elsewhere};
 use crate::message_text::{Act, Target};
-use crate::messages::{Allowed, Edit, Edited, OpenChat, Told, show_versions};
+use crate::messages::{Allowed, Edit, Edited, OpenChat, Told, show_reactions, show_versions};
 use crate::named::cached;
 use crate::toast;
 use crate::typing::Typing;
@@ -127,6 +127,13 @@ impl ChatPane {
     ) {
         match act {
             Act::Menu(at) => self.open_menu(&message, at, window, cx),
+            Act::React(emoji) => self.react(&message, &emoji, cx),
+            Act::Reactions(first) => {
+                if let Some(id) = message.id.stored() {
+                    let (messages, known) = (self.messages.clone(), self.around.clone());
+                    show_reactions(messages, id, known, first, window, cx);
+                }
+            }
             Act::Reply => {
                 self.composer.update(cx, |composer, cx| composer.reply_to(message, window, cx));
             }
@@ -151,6 +158,21 @@ impl ChatPane {
         }
     }
 
+    fn react(&self, message: &Message, emoji: &Arc<str>, cx: &mut Context<Self>) {
+        let Some(id) = message.id.stored() else { return };
+        let messages = &self.messages;
+        let me = messages.read(cx).chat().me();
+        let now = messages.read(cx).timeline().find(id);
+        let has_it = |one: &Reaction| one.by == me && one.emoji == *emoji;
+        // Every one that's added counts, for which are offered first.
+        if now.is_some_and(|now| !now.reactions.iter().any(has_it))
+            && let Some(used) = self.around.used()
+        {
+            used.reacted(emoji, false);
+        }
+        messages.update(cx, |messages, cx| messages.react(id, emoji, cx));
+    }
+
     fn open_menu(
         &self,
         message: &Arc<Message>,
@@ -161,7 +183,7 @@ impl ChatPane {
         let can_write = !self.messages.read(cx).is_kept();
         let allowed = Allowed::of(message, can_write, &*self.around);
         let (this, of) = (cx.weak_entity(), message.clone());
-        let entries = allowed.menu(message.pin.is_some(), cx, move |act, cx| {
+        let entries = allowed.menu(message, &*self.around, cx, move |act, cx| {
             let _ = this.update(cx, |this, cx| this.does(of.clone(), act, cx));
         });
         if entries.is_empty() {

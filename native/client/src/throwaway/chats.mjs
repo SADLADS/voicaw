@@ -35,6 +35,14 @@ const signed = (group, row) => app.messageSignatureContext({
 const doings = {
   // Only friends can be put in a group. Both have to ask.
   befriend: async (id) => { await app.default.put(`/friends/${id}`); },
+  // ---- how often each emoji is used
+  async emoji(...usage) {
+    const key = await app.deriveEmojiUsageKey(await app.loadEncryptionKey(), (await app.loadOwnPublicKeys()).encryptionKey);
+    const { data } = await app.default.get('/emoji-usage');
+    if (!usage.length) return app.decryptEmojiUsage(data.emojiUsage, key, me.id);
+    const [counts, tone, reactions] = usage;
+    return (await app.default.put('/emoji-usage', { emojiUsage: await app.encryptEmojiUsage(counts, tone, key, me.id, reactions), version: data.version })).data.version;
+  },
   // ---- with somebody, or notes
   read: async (id) => app.decryptMessagesBatch(await app.fetchMessagesForUser(id), await keyWith(id)),
   async write(id, text, replyTo = null) {

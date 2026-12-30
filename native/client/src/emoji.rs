@@ -6,6 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+mod all;
+mod used;
+
+pub use all::{Emoji, KINDS, by_id, code_of, custom, find, search};
+pub use used::{Quick, Used};
+
 include!(concat!(env!("OUT_DIR"), "/emoji.rs"));
 include!(concat!(env!("OUT_DIR"), "/emoji_names.rs"));
 

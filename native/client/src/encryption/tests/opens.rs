@@ -187,7 +187,7 @@ pub(super) fn answer(kind: &str, input: &Input) -> Option<Result<Value>> {
             "emojiUsage.open" => {
                 let keys = OwnKeys::new(&input.mine()?, input.number("userId"))?;
                 let EmojiUsage { counts, reactions, tone } = keys.open_emoji(envelope())?;
-                json!({ "counts": counts, "reactions": reactions, "tone": tone })
+                json!({ "counts": by_id(counts), "reactions": by_id(reactions), "tone": tone })
             }
 
             "groupLog.verify" => {
@@ -406,4 +406,9 @@ fn answers_as_todays_app_does() {
     }
     assert!(wrong.is_empty(), "{} of {answered}:\n{}", wrong.len(), wrong.join("\n"));
     assert!(answered > 250, "only {answered}");
+}
+
+/// As today's app has them.
+pub(super) fn by_id(counts: Vec<(String, i64)>) -> serde_json::Map<String, Value> {
+    counts.into_iter().map(|(id, uses)| (id, uses.into())).collect()
 }
