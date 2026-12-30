@@ -909,3 +909,5 @@ only processes you started, by PID.
   `electron/pageFetch.js`. `compare/previews.mjs` answers for the site as a proxy, so the app needs no way to ask this computer. It found
   a crash that the tests hadn't: Tokio's `timeout` has to be made on the network's threads. Different: half an emoji where a title
   is cut is left out; a system's proxy, if there's one, is used, and then it's the proxy that looks up the address.
+- 2026-12-30: GitHub's Windows run 52678813284 (`5b447c9c`) failed: a test in `chat/files.rs` used `server::wait_for`, which was only
+  there on Linux. It's there for every test now. `check-windows.sh` finds that here in about a minute: run it before each push.

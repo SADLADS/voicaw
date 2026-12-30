@@ -61,7 +61,7 @@ pub(crate) fn network() -> &'static Runtime {
 }
 
 /// Holds this thread up until it's done: one that may be.
-#[cfg(target_os = "linux")]
+#[cfg(any(test, target_os = "linux"))]
 pub(crate) fn wait_for<T>(work: impl Future<Output = T>) -> T {
     network().block_on(work)
 }
