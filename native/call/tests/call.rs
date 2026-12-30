@@ -22,8 +22,8 @@ use voicaw_call::{Call, Event, Events, FRAME, RATE, Screen, Showing, Voice};
 const SECRET: &str = "only-for-this-test-and-long-enough";
 const SOON: Duration = Duration::from_secs(15);
 
-/// And its port.
-struct Server(Child, u16);
+/// Its port, and what it has said.
+struct Server(Child, u16, Arc<Mutex<String>>);
 
 impl Drop for Server {
     fn drop(&mut self) {
@@ -55,14 +55,23 @@ impl Server {
             let config = format!(
                 "port: {port}\nbind_addresses: [127.0.0.1]\nkeys: {{ test: {SECRET} }}\n\
                  rtc: {{ tcp_port: {tcp}, udp_port: {udp}, use_external_ip: false, node_ip: 127.0.0.1, enable_loopback_candidate: true }}\n\
-                 logging: {{ level: error }}\n"
+                 logging: {{ level: info, pion_level: warn }}\n"
             );
             let server = Command::new(&program)
                 .args(["--config-body", &config])
                 .stdout(Stdio::null())
+                .stderr(Stdio::piped())
                 .spawn()
                 .unwrap();
-            let mut server = Self(server, port);
+            let mut server = Self(server, port, Arc::default());
+            let (said, mut saying) = (server.2.clone(), server.0.stderr.take().unwrap());
+            std::thread::spawn(move || {
+                let mut bytes = [0; 4096];
+                while let Ok(length @ 1..) = saying.read(&mut bytes) {
+                    let text = String::from_utf8_lossy(&bytes[..length]);
+                    said.lock().unwrap_or_else(PoisonError::into_inner).push_str(&text);
+                }
+            });
             while server.0.try_wait().unwrap().is_none() {
                 if TcpStream::connect(("127.0.0.1", port)).is_ok() {
                     return server;
@@ -90,7 +99,14 @@ impl Server {
         let mut signature = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
         signature.update(signed.as_bytes());
         let token = format!("{signed}.{}", encode(&signature.finalize().into_bytes()));
-        Call::join(&format!("ws://127.0.0.1:{port}"), &token, key).await.unwrap()
+        let joined = Call::join(&format!("ws://127.0.0.1:{port}"), &token, key).await;
+        joined.unwrap_or_else(|error| {
+            let said = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+            panic!(
+                "{who} can't join: {error:?}. The server's port is {}, and it said:\n{said}",
+                self.1
+            )
+        })
     }
 }
 

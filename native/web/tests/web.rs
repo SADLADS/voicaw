@@ -3,10 +3,11 @@
 #![allow(clippy::unwrap_used)]
 
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -69,27 +70,36 @@ fn site() -> (u16, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let (tell, referer) = channel();
+    let video = Arc::new(video);
     thread::spawn(move || {
-        for mut client in listener.incoming().flatten() {
-            let mut lines =
-                BufReader::new(client.try_clone().unwrap()).lines().map_while(Result::ok);
-            let first = lines.next().unwrap_or_default();
-            let lines = lines.take_while(|line| !line.is_empty()).collect::<Vec<_>>();
-            let (kind, body) = if first.contains("video.webm") {
-                ("video/webm", &video[..])
-            } else {
-                let from = lines.iter().find_map(|line| line.strip_prefix("Referer: "));
-                let _ = tell.send(from.unwrap_or_default().into());
-                ("text/html", PAGE.as_bytes())
-            };
-            let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
-            let _ = client.write_all(head.as_bytes()).and_then(|()| client.write_all(body));
+        // Browsers open some that they ask nothing with, or only later: nobody waits for those.
+        for client in listener.incoming().flatten() {
+            let (tell, video) = (tell.clone(), video.clone());
+            thread::spawn(move || answer(client, &tell, &video));
         }
     });
     (port, referer)
+}
+
+fn answer(mut client: TcpStream, tell: &Sender<String>, video: &[u8]) {
+    let mut lines = BufReader::new(client.try_clone().unwrap()).lines().map_while(Result::ok);
+    let Some(first) = lines.next() else { return };
+    let lines = lines.take_while(|line| !line.is_empty()).collect::<Vec<_>>();
+    let (kind, body) = match first.split(' ').nth(1) {
+        Some("/embed/x") => {
+            let from = lines.iter().filter_map(|line| line.split_once(": "));
+            let from = from.filter(|(name, _)| name.eq_ignore_ascii_case("referer"));
+            let _ = tell.send(from.map(|(_, from)| from).collect());
+            ("text/html", PAGE.as_bytes())
+        }
+        Some("/embed/video.webm") => ("video/webm", video),
+        _ => ("text/plain", &[][..]),
+    };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = client.write_all(head.as_bytes()).and_then(|()| client.write_all(body));
 }
 
 struct Shown {
