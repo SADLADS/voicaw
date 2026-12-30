@@ -287,8 +287,8 @@ only processes you started, by PID.
     - [x] The trial on Linux: a window of WebKitGTK's kept out of sight, its frames drawn by us, clicks passed on (Log, 2026-12-30).
     - [x] The helper for it on Linux (`web`, a crate of its own; the library loaded when it's first needed, never linked), with its test: a
           page of the test's own with a video in it, not YouTube.
-    - [ ] The trial on Windows, by GitHub: WebView2 in a window out of sight, its picture taken as `screen` takes a window's. Does it
-          go on drawing there, and how many frames come? Then the same helper on it.
+    - [ ] The same on Windows (`web/src/webview2`): WebView2 in a window out of sight, whose pictures are taken as `screen` takes a
+          window's. Written, compiles; whether Windows goes on drawing there is for GitHub's run of `web/tests/web.rs` to say.
     - [x] In the message, on Linux: `YouTubeEmbed`, its placeholder, full screen (a window of its own), keys, sound going on while it's
           scrolled away as today, one that's gone ending its process; without a web view, the picture that opens the browser, as before.
 
@@ -965,3 +965,7 @@ only processes you started, by PID.
   own in YouTube's place (`PLAYERS`, only in the driven build). Different on purpose: today a player loads for every link at once, here the
   thumbnail stays until it's pressed and then plays, as each costs some 375 MB. Several can play, as today. Full screen it's drawn in a
   second window; whatever window has the keyboard, Escape leaves it. On Windows it still opens the browser (`News::Unavailable`).
+- 2026-12-30: D4, YouTube on Windows, written without having run (only GitHub can). `webview2-com` (MIT; it brings Microsoft's own
+  `WebView2LoaderStatic.lib`, BSD: E8's list of licences needs it). The mouse and keys go in through the tools for developers
+  (`Input.dispatch...`), as a window that's never in front gets none. If the pictures don't come: `CapturePreview` or
+  `Page.startScreencast` are slower ways, or a window that's only see-through instead of out of sight.

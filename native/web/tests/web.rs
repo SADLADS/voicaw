@@ -1,11 +1,11 @@
-//! A page of our own in the other process, on a screen of its own (Xvfb).
-#![cfg(target_os = "linux")]
+//! A page of our own in the other process: on Linux on a screen of its own (Xvfb).
+#![cfg(any(target_os = "linux", windows))]
 #![allow(clippy::unwrap_used)]
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -27,12 +27,38 @@ onkeydown = (event) => {
 document.onfullscreenchange = () => turn(document.fullscreenElement ? '#ff0' : '#000');
 </script>"#;
 
-struct Ended(Child);
+#[cfg(target_os = "linux")]
+mod screen {
+    use std::io::Read;
+    use std::process::{Child, Command, Stdio};
 
-impl Drop for Ended {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+    pub struct Ended(Child);
+
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    pub fn start() -> Ended {
+        let screen = Command::new("Xvfb")
+            .args(["-displayfd", "1", "-screen", "0", "640x480x24"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        let mut screen = Ended(screen.expect("Xvfb"));
+        let mut number = [0; 8];
+        let length = screen.0.stdout.as_mut().unwrap().read(&mut number).unwrap();
+        let number = str::from_utf8(&number[..length]).unwrap().trim();
+        // SAFETY: the only test here, and no other thread yet.
+        #[allow(unsafe_code)]
+        unsafe {
+            std::env::set_var("DISPLAY", format!(":{number}"));
+            // Not out loud.
+            std::env::set_var("GST_PLUGIN_FEATURE_RANK", "fakeaudiosink:MAX");
+        }
+        screen
     }
 }
 
@@ -79,7 +105,9 @@ impl Shown {
             let left = until.saturating_duration_since(Instant::now());
             let (news, pixels) =
                 self.news.recv_timeout(left).unwrap_or_else(|_| panic!("no {what}"));
-            assert_ne!(news, News::Unavailable, "WebKitGTK isn't installed (libwebkit2gtk-4.1-0)");
+            if let News::Unavailable(why) = &news {
+                panic!("WebKitGTK (libwebkit2gtk-4.1-0) or WebView2 isn't there: {why}");
+            }
             if matches!(news, News::Picture { .. }) {
                 self.player.ask_next().unwrap();
             }
@@ -110,18 +138,38 @@ impl Shown {
     }
 }
 
-fn children(of: u32) -> Vec<u32> {
-    let listed = Command::new("ps").args(["-eo", "pid=,ppid="]).output().unwrap();
-    let listed = String::from_utf8(listed.stdout).unwrap();
-    let all = listed.lines().filter_map(|line| {
-        let mut both = line.split_whitespace().map(|one| one.parse::<u32>().unwrap());
+/// All there are, with what started them.
+fn processes() -> Vec<(u32, u32)> {
+    let mut list = if cfg!(windows) {
+        let mut list = Command::new("powershell");
+        list.args(["-NoProfile", "-Command"]).arg(
+            r#"Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ParentProcessId)" }"#,
+        );
+        list
+    } else {
+        let mut list = Command::new("ps");
+        list.args(["-eo", "pid=,ppid="]);
+        list
+    };
+    let listed = String::from_utf8(list.output().unwrap().stdout).unwrap();
+    let both = |line: &str| {
+        let mut both = line.split_whitespace().map(|one| one.parse().unwrap());
         Some((both.next()?, both.next()?))
-    });
-    let all = all.collect::<Vec<_>>();
+    };
+    listed.lines().filter_map(both).collect()
+}
+
+/// One, and all that it started.
+fn family(of: u32) -> Vec<u32> {
+    let all = processes();
     let mut found = vec![of];
     let mut at = 0;
     while let Some(parent) = found.get(at).copied() {
-        found.extend(all.iter().filter(|(_, its)| *its == parent).map(|(id, _)| id));
+        for (id, its) in &all {
+            if *its == parent && !found.contains(id) {
+                found.push(*id);
+            }
+        }
         at += 1;
     }
     found
@@ -129,23 +177,8 @@ fn children(of: u32) -> Vec<u32> {
 
 #[test]
 fn a_page_is_drawn_and_used() {
-    let screen = Command::new("Xvfb")
-        .args(["-displayfd", "1", "-screen", "0", "640x480x24"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    let mut screen = Ended(screen.expect("Xvfb"));
-    let mut number = [0; 8];
-    let length = screen.0.stdout.as_mut().unwrap().read(&mut number).unwrap();
-    let number = str::from_utf8(&number[..length]).unwrap().trim();
-    // SAFETY: the only test here, and no other thread yet.
-    #[allow(unsafe_code)]
-    unsafe {
-        std::env::set_var("DISPLAY", format!(":{number}"));
-        // Not out loud.
-        std::env::set_var("GST_PLUGIN_FEATURE_RANK", "fakeaudiosink:MAX");
-    }
-
+    #[cfg(target_os = "linux")]
+    let _screen = screen::start();
     let (port, referer) = site();
     let size = Size { width: 200, height: 100, scale: 1. };
     let address = format!("http://127.0.0.1:{port}/embed/x");
@@ -200,14 +233,13 @@ fn a_page_is_drawn_and_used() {
     shown.wait("leaving it", |news, _| (*news == News::FullScreen(false)).then_some(()));
     shown.turns("the colour after it", [0, 0, 0]);
 
-    // It takes WebKit's own processes with it.
-    let processes = children(shown.player.process());
-    assert!(processes.len() >= 3, "{processes:?}");
+    // It takes the web view's own processes with it.
+    let its = family(shown.player.process());
+    assert!(its.len() >= 3, "{its:?}");
     drop(shown);
     over.join().unwrap();
-    let until = Instant::now() + Duration::from_secs(5);
-    let is_there = |id: &u32| Path::new(&format!("/proc/{id}")).exists();
-    while processes.iter().any(is_there) {
+    let until = Instant::now() + Duration::from_secs(15);
+    while processes().iter().any(|(id, _)| its.contains(id)) {
         assert!(Instant::now() < until, "some are left");
         thread::sleep(Duration::from_millis(50));
     }

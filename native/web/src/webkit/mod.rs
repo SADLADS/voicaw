@@ -17,7 +17,7 @@ use voicaw_helper::{hear, say};
 use self::library::{
     CrossingEvent, FocusEvent, KeyEvent, KeyPlace, Library, MouseEvent, Object, Text,
 };
-use crate::{Ask, Held, Mouse, News, Size};
+use crate::{Ask, Held, Mouse, News, Size, origin};
 
 /// Further than any screen goes.
 const OUT_OF_SIGHT: c_int = -20_000;
@@ -48,14 +48,17 @@ pub fn serve() -> io::Result<()> {
     let (Ask::Open { address, referer, size }, _) = hear(&mut stdin().lock())? else {
         return Err(io::ErrorKind::InvalidData.into());
     };
-    let Ok(web) = Library::load() else {
-        return say(&mut stdout().lock(), &News::Unavailable, &[]);
+    let web = match Library::load() {
+        Ok(web) => web,
+        Err(why) => {
+            return say(&mut stdout().lock(), &News::Unavailable(why.to_string()), &[]);
+        }
     };
     // SAFETY: GTK is only used on this thread, and objects are of the kinds that the functions want.
     unsafe {
         (web.gdk_set_allowed_backends)(c"x11".as_ptr());
         if (web.gtk_init_check)(null_mut(), null_mut()) == 0 {
-            return say(&mut stdout().lock(), &News::Unavailable, &[]);
+            return say(&mut stdout().lock(), &News::Unavailable("no screen".into()), &[]);
         }
         // How large things are is the app's to say.
         (web.gdk_x11_display_set_window_scale)((web.gdk_display_get_default)(), 1);
@@ -144,13 +147,6 @@ pub fn serve() -> io::Result<()> {
         main();
     }
     Ok(())
-}
-
-/// `https://site.example` of an address there.
-fn origin(address: &str) -> &str {
-    let start = address.find("://").map_or(0, |at| at + 3);
-    let length = address[start..].find(['/', '?', '#']).unwrap_or(address.len() - start);
-    &address[..start + length]
 }
 
 fn with_page(does: impl FnOnce(&Page)) {

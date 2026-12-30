@@ -1,0 +1,145 @@
+//! Pictures of a window of ours, as Windows draws it: off the screen too.
+
+use std::sync::mpsc::{Receiver, channel};
+
+use windows::Foundation::TypedEventHandler;
+use windows::Graphics::Capture::{
+    Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
+};
+use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+use windows::Graphics::DirectX::DirectXPixelFormat;
+use windows::Graphics::SizeInt32;
+use windows::Win32::Foundation::{HMODULE, HWND};
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
+use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::System::WinRT::Direct3D11::{
+    CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
+};
+use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+use windows::core::{Error, Interface, Result, factory};
+
+/// One that's being shown to us, one that's waiting, and one to spare.
+const WAITING: i32 = 3;
+const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
+
+pub struct Pictures {
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    shared: IDirect3DDevice,
+    frames: Direct3D11CaptureFramePool,
+    _session: GraphicsCaptureSession,
+    changed: Receiver<()>,
+    /// Of the textures.
+    size: SizeInt32,
+    /// The last one's copy, where the processor can read it.
+    here: Option<(ID3D11Texture2D, u32, u32)>,
+}
+
+fn made<T>(thing: Option<T>) -> Result<T> {
+    thing.ok_or_else(Error::empty)
+}
+
+impl Pictures {
+    /// `on_change` is called on another thread whenever there's another.
+    pub fn of(window: HWND, on_change: impl Fn() + Send + 'static) -> Result<Self> {
+        let begun = |kind| {
+            let (mut device, mut context) = (None, None);
+            unsafe {
+                D3D11CreateDevice(
+                    None,
+                    kind,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )
+            }?;
+            Ok::<_, Error>((made(device)?, made(context)?))
+        };
+        // Without a graphics card, Windows does it on the processor.
+        let (device, context) =
+            begun(D3D_DRIVER_TYPE_HARDWARE).or_else(|_| begun(D3D_DRIVER_TYPE_WARP))?;
+        let shared: IDXGIDevice = device.cast()?;
+        let shared: IDirect3DDevice =
+            unsafe { CreateDirect3D11DeviceFromDXGIDevice(&shared) }?.cast()?;
+        let make = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
+        let item: GraphicsCaptureItem = unsafe { make.CreateForWindow(window) }?;
+        let size = item.Size()?;
+        let frames =
+            Direct3D11CaptureFramePool::CreateFreeThreaded(&shared, FORMAT, WAITING, size)?;
+        let (tell, changed) = channel();
+        frames.FrameArrived(&TypedEventHandler::new(move |_, _| {
+            if tell.send(()).is_ok() {
+                on_change();
+            }
+            Ok(())
+        }))?;
+        let session = frames.CreateCaptureSession(&item)?;
+        // Older ones than Windows 11 always have a yellow line round it: out of sight too.
+        let _ = session.SetIsBorderRequired(false);
+        let _ = session.SetIsCursorCaptureEnabled(false);
+        session.StartCapture()?;
+        Ok(Self { device, context, shared, frames, _session: session, changed, size, here: None })
+    }
+
+    /// The newest, if there's one that wasn't given yet: its pixels, blue, green, red and one more, and its size.
+    pub fn newest(&mut self) -> Result<Option<(Vec<u8>, u16, u16)>> {
+        while self.changed.try_recv().is_ok() {}
+        let mut newest: Option<Direct3D11CaptureFrame> = None;
+        // The ones before go back to Windows, to be used again.
+        while let Ok(frame) = self.frames.TryGetNextFrame() {
+            newest = Some(frame);
+        }
+        let Some(frame) = newest else { return Ok(None) };
+        let size = frame.ContentSize()?;
+        if size != self.size {
+            // It doesn't fit the texture. Another comes in one that does.
+            drop(frame);
+            self.size = SizeInt32 { Width: size.Width.max(1), Height: size.Height.max(1) };
+            self.frames.Recreate(&self.shared, FORMAT, WAITING, self.size)?;
+            return Ok(None);
+        }
+        let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
+        let texture: ID3D11Texture2D = unsafe { access.GetInterface() }?;
+        self.read(&texture).map(Some)
+    }
+
+    fn read(&mut self, texture: &ID3D11Texture2D) -> Result<(Vec<u8>, u16, u16)> {
+        let (width, height) = (self.size.Width as u32, self.size.Height as u32);
+        let here = match self.here.take() {
+            Some((here, wide, high)) if (wide, high) == (width, height) => here,
+            _ => {
+                let mut about = D3D11_TEXTURE2D_DESC::default();
+                unsafe { texture.GetDesc(&mut about) };
+                about.Width = width;
+                about.Height = height;
+                about.Usage = D3D11_USAGE_STAGING;
+                about.BindFlags = 0;
+                about.MiscFlags = 0;
+                about.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+                let mut here = None;
+                unsafe { self.device.CreateTexture2D(&about, None, Some(&mut here)) }?;
+                made(here)?
+            }
+        };
+        let row = width as usize * 4;
+        let mut pixels = Vec::with_capacity(row * height as usize);
+        unsafe {
+            self.context.CopyResource(&here, texture);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            self.context.Map(&here, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+            let first = mapped.pData.cast::<u8>().cast_const();
+            for at in 0..height as usize {
+                let start = first.add(at * mapped.RowPitch as usize);
+                pixels.extend_from_slice(std::slice::from_raw_parts(start, row));
+            }
+            self.context.Unmap(&here, 0);
+        }
+        self.here = Some((here, width, height));
+        Ok((pixels, width as u16, height as u16))
+    }
+}

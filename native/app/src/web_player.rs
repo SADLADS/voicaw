@@ -170,7 +170,7 @@ impl WebPlayer {
                 self.close_full(cx);
                 cx.notify();
             }
-            News::Unavailable => cx.emit(Told::Unavailable),
+            News::Unavailable(_) => cx.emit(Told::Unavailable),
         }
     }
 

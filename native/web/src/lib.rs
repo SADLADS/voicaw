@@ -6,6 +6,8 @@
 
 #[cfg(target_os = "linux")]
 mod webkit;
+#[cfg(windows)]
+mod webview2;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -78,8 +80,8 @@ pub enum News {
     /// Pressed, and leads elsewhere: for the browser. It's `http` or `https`.
     Link(String),
     FullScreen(bool),
-    /// There's no web view on this computer, so there won't be anything.
-    Unavailable,
+    /// There's no web view on this computer, so there won't be anything. Why, for whoever looks into it.
+    Unavailable(String),
 }
 
 /// The page ends with this. Nothing here waits for it long, but not on the window's thread all the same.
@@ -152,11 +154,25 @@ impl Hearing {
     }
 }
 
+#[cfg(any(target_os = "linux", windows))]
+/// `https://site.example` of an address there.
+fn origin(address: &str) -> &str {
+    let start = address.find("://").map_or(0, |at| at + 3);
+    let length = address[start..].find(['/', '?', '#']).unwrap_or(address.len() - start);
+    &address[..start + length]
+}
+
 /// The other process.
 pub fn serve() -> ExitCode {
     #[cfg(target_os = "linux")]
     let served = webkit::serve();
-    #[cfg(not(target_os = "linux"))]
-    let served = voicaw_helper::say(&mut io::stdout().lock(), &News::Unavailable, &[]);
+    #[cfg(windows)]
+    let served = webview2::serve();
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let served = voicaw_helper::say(
+        &mut io::stdout().lock(),
+        &News::Unavailable("not made for this system".into()),
+        &[],
+    );
     if served.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
