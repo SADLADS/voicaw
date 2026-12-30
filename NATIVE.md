@@ -251,7 +251,9 @@ only processes you started, by PID.
   - [x] The composer (`Composer.jsx`): the box with what's answered and errors over it, its buttons, Enter and Escape, what was
         typed kept per chat (`draftStore.js`), who's typing and telling so, reading only what's kept. The + and the emoji
         button do nothing yet: their menu and picker come with what's in them, below.
-  - [ ] Editing in place, a message's menu and buttons, copying it, deleting (after asking), pinning, forwarding.
+  - [x] Editing in place, a message's menu and buttons, copying it, what it said before, deleting (after asking), pinning.
+        Its suggestions come with the emoji picker, editing a poll with polls, "Report" and what's guilds' own with those.
+  - [ ] Forwarding (`ForwardDialog.jsx`, `forwardStore.js`): the menu's and the button, what waits in the composer.
   - [ ] Reactions: pressing one, the "+", who it was under the pointer, all of them (`ReactionsDialog`).
   - [ ] The emoji picker, and suggestions while typing (`EditorSuggestions`).
   - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
@@ -814,3 +816,10 @@ only processes you started, by PID.
   message that failed isn't taken for an older one with the same text. `compare/composer.mjs` puts it beside today's in every
   theme (within a pixel), and `writing.mjs` writes with the real keys. For D5: Escape only cancels an answer while the keyboard's
   in the pane (today anywhere), and `Known::is_blocked` is to be answered. GitHub's failed call test was a one-off.
+- 2026-12-29: D4, what's done with a message: `messages/tools.rs` (what's allowed, the buttons, the menu), `edit.rs`,
+  `versions.rs`, all done by `ChatPane::act`. A row knows by itself whether the pointer's on it, also when it was scrolled there,
+  and only that row is drawn again. While somebody types, nothing's lit under the pointer (GPUI's own way). Better than today: an
+  edit or a deletion that fails says why above the message box; after editing, the keyboard goes back to that box.
+  `compare/acting.mjs` does all of it with somebody in today's app and puts it beside today's. Lists are cached through
+  `named::cached`: while driven only with `VOICAW_CACHED=1`. Still to come: right-clicking a picture, a link, selected text or a
+  text box has a menu of its own today (`PageMenus`), and a double click on a message can answer or react (with reactions).

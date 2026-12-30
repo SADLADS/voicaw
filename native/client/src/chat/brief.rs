@@ -8,10 +8,11 @@ use serde_json::{Map, Value};
 use url::form_urlencoded;
 
 use super::poll::Poll;
+use crate::attachment::Address;
 use crate::dates::Dates;
 use crate::editor::words::is_space;
 use crate::editor::{Names, from_utf16};
-use crate::formatted::FURTHEST;
+use crate::formatted::{Block, FURTHEST, Piece, What, read};
 use crate::i18n::Language;
 
 /// In UTF-16: more than any window has room for.
@@ -33,10 +34,40 @@ impl<'a> Forward<'a> {
     }
 }
 
+/// A recording by itself: there's nothing written in it.
+pub fn is_voice(text: &str) -> bool {
+    let [Block::Paragraph(line)] = &*read(text) else { return false };
+    let [Piece { what: What::Attached { address, .. }, .. }] = &**line else { return false };
+    Address::read(address).is_some_and(|address| address.voice.is_some())
+}
+
+/// What's copied of it: of one that was sent on, only what it said. `now`: in milliseconds.
+pub fn copied(
+    text: &str,
+    names: &dyn Names,
+    dates: &Dates,
+    language: Language,
+    now: i64,
+) -> String {
+    let text = Forward::read(text).map_or(text, |forward| forward.text);
+    with_names(&without_files(text, language), names, dates, language, now)
+}
+
+/// All of what it says, but for what's hidden in it. `now`: in milliseconds.
+pub fn shortened(
+    text: &str,
+    names: &dyn Names,
+    dates: &Dates,
+    language: Language,
+    now: i64,
+) -> String {
+    let text = without_spoilers(&without_files(text, language), language);
+    with_names(&text, names, dates, language, now)
+}
+
 /// Who and what it names is as they're called now. `now`: in milliseconds.
 pub fn brief(text: &str, names: &dyn Names, dates: &Dates, language: Language, now: i64) -> String {
-    let text = without_spoilers(&without_files(text, language), language);
-    let text = with_names(&text, names, dates, language, now);
+    let text = shortened(text, names, dates, language, now);
     let words: Vec<_> = text.split(is_space).filter(|word| !word.is_empty()).collect();
     let line = words.join(" ");
     if line.is_empty() {
@@ -46,7 +77,7 @@ pub fn brief(text: &str, names: &dyn Names, dates: &Dates, language: Language, n
 }
 
 /// A file is what it's called: its address has the key to it.
-fn without_files(text: &str, language: Language) -> String {
+pub fn without_files(text: &str, language: Language) -> String {
     static FILE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"!\[((?:\\[^\n\r\u{2028}\u{2029}]|[^\]\\])*)\]\(([^)\s]+)\)")
             .expect("a pattern")
@@ -197,6 +228,25 @@ mod tests {
             });
             assert_eq!(&read.unwrap_or_default(), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn copies_what_it_says() {
+        let copied = |text| copied(text, &Some7, &dates(), Language::English, 0);
+        assert_eq!(copied("a  <@7>\n||b|| <:cat:12>"), "a  @Ann Smith\n||b|| :cat:");
+        assert_eq!(copied("fwd:v1:{}\nwhat it said"), "what it said");
+        let file = "![a.png](https://s3/uploads/1.bin#v=2&k=secret)";
+        assert_eq!(copied(file), "📎 a.png");
+        let shortened = shortened("a\n||b||", &Some7, &dates(), Language::English, 0);
+        assert_eq!(shortened, "a\n[spoiler]");
+    }
+
+    #[test]
+    fn knows_a_recording() {
+        let voice = "![voice.ogg](https://s3/uploads/1.bin#v=2&k=c2Vj&n=AAAAAAAAAAAAAAAA&s=9&vm=1)";
+        assert!(is_voice(voice), "{:?}", read(voice));
+        assert!(!is_voice(&format!("{voice} and more")));
+        assert!(!is_voice(&voice.replace("&vm=1", "")) && !is_voice("words"));
     }
 
     #[test]

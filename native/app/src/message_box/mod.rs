@@ -127,6 +127,8 @@ pub struct MessageBox {
     /// Else as high as its text, up to a point.
     height: Option<Pixels>,
     around: Rc<dyn Around>,
+    /// What a screen reader calls it, if not as `around` says.
+    label: Option<SharedString>,
     /// The one its lines are made for.
     theme: Theme,
     placeholder: SharedString,
@@ -217,6 +219,7 @@ impl MessageBox {
             padding: size(px(8.), px(8.)),
             height: None,
             around,
+            label: None,
             theme: cx.theme(),
             placeholder,
             lines: Vec::new(),
@@ -285,6 +288,10 @@ impl MessageBox {
         self.editor.clear_field();
         self.show_lines();
         cx.notify();
+    }
+
+    pub fn set_label(&mut self, label: SharedString) {
+        self.label = Some(label);
     }
 
     pub fn set_placeholder(&mut self, placeholder: SharedString) {
@@ -887,7 +894,7 @@ impl Render for MessageBox {
                     Some(Field::Secret) => Role::PasswordInput,
                 };
                 it.role(role)
-                    .aria_label(self.around.label())
+                    .aria_label(self.label.clone().unwrap_or_else(|| self.around.label()))
                     .aria_placeholder(self.placeholder.clone())
                     .a11y_synthetic_children(|to| spoken.tell(to))
                     .on_a11y_action(AccessibleAction::SetTextSelection, asked(&this, false))

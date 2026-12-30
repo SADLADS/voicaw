@@ -39,7 +39,7 @@ pub use head::{Around, Doubt, Marks, Name};
 use lines::Line;
 pub use lines::Spot;
 pub use notice::{Kind, Line as NoticeLine, Part};
-pub use words::Target;
+pub use words::{Act, Target};
 use words::{Edges, Words, rows};
 
 pub const SIZE: Pixels = px(15.);
@@ -126,6 +126,8 @@ enum Made {
         first: Option<u32>,
         items: Vec<Vec<Made>>,
     },
+    /// What it's edited in.
+    Instead(AnyView),
     /// What came of a poll, and whether something won.
     Result(Words, bool),
     /// For a link in it, under all of it.
@@ -161,6 +163,8 @@ pub struct MessageText {
     blocks: Vec<Block>,
     form: Form,
     around: Around,
+    /// Where its text is written anew.
+    instead: Option<AnyView>,
     texts: Texts,
     /// With what it's made for: the theme, how dates are written, and whether other sites' previews are shown.
     made: Option<(Theme, Dates, bool, Rc<Whole>)>,
@@ -229,6 +233,7 @@ impl MessageText {
             blocks,
             form,
             around: Around::default(),
+            instead: None,
             texts,
             made,
             previews: Vec::new(),
@@ -289,6 +294,12 @@ impl MessageText {
         }
     }
 
+    /// While it's edited: this is in its text's place.
+    pub fn set_instead(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
+        self.instead = view;
+        self.changed(cx);
+    }
+
     /// Somebody's called something else.
     pub fn changed(&mut self, cx: &mut Context<Self>) {
         let is_waiting = |it: &(Entity<Attached>, bool), cx: &App| it.0.read(cx).is_waiting();
@@ -317,6 +328,7 @@ impl MessageText {
         let (texts, colours) = (&self.texts, theme.colours());
         let codes = &mut self.codes.iter().enumerate();
         let inside = match &self.form {
+            _ if let Some(view) = &self.instead => Some(Made::Instead(view.clone())),
             Form::Message | Form::Notice(_) => None,
             Form::Card(told, under) => {
                 Some(Made::Card(notice::made(&told(cx), texts, colours), under.clone()))
@@ -446,6 +458,7 @@ impl MessageText {
                     .child(div().pt(px(10.)).child(under.clone()))
                     .into_any_element()
             }
+            Made::Instead(view) => view.clone().into_any_element(),
             Made::Preview(ready) => {
                 let words = match ready {
                     preview::Ready::Card { words, .. } => {
@@ -622,7 +635,7 @@ fn margins(block: &Made) -> (f32, f32) {
             let top = items.first().map_or(0., |item| around(item).0);
             (top, items.last().map_or(0., |item| around(item).1))
         }
-        Made::Head(_) | Made::Blank(_) => (0., 0.),
+        Made::Head(_) | Made::Blank(_) | Made::Instead(_) => (0., 0.),
         Made::Result(..) => (4., 0.),
         Made::Forward(_) => (2., 2.),
         Made::Card(..) => (4., 4.),

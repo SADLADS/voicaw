@@ -7093,17 +7093,19 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 ### `components/InlineMessageEdit.jsx`
 
-**missing** · 69 lines · A message being edited in place (MessageList), with the message box's ":smi", "@na" and "#gen" suggestions ('suggestFrom': useEditorSuggestions' people, roles, roleInfo, canMentionEveryone and channels) above it (in the row, not floating: the list scrolls, so the top message's would be cut off).
+**partial** · 69 lines · A message being edited in place (MessageList), with the message box's ":smi", "@na" and "#gen" suggestions ('suggestFrom': useEditorSuggestions' people, roles, roleInfo, canMentionEveryone and channels) above it (in the row, not floating: the list scrolls, so the top message's would be cut off).
 
 Needs: `i18n/index.js`, `editor/MessageEditor.jsx`, `components/EditorSuggestions.jsx`, `hooks/useEditorSuggestions.js`
+
+Native: `app/src/messages/edit.rs`, without suggestions. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: `node e2e/edithistory.mjs`, `node e2e/mentions.mjs`; no test of its own; through `src/components/MessageList.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | a | 60 | missing | by hand |
-| click | a | 61 | missing | by hand |
-| key | `Escape` |  | missing | by hand |
+| click | a | 60 | partial | by hand |
+| click | a | 61 | partial | by hand |
+| key | `Escape` |  | partial | by hand |
 
 ### `utils/rehypeMentions.js`
 
@@ -7145,7 +7147,9 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`; on sc
 
 ### `utils/messageMenuPlacement.js`
 
-**missing** · 16 lines · The hover menu (quick reactions, edit, delete...) sits just above its message, over the end of the one before, so it never covers the message's own text.
+**partial** · 16 lines · The hover menu (quick reactions, edit, delete...) sits just above its message, over the end of the one before, so it never covers the message's own text.
+
+Native: `app/src/messages/row.rs`, `tools.rs`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/MessageList.test.jsx`; on screen through `node e2e/history-import.mjs`, `node e2e/pollendreplies.mjs`
 
@@ -7173,9 +7177,11 @@ Verify: `npx vitest run src/utils/messageGroups.test.js`
 
 ### `utils/editHistory.js`
 
-**missing** · 10 lines · Whether a message has an edit history to show (EditHistoryDialog; Edit history in docs/messages.md): an edited, sent message from a person.
+**partial** · 10 lines · Whether a message has an edit history to show (EditHistoryDialog; Edit history in docs/messages.md): an edited, sent message from a person.
 
 Needs: `utils/pollMarkup.js`
+
+Native: `has_versions` in `app/src/messages/tools.rs`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/MessageList.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
@@ -7761,9 +7767,11 @@ Verify: `npx vitest run src/components/MessageActionSheet.test.jsx`; `node e2e/m
 
 ### `components/MessageMenu.jsx`
 
-**missing** · 115 lines · Desktop: a message's right-click menu, Discord style (the phone's long press opens MessageActionSheet instead).
+**partial** · 115 lines · Desktop: a message's right-click menu, Discord style (the phone's long press opens MessageActionSheet instead).
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/ContextMenu.jsx`, `emoji/emojiContext.js`, `emoji/customEmojiContext.js`, `utils/reactions.js`, `emoji/quickReactions.js`
+
+Native: `app/src/messages/tools.rs`, `app/src/chat_pane.rs`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagemenu.mjs`, `node e2e/frequentreactions.mjs`, `node e2e/notificationclear.mjs`, `node e2e/reactions.mjs`
 
@@ -7772,34 +7780,34 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | click | button “React with {{name}}” | 97 | missing | by hand |
 | menu item | “Add Reaction” |  | missing | unit |
 | menu item | “View Reactions” |  | missing | unit |
-| menu item | “Reply” |  | missing | unit |
+| menu item | “Reply” |  | partial | unit |
 | menu item | “Forward” |  | missing | unit |
-| menu item | “Edit Message” |  | missing | unit |
-| menu item | “Unpin Message / Pin Message” |  | missing | unit |
+| menu item | “Edit Message” |  | partial | unit |
+| menu item | “Unpin Message / Pin Message” |  | partial | unit |
 | menu item | “Create Thread” |  | missing | by hand |
-| menu item | “Copy Text” |  | missing | unit |
-| menu item | “Edit history” |  | missing | by hand |
+| menu item | “Copy Text” |  | partial | unit |
+| menu item | “Edit history” |  | partial | by hand |
 | menu item | “Remove Previews” |  | missing | by hand |
 | menu item | “Apps” |  | missing | unit |
 | menu item | “This wasn't me” |  | missing | by hand |
 | menu item | “Report Message” |  | missing | messagemenu.mjs |
-| menu item | “Delete Message” |  | missing | unit |
+| menu item | “Delete Message” |  | partial | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | MessageMenu > offers everything for your own message | missing | unit |
-| MessageMenu > leaves out editing and deleting someone else's message, and pinning when you can't | missing | unit |
+| MessageMenu > leaves out editing and deleting someone else's message, and pinning when you can't | partial | unit |
 | MessageMenu > lets a moderator delete anyone's message, and says Unpin for a pinned one | missing | unit |
 | MessageMenu > offers Forward after Reply when the message can be forwarded | missing | unit |
-| MessageMenu > only offers copying for a message still sending | missing | unit |
+| MessageMenu > only offers copying for a message still sending | partial | unit |
 | MessageMenu > doesn't offer reacting where you can't | missing | unit |
 | MessageMenu > offers View Reactions once the message has some, even to those who can't react | missing | unit |
 | MessageMenu > has no View Reactions without reactions (poll votes not counting) or without a handler | missing | unit |
 | MessageMenu > still offers View Reactions without Add Reactions | missing | unit |
 | MessageMenu > reacts in one click from the quick reactions, marking your own | missing | unit |
 | MessageMenu > runs the picked action and closes; Add Reaction opens the picker where it was clicked | missing | unit |
-| MessageMenu > passes the click to Delete (Shift skips the question) | missing | unit |
-| MessageMenu > closes as soon as the text is copied, saying nothing | missing | unit |
+| MessageMenu > passes the click to Delete (Shift skips the question) | partial | unit |
+| MessageMenu > closes as soon as the text is copied, saying nothing | partial | unit |
 | MessageMenu > shows a failed copy in the menu | missing | unit |
 | MessageMenu > lists a guild bot's message commands under Apps, and runs the one picked | missing | unit |
 | MessageMenu > has no Apps without message commands | missing | unit |
@@ -7829,20 +7837,22 @@ Verify: `node e2e/pins.mjs`, `node e2e/dmsearch.mjs`, `node e2e/search.mjs`; no 
 
 ### `components/EditHistoryDialog.jsx`
 
-**missing** · 77 lines · An edited message's versions, oldest first, ending with what it says now (Edit history in docs/messages.md).
+**partial** · 77 lines · An edited message's versions, oldest first, ending with what it says now (Edit history in docs/messages.md).
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/errors.js`, `utils/attachmentMarkup.js`, `components/guild/Modal.jsx`, `components/MessageList.jsx`
+
+Native: `app/src/messages/versions.rs`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: `npx vitest run src/components/EditHistoryDialog.test.jsx`; `node e2e/edithistory.mjs`, `node e2e/groups.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Close” | 38 | missing | unit |
+| click | button “Close” | 38 | partial | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| EditHistoryDialog > lists the earlier versions oldest first, then what the message says now | missing | unit |
-| EditHistoryDialog > says when nothing earlier was kept, and when loading fails | missing | unit |
+| EditHistoryDialog > lists the earlier versions oldest first, then what the message says now | partial | unit |
+| EditHistoryDialog > says when nothing earlier was kept, and when loading fails | partial | unit |
 
 ### `components/ForwardDialog.jsx`
 
@@ -7932,7 +7942,7 @@ Verify: no test of its own; through `src/hooks/useChannel.test.jsx`; on screen t
 
 **partial** · 835 lines · The body of a chat, shared by DMs (Dm) and guild channels (GuildChannel): the messages, the composer, reactions (the floating or docked picker), the desktop right-click menu and the mobile action sheet, plus the state they share: reply target, the message being edited, the composer's error line and which emoji picker is open (never both).
 
-Native: `app/src/chat_pane.rs`, so far with its messages, typing and composer.
+Native: `app/src/chat_pane.rs`, so far with its messages, typing, composer, and what's done with a message.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/typing.js`, `utils/errors.js`, `utils/commandOptions.js`, `utils/pollMarkup.js`, `utils/forwardMarkup.js`, `utils/attachmentMarkup.js`, `components/guild/ConfirmDialog.jsx`, `emoji/customEmoji.js`, `emoji/emojiContext.js` and 32 more
 
@@ -7945,33 +7955,33 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | Opens the picture a link from the desktop app asks for, when it's in this chat (useImageLink). | missing | line 79 |
-| Shown from the offline copy (services/offlineCopy.js): read-only, only Copy is left. | missing | line 125 |
+| Shown from the offline copy (services/offlineCopy.js): read-only, only Copy is left. | partial | line 125 |
 | A guild channel or thread (not encrypted, chat id "channel-&lt;id>"): its bots' commands, for the "/" list (Composer) and the message menus' Apps. | missing | line 151 |
 | The composer's emoji picker. It and the reaction picker are never open together. | missing | line 171 |
 | A poll being edited: { msg, poll } (polls are edited in PollDialog, not inline). | missing | line 193 |
 | A closed poll, a voice message, a forward and an imported message can't be edited. | missing | line 205 |
 | The menus of a "poll ended" row (the only system row with any, MessageList's PollEndRow): reactions and Reply, nothing that changes or removes it. | missing | line 212 |
-| For jumping to a message, which waits for older pages: always the newest conversation. | missing | line 217 |
+| For jumping to a message, which waits for older pages: always the newest conversation. | partial | line 217 |
 | Only messages saved in the channel (not ephemeral, pending or failed ones). | missing | line 267 |
-| Copies what the message says (a forward: what it forwards); attachments become their names (their links carry the decryption key, which shouldn't end up pasted elsewhere), custom… | missing | line 284 |
-| The inline editor opens focused, with the cursor at the end (on a phone the message box takes the message instead, see Composer's 'editing'). | missing | line 325 |
+| Copies what the message says (a forward: what it forwards); attachments become their names (their links carry the decryption key, which shouldn't end up pasted elsewhere), custom… | partial | line 284 |
+| The inline editor opens focused, with the cursor at the end (on a phone the message box takes the message instead, see Composer's 'editing'). | partial | line 325 |
 | Phone: the message box saving the message it's editing. | missing | line 339 |
-| Emptied (or only whitespace left): the same as cancelling. | missing | line 348 |
+| Emptied (or only whitespace left): the same as cancelling. | partial | line 348 |
 | Sends a poll, then tells the server when it closes (for its "poll ended" row). | missing | line 366 |
 | Also after a retry (it's kept if it can't be sent). | missing | line 371 |
 | A message that couldn't be sent (useUnsentMessages): Retry sends it again, Delete forgets it. | partial | line 384 |
 | The author ends their poll now: an edit that stamps the time (see pollMarkup's endPoll), so it's closed for everyone at once, then the server posts its "poll ended" row. | missing | line 396 |
-| The hover and right-click menus' delete: asks first (with the message shown), unless Shift is held. | missing | line 417 |
+| The hover and right-click menus' delete: asks first (with the message shown), unless Shift is held. | partial | line 417 |
 | "Remove previews" on a guild message (useChannel), for its author or a moderator, while it has some: the server's, a bot's, or the app's own (YouTube players, invite cards). | missing | line 434 |
 | The menus' "Remove previews" (asked for already, so no question). | missing | line 451 |
 | The X beside a preview (MessageList): asks first, unless Shift is held, as Discord does. | missing | line 454 |
-| Scrolls the chat to message 'id' (loading older history until it's there) and flashes it. | missing | line 460 |
+| Scrolls the chat to message 'id' (loading older history until it's there) and flashes it. | partial | line 460 |
 | A guild channel loads the page around it at once (useChannel's jumpTo: its history can reach years back, imported), then waits for it to be drawn; other chats load older pages… | missing | line 465 |
 | Gone if the message was deleted meanwhile. | missing | line 510 |
 | Phone: the message the message box is editing (gone if it was deleted meanwhile). | missing | line 513 |
-| While reacting to a message (or its menu is open), it stays highlighted and the others don't react to hovering. | missing | line 586 |
-| The message being replied to stays highlighted until the reply is sent or cancelled. | missing | line 589 |
-| The message as it is now (an edit while it's open shows at once). | missing | line 792 |
+| While reacting to a message (or its menu is open), it stays highlighted and the others don't react to hovering. | partial | line 586 |
+| The message being replied to stays highlighted until the reply is sent or cancelled. | partial | line 589 |
+| The message as it is now (an edit while it's open shows at once). | partial | line 792 |
 
 ### `components/SearchDatePicker.jsx`
 

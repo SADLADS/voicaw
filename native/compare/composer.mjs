@@ -17,7 +17,7 @@ const shown = await todaysComposer(states.map(([, state]) => state));
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-composer-'));
 const { ann, does, open, close } = await pair(3397, ':115');
 const browser = await launchChrome(BARS);
-// The lower part of a window of 620 by 600.
+// The lower part of a window of 620 by 600, under its title bar.
 const [WIDTH, HEIGHT] = [620, 180];
 let app;
 try {
@@ -44,7 +44,7 @@ try {
       await page.goto(`file://${file}`);
       await page.evaluate(() => { document.querySelector('#dm-input').focus(); return document.fonts.ready; });
       await page.screenshot({ path: picture('today') });
-      execFileSync('convert', [picture('whole'), '-crop', `${WIDTH}x${HEIGHT}+0+${600 - HEIGHT}`, '+repage', picture('native')]);
+      execFileSync('convert', [picture('whole'), '-crop', `${WIDTH}x${HEIGHT}+0+${632 - HEIGHT}`, '+repage', picture('native')]);
       console.log(`${picture('both')}: ${sideBySide(picture('native'), picture('today'), picture('both')).toFixed(1)}% differs`);
     }
     await app.close();

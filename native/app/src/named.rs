@@ -1,7 +1,18 @@
 //! Names for parts of the window, so compare/drive.mjs can find and click them. Only with the
 //! `drive` feature: without it, naming something does nothing at all.
 
-use gpui::{ParentElement, Styled};
+use gpui::{AnyElement, AnyView, IntoElement, ParentElement, StyleRefinement, Styled};
+
+/// Drawn again only when something in it changed. Not while driving, as its parts would go without their names, unless
+/// `VOICAW_CACHED` is set.
+pub fn cached(view: impl Into<AnyView>) -> AnyElement {
+    let view = view.into();
+    #[cfg(feature = "drive")]
+    if std::env::var_os("VOICAW_CACHED").is_none() {
+        return view.into_any_element();
+    }
+    view.cached(StyleRefinement::default().size_full()).into_any_element()
+}
 
 #[cfg(not(feature = "drive"))]
 pub trait Named: Sized {
@@ -13,7 +24,6 @@ pub trait Named: Sized {
 #[cfg(feature = "drive")]
 pub trait Named: ParentElement + Styled + Sized {
     /// Tells the driver where this is, each time it moves. The element becomes `relative`.
-    /// A view that GPUI caches doesn't draw its names again: don't cache one when driving.
     fn named(self, name: &'static str) -> Self {
         self.relative().child(places::Place(name))
     }

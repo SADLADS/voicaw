@@ -7,15 +7,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Context, Entity, EventEmitter, Pixels, Render, WeakEntity, Window, canvas, div,
-    prelude::*, px,
+    AnyView, App, Bounds, Context, Entity, EventEmitter, Pixels, Render, WeakEntity, Window,
+    canvas, div, prelude::*, px,
 };
 use jiff::tz::TimeZone;
 use voicaw_client::chat::{Display, Id, Message, Row, Step, Timeline, rows, steps, with_changes};
 use voicaw_client::dates::Dates;
 use voicaw_client::i18n::Language;
 
-use super::row::MessageRow;
+use super::row::{Beside, MessageRow};
 use crate::column::{Column, column};
 use crate::known::Known;
 use crate::look::Looks;
@@ -55,8 +55,9 @@ pub struct MessageList {
     /// Older ones were asked for.
     is_asked: bool,
     looking: Option<Looking>,
-    /// The one that's being answered.
-    answered: Option<i64>,
+    around: Beside,
+    /// The one that's being edited, and in what.
+    editing: Option<(i64, AnyView)>,
     /// Since when the mouse is held past an edge.
     past: Option<Instant>,
 }
@@ -76,7 +77,8 @@ impl MessageList {
             has_more: false,
             is_asked: false,
             looking: None,
-            answered: None,
+            around: Beside::default(),
+            editing: None,
             past: None,
         }
     }
@@ -135,10 +137,44 @@ impl MessageList {
 
     /// Shows which one's being answered.
     pub fn set_answered(&mut self, message: Option<i64>, cx: &mut Context<Self>) {
-        self.answered = message;
-        for view in self.views.iter().flatten() {
-            view.update(cx, |view, cx| view.set_answered(message, cx));
+        self.set_beside(Beside { answered: message, ..self.around.clone() }, cx);
+    }
+
+    /// Shows whose menu is open.
+    pub fn set_menu(&mut self, message: Option<Id>, cx: &mut Context<Self>) {
+        self.set_beside(Beside { menu: message, ..self.around.clone() }, cx);
+    }
+
+    /// That message's. Another one's may be open by now.
+    pub fn menu_closed(&mut self, message: &Id, cx: &mut Context<Self>) {
+        if self.around.menu.as_ref() == Some(message) {
+            self.set_menu(None, cx);
         }
+    }
+
+    /// Nothing can be done with them while only what's kept is shown.
+    pub fn set_can_write(&mut self, can_write: bool, cx: &mut Context<Self>) {
+        self.set_beside(Beside { can_write, ..self.around.clone() }, cx);
+    }
+
+    fn set_beside(&mut self, around: Beside, cx: &mut Context<Self>) {
+        if self.around == around {
+            return;
+        }
+        self.around = around;
+        for view in self.views.iter().flatten() {
+            view.update(cx, |view, cx| view.set_beside(&self.around, cx));
+        }
+        cx.notify();
+    }
+
+    /// Shows a message as being edited, in this.
+    pub fn set_editing(&mut self, editing: Option<(i64, AnyView)>, cx: &mut Context<Self>) {
+        self.editing = editing;
+        for view in self.views.iter().flatten() {
+            view.update(cx, |view, cx| view.set_editing(self.editing.as_ref(), cx));
+        }
+        cx.notify();
     }
 
     pub fn is_at_end(&self) -> bool {
@@ -202,7 +238,10 @@ impl MessageList {
             cx.emit(Event::Pressed(message, target.clone()));
         })
         .detach();
-        view.update(cx, |view, cx| view.set_answered(self.answered, cx));
+        view.update(cx, |view, cx| {
+            view.set_beside(&self.around, cx);
+            view.set_editing(self.editing.as_ref(), cx);
+        });
         self.views[at] = Some(view.clone());
         self.number_view(at, cx);
         view

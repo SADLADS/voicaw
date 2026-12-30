@@ -7,13 +7,14 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use futures::future::{Either, select};
 use gpui::{
     App, AsyncApp, Context, Entity, EventEmitter, Render, Role, SharedString, Task, WeakEntity,
     Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{
-    Chat, Following, Id, Message, Outgoing, PAGE, Page, Timeline, Trouble, changes,
+    Change, Chat, Following, Id, Message, Outgoing, PAGE, Page, Timeline, Trouble, changes,
 };
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
@@ -176,6 +177,57 @@ impl OpenChat {
         self.list.update(cx, |list, cx| list.set_answered(message, cx));
     }
 
+    pub fn list(&self) -> &Entity<MessageList> {
+        &self.list
+    }
+
+    pub fn edit(
+        &self,
+        message: Arc<Message>,
+        text: String,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let chat = self.chat.clone();
+        self.make(async move { chat.edit(&message, &text).await }, cx)
+    }
+
+    pub fn delete(&self, message: i64, cx: &mut Context<Self>) -> Task<Result<(), Trouble>> {
+        let chat = self.chat.clone();
+        self.make(async move { chat.delete(message).await }, cx)
+    }
+
+    pub fn set_pinned(
+        &self,
+        message: i64,
+        is_pinned: bool,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let chat = self.chat.clone();
+        self.make(async move { chat.set_pinned(message, is_pinned).await }, cx)
+    }
+
+    /// Something that's shown once the server did it. It goes on when nobody waits for it.
+    fn make(
+        &self,
+        making: impl Future<Output = Result<Change, Trouble>> + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let (done, is_done) = oneshot::channel();
+        cx.spawn(async move |this, cx| {
+            let made = making.await.map(|change| {
+                // Fails when the chat's been left.
+                let _ = this.update(cx, |this, cx| {
+                    if this.timeline.apply(change) {
+                        this.changed(cx);
+                    }
+                });
+            });
+            let _ = done.send(made);
+        })
+        .detach();
+        cx.spawn(async move |_, _| is_done.await.unwrap_or(Ok(())))
+    }
+
     pub fn unsent(&self) -> &[Arc<Message>] {
         &self.unsent
     }
@@ -211,7 +263,8 @@ impl OpenChat {
         .detach();
     }
 
-    fn unsent_pressed(&mut self, message: &Message, is_retry: bool, cx: &mut Context<Self>) {
+    /// One that couldn't be sent, once more or never.
+    pub fn unsent_pressed(&mut self, message: &Message, is_retry: bool, cx: &mut Context<Self>) {
         let Id::Unsent(nonce) = &message.id else { return };
         // It may just have arrived after all.
         if let Some(one) = self.chat.take_unsent(nonce).filter(|_| is_retry) {
@@ -256,7 +309,9 @@ impl OpenChat {
         let new_from = self.new_line.from;
         self.look_who_came();
         self.unsent = self.chat.unsent(self.timeline.messages());
+        let can_write = self.from == From::Server;
         self.list.update(cx, |list, cx| {
+            list.set_can_write(can_write, cx);
             list.set(&self.timeline, &self.unsent, &self.changes.1, new_from, cx);
         });
         if self.from == From::Server {

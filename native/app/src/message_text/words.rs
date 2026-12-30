@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Entity, FontWeight, Hsla, Pixels, SharedString, Transformation, div, img, prelude::*, px,
-    radians, size,
+    Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div, img, prelude::*,
+    px, radians, size,
 };
 use voicaw_client::attachment::Address;
 use voicaw_client::editor::OBJECT;
@@ -51,6 +51,22 @@ pub(super) enum Inline {
     File(Entity<Attached>, String),
 }
 
+/// What's done with a message.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    /// Its menu's wanted, here.
+    Menu(Point<Pixels>),
+    Reply,
+    Edit,
+    /// Or unpinned.
+    Pin,
+    Copy,
+    Versions,
+    Delete {
+        asks: bool,
+    },
+}
+
 /// What's under the pointer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -77,6 +93,8 @@ pub enum Target {
     Channel(String),
     /// A link to a page of the app itself: where in it.
     Page(String),
+    /// What was picked beside it, or in its menu.
+    Do(Act),
     /// It couldn't be sent: once more, or never.
     Retry,
     Discard,

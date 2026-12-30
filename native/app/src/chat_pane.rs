@@ -2,22 +2,29 @@
 //! written.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, Focusable, KeyDownEvent, Render, Role,
-    SharedString, StyleRefinement, Window, div, prelude::*, px,
+    AnyView, App, ClipboardItem, Context, Entity, EventEmitter, Focusable, FontWeight,
+    KeyDownEvent, Pixels, Point, Render, Role, SharedString, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::Chat;
+use voicaw_client::chat::{Chat, Id, Message, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 use voicaw_client::theme::RADIUS_LG;
 
+use crate::clock::now;
 use crate::composer::{Composer, HEIGHT};
+use crate::dialog::{Question, ask};
 use crate::look::Looks;
+use crate::menu::{self, Menu};
 use crate::message_box::{Around, is_writing_elsewhere};
-use crate::messages::{OpenChat, Told};
+use crate::message_text::{Act, Target};
+use crate::messages::{Allowed, Edit, Edited, OpenChat, Told, show_versions};
+use crate::named::cached;
+use crate::toast;
 use crate::typing::Typing;
-use crate::ui::{colour, text};
+use crate::ui::{colour, falls, text};
 
 pub struct ChatPane {
     messages: Entity<OpenChat>,
@@ -25,6 +32,16 @@ pub struct ChatPane {
     composer: Entity<Composer>,
     /// The newest message there was.
     newest: Option<i64>,
+    around: Rc<dyn Around>,
+    longest: usize,
+    editing: Option<Editing>,
+}
+
+struct Editing {
+    message: i64,
+    edit: Entity<Edit>,
+    /// The server has it, but hasn't answered.
+    is_saving: bool,
 }
 
 /// What the page has to do something about.
@@ -44,14 +61,14 @@ impl ChatPane {
         let typing = cx.new(|_| Typing::new(chat.id(), around.clone()));
         let messages = cx.new(|cx| OpenChat::new(chat, around.clone(), empty, cx));
         let composer =
-            cx.new(|cx| Composer::new(messages.clone(), around, name, longest, window, cx));
+            cx.new(|cx| Composer::new(messages.clone(), around.clone(), name, longest, window, cx));
         cx.subscribe(&messages, Self::told_by_messages).detach();
         cx.observe(&messages, Self::changed).detach();
         // Ready to be written in, unless somebody's writing: a search that a message was found with stays open.
         if !is_writing_elsewhere(window, cx) {
             window.focus(&composer.focus_handle(cx), cx);
         }
-        Self { messages, typing, composer, newest: None }
+        Self { messages, typing, composer, newest: None, around, longest, editing: None }
     }
 
     /// Whatever the server tells, of this chat or not, in the order it came.
@@ -76,12 +93,212 @@ impl ChatPane {
                 Some(cx.t_with("chat.composer.sendFailed", &[("error", &why)]))
             }
             Told::NotFound => Some(cx.t("chat.pane.jumpFailed")),
+            Told::Pressed(message, Target::Do(act)) => {
+                return self.does(message.clone(), act.clone(), cx);
+            }
+            Told::Pressed(message, Target::Versions) => {
+                return self.does(message.clone(), Act::Versions, cx);
+            }
             Told::Pressed(message, target) => {
                 return cx.emit(Told::Pressed(message.clone(), target.clone()));
             }
             Told::Read => return cx.emit(Told::Read),
         };
         self.composer.update(cx, |composer, cx| composer.say(said, cx));
+    }
+
+    /// Once it's known which window this is in.
+    fn does(&self, message: Arc<Message>, act: Act, cx: &mut Context<Self>) {
+        let this = cx.entity();
+        cx.defer(move |cx| {
+            cx.with_window(this.entity_id(), |window, cx| {
+                this.update(cx, |this, cx| this.act(message, act, window, cx));
+            });
+        });
+    }
+
+    fn act(
+        &mut self,
+        message: Arc<Message>,
+        act: Act,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match act {
+            Act::Menu(at) => self.open_menu(&message, at, window, cx),
+            Act::Reply => {
+                self.composer.update(cx, |composer, cx| composer.reply_to(message, window, cx));
+            }
+            Act::Edit => self.edit(&message, window, cx),
+            Act::Pin => self.pin(&message, cx),
+            Act::Copy => {
+                if let Some(said) = message.body.text() {
+                    let (dates, language) = (cx.dates(), cx.language());
+                    let said = copied(said, &*self.around, &dates, language, now());
+                    cx.write_to_clipboard(ClipboardItem::new_string(said));
+                }
+            }
+            Act::Versions => {
+                show_versions(self.messages.clone(), message, self.around.clone(), window, cx);
+            }
+            Act::Delete { asks } => self.delete(&message, asks, window, cx),
+        }
+    }
+
+    fn open_menu(
+        &self,
+        message: &Arc<Message>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let can_write = !self.messages.read(cx).is_kept();
+        let allowed = Allowed::of(message, can_write, &*self.around);
+        let (this, of) = (cx.weak_entity(), message.clone());
+        let entries = allowed.menu(message.pin.is_some(), cx, move |act, cx| {
+            let _ = this.update(cx, |this, cx| this.does(of.clone(), act, cx));
+        });
+        if entries.is_empty() {
+            return;
+        }
+        let label = cx.t("chat.messageMenu.label");
+        let menu = cx.new(|cx| Menu::new(label, menu::at(at), entries, window, cx));
+        // Until it's gone, one's marked as the one it's of.
+        let list = self.messages.read(cx).list().clone();
+        list.update(cx, |list, cx| list.set_menu(Some(message.id.clone()), cx));
+        let (list, id) = (list.downgrade(), message.id.clone());
+        cx.observe_release(&menu, move |_, _, cx| {
+            let _ = list.update(cx, |list, cx| list.menu_closed(&id, cx));
+        })
+        .detach();
+        menu::show(menu, window, cx);
+    }
+
+    fn edit(&mut self, message: &Arc<Message>, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(id), Some(said)) = (message.id.stored(), message.body.text()) else { return };
+        self.composer.update(cx, |composer, cx| composer.stop_replying(cx));
+        if self.editing.as_ref().is_none_or(|editing| editing.message != id) {
+            let (around, longest) = (self.around.clone(), self.longest);
+            let edit = cx.new(|cx| Edit::new(said, around, longest, window, cx));
+            cx.subscribe(&edit, move |this, _, edited, cx| match edited {
+                Edited::Save(text) => this.save(id, text.clone(), cx),
+                Edited::Cancel => this.stop_editing(id, cx),
+            })
+            .detach();
+            self.show_editing(Some((id, edit.clone().into())), cx);
+            self.editing = Some(Editing { message: id, edit, is_saving: false });
+        }
+        if let Some(Editing { edit, .. }) = &self.editing {
+            window.focus(&edit.focus_handle(cx), cx);
+        }
+    }
+
+    fn show_editing(&self, editing: Option<(i64, AnyView)>, cx: &mut Context<Self>) {
+        let list = self.messages.read(cx).list().clone();
+        list.update(cx, |list, cx| list.set_editing(editing, cx));
+    }
+
+    fn save(&mut self, message: i64, text: String, cx: &mut Context<Self>) {
+        let of = self.messages.read(cx).timeline().find(message).cloned();
+        let (Some(editing), Some(of)) = (&mut self.editing, of) else { return };
+        if editing.message != message || std::mem::replace(&mut editing.is_saving, true) {
+            return;
+        }
+        let saved = self.messages.update(cx, |messages, cx| messages.edit(of, text, cx));
+        cx.spawn(async move |this, cx| {
+            let saved = saved.await;
+            // Fails when the chat's been left.
+            let _ = this.update(cx, |this, cx| match saved {
+                Ok(()) => this.stop_editing(message, cx),
+                Err(trouble) => {
+                    if let Some(editing) = &mut this.editing {
+                        editing.is_saving = false;
+                    }
+                    this.went_wrong(&trouble, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn stop_editing(&mut self, message: i64, cx: &mut Context<Self>) {
+        // Another one may be edited by now.
+        let Some(Editing { edit, .. }) = self.editing.take_if(|it| it.message == message) else {
+            return;
+        };
+        self.show_editing(None, cx);
+        // Whoever wrote there goes on in the composer.
+        let composer = self.composer.clone();
+        let id = cx.entity_id();
+        cx.defer(move |cx| {
+            cx.with_window(id, |window, cx| {
+                if edit.focus_handle(cx).contains_focused(window, cx) {
+                    window.focus(&composer.focus_handle(cx), cx);
+                }
+            });
+        });
+    }
+
+    fn went_wrong(&self, trouble: &Trouble, cx: &mut Context<Self>) {
+        let why = Problem::chat(trouble, cx.language()).text;
+        self.composer.update(cx, |composer, cx| composer.say(Some(why.into()), cx));
+    }
+
+    fn pin(&self, message: &Message, cx: &mut Context<Self>) {
+        let Some(id) = message.id.stored() else { return };
+        let is_pinned = message.pin.is_some();
+        let pinned = self.messages.update(cx, |chat, cx| chat.set_pinned(id, !is_pinned, cx));
+        cx.spawn(async move |_, cx| {
+            let Err(trouble) = pinned.await else { return };
+            cx.update(|cx| {
+                let failed =
+                    if is_pinned { "chat.pane.unpinFailed" } else { "chat.pane.pinFailed" };
+                let title = cx.t(failed);
+                toast::error(title, Problem::chat(&trouble, cx.language()), cx);
+            });
+        })
+        .detach();
+    }
+
+    fn delete(
+        &self,
+        message: &Arc<Message>,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Id::Unsent(_) = message.id {
+            // Nothing's lost that the server has.
+            return self.messages.update(cx, |chat, cx| chat.unsent_pressed(message, false, cx));
+        }
+        let Some(id) = message.id.stored() else { return };
+        if !asks {
+            let gone = self.messages.update(cx, |chat, cx| chat.delete(id, cx));
+            return cx
+                .spawn(async move |this, cx| {
+                    if let Err(trouble) = gone.await {
+                        // Fails when the chat's been left.
+                        let _ = this.update(cx, |this, cx| this.went_wrong(&trouble, cx));
+                    }
+                })
+                .detach();
+        }
+        let doomed = Doomed { message: message.clone(), around: self.around.clone() };
+        let question = Question::new(
+            cx.t("chat.deleteMessage.title"),
+            cx.t("chat.deleteMessage.confirm"),
+            cx.t("common.delete"),
+        );
+        let question = question.more(cx.new(|_| doomed).into()).ready();
+        let messages = self.messages.clone();
+        let does = move |_: &mut Window, cx: &mut App| {
+            let gone = messages.update(cx, |chat, cx| chat.delete(id, cx));
+            cx.spawn(async move |cx| {
+                let gone = gone.await;
+                gone.map_err(|why| cx.update(|cx| Problem::chat(&why, cx.language()).text.into()))
+            })
+        };
+        ask(question, does, window, cx);
     }
 
     fn changed(&mut self, messages: Entity<OpenChat>, cx: &mut Context<Self>) {
@@ -107,8 +324,7 @@ impl Render for ChatPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = cx.colours();
         // Not drawn again whenever something's typed or somebody else is typing.
-        let messages =
-            AnyView::from(self.messages.clone()).cached(StyleRefinement::default().size_full());
+        let messages = cached(self.messages.clone());
         let under = if self.messages.read(cx).is_kept() {
             div()
                 .id("only-kept")
@@ -141,5 +357,40 @@ impl Render for ChatPane {
             .on_key_down(cx.listener(Self::key))
             .child(div().relative().flex_1().min_h_0().child(messages).child(self.typing.clone()))
             .child(under)
+    }
+}
+
+/// The message that's to be deleted, as far as there's room for it.
+struct Doomed {
+    message: Arc<Message>,
+    around: Rc<dyn Around>,
+}
+
+impl Render for Doomed {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (colours, by) = (cx.colours(), self.message.by.to_string());
+        let name = self.around.person(&by).unwrap_or_else(|| (*self.message.by_name).to_owned());
+        let shade = self.around.shade(&by).unwrap_or(colours.fg);
+        let said = self.message.body.text().map_or("", |text| text);
+        let said = shortened(said, &*self.around, &cx.dates(), cx.language(), now());
+        let message = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .mb(px(12.))
+            .px(px(10.))
+            .py(px(8.))
+            .border_1()
+            .border_color(colour(colours.border_dark))
+            .rounded(px(6.))
+            .bg(colour(colours.bg_subtle))
+            .shadow(vec![falls(colours.shadow, 1., 3.)])
+            .child(div().font_weight(FontWeight::BOLD).text_color(colour(shade)).child(text(name)))
+            .child(div().line_clamp(4).child(text(said)));
+        let tip = div()
+            .mb(px(16.))
+            .text_color(colour(colours.fg_muted))
+            .child(text(cx.t("chat.deleteMessage.shiftTip")));
+        div().child(message).child(tip)
     }
 }

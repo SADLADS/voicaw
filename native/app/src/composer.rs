@@ -166,7 +166,7 @@ impl Composer {
         let sign = div().flex_none().w(px(15.75)).flex().justify_center().child(sign);
         let said = div().min_w_0().child(text(said));
         let said = div().min_w_0().flex().items_center().gap(px(6.)).child(sign).child(said);
-        Some(bar(shade, cx).id("trouble").role(Role::Alert).child(said).child(close))
+        Some(bar(shade, cx).id("trouble").role(Role::Alert).child(said).child(close).named("said"))
     }
 }
 

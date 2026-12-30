@@ -53,14 +53,14 @@ try {
   await shows('and all of it going up', ([kept, more, all]) => kept && !more && all.length >= 130);
   await app.wheel(middle, 5);
   await wait(500);
-  await app.move([615, 590]);
+  await app.move([615, 622]);
   await app.picture(join(out, 'chat-before.png'));
   await does('write', ann, 'number 132');
   between.isGone = false;
   await shows('within reach again, it is as the server has it', ([kept, , all]) => !kept && all.at(-1) === 'number 132' && all[0] !== 'the first one, edited');
   await wait(300);
   await app.picture(join(out, 'chat-after.png'));
-  const differs = execFileSync('sh', ['-c', 'compare -metric AE -extract 600x500+0+0 "$1" "$2" null: 2>&1 || true', 'sh', join(out, 'chat-before.png'), join(out, 'chat-after.png')]).toString();
+  const differs = execFileSync('sh', ['-c', 'compare -metric AE -extract 600x500+0+32 "$1" "$2" null: 2>&1 || true', 'sh', join(out, 'chat-before.png'), join(out, 'chat-after.png')]).toString();
   check(Number.parseFloat(differs) === 0, 'and what is being read has not moved');
   await app.close();
 
@@ -103,10 +103,13 @@ try {
   await until('the end', async () => {
     const before = still;
     still = app.has('answered') ? (await app.place('answered'))[1] : 0;
-    return still > 0 && still === before && still < 460;
+    return still > 0 && still === before && still < 492;
   });
   console.log('  ok   on the way to the end, it goes on to what came meanwhile');
+  // Twice in the same place may be between two steps of its way.
+  await wait(400);
   await app.click([300, (await app.place('answered'))[1] + 10]);
+  await app.picture(join(out, 'chat-gone.png'));
   await until('being told it is not there', () => app.log().includes('not found\n'));
   console.log('  ok   one that is gone is said not to be there');
 } finally {

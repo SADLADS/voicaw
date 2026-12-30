@@ -61,7 +61,8 @@ export function today(texts) {
 }
 
 // All of today's list (MessageList), of app/examples/messages.json: with pictures, then compact.
-export function todaysList(messages, newFrom = null, privacy = {}) {
+// `more`: what else it's given.
+export function todaysList(messages, newFrom = null, privacy = {}, more = {}) {
   return withToday(async ({ load, h, html }) => {
     localStorage.setItem('privacy', JSON.stringify(privacy));
     const { default: MessageList } = await load('/src/components/MessageList.jsx');
@@ -96,7 +97,7 @@ export function todaysList(messages, newFrom = null, privacy = {}) {
       setMessageDisplay(display);
       return html(h(ConfigContext.Provider, { value: { s3Endpoint: 'https://s3' } }, h(ReaderContext.Provider, { value: {} }, h(ImageViewerContext.Provider, { value: {} }, h(MessageList, {
         messages: list, newFrom, user: { id: 1 }, hasMore: false, loadMoreMessages: nothing, s3Endpoint: 'https://s3', setHoveredMsgId: nothing, onShowEdits: nothing, onToggleReaction: nothing, onRetrySend: nothing, onVote: nothing, onEndPoll: nothing, canAddReactions: false, onJumpToMessage: nothing, onShowPins: nothing,
-        reactionNames: { 1: 'Me', 2: 'bob', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false,
+        reactionNames: { 1: 'Me', 2: 'bob', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false, ...more,
       })))));
     });
   });

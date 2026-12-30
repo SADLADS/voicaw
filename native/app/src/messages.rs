@@ -1,6 +1,7 @@
 //! The messages of a chat on screen (`MessageList.jsx`).
 
 mod day;
+mod edit;
 mod list;
 mod new_line;
 mod notice;
@@ -9,7 +10,12 @@ mod poll;
 mod reactions;
 mod row;
 mod snippet;
+mod tools;
+mod versions;
 
+pub use edit::{Edit, Edited};
 pub use list::{Event, MessageList};
 pub use open::{OpenChat, Told};
 pub use row::MessageRow;
+pub use tools::Allowed;
+pub use versions::show_versions;

@@ -27,7 +27,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-pub use brief::{Forward, brief};
+pub use brief::{Forward, brief, copied, is_voice, shortened, without_files};
 pub use call::{CallLog, Called};
 pub use changes::{Members, changes, with_changes};
 pub use contacts::{Contacts, Trust};

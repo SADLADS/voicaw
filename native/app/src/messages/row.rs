@@ -6,8 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, ClickEvent, Context, Div, Entity, EventEmitter, Pixels, Render,
-    Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
+    Animation, AnimationExt, AnyView, App, ClickEvent, Context, DispatchPhase, Div, Entity,
+    EventEmitter, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render,
+    Role, SharedString, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
 use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Poll, Row, previews};
 use voicaw_client::dates::Moment;
@@ -18,21 +19,43 @@ use super::notice::{lines, notice};
 use super::poll::{Closed, PollCard};
 use super::reactions::reactions;
 use super::snippet::{answered, snippet};
+use super::tools::{Allowed, has_versions};
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{Button, Kind, Size};
 use crate::known::Known;
 use crate::look::Looks;
-use crate::message_text::{Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
+use crate::message_text::{Act, Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
 use crate::selecting::Selection;
-use crate::ui::{colour, icon, text, tip, under_pointer};
+use crate::ui::{colour, icon, text, tip};
 
 const PICTURE: Pixels = px(44.);
 /// What the text is moved over for the picture, or for the time.
 const GUTTER: f32 = 56.;
 const COMPACT_GUTTER: f32 = 72.;
 const SMALL: Pixels = px(11.);
+/// How high its buttons are, over it.
+const TOOLS: Pixels = px(36.);
 const LIT: Duration = Duration::from_secs(2);
+
+/// What goes on around the messages.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Beside {
+    /// The one that's being answered.
+    pub answered: Option<i64>,
+    /// The one whose menu is open.
+    pub menu: Option<Id>,
+    /// Something can be done with them.
+    pub can_write: bool,
+}
+
+/// Where the pointer is, and since then where its buttons are.
+#[derive(Default)]
+struct Pointed {
+    is_here: bool,
+    is_on_tools: bool,
+    are_inside: bool,
+}
 
 pub struct MessageRow {
     row: Row,
@@ -44,6 +67,10 @@ pub struct MessageRow {
     is_for_me: bool,
     /// It's being answered.
     is_answered: bool,
+    has_menu: bool,
+    can_write: bool,
+    is_edited_now: bool,
+    pointed: Pointed,
     /// Somebody's just been brought to it: which time that was, and since when.
     lit: Option<(usize, Task<()>)>,
     /// As which of what's selected.
@@ -58,7 +85,20 @@ impl MessageRow {
         let text = said(&row.message, poll.as_ref(), &known, cx);
         show_previews(&text, &row.message, &*known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
-        Self { row, known, text, poll, is_for_me, is_answered: false, lit: None, selecting: None }
+        Self {
+            row,
+            known,
+            text,
+            poll,
+            is_for_me,
+            is_answered: false,
+            has_menu: false,
+            can_write: false,
+            is_edited_now: false,
+            pointed: Pointed::default(),
+            lit: None,
+            selecting: None,
+        }
     }
 
     pub fn message(&self) -> &Arc<Message> {
@@ -110,18 +150,97 @@ impl MessageRow {
         cx.notify();
     }
 
-    /// `message`: the one that's being answered.
-    pub fn set_answered(&mut self, message: Option<i64>, cx: &mut Context<Self>) {
-        let is_it = message.is_some() && self.row.message.id.stored() == message;
-        if self.is_answered != is_it {
-            self.is_answered = is_it;
+    pub fn set_beside(&mut self, beside: &Beside, cx: &mut Context<Self>) {
+        let id = &self.row.message.id;
+        let is_answered = beside.answered.is_some() && id.stored() == beside.answered;
+        let has_menu = beside.menu.as_ref() == Some(id);
+        let before = (self.is_answered, self.has_menu, self.can_write);
+        (self.is_answered, self.has_menu, self.can_write) =
+            (is_answered, has_menu, beside.can_write);
+        if before != (is_answered, has_menu, beside.can_write) {
             cx.notify();
         }
     }
 
+    /// `editing`: the one that's being edited, and in what.
+    pub fn set_editing(&mut self, editing: Option<&(i64, AnyView)>, cx: &mut Context<Self>) {
+        let view = editing.filter(|(id, _)| self.row.message.id.stored() == Some(*id));
+        if self.is_edited_now || view.is_some() {
+            self.is_edited_now = view.is_some();
+            let view = view.map(|(_, view)| view.clone());
+            self.text.update(cx, |text, cx| text.set_instead(view, cx));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn allowed(&self) -> Allowed {
+        Allowed::of(&self.row.message, self.can_write, &*self.known)
+    }
+
+    pub(super) fn has_tools(&self) -> bool {
+        self.can_write && (self.pointed.is_here || self.pointed.is_on_tools || self.has_menu)
+    }
+
+    pub(super) fn are_tools_inside(&self) -> bool {
+        self.pointed.are_inside
+    }
+
+    pub(super) fn over_tools(&mut self, is_over: bool, cx: &mut Context<Self>) {
+        self.pointed.is_on_tools = is_over;
+        cx.notify();
+    }
+
+    /// `room`: how much of the list is seen above it.
+    fn pointed_at(&mut self, is_here: bool, room: Pixels, cx: &mut Context<Self>) {
+        if self.pointed.is_here != is_here {
+            // They stay where they came.
+            if is_here && !self.has_tools() {
+                self.pointed.are_inside = room < TOOLS;
+            }
+            self.pointed.is_here = is_here;
+            cx.notify();
+        }
+    }
+
+    /// Knows when the pointer's on it, whether that was moved there or it was scrolled there.
+    fn watched(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let row = cx.entity();
+        canvas(
+            |bounds, window, _| {
+                let room = bounds.top() - window.content_mask().bounds.top();
+                (window.insert_hitbox(bounds, HitboxBehavior::Normal), room)
+            },
+            move |_, (area, room), window, cx| {
+                let tell = move |row: &Entity<Self>, is_here, cx: &mut App| {
+                    row.update(cx, |row, cx| row.pointed_at(is_here, room, cx));
+                };
+                let is_here = area.is_hovered(window);
+                if row.read(cx).pointed.is_here != is_here {
+                    let row = row.clone();
+                    // Nothing asks to be drawn again while it's being drawn.
+                    window.defer(cx, move |_, cx| tell(&row, is_here, cx));
+                }
+                window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        tell(&row, area.is_hovered(window), cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    /// A right click anywhere on it.
+    fn wants_menu(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(Pressed(Target::Do(Act::Menu(event.position))));
+    }
+
     /// Something hidden in it was opened.
     pub fn is_opened(&self, cx: &App) -> bool {
-        self.text.read(cx).is_opened() || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used())
+        self.is_edited_now
+            || self.text.read(cx).is_opened()
+            || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used())
     }
 
     /// Where its text ends.
@@ -153,6 +272,7 @@ impl MessageRow {
         self.poll = polled(&self.row.message, before, &self.known, cx);
         if is_other {
             self.text = said(&self.row.message, self.poll.as_ref(), &self.known, cx);
+            self.is_edited_now = false;
             if let Some((selection, item)) = self.selecting.take() {
                 self.selectable(&selection, item, cx);
             }
@@ -173,7 +293,7 @@ impl MessageRow {
         };
         let marks = Marks {
             is_edited: message.is_edited,
-            has_versions: message.is_edited && message.id.stored().is_some(),
+            has_versions: has_versions(message),
             is_pinned: message.pin.is_some(),
             is_unsigned: message.is_unsigned,
             doubt: doubt.filter(|_| !goes_on),
@@ -187,6 +307,8 @@ impl MessageRow {
             shade: self.known.shade(&person),
         });
         let at = (!goes_on).then_some(message.at * 1000);
+        // Those after its text are gone with that.
+        let marks = if self.is_edited_now && *goes_on { Marks::default() } else { marks };
         Around { name, at, marks, is_compact }
     }
 }
@@ -323,23 +445,25 @@ impl Render for MessageRow {
         };
         let is_sending = matches!(message.id, Id::Sending(_));
         let unsent = matches!(message.id, Id::Unsent(_)).then(|| self.unsent(cx));
+        let is_pointed = self.is_pointed();
+        let tools = self.tools(cx);
         let message = div()
             .group("message")
             .relative()
-            .child(under_pointer())
+            .child(self.watched(cx))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::wants_menu))
             .when(is_sending, |it| it.opacity(0.5))
             .map(|it| {
                 let (tint, edge) = match (self.is_answered, self.is_for_me) {
                     (true, _) => (colours.accent_soft, colours.accent),
                     (_, true) => (colours.action_soft, colours.action),
-                    _ => return it.hover(|it| it.bg(colour(colours.bg_hover))),
+                    // Also while it's on its buttons.
+                    _ => return it.when(is_pointed, |it| it.bg(colour(colours.bg_hover))),
                 };
                 // Laid over itself under the pointer.
                 let tint = || div().absolute().inset_0().bg(colour(tint));
                 let bar = div().absolute().left_0().top_0().bottom_0().w(px(2.));
-                it.child(tint())
-                    .child(tint().invisible().group_hover("message", |it| it.visible()))
-                    .child(bar.bg(colour(edge)))
+                it.child(tint()).when(is_pointed, |it| it.child(tint())).child(bar.bg(colour(edge)))
             })
             .when_some(self.lit.as_ref(), |it, (times, _)| {
                 let light = colour(colours.action).opacity(0.25);
@@ -372,7 +496,8 @@ impl Render for MessageRow {
                     .child(self.text.clone())
                     .children(unsent)
                     .children(reactions.map(|it| it.pb(px(4.)))),
-            );
+            )
+            .children(tools);
         self.over(cx).child(message)
     }
 }
@@ -388,6 +513,10 @@ impl MessageRow {
             Some(day) => div().child(day_line(day, cx).mt(LINE_ABOVE + shared)),
             None => div(),
         }
+    }
+
+    fn is_pointed(&self) -> bool {
+        self.pointed.is_here || self.pointed.is_on_tools || self.has_menu
     }
 
     /// Under one that couldn't be sent.
@@ -447,6 +576,26 @@ impl MessageRow {
         let has_line = self.row.starts_day || self.row.starts_new;
         let below = if has_line { LINE_BELOW } else { self.room_above() };
         let notice = notice(message, below, &self.known, self.text.clone(), reactions, cx);
-        over.child(notice)
+        if !matches!(message.body, Body::PollEnded { .. }) {
+            return over.child(notice);
+        }
+        // It can be answered.
+        let colours = cx.colours();
+        let behind = |shade| div().absolute().inset_0().bg(colour(shade));
+        over.child(
+            div()
+                .relative()
+                .child(self.watched(cx))
+                .when(self.is_answered, |it| {
+                    let bar = div().absolute().left_0().top_0().bottom_0().w(px(2.));
+                    it.child(behind(colours.accent_soft)).child(bar.bg(colour(colours.accent)))
+                })
+                .when(self.is_pointed() && !self.is_answered, |it| {
+                    it.child(behind(colours.bg_hover))
+                })
+                .on_mouse_down(MouseButton::Right, cx.listener(Self::wants_menu))
+                .child(notice)
+                .children(self.tools(cx)),
+        )
     }
 }

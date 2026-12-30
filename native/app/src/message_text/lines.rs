@@ -71,7 +71,7 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
                 add(inside, false, lines);
             }
             Made::Preview(Ready::Card { words, .. }) => add(words, false, lines),
-            Made::Preview(Ready::Alone(..)) => {}
+            Made::Preview(Ready::Alone(..)) | Made::Instead(_) => {}
             Made::List { items, .. } => items.iter().for_each(|item| add(item, true, lines)),
             Made::Code(_, code, _) => lines.extend(code.iter().map(|line| Line {
                 paragraph: line.clone(),

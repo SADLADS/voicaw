@@ -7,12 +7,13 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, Bounds, Context, Entity, ImageSource, KeyDownEvent, Render, SharedString, Window,
-    WindowOptions, div, prelude::*, px,
+    App, Bounds, Context, Entity, FocusHandle, Focusable, ImageSource, KeyDownEvent, Render,
+    SharedString, Window, WindowOptions, div, prelude::*, px,
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
     chat_pane::ChatPane,
+    frame::{Frame, Page},
     known::Known,
     look::{self, Looks},
     message_box::Around,
@@ -29,7 +30,7 @@ use voicaw_client::{
     theme::{Colour, Theme},
 };
 
-struct Someone;
+struct Someone(i64);
 
 impl Names for Someone {
     fn person(&self, _: &str) -> Option<String> {
@@ -44,6 +45,9 @@ impl Names for Someone {
 }
 
 impl Known for Someone {
+    fn is_me(&self, id: &str) -> bool {
+        id == self.0.to_string()
+    }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
     }
@@ -59,6 +63,12 @@ impl Around for Someone {
 }
 
 struct Shown(Entity<ChatPane>);
+
+impl Focusable for Shown {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.0.read(cx).composer().focus_handle(cx)
+    }
+}
 
 impl Render for Shown {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -121,7 +131,7 @@ async fn open(given: &[String]) -> (Server, Chat) {
 fn pane(chat: Chat, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
     let empty = |cx: &App| cx.t("chat.pane.empty");
     cx.new(|cx| {
-        let around = Rc::new(Someone);
+        let around = Rc::new(Someone(chat.me()));
         let pane = ChatPane::new(chat, around, "ben".into(), empty, 5000, window, cx);
         cx.subscribe(pane.messages(), told).detach();
         cx.observe(pane.messages(), say).detach();
@@ -159,11 +169,12 @@ fn main() {
         cx.spawn(async move |cx| {
             let (server, chat) = open(&given).await;
             let (live, mut news) = Live::start(&server, Presence::default());
+            let (tell, told) = futures::channel::oneshot::channel();
             let window = cx.update(|cx| {
                 let options = WindowOptions {
                     window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::centered(
                         None,
-                        gpui::size(px(620.), px(600.)),
+                        gpui::size(px(620.), px(632.)),
                         cx,
                     ))),
                     titlebar: Some(gpui::TitlebarOptions {
@@ -174,14 +185,18 @@ fn main() {
                 };
                 cx.open_window(options, |window, cx| {
                     let pane = pane(chat, window, cx);
-                    cx.new(|_| Shown(pane))
+                    let shown = cx.new(|_| Shown(pane));
+                    let _ = tell.send(shown.clone());
+                    cx.new(|cx| Frame::new(Page::new(shown), window, cx))
                 })
             });
-            let window = window.await.expect("a window");
+            window.await.expect("a window");
+            let shown = told.await.expect("what it shows");
             while let Some(news) = news.recv().await {
                 let news: Rc<News> = Rc::new(news);
-                let _ = window
-                    .update(cx, |shown, _, cx| shown.0.update(cx, |pane, cx| pane.told(&news, cx)));
+                shown.update(cx, |shown, cx| {
+                    shown.0.update(cx, |pane, cx| pane.told(&news, cx));
+                });
             }
             drop(live);
         })
