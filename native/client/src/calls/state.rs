@@ -143,6 +143,16 @@ impl State {
         }
     }
 
+    /// What the server says of a group's call with the group itself: it may have begun before anything was heard here.
+    pub fn note(&mut self, group: &str, there: Option<Offer>) {
+        match there {
+            // The one that's known was told of since.
+            Some(there) if self.going.get(group).is_some_and(|known| known.id == there.id) => {}
+            Some(there) if there.group_id.as_deref() == Some(group) => self.set_going(&there),
+            _ => drop(self.going.remove(group)),
+        }
+    }
+
     /// `is_answered`: this device answered it before.
     pub fn rings(&mut self, offer: Offer, is_answered: bool, now: i64) {
         self.set_going(&offer);
@@ -428,6 +438,27 @@ mod tests {
         state.call.as_mut().unwrap().stage = Stage::Connecting;
         state.compare(None, NOW);
         assert_eq!(stage(&state), Some(Stage::Connecting));
+    }
+
+    #[test]
+    fn a_groups_call_is_told_of_with_the_group() {
+        let (mut state, _orders) = new(BEN);
+        let inside = |state: &State| state.going.get("g").map(|it| it.participants.clone());
+        state.note("g", Some(in_group("a", json!([ANN]), json!([]))));
+        assert_eq!(inside(&state), Some(vec![ANN]));
+        // Heard since the server gave the group.
+        state.changed(&in_group("a", json!([ANN, 3]), json!([])), NOW);
+        state.note("g", Some(in_group("a", json!([ANN]), json!([]))));
+        assert_eq!(inside(&state), Some(vec![ANN, 3]));
+        state.over("a", "ended");
+        state.note("g", Some(in_group("a", json!([ANN]), json!([]))));
+        assert_eq!(inside(&state), None);
+        state.note("g", Some(in_group("b", json!([ANN]), json!([]))));
+        state.note("g", None);
+        assert_eq!(inside(&state), None);
+        // Another group's isn't this one's.
+        state.note("h", Some(in_group("c", json!([ANN]), json!([]))));
+        assert!(state.going.is_empty());
     }
 
     #[test]

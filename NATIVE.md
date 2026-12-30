@@ -361,8 +361,8 @@ only processes you started, by PID.
             (`calling/mix.rs` plays everybody together), what goes wrong said (`Trouble`), and the sounds: ringing, joining, muting, the key held to talk.
             In `app/src/calling`: `panel.rs`, `bar.rs`, `ringing.rs` (a group's call too), `volume.rs`, `controls.rs`. `app/src/sounds.rs` plays the app's
             sounds: `play` once, `ring` until told otherwise. The message sound comes with E6, choosing sounds with E5.
-      - [ ] A group's call. One that went on before the app started is only told of with the group itself (`noteGroupCall`): `Calls` doesn't
-            know of it yet.
+      - [x] A group's call: in the same `calling/panel.rs`, from outside (who's in it, and the way in) and inside. One that went on before the
+            app started is told of whenever the group is fetched (`Chats::tell_calls`, `State::note`).
       - [ ] Others' screens and cameras: on the stage, zoomed, in the corner (with videos: first come, first served), in a window.
       - [ ] One's own screen and camera, with a program's sound, and games on Windows.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
@@ -1230,3 +1230,11 @@ only processes you started, by PID.
   connection. Not tried: a real microphone and speakers, and a group's call on the card for somebody calling. On GitHub the web player's test failed once for Windows
   (its processes weren't gone after 15 s), in a commit that didn't touch it: the test tells processes apart by name too now, as Windows gives
   an id to another program soon after, and says which are left.
+- 2026-12-30: E2, fifth piece: a group's call: the button over the group and in the list's menu, the panel, the way in for whoever isn't in
+  it, how loud each one is, and the card when it rings. `compare/groupCalls.mjs` has the real program and two people in today's app in Chrome
+  start, join, answer, decline and leave such calls, one of which began before the program did; one of the two silenced here while the other
+  is heard; and the call left when somebody leaves the group. Beside today's in the six themes it's the same but for letters' edges, who's just
+  talking and where Halloween's glow just is. Not tried: names too long for their place, more people than fit in a row, and keys that
+  changed (the button is off then). With two of these scripts at once and much else going on, Chrome was too slow for some
+  (`direct`, `menu`), and once a press on "Change picture" in `groups` did nothing, as the dialog before it was just closing;
+  each passed when run again.

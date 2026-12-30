@@ -14,7 +14,9 @@ pub mod ways;
 
 use std::sync::{Arc, LazyLock};
 
-use gpui::{App, AppContext, Context, Entity, SharedString, Task};
+use gpui::{
+    App, AppContext, ClickEvent, Context, Div, Entity, SharedString, Stateful, Task, Window,
+};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::watch;
@@ -30,10 +32,14 @@ use voicaw_desktop::keyboard::{self, Keyboard};
 use voicaw_desktop::keys::Hold;
 
 use self::room::{Now, Stage, Wishes};
+use crate::assets::icon;
+use crate::header_button::{Is, header_button};
 use crate::home::Home;
 use crate::look::Looks;
+use crate::session::Sessions;
 use crate::shell;
 use crate::sounds;
+use crate::ui::colour;
 use crate::video::Heard;
 
 /// To be observed.
@@ -287,6 +293,26 @@ fn name_of(who: &Somebody, home: &Home) -> SharedString {
     let directory = home.directory();
     let name = directory.name(who.id);
     if name.is_empty() { who.name.clone().into() } else { name.to_owned().into() }
+}
+
+/// Over a chat: calls whoever's in it. `label`: for who can't see it. `says`: what it does. `can`: whether it does just now.
+pub fn call_button(
+    (label, says): (SharedString, SharedString),
+    can: bool,
+    press: impl Fn(&Calls) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Stateful<Div>> {
+    if !Sessions::of(cx).read(cx).config().has_calls {
+        return None;
+    }
+    let calls = Home::of(cx)?.read(cx).calling()?.read(cx).calls().clone();
+    let is_busy = calls.now().is_some();
+    let says = if is_busy { cx.t("chat.dm.alreadyInCall") } else { says };
+    let is = if is_busy || !can { Is::Disabled } else { Is::Off };
+    let under = colour(cx.colours().online);
+    let press = move |_: &ClickEvent, _: &mut Window, _: &mut App| press(&calls);
+    Some(header_button(("call", icon::PHONE), (label, says), is, under, press, window, cx))
 }
 
 /// Where a call's shown.

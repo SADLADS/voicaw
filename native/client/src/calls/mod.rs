@@ -143,10 +143,15 @@ impl Calls {
         let (orders, given) = unbounded_channel();
         let state = Mutex::new(State::new(session.account.id, orders));
         let changed = watch::channel(()).0;
-        Ok((
-            Self(Arc::new(Inner { server, chats: chats.clone(), answered, state, changed })),
-            given,
-        ))
+        let this = Self(Arc::new(Inner { server, chats: chats.clone(), answered, state, changed }));
+        // It has the chats, so they don't have it.
+        let told = Arc::downgrade(&this.0);
+        chats.tell_calls(move |group, call| {
+            if let Some(this) = told.upgrade() {
+                Self(this).change(|state| state.note(group, Offer::deserialize(call).ok()));
+            }
+        });
+        Ok((this, given))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

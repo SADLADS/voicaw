@@ -24,7 +24,7 @@ mod timeline;
 mod unsent;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use data_encoding::BASE64URL_NOPAD;
 use serde::Deserialize;
@@ -186,6 +186,9 @@ struct Me {
 #[derive(Clone)]
 pub struct Chats(Arc<Inner>);
 
+/// The group, and what the server says of its call.
+type TellsCall = Box<dyn Fn(&str, Value) + Send + Sync>;
+
 struct Inner {
     server: Server,
     me: Me,
@@ -202,6 +205,8 @@ struct Inner {
     /// The files attached to that.
     files: Mutex<HashMap<String, Vec<Attached>>>,
     going: files::Going,
+    /// Told which call goes on in a group, or that there's none, whenever a group's fetched.
+    calls: OnceLock<TellsCall>,
     /// What waits in each chat to be sent on there (`services/forwardStore.js`), and whoever shows it.
     onward: Mutex<HashMap<String, Onward>>,
     onward_changed: watch::Sender<()>,
@@ -238,9 +243,15 @@ impl Chats {
             typed: Mutex::default(),
             files: Mutex::default(),
             going: files::Going::default(),
+            calls: OnceLock::new(),
             onward: Mutex::default(),
             onward_changed: watch::channel(()).0,
         })))
+    }
+
+    /// Only the first who asks is told.
+    pub(crate) fn tell_calls(&self, tell: impl Fn(&str, Value) + Send + Sync + 'static) {
+        let _ = self.0.calls.set(Box::new(tell));
     }
 
     /// It waits in that chat (`Chat::id`) to be sent, in place of what did before.

@@ -64,3 +64,22 @@ export async function quietRoom(folder) {
     falls: () => children[0].kill(),
   };
 }
+
+/** The loudest that a page of today's app hears of somebody else in its call within 1.5 s: of whoever's the first. */
+export const level = (page) => page.evaluate(async () => {
+  const element = document.querySelector('[data-voice-audio] audio');
+  if (!element?.srcObject) return -1;
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 2048;
+  context.createMediaStreamSource(element.srcObject).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  let most = 0;
+  for (let i = 0; i < 40; i += 1) {
+    await new Promise((done) => { setTimeout(done, 40); });
+    analyser.getFloatTimeDomainData(samples);
+    for (const one of samples) most = Math.max(most, Math.abs(one));
+  }
+  await context.close();
+  return most;
+});

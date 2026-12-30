@@ -64,6 +64,9 @@ pub(super) struct Detail {
     users: Vec<Person>,
     epochs: Vec<EpochRow>,
     latest_epoch: Option<Latest>,
+    /// The one that goes on in it.
+    #[serde(default)]
+    call: Value,
 }
 
 #[derive(Deserialize)]
@@ -297,7 +300,7 @@ impl Inner {
 
     /// All of a group that needs checking, in one go. Not for the window's thread: every key and signature is looked at.
     pub(super) fn open(&self, id: &str, detail: Detail) -> Result<Opened> {
-        let Detail { row, log, users: people, epochs, latest_epoch } = detail;
+        let Detail { row, log, users: people, epochs, latest_epoch, call: _ } = detail;
         let entries = log.iter().map(|entry| LogEntry {
             number: entry.seq,
             record: &entry.record,
@@ -523,7 +526,10 @@ impl Chats {
     pub async fn open_group(&self, id: &str) -> Result<Arc<Opened>> {
         let mut is_again = false;
         loop {
-            let detail: Detail = self.listed(&format!("group-dms/{id}")).await?;
+            let mut detail: Detail = self.listed(&format!("group-dms/{id}")).await?;
+            if let Some(tell) = self.0.calls.get() {
+                tell(id, detail.call.take());
+            }
             let asked = id.to_owned();
             match self.heavy(move |inner| inner.open(&asked, detail)).await {
                 // Another answer, a newer one, may have come in between.

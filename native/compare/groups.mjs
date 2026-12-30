@@ -65,8 +65,8 @@ try {
   ok('some people and a group');
 
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
-  // Its call isn't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.group-members-button, .pins-button), .rail-separator, .nav-item:has(.rail-add) { display: none !important; } .pins-button { margin-left: auto !important; }';
+  // What guilds have on the rail isn't there yet.
+  const hides = '.rail-separator, .nav-item:has(.rail-add) { display: none !important; }';
   const AWAY = [600, 300];
   const drawn = async (theme) => {
     const shot = async (what) => {

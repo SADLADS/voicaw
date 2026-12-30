@@ -43,24 +43,37 @@ fn muted_until(until: Option<i64>, cx: &App) -> SharedString {
     cx.t_with("guildAdmin.mute.until", &[("time", &time)])
 }
 
-/// Calls them, over the chat with them. None if there's a call already, or it can't be.
+/// Calls them, over the chat with them, or joins a group's call. None if there's a call already, or it can't be.
 fn call_item(home: &Entity<Home>, of: &Route, cx: &mut App) -> Option<Item> {
-    let Route::Direct(id) = *of else { return None };
     let has_calls = Sessions::of(cx).read(cx).config().has_calls;
     let home = home.read(cx);
     let calls = home.calling()?.read(cx).calls().clone();
     if !has_calls || calls.now().is_some() {
         return None;
     }
-    let directory = home.directory();
-    let person = directory.person(id)?.clone();
-    if directory.profile(id).is_some_and(|it| it.deleted_at.is_some()) {
-        return None;
-    }
-    let call = Item::new(cx.t("chat.dmMenu.startCall")).icon(icon::PHONE);
-    Some(call.on_pick(move |_, cx| {
-        go(Route::Direct(id), cx);
-        calls.start(person.clone());
+    let mut label = "chat.dmMenu.startCall";
+    let start: Box<dyn Fn()> = match of {
+        Route::Direct(id) => {
+            let directory = home.directory();
+            let person = directory.person(*id)?.clone();
+            if directory.profile(*id).is_some_and(|it| it.deleted_at.is_some()) {
+                return None;
+            }
+            Box::new(move || calls.start(person.clone()))
+        }
+        Route::Group(id) => {
+            if calls.in_group(id).is_some() {
+                label = "chat.dmMenu.joinCall";
+            }
+            let id = id.clone();
+            Box::new(move || calls.start_in_group(&id))
+        }
+        _ => return None,
+    };
+    let to = of.clone();
+    Some(Item::new(cx.t(label)).icon(icon::PHONE).on_pick(move |_, cx| {
+        go(to.clone(), cx);
+        start();
     }))
 }
 

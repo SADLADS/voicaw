@@ -371,6 +371,11 @@ fn in_a_group() {
     let News::Event { body: mut lie, .. } = ann.hear("call_incoming") else { panic!() };
     ann.calls.decline();
     wait_for(unaware.hang_up().unwrap()).unwrap();
+    // One that nothing was heard of is told of with its group.
+    let (chats, unaware, _orders) = calls(&ann.folder, ann.chats.server(), &ann.session);
+    assert!(unaware.in_group(&group).is_none());
+    wait_for(chats.open_group(&group)).unwrap();
+    assert_eq!(unaware.in_group(&group).unwrap().id, theirs["call"]);
     let mut tell = |change: &dyn Fn(&mut Value)| {
         lie["call"]["id"] = encryption::uuid().into();
         change(&mut lie["call"]);

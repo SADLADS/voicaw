@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, MouseButton,
-    Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, MouseButton, Render,
+    Role, SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::chat::{Chat, Person, Trouble, Trust};
 use voicaw_client::directory::Status;
@@ -17,9 +17,9 @@ use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG};
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{Button, Kind, Size, own_focus, ring};
+use crate::calling::call_button;
 use crate::calling::panel::Panel;
 use crate::failed::Failed;
-use crate::header_button::{Is, header_button};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -140,7 +140,8 @@ impl Direct {
         {
             cx.observe(&calling, |_, _, cx| cx.notify()).detach();
             let home = self.home.clone();
-            self.call = Some(cx.new(|cx| Panel::new(home, calling, person, window, cx)));
+            self.call =
+                Some(cx.new(|cx| Panel::new(home, calling, Route::Direct(person), window, cx)));
         }
         let (config, home) = (self.sessions.read(cx).shared_config(), self.home.read(cx));
         if home.chats().is_none() {
@@ -283,12 +284,12 @@ impl Direct {
             .font_weight(FontWeight::SEMIBOLD);
         let pins = match &self.now {
             Now::Open(talk) => {
-                let tools = div().flex_none().ml_auto().flex().items_center().gap(px(6.));
+                let tools = div().flex_none().ml_auto().flex().items_center();
                 Some(
                     tools
                         .children(self.call_button(window, cx))
-                        .child(talk.pins().clone())
-                        .child(talk.finder().clone()),
+                        .child(div().ml(px(4.)).child(talk.pins().clone()))
+                        .child(div().ml(px(6.)).child(talk.finder().clone())),
                 )
             }
             _ => None,
@@ -363,22 +364,13 @@ impl Direct {
         cx: &mut Context<Self>,
     ) -> Option<Stateful<gpui::Div>> {
         let person = self.with.as_ref()?.person.clone()?;
-        let has_calls = self.sessions.read(cx).config().has_calls;
-        if !has_calls || self.closed(cx).is_some() {
+        if self.closed(cx).is_some() {
             return None;
         }
-        let calls = self.home.read(cx).calling()?.read(cx).calls().clone();
-        let is_busy = calls.now().is_some();
         let name = self.name(cx);
         let label = cx.t_with("chat.dm.call", &[("name", &name)]);
-        let says = match is_busy {
-            true => cx.t("chat.dm.alreadyInCall"),
-            false => cx.t_with("chat.dm.startCall", &[("name", &name)]),
-        };
-        let is = if is_busy { Is::Disabled } else { Is::Off };
-        let under = colour(cx.colours().online);
-        let press = move |_: &ClickEvent, _: &mut Window, _: &mut App| calls.start(person.clone());
-        Some(header_button(("call", icon::PHONE), (label, says), is, under, press, window, cx))
+        let says = cx.t_with("chat.dm.startCall", &[("name", &name)]);
+        call_button((label, says), true, move |calls| calls.start(person.clone()), window, cx)
     }
 
     /// Whether the keys were compared, which leads to what's compared. Only for those who want to see it.

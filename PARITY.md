@@ -144,7 +144,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/dm-calls/:callId/accept` | `acceptCallRequest` | `services/callService.js`:17 | partial | `voice/callClient.test.js`, server `calls.test.js` |
 | `POST` | `/dm-calls/:callId/decline` | `declineCallRequest` | `services/callService.js`:21 | partial | `android/notifyPage.test.js`, server `calls.test.js` |
 | `DELETE` | `/dm-calls/:callId` | `hangUpRequest` | `services/callService.js`:25 | partial | `voice/callClient.test.js`, server `calls.test.js` |
-| `POST` | `/group-dms/:groupId/call` | `startGroupCallRequest` | `services/callService.js`:30 | partial | server `groupDms.test.js` |
+| `POST` | `/group-dms/:groupId/call` | `startGroupCallRequest` | `services/callService.js`:30 | done | server `groupDms.test.js` |
 | `GET` | `/upload_file` | `putEncrypted` | `services/attachmentUpload.js`:43 | done | server `groupDms.test.js` |
 | `POST` | `/upload_file/multipart` | `putInParts` | `services/attachmentUpload.js`:54 | done | `services/attachmentUpload.test.js`, server `misc.test.js` |
 | `POST` | `/upload_file/multipart/:name/parts/:index` | `sendPart` | `services/attachmentUpload.js`:67 | done | server `misc.test.js` |
@@ -8644,7 +8644,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 
 Needs: `i18n/index.js`, `utils/android.js`, `utils/errors.js`, `sounds/sounds.js`, `utils/catchUp.js`, `services/pushService.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`, `services/contactKeys.js`, `services/groupCrypto.js`, `services/groupKeys.js` and 3 more
 
-Native: `client/src/calls`, `client/src/chat/calling.rs`, `app/src/calling`. `cargo test -p voicaw-client calls::`, `node native/compare/calling.mjs`. A group's comes with the next piece of E2; answering and declining from a notification with E6.
+Native: `client/src/calls`, `client/src/chat/calling.rs`, `app/src/calling`. `cargo test -p voicaw-client calls::`, `node native/compare/calling.mjs`, `compare/groupCalls.mjs`. Answering and declining from a notification come with E6.
 
 Verify: `npx vitest run src/voice/callClient.test.js`
 
@@ -8675,15 +8675,15 @@ Verify: `npx vitest run src/voice/callClient.test.js`
 | answering going wrong > doesn't hang up a call another device answered first | done | unit |
 | answering going wrong > leaves the call when its room can't be joined | done | unit |
 | answering going wrong > stays in the call when joining was only overtaken | done | unit |
-| group calls > joins with the key the caller signed, made for the members there are now | partial | unit |
-| group calls > still joins after someone was added (they never had the key) | partial | unit |
-| group calls > won't join a call whose key someone who has left the group holds | partial | unit |
-| group calls > won't join a call from someone who isn't in the group now | partial | unit |
-| group calls > leaves when someone leaves or is removed from the group during the call, not when someone joins | partial | unit |
-| group calls > doesn't bring back a call that has ended from a group fetched before that | partial | unit |
-| group calls > hangs up and says why when someone sends audio or video that isn't encrypted | partial | unit |
+| group calls > joins with the key the caller signed, made for the members there are now | done | unit |
+| group calls > still joins after someone was added (they never had the key) | done | unit |
+| group calls > won't join a call whose key someone who has left the group holds | done | unit |
+| group calls > won't join a call from someone who isn't in the group now | done | unit |
+| group calls > leaves when someone leaves or is removed from the group during the call, not when someone joins | done | unit |
+| group calls > doesn't bring back a call that has ended from a group fetched before that | done | unit |
+| group calls > hangs up and says why when someone sends audio or video that isn't encrypted | done | unit |
 | Calls this page is done with (declined, ended, failed): an answer from the server sent before that doesn't bring one back. | done | line 61 |
-| Calls the server said have ended ('call\_end'): a group's details fetched before that (as the group page does when its members change, often just as a call ends) don't bring one… | partial | line 64 |
+| Calls the server said have ended ('call\_end'): a group's details fetched before that (as the group page does when its members change, often just as a call ends) don't bring one… | done | line 64 |
 | 1:1 calls this device has answered (their ids, the newest last), kept across reloads: a call's key is bound to its id (callKeyContext), and nothing else makes an id single-use, so… | done | line 68 |
 | Storage blocked: only this page remembers ('finished'). | done | line 93 |
 | How long Answer on a notification keeps trying while the server can't be reached (the phone may be just waking up), and how often. | missing | line 97 |
@@ -8702,14 +8702,14 @@ Verify: `npx vitest run src/voice/callClient.test.js`
 | Answer on the phone's notification, for 'callId'. | missing | line 304 |
 | Into the call's room. If that fails (voiceClient says why in the voice bar), this device leaves the call rather than showing it going on with nothing connected and the others… | done | line 333 |
 | Leaves call 'id' (if it's still this device's) and says why ('reason', a translation key): something about it can't be trusted. | done | line 342 |
-| Someone left the group (or was removed) during its call: they still have the call's key, so the call isn't private any more and this device leaves it (the next call has a new key). | partial | line 350 |
-| A group's call as the server gave it with the group (GET /group-dms/:id), so the group shows it even if it started before this page loaded. | partial | line 365 |
-| Only from someone in the group now, with a key nobody who has left holds (the server could otherwise bring back an old call, or one a removed member made). | partial | line 402 |
-| Starts a call in a group (or joins the one already going). | partial | line 426 |
-| Joins a group's call from its page (not rung, or rung earlier). | partial | line 469 |
+| Someone left the group (or was removed) during its call: they still have the call's key, so the call isn't private any more and this device leaves it (the next call has a new key). | done | line 350 |
+| A group's call as the server gave it with the group (GET /group-dms/:id), so the group shows it even if it started before this page loaded. | done | line 365 |
+| Only from someone in the group now, with a key nobody who has left holds (the server could otherwise bring back an old call, or one a removed member made). | done | line 402 |
+| Starts a call in a group (or joins the one already going). | done | line 426 |
+| Joins a group's call from its page (not rung, or rung earlier). | done | line 469 |
 | Hanging up only if this device answered: the server may have refused because another of this person's devices did, and that call must go on. | done | line 503 |
 | Decline on a notification, for 'callId': the call ringing here, or (this page may not have heard of it) straight to the server. | missing | line 517 |
-| Hangs up (a 1:1 call ends; before it's answered, the caller cancels it) or leaves a group call. | partial | line 527 |
+| Hangs up (a 1:1 call ends; before it's answered, the caller cancels it) or leaves a group call. | done | line 527 |
 
 ### `hooks/useVoice.js`
 
@@ -9371,11 +9371,11 @@ Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/medias
 
 ### `components/call/IncomingCall.jsx`
 
-**partial** · 48 lines · Someone calling you, over whatever page is open (like a phone's incoming call screen).
+**done** · 48 lines · Someone calling you, over whatever page is open (like a phone's incoming call screen).
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/callClient.js`, `components/Icon.jsx`, `utils/groupDisplay.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`
 
-Native: `app/src/calling/ringing.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. A group's wasn't tried yet.
+Native: `app/src/calling/ringing.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/groupCalls.mjs`.
 
 Verify: `node e2e/android.mjs`, `node e2e/calllog.mjs`, `node e2e/calls.mjs`, `node e2e/callscreenshare.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/Layout.test.jsx`
 
@@ -9503,17 +9503,19 @@ Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/calls
 
 ### `components/group/GroupCallPanel.jsx`
 
-**missing** · 109 lines · A group's call, at the top of the group: who's in it, and Join; once you're in, ringed while talking, the mic icon when muted, their camera when it's on, Live while sharing their screen (Watch Stream to see it, CallStream), and the controls; clicking someone sets how loud they are for you; on a camera a click focuses it (shown big, CallStream) and a right click or a long press sets it.
+**partial** · 109 lines · A group's call, at the top of the group: who's in it, and Join; once you're in, ringed while talking, the mic icon when muted, their camera when it's on, Live while sharing their screen (Watch Stream to see it, CallStream), and the controls; clicking someone sets how loud they are for you; on a camera a click focuses it (shown big, CallStream) and a right click or a long press sets it.
 
 Needs: `contexts.js`, `i18n/index.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx`, `components/voice/UserVolumeMenu.jsx`, `components/voice/VoiceIcons.jsx` and 8 more
+
+Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`. Cameras and screens come with the next piece of E2; a press on somebody's picture opens their volume until there are profile cards (E5).
 
 Verify: `node e2e/camera.mjs`, `node e2e/callscreenshare.mjs`, `node e2e/camerafocus.mjs`, `node e2e/streamcorner.mjs` (and 32 more scripts that touch it); no test of its own; through `src/App.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | doubleclick | div `.call-panel-person` | 60 | missing | camera.mjs |
-| click | button “Leave call” | 97 | missing | camera.mjs |
-| click | button “Join call” | 102 | missing | groups.mjs |
+| click | button “Leave call” | 97 | done | camera.mjs |
+| click | button “Join call” | 102 | done | groups.mjs |
 
 ### `voice/tileFit.js`
 
@@ -9679,14 +9681,14 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 Needs: `hooks/useAuth.js`, `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/dateFormat.js`, `services/groupService.js`, `services/dmService.js`, `voice/callClient.js`, `utils/copyId.js`, `utils/channelMutes.js`, `components/ContextMenu.jsx`, `services/botDmService.js` and 3 more
 
-Native: `app/src/conversation_menu.rs`. `node native/compare/menu.mjs`, `compare/calling.mjs`. A group's call comes with the next piece of E2, what admins can do with E5; bots' chats weren't tried yet.
+Native: `app/src/conversation_menu.rs`. `node native/compare/menu.mjs`, `compare/calling.mjs`, `compare/groupCalls.mjs`. What admins can do comes with E5; bots' chats weren't tried yet.
 
 Verify: `npx vitest run src/components/DmMenu.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | menu item | “Mark As Read” |  | done | unit |
-| menu item | “Join Call / Start Call” |  | partial (a group's comes next) | unit |
+| menu item | “Join Call / Start Call” |  | done | unit |
 | menu item | “Unpin Conversation / Pin Conversation” |  | done | unit |
 | menu item | “Unmute Conversation” |  | done | unit |
 | menu item | “Mute Conversation” |  | done | unit |
@@ -9696,8 +9698,8 @@ Verify: `npx vitest run src/components/DmMenu.test.jsx`
 | the DM list menu > puts pinned conversations first, in the order pinned, and dims muted ones without a dot | done | unit |
 | the DM list menu > right-clicking a person: Mark As Read, Start Call, Pin, Mute | partial | unit |
 | the DM list menu > a global admin's menu has Suspend Account and Make Admin | missing | unit |
-| the DM list menu > starts a call from the menu, opening the chat | missing | unit |
-| the DM list menu > a group's menu joins its call, marks it read and unmutes it; no call while in one | partial | unit |
+| the DM list menu > starts a call from the menu, opening the chat | done | unit |
+| the DM list menu > a group's menu joins its call, marks it read and unmutes it; no call while in one | done | unit |
 
 ### `components/group/UserPicker.jsx`
 
@@ -10081,7 +10083,7 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 
 **partial** · 201 lines · A group DM (/dm/g/:groupId): header (name, call, members), the group's call, key problems (someone's security key changed), and the chat (ChatPane over useGroupConversation).
 
-Native: `app/src/group/mod.rs`, with what direct messages share in `app/src/talk/`. `node native/compare/groups.mjs`. Calls come with E2, pinned messages and searching later in D5.
+Native: `app/src/group/mod.rs`, with what direct messages share in `app/src/talk/`. `node native/compare/groups.mjs`, `compare/groupCalls.mjs`. Cameras and screens in its call come with the next piece of E2.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `services/groupKeys.js`, `voice/callClient.js`, `components/Icon.jsx`, `components/group/GroupPicture.jsx`, `utils/groupDisplay.js`, `hooks/useCall.js`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `components/ChatSearch.jsx` and 3 more
 
@@ -10089,7 +10091,7 @@ Verify: `node e2e/grouppictures.mjs`, `node e2e/groupcard.mjs`, `node e2e/groupn
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Start a group call” | 97 | missing | by hand |
+| click | button “Start a group call” | 97 | done | by hand |
 | click | button “Pinned messages” | 109 | done | by hand |
 | click | button “Hide members / Show members” | 121 | done | by hand |
 | click | button “Accept the new keys” | 152 | done | by hand |

@@ -19,6 +19,8 @@ use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG};
 
 use crate::assets::icon;
 use crate::button::{Button, Kind, Size};
+use crate::calling::call_button;
+use crate::calling::panel::Panel;
 use crate::failed::Failed;
 use crate::form_dialog::hint;
 use crate::header_button::{Is, header_button};
@@ -48,6 +50,7 @@ pub struct GroupPage {
     longest: usize,
     accepting: Option<Task<()>>,
     no_code: Entity<NoRecoveryCode>,
+    call: Option<Entity<Panel>>,
     /// While there's no chat.
     focus: FocusHandle,
 }
@@ -86,6 +89,7 @@ impl GroupPage {
             longest: 0,
             accepting: None,
             no_code: cx.new(NoRecoveryCode::new),
+            call: None,
             focus: cx.focus_handle(),
         };
         this.look(window, cx);
@@ -104,6 +108,13 @@ impl GroupPage {
     /// Something's different: who there is, how they are, or what this device has.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+        if self.call.is_none()
+            && let Some(calling) = self.home.read(cx).calling().cloned()
+        {
+            cx.observe(&calling, |_, _, cx| cx.notify()).detach();
+            let (home, of) = (self.home.clone(), Route::Group(self.id.clone()));
+            self.call = Some(cx.new(|cx| Panel::new(home, calling, of, window, cx)));
+        }
         let (config, home) = (self.sessions.read(cx).shared_config(), self.home.read(cx));
         if home.chats().is_none() {
             // Nothing can be kept on this device, so there are no chats either.
@@ -295,9 +306,23 @@ impl GroupPage {
             .font_weight(FontWeight::SEMIBOLD)
             .children(picture)
             .child(div().min_w_0().truncate().child(text(name)))
-            .children(pins.map(|pins| div().flex_none().ml_auto().child(pins)))
+            .child(div().ml_auto())
+            .children(self.call_button(window, cx))
+            .children(pins.map(|pins| div().flex_none().ml(px(4.)).child(pins)))
             .children(members.map(|it| it.ml(px(4.))))
             .children(finder.map(|it| div().flex_none().ml(px(6.)).child(it)))
+    }
+
+    /// Calls everybody in it, or joins the call there is.
+    fn call_button(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<gpui::Div>> {
+        let can = self.group.as_ref()?.problems.is_empty();
+        let words = (cx.t("groups.dm.startCall"), cx.t("groups.dm.startCallHint"));
+        let id = self.id.clone();
+        call_button(words, can, move |calls| calls.start_in_group(&id), window, cx)
     }
 
     /// Shows who's in it, or not.
@@ -350,6 +375,7 @@ impl Render for GroupPage {
             .child(self.header(window, cx))
             .child(self.no_code.clone())
             .children(self.warning(cx))
+            .children(self.call.clone())
             .child(inside)
     }
 }
