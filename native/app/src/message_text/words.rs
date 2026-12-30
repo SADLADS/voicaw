@@ -57,6 +57,7 @@ pub enum Act {
     /// Its menu's wanted, here.
     Menu(Point<Pixels>),
     Reply,
+    Forward,
     Edit,
     /// Or unpinned.
     Pin,

@@ -6,6 +6,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::brief::Onward;
 use super::kept::Following;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
 use super::reader::{Reader, Sealed};
@@ -106,6 +107,11 @@ impl Chat {
     /// As it last was. None if it isn't a group.
     pub fn as_group(&self) -> Option<Arc<Group>> {
         if let With::Group { id } = &self.with { self.chats.0.opened(id) } else { None }
+    }
+
+    /// It's one of these.
+    pub fn chats(&self) -> &Chats {
+        &self.chats
     }
 
     pub fn me(&self) -> i64 {
@@ -296,6 +302,22 @@ impl Chat {
         } else {
             typed.insert(self.id(), text.to_owned());
         }
+    }
+
+    /// What waits in it to be sent on.
+    pub fn onward(&self) -> Option<Onward> {
+        let onward = self.chats.0.onward.lock().unwrap_or_else(PoisonError::into_inner);
+        onward.get(&self.id()).cloned()
+    }
+
+    /// It was sent, or won't be.
+    pub fn forget_onward(&self) {
+        self.chats.set_onward(&self.id(), None);
+    }
+
+    /// Tells whenever that's another, here or in another chat.
+    pub fn onward_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.chats.0.onward_changed.subscribe()
     }
 
     /// Tells the others that something's being typed: when, never what. Gives whether it's too soon after the last time.

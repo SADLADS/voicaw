@@ -14,6 +14,7 @@ pub mod dialog;
 pub mod downloads;
 pub mod failed;
 pub mod form;
+pub mod forward;
 pub mod frame;
 pub mod front;
 pub mod known;

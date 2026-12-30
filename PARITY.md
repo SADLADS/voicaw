@@ -2308,9 +2308,9 @@ Verify: `npx vitest run src/utils/forwardMarkup.test.js`
 |---|---|---|
 | forwardMarkup > keeps the original text as it was, after a header line | partial | unit |
 | forwardMarkup > isn't fooled by other text | partial | unit |
-| forwardMarkup > forwards what can be, and a forward as its original | missing | unit |
+| forwardMarkup > forwards what can be, and a forward as its original | partial | unit |
 | forwardMarkup > reads as "Forwarded" in plain text, and its mentions never ping | partial | unit |
-| What forwarding 'msg' sends ({ content, at }), or null when it can't be forwarded: not sent yet (pending, failed), a bot's ephemeral reply or "thinking", a system row, nothing… | missing | line 39 |
+| What forwarding 'msg' sends ({ content, at }), or null when it can't be forwarded: not sent yet (pending, failed), a bot's ephemeral reply or "thinking", a system row, nothing… | partial | line 39 |
 
 ### `services/chunkedAttachment.js`
 
@@ -2466,7 +2466,9 @@ Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/co
 
 ### `services/forwardStore.js`
 
-**missing** · 32 lines · Messages waiting to be forwarded, by chat id (ChatPane's 'chatId'): ForwardDialog puts one here and opens that chat, whose message box shows it above the text ("Forwarding a message") until it's sent or taken back.
+**partial** · 32 lines · Messages waiting to be forwarded, by chat id (ChatPane's 'chatId'): ForwardDialog puts one here and opens that chat, whose message box shows it above the text ("Forwarding a message") until it's sent or taken back.
+
+Native: `Chats::set_onward`, `Chat::onward`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`, `src/services/logout.test.js`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -7614,9 +7616,11 @@ Verify: `node e2e/timestamps.mjs`; no test of its own; through `src/components/C
 
 ### `utils/forwardPreview.js`
 
-**missing** · 20 lines · What a message being forwarded says, on one line (ForwardDialog, the message box's "Forwarding a message" bar): files by name, spoilers hidden, custom emoji ':name:', people by the name everyone's profile gives (the chat it goes to may not know them), channels from 'channels' (ChannelMentionContext's).
+**partial** · 20 lines · What a message being forwarded says, on one line (ForwardDialog, the message box's "Forwarding a message" bar): files by name, spoilers hidden, custom emoji ':name:', people by the name everyone's profile gives (the chat it goes to may not know them), channels from 'channels' (ChannelMentionContext's).
 
 Needs: `utils/profiles.js`, `utils/attachmentMarkup.js`, `emoji/customEmoji.js`, `utils/mentions.js`, `utils/remarkDiscord.js`
+
+Native: `brief` in `client/src/chat/brief.rs`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -7633,7 +7637,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | mousedown, click | button “Stop editing” | 534 | missing | mobileedit.mjs |
-| click | button “Don't forward” | 553 | missing | unit |
+| click | button “Don't forward” | 553 | partial | unit |
 | click | button “×” | 564 | partial | by hand |
 | click | button “×” | 573 | partial | by hand |
 | submit | form `.commandEntry` | 594 | partial | by hand |
@@ -7663,9 +7667,9 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | voice messages > on a phone, a mic in Send’s place while the box is empty: hold to record, let go to send | missing | unit |
 | voice messages > on a phone, sliding left cancels and sliding up locks | missing | unit |
 | voice messages > no mic in a bot DM, nor while editing | missing | unit |
-| forwarding > shows the message waiting to be forwarded here, and sends it alone | missing | unit |
-| forwarding > sends the forward first, then what was typed | missing | unit |
-| forwarding > × takes it back; another chat has none | missing | unit |
+| forwarding > shows the message waiting to be forwarded here, and sends it alone | partial | unit |
+| forwarding > sends the forward first, then what was typed | partial | unit |
+| forwarding > × takes it back; another chat has none | partial | unit |
 | @time > offers "@time" after the people for "@ti", and picking it lists the formats | missing | unit |
 | @time > works where there are no people to mention (notes) | missing | unit |
 | @time > puts the time the words say in, in the format picked | missing | unit |
@@ -7683,7 +7687,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | The message being edited isn't a draft, nor typing; putting a draft back isn't typing (nor turns its ":shortcode:" into emoji). | missing | line 240 |
 | Placeholders are much shorter than the final attachment URLs, so check the length the message will have once they're swapped in. | missing | line 292 |
 | Lets the pending message show attachments from the local files while they upload. | missing | line 314 |
-| The forward waiting here, as its own message (one that can't be sent stays in the chat, with Retry, like any). | missing | line 332 |
+| The forward waiting here, as its own message (one that can't be sent stays in the chat, with Retry, like any). | partial | line 332 |
 | Emptied (or only whitespace left): the same as cancelling. | missing | line 343 |
 | Starting an edit puts the message in the box, ready to type (the keyboard comes up); ending it empties the box, unless the conversation changed meanwhile (its draft is there). | missing | line 358 |
 | Only when another message starts or stops being edited, not when this one changes. eslint-disable-next-line react-hooks/exhaustive-deps | missing | line 373 |
@@ -7781,7 +7785,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | menu item | “Add Reaction” |  | missing | unit |
 | menu item | “View Reactions” |  | missing | unit |
 | menu item | “Reply” |  | partial | unit |
-| menu item | “Forward” |  | missing | unit |
+| menu item | “Forward” |  | partial | unit |
 | menu item | “Edit Message” |  | partial | unit |
 | menu item | “Unpin Message / Pin Message” |  | partial | unit |
 | menu item | “Create Thread” |  | missing | by hand |
@@ -7798,7 +7802,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | MessageMenu > offers everything for your own message | missing | unit |
 | MessageMenu > leaves out editing and deleting someone else's message, and pinning when you can't | partial | unit |
 | MessageMenu > lets a moderator delete anyone's message, and says Unpin for a pinned one | missing | unit |
-| MessageMenu > offers Forward after Reply when the message can be forwarded | missing | unit |
+| MessageMenu > offers Forward after Reply when the message can be forwarded | partial | unit |
 | MessageMenu > only offers copying for a message still sending | partial | unit |
 | MessageMenu > doesn't offer reacting where you can't | missing | unit |
 | MessageMenu > offers View Reactions once the message has some, even to those who can't react | missing | unit |
@@ -7856,16 +7860,18 @@ Verify: `npx vitest run src/components/EditHistoryDialog.test.jsx`; `node e2e/ed
 
 ### `components/ForwardDialog.jsx`
 
-**missing** · 80 lines · Forward a message (as Discord's): pick where it goes (your notes, a DM, a group DM or a guild text channel you may write in), which opens that chat with the message waiting in its message box ("Forwarding a message", forwardStore), to add a message of your own and send.
+**partial** · 80 lines · Forward a message (as Discord's): pick where it goes (your notes, a DM, a group DM or a guild text channel you may write in), which opens that chat with the message waiting in its message box ("Forwarding a message", forwardStore), to add a message of your own and send.
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `services/forwardStore.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `components/guild/Modal.jsx`, `components/guild/ChannelIcon.jsx`, `hooks/useChatDestinations.js`, `utils/forwardPreview.js`
+
+Native: `app/src/forward.rs`. `node native/compare/acting.mjs`. Not on a page yet.
 
 Verify: `node e2e/forward.mjs`, `node e2e/share.mjs`; no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | search “Search” | 44 | missing | by hand |
-| click | button `.user-picker-row` | 56 | missing | share.mjs |
+| change | search “Search” | 44 | partial | by hand |
+| click | button `.user-picker-row` | 56 | partial | share.mjs |
 
 ### `hooks/useReactions.js`
 
@@ -7959,7 +7965,7 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 | A guild channel or thread (not encrypted, chat id "channel-&lt;id>"): its bots' commands, for the "/" list (Composer) and the message menus' Apps. | missing | line 151 |
 | The composer's emoji picker. It and the reaction picker are never open together. | missing | line 171 |
 | A poll being edited: { msg, poll } (polls are edited in PollDialog, not inline). | missing | line 193 |
-| A closed poll, a voice message, a forward and an imported message can't be edited. | missing | line 205 |
+| A closed poll, a voice message, a forward and an imported message can't be edited. | partial | line 205 |
 | The menus of a "poll ended" row (the only system row with any, MessageList's PollEndRow): reactions and Reply, nothing that changes or removes it. | missing | line 212 |
 | For jumping to a message, which waits for older pages: always the newest conversation. | partial | line 217 |
 | Only messages saved in the channel (not ephemeral, pending or failed ones). | missing | line 267 |

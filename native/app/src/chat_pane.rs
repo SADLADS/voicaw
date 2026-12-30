@@ -8,7 +8,7 @@ use gpui::{
     AnyView, App, ClipboardItem, Context, Entity, EventEmitter, Focusable, FontWeight,
     KeyDownEvent, Pixels, Point, Render, Role, SharedString, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::{Chat, Id, Message, Trouble, copied, shortened};
+use voicaw_client::chat::{Chat, Id, Message, Onward, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 use voicaw_client::theme::RADIUS_LG;
@@ -102,6 +102,7 @@ impl ChatPane {
             Told::Pressed(message, target) => {
                 return cx.emit(Told::Pressed(message.clone(), target.clone()));
             }
+            Told::Forward(what) => return cx.emit(Told::Forward(what.clone())),
             Told::Read => return cx.emit(Told::Read),
         };
         self.composer.update(cx, |composer, cx| composer.say(said, cx));
@@ -128,6 +129,11 @@ impl ChatPane {
             Act::Menu(at) => self.open_menu(&message, at, window, cx),
             Act::Reply => {
                 self.composer.update(cx, |composer, cx| composer.reply_to(message, window, cx));
+            }
+            Act::Forward => {
+                if let Some(what) = Onward::of(&message) {
+                    cx.emit(Told::Forward(what));
+                }
             }
             Act::Edit => self.edit(&message, window, cx),
             Act::Pin => self.pin(&message, cx),

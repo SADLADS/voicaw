@@ -12,7 +12,7 @@ import { pair, wait } from './pair.mjs';
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
 const trouble = JSON.parse(readFileSync(new URL('../../client/src/i18n/en-GB/chat.json', import.meta.url), 'utf8')).chat.pane.jumpFailed;
-const states = [['empty', {}], ['full', { reply: true, trouble, typed: 'Something to say', typing: true }]];
+const states = [['empty', {}], ['full', { forward: 'What it said, and **more**', reply: true, trouble, typed: 'Something to say', typing: true }]];
 const shown = await todaysComposer(states.map(([, state]) => state));
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-composer-'));
 const { ann, does, open, close } = await pair(3397, ':115');
@@ -30,6 +30,8 @@ try {
         await does('write', ann, `for ${theme}`);
         await app.shows(theme, ([, , all]) => all.at(-1) === `for ${theme}`);
         await app.key('F3');
+        await app.key('F5');
+        await app.place('onward');
         await app.type('Something to say');
         // Something went wrong.
         await app.key('F4');

@@ -6,7 +6,7 @@ use gpui::{
     Animation, AnimationExt, App, Context, MouseButton, Role, SharedString, Window, div,
     prelude::*, px,
 };
-use voicaw_client::chat::{Body, Forward, Id, Message, Poll, is_voice};
+use voicaw_client::chat::{Body, Forward, Id, Message, Onward, Poll, is_voice};
 use voicaw_client::theme::{DURATION_FAST, RADIUS_MD, RADIUS_SM, TEXT_MD};
 
 use super::row::MessageRow;
@@ -22,6 +22,7 @@ use crate::ui::{colour, ease_out, falls, icon, lifted, tip};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
     pub reply: bool,
+    pub forward: bool,
     pub edit: bool,
     pub pin: bool,
     pub copy: bool,
@@ -45,6 +46,7 @@ impl Allowed {
         });
         Self {
             reply: is_stored && (!is_notice || matches!(message.body, Body::PollEnded { .. })),
+            forward: Onward::of(message).is_some(),
             edit: is_stored && is_mine && is_written,
             pin: is_stored && !is_notice,
             copy,
@@ -72,6 +74,7 @@ impl Allowed {
         let pin = if is_pinned { "chat.messageMenu.unpin" } else { "chat.messageMenu.pin" };
         let mut all: Vec<Entry> = [
             (self.reply, one("common.reply", icon::REPLY, Act::Reply)),
+            (self.forward, one("chat.messageMenu.forward", icon::SHARE, Act::Forward)),
             (self.edit, one("chat.messageMenu.edit", icon::PEN_TO_SQUARE, Act::Edit)),
             (self.pin, one(pin, icon::THUMBTACK, Act::Pin)),
             (self.copy, one("chat.messageMenu.copyText", icon::COPY, Act::Copy)),
@@ -117,6 +120,7 @@ impl MessageRow {
             (can.pin, "pin", pin, icon::THUMBTACK, Act::Pin),
             (can.edit, "edit", "common.edit", icon::PEN_TO_SQUARE, Act::Edit),
             (can.reply, "reply", "common.reply", icon::REPLY, Act::Reply),
+            (can.forward, "send-on", "chat.messageMenu.forward", icon::SHARE, Act::Forward),
             (can.delete, "delete", "common.delete", icon::TRASH, Act::Delete { asks: true }),
         ];
         let buttons = buttons.into_iter().filter(|(is_there, ..)| *is_there);

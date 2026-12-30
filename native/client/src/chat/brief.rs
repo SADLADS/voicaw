@@ -1,12 +1,13 @@
 //! What a message says, in a line of plain text: over an answer to it, in a notification
 //! (`summarizeAttachments` in `client/src/utils/attachmentMarkup.js`, and what's done to its text after that).
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use regex::{Captures, Regex};
 use serde_json::{Map, Value};
 use url::form_urlencoded;
 
+use super::message::Message;
 use super::poll::Poll;
 use crate::attachment::Address;
 use crate::dates::Dates;
@@ -31,6 +32,33 @@ impl<'a> Forward<'a> {
         let about: Map<String, Value> = serde_json::from_str(about).ok()?;
         let at = about.get("t").and_then(Value::as_i64).filter(|at| *at > 0);
         Some(Self { at, text })
+    }
+}
+
+/// A message that's to be sent on. Nobody's told whose it was, nor where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Onward {
+    /// When it was sent, in seconds.
+    pub at: Option<i64>,
+    pub text: Arc<str>,
+}
+
+impl Onward {
+    /// Of one that was sent on itself, the first one. None if it can't be: a poll's votes would stay behind.
+    pub fn of(message: &Message) -> Option<Self> {
+        message.id.stored()?;
+        let text = message.body.text().filter(|text| !text.trim().is_empty())?;
+        if let Some(forward) = Forward::read(text) {
+            let is_any = !forward.text.trim().is_empty();
+            return is_any.then(|| Self { at: forward.at, text: forward.text.into() });
+        }
+        Poll::read(text).is_none().then(|| Self { at: Some(message.at), text: text.clone() })
+    }
+
+    /// As it's sent.
+    pub fn written(&self) -> String {
+        let at = self.at.filter(|at| *at > 0).map(|at| format!("\"t\":{at}"));
+        format!("fwd:v1:{{{}}}\n{}", at.unwrap_or_default(), self.text)
     }
 }
 
@@ -182,6 +210,7 @@ fn with_names(
 mod tests {
     use serde_json::Value;
 
+    use super::super::message::{Body, Id};
     use super::*;
     use crate::dates::Choice;
     use crate::theme::Colour;
@@ -228,6 +257,23 @@ mod tests {
             });
             assert_eq!(&read.unwrap_or_default(), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn sends_on_what_can_be() {
+        let of = |id, text: &str| {
+            Onward::of(&Message::notice(id, 1, 1_730_000_000, Body::Text(text.into())))
+        };
+        let stored = |text| of(Id::Stored(1), text);
+        let plain = stored("a\nb").unwrap();
+        assert_eq!(plain.written(), "fwd:v1:{\"t\":1730000000}\na\nb");
+        // The first one's sent on, not that it was.
+        let again = stored("fwd:v1:{\"t\":5}\nfirst").unwrap();
+        assert_eq!(again.written(), "fwd:v1:{\"t\":5}\nfirst");
+        assert_eq!(stored("fwd:v1:{}\nfirst").unwrap().written(), "fwd:v1:{}\nfirst");
+        assert_eq!(Forward::read(&plain.written()).unwrap().text, "a\nb");
+        assert!(stored(" \n").is_none() && stored("fwd:v1:{}\n ").is_none());
+        assert!(of(Id::Sending("x".into()), "a").is_none());
     }
 
     #[test]

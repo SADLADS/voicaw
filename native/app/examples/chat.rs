@@ -13,6 +13,7 @@ use gpui::{
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
     chat_pane::ChatPane,
+    forward::{Picture, Place as To, forward},
     frame::{Frame, Page},
     known::Known,
     look::{self, Looks},
@@ -23,7 +24,7 @@ use voicaw_app::{
 };
 use voicaw_client::{
     account::{LogIn, log_in},
-    chat::{Chat, Chats},
+    chat::{Chat, Chats, Onward},
     device::{Device, Keyring},
     editor::Names,
     server::{Live, News, Place, Presence, Server},
@@ -83,6 +84,11 @@ impl Render for Shown {
                     this.0 = pane(chat, window, cx);
                     return cx.notify();
                 }
+                if key == "f5" {
+                    let chat = this.0.read(cx).messages().read(cx).chat().clone();
+                    let what = Onward { at: Some(1), text: "What it said, and **more**".into() };
+                    return chat.chats().set_onward(&chat.id(), Some(what));
+                }
                 this.0.update(cx, |pane, cx| {
                     let last = pane.messages().read(cx).timeline().messages().last().cloned();
                     pane.composer().update(cx, |it, cx| match key {
@@ -130,13 +136,39 @@ async fn open(given: &[String]) -> (Server, Chat) {
 
 fn pane(chat: Chat, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
     let empty = |cx: &App| cx.t("chat.pane.empty");
-    cx.new(|cx| {
+    let pane = cx.new(|cx| {
         let around = Rc::new(Someone(chat.me()));
         let pane = ChatPane::new(chat, around, "ben".into(), empty, 5000, window, cx);
         cx.subscribe(pane.messages(), told).detach();
         cx.observe(pane.messages(), say).detach();
         pane
-    })
+    });
+    window
+        .subscribe(&pane, cx, |pane, told: &Told, window, cx| {
+            let Told::Forward(what) = told else { return };
+            let (known, chat) = (Someone(0), pane.read(cx).messages().read(cx).chat().clone());
+            let to = move |to: &str, what: Onward, _: &mut Window, _: &mut App| {
+                println!("on to {to}");
+                chat.chats().set_onward(to, Some(what));
+            };
+            forward(what.clone(), true, &known, places(), to, window, cx);
+        })
+        .detach();
+    pane
+}
+
+fn places() -> Vec<To> {
+    let place = |chat: &str, name: &str, username: Option<&str>, guild: Option<&str>, picture| {
+        let (username, guild) = (username.map(Into::into), guild.map(|it| it.to_owned().into()));
+        To { chat: chat.into(), name: name.to_owned().into(), username, guild, picture }
+    };
+    let ben: i64 = std::env::args().nth(5).and_then(|id| id.parse().ok()).expect("an id");
+    vec![
+        place("notes", "Notes", None, None, Picture::Notes),
+        place(&ben.to_string(), "ben", Some("ben"), None, Picture::Person(ben, None)),
+        place("group-1", "Some friends", None, None, Picture::Group(None, 3)),
+        place("channel-1", "general", None, Some("The Shed"), Picture::Channel(icon::HASHTAG)),
+    ]
 }
 
 fn told(_: &mut ChatPane, _: Entity<OpenChat>, told: &Told, _: &mut Context<ChatPane>) {
@@ -144,7 +176,7 @@ fn told(_: &mut ChatPane, _: Entity<OpenChat>, told: &Told, _: &mut Context<Chat
         Told::Read => println!("read"),
         Told::NotFound => println!("not found"),
         Told::NotSent(_) => println!("not sent"),
-        Told::Sending | Told::Pressed(..) => (),
+        Told::Sending | Told::Pressed(..) | Told::Forward(_) => (),
     }
 }
 

@@ -253,7 +253,7 @@ only processes you started, by PID.
         button do nothing yet: their menu and picker come with what's in them, below.
   - [x] Editing in place, a message's menu and buttons, copying it, what it said before, deleting (after asking), pinning.
         Its suggestions come with the emoji picker, editing a poll with polls, "Report" and what's guilds' own with those.
-  - [ ] Forwarding (`ForwardDialog.jsx`, `forwardStore.js`): the menu's and the button, what waits in the composer.
+  - [x] Forwarding (`ForwardDialog.jsx`, `forwardStore.js`): the menu's and the button, what waits in the composer.
   - [ ] Reactions: pressing one, the "+", who it was under the pointer, all of them (`ReactionsDialog`).
   - [ ] The emoji picker, and suggestions while typing (`EditorSuggestions`).
   - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
@@ -823,3 +823,7 @@ only processes you started, by PID.
   `compare/acting.mjs` does all of it with somebody in today's app and puts it beside today's. Lists are cached through
   `named::cached`: while driven only with `VOICAW_CACHED=1`. Still to come: right-clicking a picture, a link, selected text or a
   text box has a menu of its own today (`PageMenus`), and a double click on a message can answer or react (with reactions).
+- 2026-12-30: D4, forwarding: `Onward` (`client/src/chat/brief.rs`) is what's sent on, `Chats::set_onward` keeps it for a chat,
+  the composer shows and sends it, `forward.rs` asks where to. The pane only says `Told::Forward`: the page (D5) gives the
+  places in today's order (`useChatDestinations.js`: notes, people and groups by their latest, then guilds' channels that can be
+  written in) and opens the one that's picked. `Chats` has to go with a logout, as what waits is in it.

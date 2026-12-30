@@ -26,8 +26,9 @@ use data_encoding::BASE64URL_NOPAD;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio::sync::watch;
 
-pub use brief::{Forward, brief, copied, is_voice, shortened, without_files};
+pub use brief::{Forward, Onward, brief, copied, is_voice, shortened, without_files};
 pub use call::{CallLog, Called};
 pub use changes::{Members, changes, with_changes};
 pub use contacts::{Contacts, Trust};
@@ -170,6 +171,9 @@ struct Inner {
     unsent: Unsent,
     /// What's typed in each chat and wasn't sent yet: only in memory, too (`services/draftStore.js`).
     typed: Mutex<HashMap<String, String>>,
+    /// What waits in each chat to be sent on there (`services/forwardStore.js`), and whoever shows it.
+    onward: Mutex<HashMap<String, Onward>>,
+    onward_changed: watch::Sender<()>,
 }
 
 impl Chats {
@@ -200,7 +204,20 @@ impl Chats {
             groups: Mutex::default(),
             unsent: Unsent::default(),
             typed: Mutex::default(),
+            onward: Mutex::default(),
+            onward_changed: watch::channel(()).0,
         })))
+    }
+
+    /// It waits in that chat (`Chat::id`) to be sent, in place of what did before.
+    pub fn set_onward(&self, chat: &str, what: Option<Onward>) {
+        let mut onward = self.0.onward.lock().unwrap_or_else(PoisonError::into_inner);
+        match what {
+            Some(what) => onward.insert(chat.to_owned(), what),
+            None => onward.remove(chat),
+        };
+        drop(onward);
+        self.0.onward_changed.send_replace(());
     }
 
     pub fn contacts(&self) -> &Contacts {

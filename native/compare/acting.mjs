@@ -82,6 +82,40 @@ try {
   await until('the answer', async () => (await theirs()).at(-1).plaintext === 'an answer');
   check((await theirs()).at(-1).parent_message_id === (await theirs()).at(-2).id, 'it is answered');
 
+  // Sent on: it waits in the composer of the chat that's picked.
+  const forwards = async () => {
+    await app.move([300, 60]); await app.move(last);
+    await app.click('send-on');
+    await app.place('search');
+  };
+  await forwards();
+  await picture('forward');
+  await app.type('nowhere');
+  await picture('nowhere');
+  for (let n = 0; n < 7; n += 1) await app.key('BackSpace');
+  await app.type('BE');
+  await app.key('Tab');
+  await app.key('Return');
+  await app.place('onward');
+  await picture('onward');
+  await app.click('stop-forwarding');
+  await app.gone('onward');
+  await forwards();
+  await app.type('ben');
+  await app.key('Tab');
+  await app.key('Return');
+  await app.place('onward');
+  await app.click('message-box');
+  await app.type('look');
+  await app.key('Return');
+  await until('both to have arrived', async () => (await theirs()).at(-1).plaintext === 'look');
+  const at = (await theirs()).at(-3).timestamp;
+  check((await theirs()).at(-2).plaintext === `fwd:v1:{"t":${at}}\nan answer`, 'it is sent on, before what is written with it');
+  await picture('forwarded');
+  // As it was before.
+  for (let n = 0; n < 2; n += 1) { await does('read', ann); await app.move([300, 60]); await app.move(last); await app.click('delete', 1, 'shift'); await wait(500); }
+  await until('both to be gone', async () => (await theirs()).at(-1).plaintext === 'an answer');
+
   // Edited in its place.
   await app.move([300, 60]); await app.move(last);
   await app.click('edit');
@@ -118,13 +152,13 @@ try {
     await app.key('Return');
     await app.gone('menu');
   };
-  await picks(last, 4);
+  await picks(last, 5);
   const read = `import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.selection_get(selection='CLIPBOARD', type='UTF8_STRING'), end='')`;
   const copied = await until('it to be copied', () => {
     try { return execFileSync('python3', ['-c', read], { env: { ...process.env, DISPLAY: app.display }, stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return null; }
   });
   check(copied === 'an answer, edited', 'its text is copied');
-  await picks(last, 5);
+  await picks(last, 6);
   await app.place('close-versions');
   await picture('versions');
   await app.click('close-versions');

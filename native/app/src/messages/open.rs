@@ -14,7 +14,7 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{
-    Change, Chat, Following, Id, Message, Outgoing, PAGE, Page, Timeline, Trouble, changes,
+    Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Timeline, Trouble, changes,
 };
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
@@ -41,6 +41,8 @@ const OPENS: Duration = Duration::from_millis(50);
 pub enum Told {
     /// Of this message.
     Pressed(Arc<Message>, Target),
+    /// It's to be sent on: where to?
+    Forward(Onward),
     /// Something's on its way.
     Sending,
     /// Something couldn't be sent. It's kept at the end of the chat.
@@ -232,33 +234,41 @@ impl OpenChat {
         &self.unsent
     }
 
-    /// Shows it at once, on its way. `reply_to`: of what's here.
-    pub fn send(&mut self, text: &str, reply_to: Option<&Message>, cx: &mut Context<Self>) {
+    /// Shows them at once, on their way: each goes once the one before it did. `reply_to`: of what's here.
+    pub fn send(&mut self, all: &[(&str, Option<&Message>)], cx: &mut Context<Self>) {
         let newest = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
         // Without the server nobody knows what's in it: nothing that's found later passes for this one.
         let newest = if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX };
-        self.send_one(self.chat.outgoing(text, reply_to, newest), cx);
+        let all = all.iter().map(|(text, reply_to)| self.chat.outgoing(text, *reply_to, newest));
+        self.send_all(all.collect(), cx);
     }
 
-    fn send_one(&mut self, (one, shown): (Outgoing, Message), cx: &mut Context<Self>) {
-        self.timeline.sending(shown);
+    fn send_all(&mut self, all: Vec<(Outgoing, Message)>, cx: &mut Context<Self>) {
+        let mut waiting = Vec::with_capacity(all.len());
+        for (one, shown) in all {
+            self.timeline.sending(shown);
+            waiting.push(one);
+        }
         cx.emit(Told::Sending);
         self.changed(cx);
         self.list.update(cx, |list, cx| list.to_end(cx));
-        let (chat, nonce) = (self.chat.clone(), one.nonce().clone());
+        let chat = self.chat.clone();
         // It goes on when the chat's left.
         cx.spawn(async move |this, cx| {
-            let sent = chat.send_or_keep(one).await;
-            let _ = this.update(cx, |this, cx| {
-                match sent {
-                    Ok(message) => this.timeline.sent(&nonce, message),
-                    Err(trouble) => {
-                        this.timeline.not_sent(&nonce);
-                        cx.emit(Told::NotSent(trouble));
+            for one in waiting {
+                let nonce = one.nonce().clone();
+                let sent = chat.send_or_keep(one).await;
+                let _ = this.update(cx, |this, cx| {
+                    match sent {
+                        Ok(message) => this.timeline.sent(&nonce, message),
+                        Err(trouble) => {
+                            this.timeline.not_sent(&nonce);
+                            cx.emit(Told::NotSent(trouble));
+                        }
                     }
-                }
-                this.changed(cx);
-            });
+                    this.changed(cx);
+                });
+            }
         })
         .detach();
     }
@@ -268,7 +278,7 @@ impl OpenChat {
         let Id::Unsent(nonce) = &message.id else { return };
         // It may just have arrived after all.
         if let Some(one) = self.chat.take_unsent(nonce).filter(|_| is_retry) {
-            self.send_one(one, cx);
+            self.send_all(vec![one], cx);
         }
     }
 

@@ -9,11 +9,12 @@ use gpui::{
     App, Context, Div, Entity, FocusHandle, Focusable, FontWeight, Hsla, MouseButton, Pixels,
     Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
-use voicaw_client::chat::Message;
+use voicaw_client::chat::{Message, Onward, brief};
 use voicaw_client::theme::{RADIUS_LG, RADIUS_MD};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
+use crate::clock::now;
 use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::OpenChat;
@@ -35,6 +36,10 @@ pub struct Composer {
     name: SharedString,
     message_box: Entity<MessageBox>,
     reply_to: Option<Arc<Message>>,
+    /// What's to be sent on here.
+    onward: Option<Onward>,
+    longest: usize,
+    _onward: Task<()>,
     trouble: Option<SharedString>,
     /// While the others know that something's being typed.
     telling: Option<Task<()>>,
@@ -67,7 +72,31 @@ impl Composer {
             BoxEvent::Submitted => this.send(cx),
         })
         .detach();
-        Self { chat, around, name, message_box, reply_to: None, trouble: None, telling: None }
+        let here = chat.read(cx).chat().clone();
+        let (onward, mut changes) = (here.onward(), here.onward_changes());
+        let follows = cx.spawn(async move |this, cx| {
+            // Fails when the chat's been left.
+            while changes.changed().await.is_ok()
+                && this
+                    .update(cx, |this: &mut Self, cx| {
+                        this.onward = here.onward();
+                        cx.notify();
+                    })
+                    .is_ok()
+            {}
+        });
+        Self {
+            chat,
+            around,
+            name,
+            message_box,
+            reply_to: None,
+            onward,
+            longest,
+            _onward: follows,
+            trouble: None,
+            telling: None,
+        }
     }
 
     /// Answers this one next.
@@ -126,20 +155,57 @@ impl Composer {
     }
 
     fn is_ready(&self, cx: &App) -> bool {
-        !self.message_box.read(cx).editor().text().trim().is_empty()
+        self.onward.is_some() || !self.message_box.read(cx).editor().text().trim().is_empty()
     }
 
     fn send(&mut self, cx: &mut Context<Self>) {
         let text = self.message_box.read(cx).editor().message();
         let text = text.trim();
-        if text.is_empty() {
+        let onward = self.onward.as_ref().map(Onward::written);
+        if onward.as_ref().is_some_and(|it| it.encode_utf16().count() > self.longest) {
+            return self.say(Some(cx.t("chat.forward.tooLong")), cx);
+        }
+        if text.is_empty() && onward.is_none() {
             return;
         }
         self.trouble = None;
+        if onward.is_some() {
+            self.onward = None;
+            self.chat.read(cx).chat().forget_onward();
+        }
+        let onward = onward.as_deref().map(|text| (text, None));
+        if text.is_empty() {
+            // What's answered waits for something that's written.
+            return self.chat.update(cx, |chat, cx| chat.send(onward.as_slice(), cx));
+        }
         let reply_to = self.set_reply(None, cx);
         self.message_box.update(cx, |this, cx| this.empty(cx));
-        self.chat.update(cx, |chat, cx| chat.send(text, reply_to.as_deref(), cx));
+        self.chat.update(cx, |chat, cx| {
+            let all: Vec<_> = onward.into_iter().chain([(text, reply_to.as_deref())]).collect();
+            chat.send(&all, cx);
+        });
         cx.notify();
+    }
+
+    fn onward(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        let what = self.onward.as_ref()?;
+        let said = brief(&what.text, &*self.around, &cx.dates(), cx.language(), now());
+        let shade = colour(cx.colours().fg_muted);
+        let stop = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+            this.chat.read(cx).chat().forget_onward();
+        });
+        let label = cx.t("chat.composer.cancelForward");
+        let close = small_close("stop-forwarding", label, window, cx).on_click(stop);
+        // The icon's box is wider than high.
+        let sign = icon(icon::SHARE).size(px(14.)).text_color(shade);
+        let sign = div().flex_none().w(px(17.5)).flex().justify_center().child(sign);
+        let front = colour(cx.colours().fg);
+        let title = div().flex_none().font_weight(FontWeight::BOLD).text_color(front);
+        let title = title.child(text(cx.t("chat.composer.forwarding")));
+        let said = div().min_w_0().truncate().child(text(said));
+        let line = div().min_w_0().flex().items_center().gap(px(4.));
+        let line = line.child(sign).child(title).child(said);
+        Some(bar(shade, cx).child(line).child(close.named("stop-forwarding")).named("onward"))
     }
 
     fn answered(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
@@ -151,7 +217,7 @@ impl Composer {
         let stop = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             this.stop_replying(cx);
         });
-        let close = small_close("stop-replying", window, cx).on_click(stop);
+        let close = small_close("stop-replying", cx.t("common.close"), window, cx).on_click(stop);
         let shade = colour(cx.colours().fg_muted);
         Some(bar(shade, cx).child(div().min_w_0().child(said)).child(close))
     }
@@ -160,7 +226,7 @@ impl Composer {
         let said = self.trouble.clone()?;
         let shade = colour(cx.colours().danger_text);
         let done = cx.listener(|this, _: &gpui::ClickEvent, _, cx| this.say(None, cx));
-        let close = small_close("trouble-seen", window, cx).on_click(done);
+        let close = small_close("trouble-seen", cx.t("common.close"), window, cx).on_click(done);
         // The icon's box is wider than high.
         let sign = icon(icon::TRIANGLE_EXCLAMATION).size(px(12.6)).text_color(shade);
         let sign = div().flex_none().w(px(15.75)).flex().justify_center().child(sign);
@@ -186,12 +252,17 @@ fn bar(shade: Hsla, cx: &App) -> Div {
 }
 
 /// The × of a bar.
-fn small_close(id: &'static str, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn small_close(
+    id: &'static str,
+    label: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let focus = own_focus(id.into(), window, cx).tab_stop(true);
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(cx.t("common.close"))
+        .aria_label(label)
         .track_focus(&focus)
         .relative()
         .flex_none()
@@ -291,6 +362,7 @@ impl Render for Composer {
             .border_color(colour(edge))
             .rounded(px(RADIUS_LG))
             .bg(colour(colours.bg_elevated))
+            .children(self.onward(window, cx))
             .children(self.answered(window, cx))
             .children(self.trouble(window, cx))
             .child(

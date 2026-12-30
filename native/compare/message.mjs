@@ -103,15 +103,17 @@ export function todaysList(messages, newFrom = null, privacy = {}, more = {}) {
   });
 }
 
-/** Today's composer with who's typing over it, for each of these: { reply, trouble, typed, typing }. */
+/** Today's composer with who's typing over it, for each of these: { forward, reply, trouble, typed, typing }. */
 export function todaysComposer(states) {
   return withToday(async ({ load, h, html }) => {
     const { default: Composer } = await load('/src/components/Composer.jsx');
     const { default: TypingIndicator } = await load('/src/components/TypingIndicator.jsx');
+    const { setForward } = await load('/src/services/forwardStore.js');
     const { applyTyping, resetTyping } = await load('/src/utils/typing.js');
     const nothing = () => {};
-    return states.map(({ reply, trouble, typed = '', typing }) => {
+    return states.map(({ forward, reply, trouble, typed = '', typing }) => {
       resetTyping();
+      setForward(2, forward && { content: forward, at: 1 });
       if (typing) applyTyping({ chatId: 2, userId: 2 });
       const shown = html(h('div', { className: 'vc-column' }, h('div', { className: 'dm-message-wrapper' }), h(TypingIndicator, { chatId: 2, names: { 2: 'ben' } }), h(Composer, {
         chatId: 2, chatName: 'ben', isMobile: false, maxPlaintextLength: 5000, s3Endpoint: 'https://s3', inputRef: { current: null }, onCancelReply: nothing, setError: nothing,
