@@ -20,7 +20,7 @@ use serde_json::Value;
 pub use profile::{Activity, Profile, Status};
 pub use requests::{
     Asked, Change, add_friend, add_friend_by_name, change_setting, mark_read, remove_friend,
-    set_blocked,
+    set_blocked, set_own_status,
 };
 
 use crate::chat::{CallLog, GroupRow, Person};

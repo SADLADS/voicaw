@@ -5091,7 +5091,7 @@ Verify: `node e2e/sidebar.mjs`, `node e2e/streamcorner.mjs`; no test of its own;
 
 ### `components/StatusEmojiButton.jsx`
 
-**missing** · 57 lines · The custom status's emoji: a button showing it (a smiley without one) that opens the emoji picker by it, and ✕ to remove it (unless 'removable' is false).
+**done** · 57 lines · The custom status's emoji: a button showing it (a smiley without one) that opens the emoji picker by it, and ✕ to remove it (unless 'removable' is false).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `components/EmojiPicker.jsx`, `components/MessageReactions.jsx`, `utils/reactionPickerPosition.js`
 
@@ -5099,13 +5099,13 @@ Verify: `node e2e/statusemoji.mjs`, `node e2e/doubleclick.mjs`; no test of its o
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| mousedown, click | button “Change the emoji / Add an emoji” | 31 | missing | by hand |
-| click | button “Remove the emoji” | 45 | missing | by hand |
+| mousedown, click | button “Change the emoji / Add an emoji” | 31 | done | by hand |
+| click | button “Remove the emoji” | 45 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the button's rect while the picker is open | missing | line 14 |
-| Don't let the open picker's outside-click handler close it before this toggles. | missing | line 38 |
+| the button's rect while the picker is open | done | line 14 |
+| Don't let the open picker's outside-click handler close it before this toggles. | done | line 38 |
 
 ### `services/profileService.js`
 
@@ -12569,7 +12569,7 @@ The frame that mounts everything, start-up, and the desktop app's overlay. Needs
 
 ### `components/UserMenu.jsx`
 
-**missing** · 187 lines · The menu the user panel's left side opens (above it): your picture, name and custom status (its emoji button, always shown, opens the picker; click the text to change it: Enter or clicking away saves it with the emoji, Escape cancels, ✕ clears both), Edit Profile, Copy User ID and Log out.
+**partial** · 187 lines · The menu the user panel's left side opens (above it): your picture, name and custom status (its emoji button, always shown, opens the picker; click the text to change it: Enter or clicking away saves it with the emoji, Escape cancels, ✕ clears both), Edit Profile, Copy User ID and Log out.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `utils/copyId.js`, `hooks/useBackCloses.js`, `hooks/usePresence.js`, `components/StatusIcon.jsx`, `utils/userProfile.js`, `components/StatusEmojiButton.jsx` and 1 more
 
@@ -12577,27 +12577,27 @@ Verify: `node e2e/copyids.mjs`, `node e2e/statusemoji.mjs`, `node e2e/userprofil
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| contextmenu | div “Your account” | 96 | missing | by hand |
+| contextmenu | div “Your account” | 96 | done | by hand |
 | click | button “Open profile” | 98 | missing | by hand |
 | click | button `.user-menu-name` | 103 | missing | by hand |
 | click | button `.user-menu-username` | 104 | missing | by hand |
-| change, blur, keydown | input “Custom status” | 119 | missing | statusemoji.mjs |
-| click | button “Change your custom status” | 146 | missing | by hand |
-| click | button “Clear custom status” | 155 | missing | by hand |
+| change, blur, keydown | input “Custom status” | 119 | done | statusemoji.mjs |
+| click | button “Change your custom status” | 146 | done | by hand |
+| click | button “Clear custom status” | 155 | done | by hand |
 | click | button “Edit Profile” | 166 | missing | copyids.mjs |
-| click | button “Copy User ID” | 169 | missing | copyids.mjs |
-| click | button “Log out” | 179 | missing | copyids.mjs |
-| key | `Escape` |  | missing | by hand |
-| key | `Enter` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “Copy User ID” | 169 | done | copyids.mjs |
+| click | button “Log out” | 179 | done | copyids.mjs |
+| key | `Escape` |  | done | by hand |
+| key | `Enter` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (the toolkit gives touches as presses) | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Enter or Escape already ended this edit (so blur doesn't) | missing | line 37 |
-| Always there: picking saves at once, or goes with the text while it's edited. | missing | line 106 |
-| Moving to the emoji button or its picker isn't leaving the edit. | missing | line 129 |
+| Enter or Escape already ended this edit (so blur doesn't) | done | line 37 |
+| Always there: picking saves at once, or goes with the text while it's edited. | done | line 106 |
+| Moving to the emoji button or its picker isn't leaving the edit. | done | line 129 |
 
 ### `components/UserPanel.jsx`
 
@@ -12609,7 +12609,7 @@ Verify: `npx vitest run src/components/UserPanel.test.jsx`; `node e2e/copyids.mj
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click, contextmenu | button “Your account” | 40 | missing | unit |
+| click, contextmenu | button “Your account” | 40 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -12618,11 +12618,11 @@ Verify: `npx vitest run src/components/UserPanel.test.jsx`; `node e2e/copyids.mj
 | UserPanel > follows the connection state | done | unit |
 | UserPanel > shows your custom status under your name while connected, the connection otherwise | done | unit |
 | UserPanel > shows the default picture without one (or if it fails), and a new one as soon as it changes | partial | unit |
-| menu > opens from your picture and name, and closes on a second click, Escape or outside | missing | unit |
-| menu > opens your full profile (Edit Profile, your picture, your name) and logs out | missing | unit |
-| menu > copies your user id and closes | missing | unit |
-| menu > gives no right-click menu on the panel or the menu | missing | unit |
-| menu > sets and clears your custom status | missing | unit |
+| menu > opens from your picture and name, and closes on a second click, Escape or outside | done | unit |
+| menu > opens your full profile (Edit Profile, your picture, your name) and logs out | partial | unit |
+| menu > copies your user id and closes | done | unit |
+| menu > gives no right-click menu on the panel or the menu | done | unit |
+| menu > sets and clears your custom status | done | unit |
 | menu > adds an emoji to your custom status, saved with its text | missing | unit |
 | menu > shows the emoji button without editing: one click opens the picker, the pick saves at once | missing | unit |
 | menu > removes the emoji alone, keeping the text | missing | unit |

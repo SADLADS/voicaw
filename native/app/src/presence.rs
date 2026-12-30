@@ -6,7 +6,7 @@ use gpui::{
     prelude::*, px,
 };
 use voicaw_client::directory::{Activity, Profile, Status};
-use voicaw_client::theme::Colour;
+use voicaw_client::theme::{Colour, Colours};
 
 use crate::assets::icon;
 use crate::look::Looks;
@@ -21,6 +21,8 @@ pub enum Mark {
     Small,
     /// Whoever's logged in.
     Large,
+    /// The same, in their menu.
+    Menu,
 }
 
 impl Mark {
@@ -29,6 +31,7 @@ impl Mark {
         match self {
             Self::Small => (5., 12., 18.),
             Self::Large => (5.5, 13., 19.),
+            Self::Menu => (8., 16., 26.),
         }
     }
 
@@ -36,6 +39,15 @@ impl Mark {
         match self {
             Self::Small => (icon::STATUS_SMALL, icon::STATUS_SMALL_HOLE),
             Self::Large => (icon::STATUS_LARGE, icon::STATUS_LARGE_HOLE),
+            Self::Menu => (icon::STATUS_MENU, icon::STATUS_MENU_HOLE),
+        }
+    }
+
+    /// How wide and high a phone is instead, and how far from it the picture begins.
+    fn phone(self) -> (f32, f32, f32) {
+        match self {
+            Self::Small | Self::Large => (10., 14., 2.),
+            Self::Menu => (13., 17., 3.),
         }
     }
 }
@@ -50,16 +62,16 @@ pub struct Behind {
 
 pub enum Sign {
     Shape(Colour),
-    Phone,
+    Phone(Colour),
 }
 
-pub fn sign_of(status: Status, cx: &App) -> Sign {
-    let colours = cx.side_colours();
+/// `colours`: of where it is.
+pub fn sign_of(status: Status, colours: &Colours) -> Sign {
     match status {
         Status::Online => Sign::Shape(colours.online),
         Status::Idle => Sign::Shape(colours.idle),
         Status::Offline => Sign::Shape(colours.border_light),
-        Status::Mobile => Sign::Phone,
+        Status::Mobile => Sign::Phone(colours.online),
     }
 }
 
@@ -88,7 +100,6 @@ pub fn with_sign(
         div().absolute().left(px(left)).top(px(top)).w(px(width)).h(px(height))
     };
     let Behind { shade, under } = behind;
-    let online = colour(cx.side_colours().online);
     let (cut, shown) = match sign {
         Sign::Shape(shade_of_it) => {
             let (shape, cut) = mark.icons();
@@ -100,15 +111,16 @@ pub fn with_sign(
             let shown = icon(shape).size_full().text_color(colour(shade_of_it));
             (placed(hole, hole).child(cut), placed(wide, wide).child(shown))
         }
-        Sign::Phone => {
-            const PHONE: (f32, f32) = (10., 14.);
-            let cut = placed(PHONE.0 + 4., PHONE.1 + 4.).rounded(px(3.)).bg(shade);
+        Sign::Phone(shade_of_it) => {
+            let (wide, high, gap) = mark.phone();
+            let cut = placed(wide + 2. * gap, high + 2. * gap).rounded(px(3.)).bg(shade);
             let cut = match under {
                 Some((group, shade)) => cut.group_hover(group, move |it| it.bg(shade)),
                 None => cut,
             };
-            let phone = icon(icon::MOBILE_SCREEN_BUTTON).size_full().text_color(online);
-            (cut, placed(PHONE.1, PHONE.1).child(phone))
+            let phone =
+                icon(icon::MOBILE_SCREEN_BUTTON).size_full().text_color(colour(shade_of_it));
+            (cut, placed(high, high).child(phone))
         }
     };
     let label = says(cx);

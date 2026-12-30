@@ -48,6 +48,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("status-small-hole", 12., 18),
         ("status-large", 9., 13),
         ("status-large-hole", 13., 19),
+        ("status-menu", 11., 16),
+        ("status-menu-hole", 17., 26),
     ] {
         let (middle, half) = (f64::from(room) / 2., side * std::f64::consts::FRAC_1_SQRT_2);
         let (from, to) = (middle - half, middle + half);

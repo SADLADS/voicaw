@@ -9,7 +9,7 @@ use std::time::Duration;
 use gpui::{
     Anchor, Animation, AnimationExt, AnyElement, App, AvailableSpace, Bounds, ClickEvent,
     ContentMask, Context, Deferred, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render, Role, SharedString, Stateful,
+    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, Role, SharedString, Stateful,
     Toggled, Window, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 use voicaw_client::editor::Field;
@@ -327,6 +327,11 @@ impl EmojiPicker {
         if !stays {
             self.close(window, cx);
         }
+    }
+
+    /// Whether a place in the window is on it.
+    pub fn contains(&self, at: Point<Pixels>) -> bool {
+        self.bounds.get().contains(&at)
     }
 
     pub fn close(&self, window: &mut Window, cx: &mut Context<Self>) {

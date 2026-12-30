@@ -1,12 +1,18 @@
 //! What's written in a chat by its id, and what it's shown as.
 
-use gpui::ImageSource;
-use voicaw_client::editor::Names;
+use gpui::{ImageSource, SharedString, px};
+use voicaw_client::editor::{Names, NoNames};
 use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::gifs::Gifs;
 use voicaw_client::server::Place;
 use voicaw_client::suggestions::Mentionable;
 use voicaw_client::theme::Colour;
+
+use crate::message_box::Around;
+use crate::presence::added;
+
+/// How large a picker shows them.
+const EMOJI: f32 = 24.;
 
 pub trait Known: Names {
     fn is_me(&self, _id: &str) -> bool {
@@ -76,6 +82,42 @@ pub trait Known: Names {
     }
     /// The picture of an emoji somebody added.
     fn emoji(&self, id: &str) -> ImageSource;
+}
+
+/// Outside of any chat: only whoever's logged in, and the emoji they use.
+pub struct Mine {
+    pub used: Option<Used>,
+    pub store: String,
+}
+
+impl Names for Mine {
+    fn person(&self, id: &str) -> Option<String> {
+        NoNames.person(id)
+    }
+    fn role(&self, id: &str) -> Option<(String, Option<Colour>)> {
+        NoNames.role(id)
+    }
+    fn channel(&self, id: &str) -> Option<String> {
+        NoNames.channel(id)
+    }
+}
+
+impl Known for Mine {
+    fn used(&self) -> Option<&Used> {
+        self.used.as_ref()
+    }
+    fn emoji(&self, id: &str) -> ImageSource {
+        added(id, px(EMOJI), &self.store)
+    }
+}
+
+impl Around for Mine {
+    fn label(&self) -> SharedString {
+        SharedString::default()
+    }
+    fn clean_links(&self, text: &str) -> String {
+        text.to_owned()
+    }
 }
 
 /// What they react with most, which can be used here.

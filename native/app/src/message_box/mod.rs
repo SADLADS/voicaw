@@ -143,6 +143,8 @@ pub struct MessageBox {
     placeholder: SharedString,
     lines: Vec<ShownLine>,
     focus: FocusHandle,
+    /// It's getting the keyboard by [`Self::go_on`].
+    goes_on: bool,
     /// Where between two rows the cursor is.
     at_row_end: bool,
     /// Where up and down aim for, while only they're pressed.
@@ -239,6 +241,7 @@ impl MessageBox {
             placeholder,
             lines: Vec::new(),
             focus,
+            goes_on: false,
             at_row_end: false,
             aim: None,
             place: Place::default(),
@@ -331,13 +334,24 @@ impl MessageBox {
         cx.notify();
     }
 
+    /// Gives it the keyboard with the cursor where it was, whatever was pressed for it.
+    pub fn go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.goes_on = !self.focus.is_focused(window);
+        window.focus(&self.focus, cx);
+    }
+
     fn focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::selecting::let_go(cx);
         if self.field.is_some() {
             cx.set_global(InForm(self.focus.downgrade()));
         }
         // As a browser does with a line that Tab comes to.
-        if self.is_one_line() && self.selecting.is_none() && window.last_input_was_keyboard() {
+        let goes_on = std::mem::take(&mut self.goes_on);
+        if !goes_on
+            && self.is_one_line()
+            && self.selecting.is_none()
+            && window.last_input_was_keyboard()
+        {
             self.editor.select_all();
         }
         self.reveal = true;

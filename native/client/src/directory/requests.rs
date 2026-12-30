@@ -77,6 +77,16 @@ pub async fn set_blocked(server: &Server, person: i64, is_blocked: bool) -> Resu
     server.ask(method, format!("blocks/{person}")).send().await
 }
 
+/// Gives their profile, for [`Directory::meet`](super::Directory::meet).
+pub async fn set_own_status(
+    server: &Server,
+    words: Option<&str>,
+    emoji: Option<&str>,
+) -> Result<Value, Failure> {
+    let body = json!({ "customStatus": words, "customStatusEmoji": emoji });
+    server.ask(Method::PUT, "profile").with(&body).send().await
+}
+
 /// To one conversation, by whose it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {

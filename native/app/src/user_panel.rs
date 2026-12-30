@@ -1,15 +1,17 @@
 //! Whoever's logged in, under the list (`UserPanel.jsx`): their picture, name and what they say of themselves, or how
 //! they're connected, and the way to Settings.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Context, Entity, FontWeight, Render, Role, Transformation, Window, div, prelude::*, px,
-    radians, relative,
+    Bounds, Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, Pixels, Render,
+    Role, Transformation, Window, div, prelude::*, px, radians, relative,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::server::Socket;
-use voicaw_client::theme::{DOCK_HEIGHT, DOCK_INSET, RADIUS_LG, TEXT_MD, TEXT_SM};
+use voicaw_client::theme::{DOCK_HEIGHT, DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
 
 use crate::assets::icon;
 use crate::avatar::avatar;
@@ -21,7 +23,8 @@ use crate::named::Named;
 use crate::pages::{Pages, go};
 use crate::presence::{Behind, Mark, Sign, Signed, own_status, with_sign};
 use crate::session::Sessions;
-use crate::ui::{Moves, colour, icon, moving, text, tip};
+use crate::ui::{Moves, colour, icon, moving, placed, text, tip};
+use crate::user_menu::UserMenu;
 
 const PICTURE: f32 = 36.;
 /// The gear, under the pointer.
@@ -34,6 +37,11 @@ pub struct UserPanel {
     connection: Entity<Connection>,
     /// The pointer's on the gear.
     is_on_gear: bool,
+    /// Where they are, which opens their menu.
+    place: Rc<Cell<Bounds<Pixels>>>,
+    menu: Option<Entity<UserMenu>>,
+    /// Of what opens it.
+    focus: FocusHandle,
 }
 
 impl UserPanel {
@@ -43,10 +51,43 @@ impl UserPanel {
         cx.observe(&pages, |_, _, cx| cx.notify()).detach();
         cx.observe(&sessions, |_, _, cx| cx.notify()).detach();
         cx.observe(&connection, |_, _, cx| cx.notify()).detach();
-        Self { home, pages, sessions, connection, is_on_gear: false }
+        Self {
+            home,
+            pages,
+            sessions,
+            connection,
+            is_on_gear: false,
+            place: Rc::default(),
+            menu: None,
+            focus: cx.focus_handle().tab_stop(true),
+        }
     }
 
-    fn me(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Opens it, or closes the one that's open.
+    fn toggle_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.is_some() {
+            return self.close_menu(window, cx);
+        }
+        let (home, place) = (self.home.clone(), self.place.clone());
+        let menu = cx.new(|cx| UserMenu::new(home, place, window, cx));
+        cx.subscribe_in(&menu, window, |this, _, _: &DismissEvent, window, cx| {
+            this.close_menu(window, cx);
+        })
+        .detach();
+        window.focus(&menu.focus_handle(cx), cx);
+        self.menu = Some(menu);
+        cx.notify();
+    }
+
+    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.take() else { return };
+        if menu.focus_handle(cx).contains_focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn me(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colours = cx.side_colours();
         let store = self.sessions.read(cx).config().s3_endpoint.clone();
         let home = self.home.read(cx);
@@ -67,7 +108,9 @@ impl UserPanel {
         let face = home.picture(me, px(PICTURE), &store);
         let name = profile.name().to_owned();
         let face = avatar(me, profile.username, face, px(PICTURE));
-        let behind = Behind { shade: colour(colours.bg_subtle), under: None };
+        let (is_open, lit) = (self.menu.is_some(), colour(colours.bg_elevated_hover));
+        let under = if is_open { lit } else { colour(colours.bg_subtle) };
+        let behind = Behind { shade: under, under: Some(("me".into(), lit)) };
         let how = Signed {
             side: PICTURE,
             mark: Mark::Large,
@@ -90,15 +133,36 @@ impl UserPanel {
                     .child(text(name)),
             )
             .child(state.text_color(colour(colours.fg_muted)));
+        let says = cx.t("app.userMenu.yourAccount");
+        let focus = self.focus.clone();
         div()
+            .id("me")
+            .group("me")
             .named("me")
+            .role(Role::Button)
+            .aria_label(says.clone())
+            .aria_expanded(is_open)
+            .tooltip(tip(says))
+            .track_focus(&focus)
+            .relative()
             .flex_1()
             .min_w_0()
+            .my(px(-4.))
+            .ml(px(-6.))
+            .py(px(4.))
+            .px(px(6.))
+            .rounded(px(RADIUS_MD))
+            .cursor_pointer()
+            .when(is_open, |it| it.bg(lit))
+            .hover(|it| it.bg(lit))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_menu(window, cx)))
+            .child(placed(&self.place))
             .flex()
             .items_center()
             .gap(px(10.))
             .child(face)
             .child(words)
+            .children(ring(&focus, RADIUS_MD, 0., window, cx))
     }
 
     fn gear(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -165,8 +229,8 @@ impl Render for UserPanel {
             .rounded(px(RADIUS_LG))
             .bg(colour(colours.bg_subtle))
             .text_color(colour(colours.fg))
-            .child(self.me(cx))
+            .child(self.me(window, cx))
             .child(self.gear(window, cx));
-        div().w_full().child(card)
+        div().w_full().child(card).children(self.menu.clone())
     }
 }

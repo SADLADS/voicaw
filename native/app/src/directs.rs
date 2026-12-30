@@ -161,7 +161,7 @@ impl Directs {
                 let how = Signed {
                     side: PICTURE,
                     mark: Mark::Small,
-                    sign: sign_of(status, cx),
+                    sign: sign_of(status, cx.side_colours()),
                     opacity: seen,
                     behind,
                 };
@@ -393,10 +393,10 @@ impl Render for Directs {
             .aria_label(cx.t("chat.dmList.title"))
             .flex()
             .flex_col()
-            // Under what fades above whoever's logged in.
-            .pb(px(10.))
             .children(failed)
-            .children(rows);
+            .children(rows)
+            // Under what fades above whoever's logged in. Not padding: the toolkit scrolls to that of an empty list.
+            .child(div().flex_none().h(px(10.)));
         let rows = scrolls("conversations", &self.scroll, Bar::Side, rows, window, cx);
         div()
             .size_full()

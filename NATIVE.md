@@ -313,8 +313,8 @@ only processes you started, by PID.
         "Last seen 5 minutes ago" says "yesterday" as well (`Dates::last_seen`).
   - [x] The list of conversations beside the rail, with Friends and Notes above it, and who's logged in under it.
         Its "New group" button comes with Groups below; muting and deafening with E2, what waits for an admin on the gear with E5.
-  - [ ] The menu of whoever's logged in, from their picture under the list (`UserMenu.jsx`): custom status, Edit Profile (needs E5's
-        profile), Copy User ID, Log out. There's no other way to log out yet.
+  - [x] The menu of whoever's logged in, from their picture under the list (`UserMenu.jsx`): custom status, Copy User ID, Log out.
+        Edit Profile, which their picture and names open too, comes with the full profile (E5, `user_menu.rs`).
   - [ ] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes.
   - [ ] A conversation's menu: read, pin, mute, block, report, copying the id. The rail's unread chats.
   - [ ] Friends: the four lists, asking, answering, taking away.
@@ -1000,3 +1000,8 @@ only processes you started, by PID.
 - 2026-12-30: D4, YouTube on Windows: the first run there (`903bd512`) ended with "The parameter is incorrect" before any picture, without
   saying from what. Now it says which part it was. A guess at the cause: Windows takes no pictures of tool windows
   (`WS_EX_TOOLWINDOW`), so the window isn't one any more. GitHub is to try it again.
+- 2026-12-30: D5, the menu of whoever's logged in (`user_menu.rs`; `known.rs` `Mine` is for what's outside of any chat).
+  `node native/compare/account.mjs <folder> all`: beside today's in the six themes, then everything in it by mouse and keyboard, also
+  without the server. Different on purpose: a press outside the menu saves the words being changed, then closes it; when it can't be
+  saved after that, a toast says so. The emoji people added can't be picked until there are guilds (E3). Fixed on the way: an
+  empty list of conversations had a scrollbar.

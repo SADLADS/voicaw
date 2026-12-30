@@ -55,6 +55,7 @@ pub mod toast;
 mod tray;
 pub mod typing;
 pub mod ui;
+mod user_menu;
 mod user_panel;
 pub mod video;
 pub mod voice;
