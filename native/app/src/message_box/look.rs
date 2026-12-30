@@ -33,13 +33,14 @@ pub fn paragraph(
     range: Range<usize>,
     line: &Line,
     composing: Option<Range<usize>>,
+    font_size: Pixels,
     colours: &Colours,
 ) -> Paragraph {
     let text = &content.text()[range];
-    let mut plain = Look::plain(FONT_SIZE, colour(colours.fg));
-    let mut line_height = LINE_HEIGHT;
+    let mut plain = Look::plain(font_size, colour(colours.fg));
+    let mut line_height = font_size * 1.5;
     if let Some(Block::Code { .. }) = line.block {
-        plain = Look { size: FONT_SIZE * SMALL, code: true, ..plain };
+        plain = Look { size: font_size * SMALL, code: true, ..plain };
         line_height *= SMALL;
     }
     let mut cuts = vec![0, text.len()];
@@ -57,7 +58,7 @@ pub fn paragraph(
                 Style::Italic => look.italic = true,
                 Style::Underline => look.underline = true,
                 Style::Strike => look.strike = true,
-                Style::Code => look = Look { size: FONT_SIZE * SMALL, code: true, ..look },
+                Style::Code => look = Look { size: font_size * SMALL, code: true, ..look },
                 Style::Spoiler | Style::Syntax => {}
             }
         }

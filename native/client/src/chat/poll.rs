@@ -10,11 +10,11 @@ use crate::editor::from_utf16;
 use crate::editor::words::is_space;
 use crate::i18n::Language;
 
-const START: &str = "poll:v1:";
-const MOST_OPTIONS: usize = 20;
+pub(super) const START: &str = "poll:v1:";
+pub const MOST_OPTIONS: usize = 20;
 /// In UTF-16.
-const LONGEST_QUESTION: usize = 300;
-const LONGEST_OPTION: usize = 110;
+pub const LONGEST_QUESTION: usize = 300;
+pub const LONGEST_OPTION: usize = 110;
 const LONGEST_EMOJI: usize = 64;
 const LONGEST: i64 = 14 * 86400;
 
@@ -92,14 +92,14 @@ struct Answer {
 }
 
 /// For telling answers apart, and how one's stored: on one line.
-fn cleaned(text: &str) -> String {
+pub(super) fn cleaned(text: &str) -> String {
     let is_between = |c: char| is_space(c) || c.is_ascii_control();
     let words: Vec<_> = text.split(is_between).filter(|word| !word.is_empty()).collect();
     words.join(" ")
 }
 
 /// Its id, round and text. Only just as the app makes them.
-fn answer(emoji: &str) -> Option<(String, String, String)> {
+pub(super) fn answer(emoji: &str) -> Option<(String, String, String)> {
     let Answer { i, r, t } = serde_json::from_str(emoji.strip_prefix("poll:+")?).ok()?;
     let is_right = !t.is_empty() && t.encode_utf16().count() <= LONGEST_OPTION && cleaned(&t) == t;
     is_right.then_some((id(&i)?, id(&r)?, t))
@@ -123,7 +123,7 @@ struct Written {
     x: Value,
 }
 
-fn is_blank(text: &str) -> bool {
+pub(super) fn is_blank(text: &str) -> bool {
     text.chars().all(is_space)
 }
 

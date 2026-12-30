@@ -10,7 +10,7 @@ use gpui::{
     ExternalPaths, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role, SharedString,
     Window, anchored, deferred, div, point, prelude::*, px,
 };
-use voicaw_client::chat::{Chat, Id, Message, Onward, Reaction, Trouble, copied, shortened};
+use voicaw_client::chat::{Chat, Id, Message, Onward, Poll, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 use voicaw_client::theme::RADIUS_LG;
@@ -25,7 +25,9 @@ use crate::look::Looks;
 use crate::menu::{self, Menu};
 use crate::message_box::{Around, is_writing_elsewhere};
 use crate::message_text::{Act, Target};
-use crate::messages::{Allowed, Edit, Edited, OpenChat, Told, show_reactions, show_versions};
+use crate::messages::{
+    Allowed, Edit, Edited, OpenChat, Told, show_reactions, show_versions, show_voters,
+};
 use crate::named::cached;
 use crate::toast;
 use crate::typing::Typing;
@@ -125,6 +127,16 @@ impl ChatPane {
             Told::Pressed(message, Target::Versions) => {
                 return self.does(message.clone(), Act::Versions, cx);
             }
+            Told::Pressed(
+                message,
+                target @ (Target::Voters(_) | Target::RemoveAnswer(_) | Target::EndPoll),
+            ) => {
+                let Some(id) = message.id.stored() else { return };
+                let target = target.clone();
+                return Self::in_window(cx, move |this, window, cx| {
+                    this.polled(id, target, window, cx);
+                });
+            }
             Told::Pressed(message, target) => {
                 return cx.emit(Told::Pressed(message.clone(), target.clone()));
             }
@@ -136,12 +148,54 @@ impl ChatPane {
 
     /// Once it's known which window this is in.
     fn does(&self, message: Arc<Message>, act: Act, cx: &mut Context<Self>) {
+        Self::in_window(cx, move |this, window, cx| this.act(message, act, window, cx));
+    }
+
+    fn in_window(
+        cx: &mut Context<Self>,
+        does: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let this = cx.entity();
         cx.defer(move |cx| {
             cx.with_window(this.entity_id(), |window, cx| {
-                this.update(cx, |this, cx| this.act(message, act, window, cx));
+                this.update(cx, |this, cx| does(this, window, cx));
             });
         });
+    }
+
+    /// What was pressed in a poll, that has to be asked about or opens something.
+    fn polled(&self, message: i64, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        let messages = self.messages.clone();
+        let (question, answer) = match target {
+            Target::Voters(chosen) => {
+                return show_voters(&messages, message, self.around.clone(), chosen, window, cx);
+            }
+            Target::RemoveAnswer(answer) => {
+                let messages = messages.read(cx);
+                let Some(of) = messages.timeline().find(message) else { return };
+                let Some(poll) = of.body.text().and_then(|text| Poll::read(text)) else { return };
+                let poll = poll.with_added(&of.reactions, of.by, None);
+                let Some(one) = poll.options.iter().find(|one| one.id == answer) else { return };
+                let title = cx.t("chat.poll.removeAnswer");
+                let asks = cx.t_with("chat.poll.removeAnswerConfirm", &[("answer", &one.text)]);
+                (Question::new(title, asks, cx.t("common.remove")), Some(answer))
+            }
+            _ => {
+                let title = cx.t("chat.poll.end");
+                (Question::new(title.clone(), cx.t("chat.poll.endConfirm"), title), None)
+            }
+        };
+        let does = move |_: &mut Window, cx: &mut App| {
+            let done = messages.update(cx, |chat, cx| match &answer {
+                Some(answer) => chat.remove_answer(message, answer, cx),
+                None => chat.end_poll(message, cx),
+            });
+            cx.spawn(async move |cx| {
+                let done = done.await;
+                done.map_err(|why| cx.update(|cx| Problem::chat(&why, cx.language()).text.into()))
+            })
+        };
+        ask(question.ready(), does, window, cx);
     }
 
     fn act(

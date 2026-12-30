@@ -354,7 +354,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/modals/:modalId` | `submitModal` | `services/interactionService.js`:39 | missing | `components/BotModal.test.jsx`, server `interactions.test.js` |
 | `DELETE` | `/ephemeral-messages/:messageId` | `dismissEphemeral` | `services/interactionService.js`:44 | missing | `components/InteractionNotes.test.jsx` |
 | `POST` | `/polls/:kind/:messageId/timer` | `registerPollTimer` | `services/pollService.js`:8 | missing | server `groupDms.test.js` |
-| `POST` | `/polls/:kind/:messageId/end` | `endPollOnServer` | `services/pollService.js`:14 | missing | server `chatLimits.test.js` |
+| `POST` | `/polls/:kind/:messageId/end` | `endPollOnServer` | `services/pollService.js`:14 | partial | server `chatLimits.test.js` |
 | `GET` | `/guild-messages/:messageId/reactions` | `fetchGuildPollReactions` | `services/pollService.js`:21 | missing | `hooks/useChannel.test.jsx`, server `bots.test.js` |
 | `DELETE` | `/guild-messages/:messageId/poll-answers/:answerId` | `removeGuildPollAnswer` | `services/pollService.js`:29 | missing | server `polls.test.js` |
 | `GET` | `/guilds/:guildId/soundboard` | `loadSoundboard` | `voice/soundboard.js`:146 | missing | server `soundboard.test.js` |
@@ -2263,54 +2263,56 @@ Verify: no test of its own; through `src/android/notifyPage.test.js`, `src/voice
 
 ### `utils/pollMarkup.js`
 
-**missing** · 360 lines · A poll is a message whose whole text is 'poll:v1:' + JSON: { "q": question, "multi": false, "o": [{ "id": "k3j2h4g5", "t": "Answer", "e": "🍕" }, ...] } ('e', optional: the answer's emoji, Unicode or a custom '&lt;:name:id>'), plus 'd': how long it runs, in seconds from the message's (server) timestamp, and 'x' once its author ends it early (unix s).
+**partial** · 360 lines · A poll is a message whose whole text is 'poll:v1:' + JSON: { "q": question, "multi": false, "o": [{ "id": "k3j2h4g5", "t": "Answer", "e": "🍕" }, ...] } ('e', optional: the answer's emoji, Unicode or a custom '&lt;:name:id>'), plus 'd': how long it runs, in seconds from the message's (server) timestamp, and 'x' once its author ends it early (unix s).
 
 Needs: `i18n/index.js`
+
+Native: `client/src/chat/poll.rs`, `polling.rs`; vectors `native/vectors/polling.mjs`. Not yet: moderators (guilds).
 
 Verify: `npx vitest run src/utils/pollMarkup.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| poll markup > round-trips, and rejects anything malformed | missing | unit |
-| poll markup > summarises as its question and hides votes from reaction chips | missing | unit |
-| poll markup > gives edited answers new ids (dropping their votes) and keeps the kind | missing | unit |
-| voting > counts only the latest vote per person in a single-choice poll | missing | unit |
-| voting > counts every answer in a multiple-choice poll | missing | unit |
-| voting > sets your votes to exactly your choice, and clears stale ones | missing | unit |
-| duration > closes after its duration from the message time, or when its author ends it | missing | unit |
-| duration > doesn't count votes made after the end | missing | unit |
-| duration > says how long is left | missing | unit |
-| result > gives the winner and its share of the voters, a draw, or nobody | missing | unit |
-| result > only fits a row posted once the poll had closed | missing | unit |
-| result > gives a shown row's poll: readable, and fitting the row | missing | unit |
-| open polls > round-trips as open, and an edit keeps it so | missing | unit |
-| open polls > only reads answers made exactly as the app makes them | missing | unit |
-| open polls > adds answers in the order the server got them, without repeats, other rounds or late ones | missing | unit |
-| open polls > stops at MAX\_POLL\_OPTIONS answers | missing | unit |
-| open polls > says why an answer can't be added | missing | unit |
-| open polls > drops answers its author removed, but nobody else's removals | missing | unit |
-| open polls > lets its creator, the author or a moderator remove one others haven't voted for | missing | unit |
-| open polls > drops every vote and added answer when the question changes | missing | unit |
-| hidden results > round-trips, through an early end too | missing | unit |
-| hidden results > starts again when an answer changes or goes, but not when one is added or they move | missing | unit |
-| hidden results > lets an added answer go only while nobody else has voted, so refusing doesn't say for what | missing | unit |
-| How long a poll can run (Discord's choices); 24 hours unless picked. | missing | line 39 |
-| An answer's emoji if it looks like one (a short string without spaces), else null. | missing | line 55 |
-| The poll in a message's text, or null when it isn't one (or is malformed). | missing | line 82 |
-| When a poll sent at 'sentAt' (unix s, the message's timestamp) closes (unix s), or null if it never does: its duration, or earlier if its author ended it. | missing | line 113 |
-| Ended early by its author counts at once, whatever this device's clock says. | missing | line 121 |
-| Whether an edit to 'question' and 'options' drops every vote and added answer: a new question does, and with hidden results so does changing or removing any answer (if only that… | missing | line 147 |
-| The poll after an edit: options keep their id only if their text and emoji are unchanged (so votes on an edited option are dropped); new ones get a new id. | missing | line 156 |
-| For telling duplicates apart: answers differing only in case are the same. | missing | line 197 |
-| The poll with the answers people added (an open poll; others as they are). | missing | line 223 |
-| Why answer 'text' can't be added to 'poll' (pollWithAnswers'), or null if it can. | missing | line 260 |
-| Whether 'userId' may remove the added answer 'option' from 'poll' (pollWithAnswers'): its creator, the poll's author ('authorId') or, in a guild, a moderator ('canModerate'; not… | missing | line 270 |
-| Who voted for what: { voters: { optionId: [userId] }, total (people who voted), cast (votes cast: in a multiple-choice poll one person can cast several, so shares are of this) }. | missing | line 282 |
-| What voting for exactly 'optionIds' (your whole choice; [] takes your vote back) does with 'userId''s votes: { remove: [reaction], add: [optionId] }. | missing | line 309 |
-| Answers you added before the question changed are gone for good. | missing | line 318 |
-| A closed poll's result, for its "poll ended" row: { cast (votes cast), winners ([option]; several in a draw, none if nobody voted), votes (each winner's), share (% of the votes… | missing | line 336 |
-| Whether a "poll ended" row posted at 'postedAt' fits its poll (sent at 'sentAt'): its author ended it, or its time was up by then (give or take a minute). | missing | line 346 |
-| The poll a "poll ended" row ('system' 'poll\_end') is about, if the row is shown: its poll ('parent\_plaintext') can be read here and the row fits it (pollEndFits). | missing | line 354 |
+| poll markup > round-trips, and rejects anything malformed | partial | unit |
+| poll markup > summarises as its question and hides votes from reaction chips | partial | unit |
+| poll markup > gives edited answers new ids (dropping their votes) and keeps the kind | partial | unit |
+| voting > counts only the latest vote per person in a single-choice poll | partial | unit |
+| voting > counts every answer in a multiple-choice poll | partial | unit |
+| voting > sets your votes to exactly your choice, and clears stale ones | partial | unit |
+| duration > closes after its duration from the message time, or when its author ends it | partial | unit |
+| duration > doesn't count votes made after the end | partial | unit |
+| duration > says how long is left | partial | unit |
+| result > gives the winner and its share of the voters, a draw, or nobody | partial | unit |
+| result > only fits a row posted once the poll had closed | partial | unit |
+| result > gives a shown row's poll: readable, and fitting the row | partial | unit |
+| open polls > round-trips as open, and an edit keeps it so | partial | unit |
+| open polls > only reads answers made exactly as the app makes them | partial | unit |
+| open polls > adds answers in the order the server got them, without repeats, other rounds or late ones | partial | unit |
+| open polls > stops at MAX\_POLL\_OPTIONS answers | partial | unit |
+| open polls > says why an answer can't be added | partial | unit |
+| open polls > drops answers its author removed, but nobody else's removals | partial | unit |
+| open polls > lets its creator, the author or a moderator remove one others haven't voted for | partial | unit |
+| open polls > drops every vote and added answer when the question changes | partial | unit |
+| hidden results > round-trips, through an early end too | partial | unit |
+| hidden results > starts again when an answer changes or goes, but not when one is added or they move | partial | unit |
+| hidden results > lets an added answer go only while nobody else has voted, so refusing doesn't say for what | partial | unit |
+| How long a poll can run (Discord's choices); 24 hours unless picked. | partial | line 39 |
+| An answer's emoji if it looks like one (a short string without spaces), else null. | partial | line 55 |
+| The poll in a message's text, or null when it isn't one (or is malformed). | partial | line 82 |
+| When a poll sent at 'sentAt' (unix s, the message's timestamp) closes (unix s), or null if it never does: its duration, or earlier if its author ended it. | partial | line 113 |
+| Ended early by its author counts at once, whatever this device's clock says. | partial | line 121 |
+| Whether an edit to 'question' and 'options' drops every vote and added answer: a new question does, and with hidden results so does changing or removing any answer (if only that… | partial | line 147 |
+| The poll after an edit: options keep their id only if their text and emoji are unchanged (so votes on an edited option are dropped); new ones get a new id. | partial | line 156 |
+| For telling duplicates apart: answers differing only in case are the same. | partial | line 197 |
+| The poll with the answers people added (an open poll; others as they are). | partial | line 223 |
+| Why answer 'text' can't be added to 'poll' (pollWithAnswers'), or null if it can. | partial | line 260 |
+| Whether 'userId' may remove the added answer 'option' from 'poll' (pollWithAnswers'): its creator, the poll's author ('authorId') or, in a guild, a moderator ('canModerate'; not… | partial | line 270 |
+| Who voted for what: { voters: { optionId: [userId] }, total (people who voted), cast (votes cast: in a multiple-choice poll one person can cast several, so shares are of this) }. | partial | line 282 |
+| What voting for exactly 'optionIds' (your whole choice; [] takes your vote back) does with 'userId''s votes: { remove: [reaction], add: [optionId] }. | partial | line 309 |
+| Answers you added before the question changed are gone for good. | partial | line 318 |
+| A closed poll's result, for its "poll ended" row: { cast (votes cast), winners ([option]; several in a draw, none if nobody voted), votes (each winner's), share (% of the votes… | partial | line 336 |
+| Whether a "poll ended" row posted at 'postedAt' fits its poll (sent at 'sentAt'): its author ended it, or its time was up by then (give or take a minute). | partial | line 346 |
+| The poll a "poll ended" row ('system' 'poll\_end') is about, if the row is shown: its poll ('parent\_plaintext') can be read here and the row fits it (pollEndFits). | partial | line 354 |
 
 ### `utils/forwardMarkup.js`
 
@@ -6870,15 +6872,17 @@ Verify: `npx vitest run src/components/InteractionNotes.test.jsx`; `node e2e/com
 
 ### `components/PollVoters.jsx`
 
-**missing** · 59 lines · Who voted for each answer of a poll: a tab per answer (its emoji, text and count), starting on 'initialOption', and the list of voters for the chosen one.
+**partial** · 59 lines · Who voted for each answer of a poll: a tab per answer (its emoji, text and count), starting on 'initialOption', and the list of voters for the chosen one.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/Avatar.jsx`, `components/guild/Modal.jsx`, `components/MessageReactions.jsx`
+
+Native: `app/src/messages/voters.rs`. `node native/compare/polling.mjs`.
 
 Verify: `node e2e/polls.mjs`, `node e2e/hiddenpolls.mjs`; no test of its own; through `src/components/Poll.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “( )” | 22 | missing | by hand |
+| click | button “( )” | 22 | partial | by hand |
 
 ### `components/Poll.jsx`
 
@@ -6886,15 +6890,17 @@ Verify: `node e2e/polls.mjs`, `node e2e/hiddenpolls.mjs`; no test of its own; th
 
 Needs: `i18n/index.js`, `utils/errors.js`, `utils/pollMarkup.js`, `components/guild/ConfirmDialog.jsx`, `components/MessageReactions.jsx`, `components/PollVoters.jsx`
 
+Native: `app/src/messages/poll.rs`. `node native/compare/polling.mjs`. Not yet: votes that the server holds back (guilds).
+
 Verify: `npx vitest run src/components/Poll.test.jsx`; `node e2e/openpolls.mjs`, `node e2e/hiddenpolls.mjs`, `node e2e/polls.mjs`, `node e2e/longpolls.mjs` (and 3 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Remove the answer {{answer}}” | 172 | missing | by hand |
+| click | button “Remove the answer {{answer}}” | 172 | partial | by hand |
 | click | button “✓” | 199 | partial | by hand |
 | click | button “{{answer}}: {{count}} votes, your vote. Show who voted / {{answer}}: {{count}} votes. Show who voted” | 231 | partial | by hand |
-| submit, click, keydown | form `.poll-add-answer` | 250 | missing | openpolls.mjs |
-| change | input “Add an answer” | 251 | missing | by hand |
+| submit, click, keydown | form `.poll-add-answer` | 250 | partial | openpolls.mjs |
+| change | input “Add an answer” | 251 | partial | by hand |
 | click | button “End poll” | 275 | partial | openpolls.mjs |
 | click | button “Show results” | 278 | partial | unit |
 | click | button “Remove vote” | 281 | partial | unit |
@@ -6913,10 +6919,10 @@ Verify: `npx vitest run src/components/Poll.test.jsx`; `node e2e/openpolls.mjs`,
 | Calls 'reveal' (async, whether it's done) once 'waiting', and again ever less often until it is (this device's clock may be ahead of the server's, or the connection gone). | missing | line 39 |
 | A poll message (utils/pollMarkup.js), in two phases like Discord's: - voting: tapping answers only selects them (one, or several in a multiple-choice poll); Vote sends the choice,… | partial | line 63 |
 | Your own vote can be here before the server's count has it. | missing | line 100 |
-| The answer being typed in (an open poll), and why it can't be added. | missing | line 108 |
-| Only while voting, like adding: not on the results (Remove vote first). | missing | line 117 |
-| Already reported (the composer's error line); the choice stays for another try. | missing | line 144 |
-| Not ticked (it would look voted for): it's picked like any other answer. | missing | line 157 |
+| The answer being typed in (an open poll), and why it can't be added. | partial | line 108 |
+| Only while voting, like adding: not on the results (Remove vote first). | partial | line 117 |
+| Already reported (the composer's error line); the choice stays for another try. | partial | line 144 |
+| Not ticked (it would look voted for): it's picked like any other answer. | partial | line 157 |
 | not the message's own click handling | partial | line 168 |
 | It's portalled out of the message, but React still passes its events up to the message: a long press in it mustn't open the message's actions. | missing | line 324 |
 
@@ -7959,8 +7965,8 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 | The websocket may have delivered it already. | partial | line 61 |
 | An emoji picked in the picker. Picking one you've already reacted with leaves it as is (tapping its chip removes it). | partial | line 74 |
 | The websocket may have delivered it already. | partial | line 87 |
-| Sets your vote in the poll 'msg' is to exactly 'optionIds' ([]: removes it; see planVotes). | missing | line 126 |
-| Adds answer 'text' to the open poll 'msg', resolving to its id. | missing | line 132 |
+| Sets your vote in the poll 'msg' is to exactly 'optionIds' ([]: removes it; see planVotes). | partial | line 126 |
+| Adds answer 'text' to the open poll 'msg', resolving to its id. | partial | line 132 |
 
 ### `hooks/useNewDivider.js`
 
@@ -8003,15 +8009,17 @@ Native: `client/src/chat/unsent.rs`, `client/src/chat/files.rs`, `app/src/messag
 
 ### `services/pollService.js`
 
-**missing** · 32 lines · Telling the server when a poll closes, so it posts the "poll ended" row then (server pollTimers.js).
+**partial** · 32 lines · Telling the server when a poll closes, so it posts the "poll ended" row then (server pollTimers.js).
 
 Needs: `utils/api.js`
+
+Native: `Chat::time_poll` (nothing calls it yet), `Chat::end_poll`.
 
 Verify: no test of its own; through `src/hooks/useChannel.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Ends it now (after the poll's own text says so): its row is posted at once. | missing | line 12 |
+| Ends it now (after the poll's own text says so): its row is posted at once. | partial | line 12 |
 | The reactions of the poll 'messageId' in a guild channel as the server shows them to you: { reactions, hidden\_voters } (null once it no longer holds votes back, see server… | missing | line 18 |
 
 ### `components/ChatPane.jsx`

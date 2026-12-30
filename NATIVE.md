@@ -274,7 +274,9 @@ only processes you started, by PID.
   - [x] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
   - [x] The GIF picker (`GifPicker.jsx`), in the emoji picker of the box.
   - [x] Previews of links in what's sent (`linkPreviewService.js`).
-  - [ ] Polls: making one, voting and the rest; the timestamps dialog.
+  - [x] Polls: voting, answers of anybody's, ending one, who voted.
+  - [ ] Making and editing a poll (`PollDialog.jsx`).
+  - [ ] The timestamps dialog (`TimestampDialog.jsx`).
   - [ ] The rest of the box, below.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
         only a picture that opens the browser. A small trial first, on both systems: does the player scroll with the list, get
@@ -911,3 +913,7 @@ only processes you started, by PID.
   is cut is left out; a system's proxy, if there's one, is used, and then it's the proxy that looks up the address.
 - 2026-12-30: GitHub's Windows run 52678813284 (`5b447c9c`) failed: a test in `chat/files.rs` used `server::wait_for`, which was only
   there on Linux. It's there for every test now. `check-windows.sh` finds that here in about a minute: run it before each push.
+- 2026-12-30: D4, using polls (`client/src/chat/polling.rs`, `OpenChat::poll`, `messages/voters.rs`). One thing at a time is done to a
+  poll; what's chosen or typed stays if it fails. A chat that's only shown from what this device kept has results and no voting.
+  `compare/polling.mjs` votes, adds, removes and ends with somebody in today's app. A vote of whoever added an answer doesn't keep
+  it from being removed, only a third person's does, as today; the vectors check that, as the script has two people.

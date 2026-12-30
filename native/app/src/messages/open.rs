@@ -15,14 +15,15 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{
-    Attached, Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Reaction,
-    Timeline, Trouble, changes,
+    Attached, Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Poll, Reaction,
+    Timeline, Trouble, changes, new_id,
 };
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 
 use super::list::{Event, MessageList};
 use super::new_line::NewLine;
+use crate::clock::now;
 use crate::failed::Failed;
 use crate::known::Known;
 use crate::look::Looks;
@@ -55,6 +56,13 @@ pub enum Told {
     Read,
     /// A message somebody wanted to be brought to isn't there.
     NotFound,
+}
+
+/// What voting is made of.
+enum Vote {
+    /// This reaction of ours is taken back.
+    Gone(i64),
+    New(Arc<str>),
 }
 
 /// What's done one after the other: a message may be edited right after it was sent.
@@ -105,6 +113,8 @@ pub struct OpenChat {
     again: Option<Task<()>>,
     /// Being added or taken back: which message's, and which.
     reacting: HashSet<(i64, Arc<str>)>,
+    /// The polls something's being changed in.
+    polling: HashSet<i64>,
 }
 
 impl EventEmitter<Told> for OpenChat {}
@@ -154,6 +164,7 @@ impl OpenChat {
             read_to: None,
             again: None,
             reacting: HashSet::new(),
+            polling: HashSet::new(),
         };
         this.ask();
         this
@@ -275,6 +286,135 @@ impl OpenChat {
         .detach();
     }
 
+    /// Changes what they reacted to a poll with. One thing at a time: another before that's done does nothing. `failed`: what's
+    /// said if it fails.
+    fn poll(
+        &mut self,
+        message: i64,
+        failed: &'static str,
+        plan: impl FnOnce(&Poll, &Message, i64) -> Vec<Vote>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let of = self.timeline.find(message).filter(|_| !self.is_kept()).cloned();
+        let poll = of.as_ref().and_then(|of| Poll::read(of.body.text()?));
+        let (Some(of), Some(poll)) = (of, poll) else { return Task::ready(Ok(())) };
+        if !self.polling.insert(message) {
+            return Task::ready(Ok(()));
+        }
+        let plan = plan(&poll.with_added(&of.reactions, of.by, None), &of, self.chat.me());
+        let chat = self.chat.clone();
+        let (done, is_done) = oneshot::channel();
+        cx.spawn(async move |this, cx| {
+            let mut result = Ok(());
+            for vote in plan {
+                let change = match &vote {
+                    Vote::Gone(reaction) => chat.unreact(message, *reaction).await,
+                    Vote::New(reaction) => chat.react(&of, reaction).await,
+                };
+                match change {
+                    // Fails when the chat's been left. It still goes on.
+                    Ok(change) => drop(this.update(cx, |this, cx| {
+                        if this.timeline.apply(change) {
+                            this.changed(cx);
+                        }
+                    })),
+                    Err(trouble) => {
+                        result = Err(trouble);
+                        break;
+                    }
+                }
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.polling.remove(&message);
+                if let Err(trouble) = &result {
+                    toast::error(cx.t(failed), Problem::chat(trouble, cx.language()), cx);
+                }
+            });
+            let _ = done.send(result);
+        })
+        .detach();
+        cx.spawn(async move |_, _| is_done.await.unwrap_or(Ok(())))
+    }
+
+    /// Tells the poll once that's done.
+    fn poll_done(&self, message: i64, done: Task<Result<(), Trouble>>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = done.await;
+            let _ = this.update(cx, |this, cx| {
+                let done = done.map_err(|why| Problem::chat(&why, cx.language()).text.into());
+                this.list.update(cx, |list, cx| list.poll_done(message, &done, cx));
+            });
+        })
+        .detach();
+    }
+
+    /// For these answers, and only these.
+    fn vote(&mut self, message: i64, chosen: &[String], cx: &mut Context<Self>) {
+        let plan = |poll: &Poll, of: &Message, me: i64| {
+            let votes = poll.votes(&of.reactions, me, chosen);
+            let new = votes.new.iter().map(|id| Vote::New(format!("poll:{id}").into()));
+            votes.gone.into_iter().map(Vote::Gone).chain(new).collect()
+        };
+        let done = self.poll(message, "chat.poll.voteFailed", plan, cx);
+        self.poll_done(message, done, cx);
+    }
+
+    fn add_answer(&mut self, message: i64, text: &str, cx: &mut Context<Self>) {
+        let plan = |poll: &Poll, _: &Message, _: i64| {
+            let added = poll.adds(&new_id(), text);
+            added.map(|it| Vote::New(it.into())).into_iter().collect()
+        };
+        let done = self.poll(message, "chat.poll.addAnswerFailed", plan, cx);
+        self.poll_done(message, done, cx);
+    }
+
+    /// Takes out one that was added, and our votes for it. Nobody can take back what others reacted with: whose poll it is says
+    /// that it's gone.
+    pub fn remove_answer(
+        &mut self,
+        message: i64,
+        answer: &str,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let plan = |poll: &Poll, of: &Message, me: i64| {
+            let added = poll.options.iter().find(|one| one.id == answer);
+            let Some(added) = added.and_then(|one| one.added.as_ref()) else { return Vec::new() };
+            let vote = format!("poll:{answer}");
+            let ours = of.reactions.iter().filter(|one| one.by == me && *one.emoji == *vote);
+            let mut plan = if added.by == me {
+                added.reactions.iter().copied().map(Vote::Gone).collect()
+            } else {
+                vec![Vote::New(format!("poll:-{answer}").into())]
+            };
+            plan.extend(ours.map(|one| Vote::Gone(one.id)));
+            plan
+        };
+        self.poll(message, "chat.poll.removeAnswerFailed", plan, cx)
+    }
+
+    /// Its text says that it's closed, so it is for everybody at once; then the server tells what came of it.
+    pub fn end_poll(&self, message: i64, cx: &mut Context<Self>) -> Task<Result<(), Trouble>> {
+        let of = self.timeline.find(message).filter(|_| !self.is_kept()).cloned();
+        let poll = of.as_ref().and_then(|of| Poll::read(of.body.text()?));
+        let (Some(of), Some(poll)) = (of, poll) else { return Task::ready(Ok(())) };
+        let now = now() / 1000;
+        if poll.is_over(Some(of.at), now) {
+            return Task::ready(Ok(()));
+        }
+        let edited = self.edit(of, poll.ended(now).text(), cx);
+        let chat = self.chat.clone();
+        let (done, is_done) = oneshot::channel();
+        cx.spawn(async move |_, _| {
+            let ended = match edited.await {
+                Ok(()) => chat.end_poll(message).await,
+                failed => failed,
+            };
+            let _ = done.send(ended);
+        })
+        .detach();
+        cx.spawn(async move |_, _| is_done.await.unwrap_or(Ok(())))
+    }
+
     /// Something that's shown once the server did it. It goes on when nobody waits for it.
     fn make(
         &self,
@@ -374,6 +514,16 @@ impl OpenChat {
     fn told_by_list(&mut self, _: Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
         match event {
             Event::Pressed(_, Target::Answered(message)) => self.find(*message, cx),
+            Event::Pressed(message, Target::Vote(chosen)) => {
+                if let Some(id) = message.id.stored() {
+                    self.vote(id, chosen, cx);
+                }
+            }
+            Event::Pressed(message, Target::AddAnswer(text)) => {
+                if let Some(id) = message.id.stored() {
+                    self.add_answer(id, text, cx);
+                }
+            }
             Event::Pressed(message, Target::Retry) => self.unsent_pressed(message, true, cx),
             Event::Pressed(message, Target::Discard) => self.unsent_pressed(message, false, cx),
             Event::Pressed(message, target) => {

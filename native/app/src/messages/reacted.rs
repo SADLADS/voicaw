@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, Render,
-    Role, ScrollHandle, SharedString, Window, div, prelude::*, px,
+    AnyElement, App, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    Render, Role, ScrollHandle, SharedString, Stateful, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::chat::{Reacted, reacted};
 
@@ -75,6 +75,100 @@ pub fn show_reactions(
     dialog::open(dialog, window, cx);
 }
 
+/// One of the tabs, without what's on it.
+pub(super) fn tab(
+    index: usize,
+    is_chosen: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let focus = own_focus(("tab", index).into(), window, cx).tab_stop(true);
+    let colours = cx.colours();
+    let (lit, front) = (colour(colours.bg_elevated_hover), colour(colours.fg));
+    div()
+        .id(("tab", index))
+        .role(Role::Tab)
+        .aria_selected(is_chosen)
+        .track_focus(&focus)
+        .relative()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .p(px(8.))
+        .rounded(px(4.))
+        .text_size(px(14.))
+        .line_height(px(21.))
+        .cursor_pointer()
+        .map(|it| match is_chosen {
+            true => it.bg(colour(colours.bg_hover)).text_color(front),
+            false => {
+                it.text_color(colour(colours.fg_muted)).hover(|it| it.bg(lit).text_color(front))
+            }
+        })
+        .children(ring(&focus, 4., 0., window, cx))
+}
+
+/// Somebody with their picture, and what's at the end of their line.
+pub(super) fn person(
+    person: i64,
+    known: &dyn Known,
+    more: Option<AnyElement>,
+    cx: &App,
+) -> AnyElement {
+    let id = person.to_string();
+    let mut name: SharedString = name_of(person, known, cx).into();
+    let username = known.username(&id).unwrap_or_else(|| name.to_string());
+    if known.is_me(&id) {
+        name = cx.t_with("chat.pollVoters.you", &[("name", &name)]);
+    }
+    div()
+        .id(("person", person as usize))
+        .role(Role::ListItem)
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .py(px(6.))
+        .child(avatar(person, username, known.picture(&id), px(32.)))
+        .child(div().flex_1().min_w_0().child(text(name)))
+        .children(more)
+        .into_any_element()
+}
+
+/// The tabs, and beside them the people of the chosen one. `wide`: the tabs, if not by how wide it all is. `labels`: theirs.
+pub(super) fn panes(
+    [all, left, right]: &[ScrollHandle; 3],
+    wide: Option<f32>,
+    [tabs_label, people_label]: [SharedString; 2],
+    (tabs, people): (Vec<AnyElement>, Vec<AnyElement>),
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let highest = window.viewport_size().height * 0.6;
+    let tabs = div().id("tabs-inside").flex().flex_col().gap(px(2.)).children(tabs);
+    let tabs = tabs.role(Role::TabList).aria_label(tabs_label);
+    let tabs = scrolls("tabs", left, Bar::Page, tabs, window, cx);
+    let people = div().id("people-inside").pl(px(12.)).children(people);
+    let people = people.role(Role::TabPanel).aria_label(people_label);
+    let people = scrolls("people", right, Bar::Page, people, window, cx);
+    let edge = colour(cx.colours().border_dark);
+    let beside = div().flex_none().flex().flex_col().child(tabs);
+    let beside = match wide {
+        Some(wide) => beside.w(px(wide)),
+        None => beside.w(relative(0.42)),
+    };
+    let people =
+        div().flex_1().min_w_0().flex().flex_col().border_l_1().border_color(edge).child(people);
+    let inside = div()
+        .flex()
+        .gap(px(12.))
+        .min_h(px(240.).min(highest))
+        .max_h(highest)
+        .child(beside)
+        .child(people);
+    div().min_h_0().flex().flex_col().child(body(all, [inside.into_any_element()], window, cx))
+}
+
 impl Reactions {
     fn tab(
         &self,
@@ -84,36 +178,13 @@ impl Reactions {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colours = cx.colours();
         let (name, count) = (called(&of.emoji), of.by.len());
         let label = cx.t_count("chat.reactions.tabLabel", count as u64, &[("emoji", &name)]);
-        let focus = own_focus(("tab", index).into(), window, cx).tab_stop(true);
         let emoji = of.emoji.clone();
-        let (lit, front) = (colour(colours.bg_elevated_hover), colour(colours.fg));
-        div()
-            .id(("tab", index))
-            .role(Role::Tab)
-            .aria_selected(is_chosen)
+        tab(index, is_chosen, window, cx)
             .aria_label(label)
             .tooltip(tip(name))
-            .track_focus(&focus)
-            .relative()
-            .flex_none()
-            .flex()
-            .items_center()
             .justify_between()
-            .gap(px(8.))
-            .p(px(8.))
-            .rounded(px(4.))
-            .text_size(px(14.))
-            .line_height(px(21.))
-            .cursor_pointer()
-            .map(|it| match is_chosen {
-                true => it.bg(colour(colours.bg_hover)).text_color(front),
-                false => {
-                    it.text_color(colour(colours.fg_muted)).hover(|it| it.bg(lit).text_color(front))
-                }
-            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.chosen = Some(emoji.clone());
                 this.scrolls[2].set_offset(gpui::Point::default());
@@ -121,7 +192,6 @@ impl Reactions {
             }))
             .child(picture(&of.emoji, px(22.), &*self.known))
             .child(text(count.to_string()))
-            .children(ring(&focus, 4., 0., window, cx))
             .named("tab")
             .into_any_element()
     }
@@ -133,15 +203,9 @@ impl Reactions {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colours = cx.colours();
-        let id = person.to_string();
-        let is_me = self.known.is_me(&id);
-        let mut name: SharedString = name_of(person, &*self.known, cx).into();
-        let username = self.known.username(&id).unwrap_or_else(|| name.to_string());
-        if is_me {
-            name = cx.t_with("chat.pollVoters.you", &[("name", &name)]);
-        }
-        let can_take = is_me && !self.chat.read(cx).is_kept();
+        let muted = colour(cx.colours().fg_muted);
+        let danger = colour(cx.colours().danger);
+        let can_take = self.known.is_me(&person.to_string()) && !self.chat.read(cx).is_kept();
         let take = can_take.then(|| {
             let (emoji, label) = (emoji.clone(), cx.t("chat.reactions.remove"));
             let focus = own_focus("take-back".into(), window, cx).tab_stop(true);
@@ -156,8 +220,8 @@ impl Reactions {
                 .px(px(6.))
                 .text_size(px(20.))
                 .line_height(px(20.))
-                .text_color(colour(colours.fg_muted))
-                .hover(|it| it.text_color(colour(colours.danger)))
+                .text_color(muted)
+                .hover(|it| it.text_color(danger))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let message = this.message;
@@ -167,17 +231,7 @@ impl Reactions {
                 .children(ring(&focus, 4., 0., window, cx))
                 .named("take-back")
         });
-        div()
-            .id(("person", person as usize))
-            .role(Role::ListItem)
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .py(px(6.))
-            .child(avatar(person, username, self.known.picture(&id), px(32.)))
-            .child(div().flex_1().min_w_0().child(text(name)))
-            .children(take)
-            .into_any_element()
+        self::person(person, &*self.known, take.map(IntoElement::into_any_element), cx)
     }
 }
 
@@ -195,36 +249,8 @@ impl Render for Reactions {
             .map(|it| cx.t_with("chat.reactions.reactedWith", &[("emoji", &called(&it.emoji))]));
         let people = shown.iter().flat_map(|it| it.by.iter().map(move |id| (*id, &it.emoji)));
         let people: Vec<_> = people.map(|(id, emoji)| self.person(id, emoji, window, cx)).collect();
-        let highest = window.viewport_size().height * 0.6;
-        let [all, left, right] = &self.scrolls;
-        let tabs = div().id("tabs-inside").flex().flex_col().gap(px(2.)).children(tabs);
-        let tabs = tabs.role(Role::TabList).aria_label(cx.t("chat.reactions.dialogTitle"));
-        let tabs = scrolls("tabs", left, Bar::Page, tabs, window, cx);
-        let people = div().id("people-inside").pl(px(12.)).children(people);
-        let people = people.role(Role::TabPanel).aria_label(label.unwrap_or_default());
-        let people = scrolls("people", right, Bar::Page, people, window, cx);
-        let edge = colour(cx.colours().border_dark);
-        let inside = div()
-            .flex()
-            .gap(px(12.))
-            .min_h(px(240.).min(highest))
-            .max_h(highest)
-            .child(div().flex_none().w(px(110.)).flex().flex_col().child(tabs))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .border_l_1()
-                    .border_color(edge)
-                    .child(people),
-            );
-        div().min_h_0().flex().flex_col().track_focus(&self.focus).child(body(
-            all,
-            [inside.into_any_element()],
-            window,
-            cx,
-        ))
+        let labels = [cx.t("chat.reactions.dialogTitle"), label.unwrap_or_default()];
+        panes(&self.scrolls, Some(110.), labels, (tabs, people), window, cx)
+            .track_focus(&self.focus)
     }
 }

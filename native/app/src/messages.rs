@@ -13,6 +13,7 @@ mod row;
 mod snippet;
 mod tools;
 mod versions;
+mod voters;
 
 pub use edit::{Edit, Edited};
 pub use list::{Event, MessageList};
@@ -22,3 +23,4 @@ pub use reactions::picture;
 pub use row::MessageRow;
 pub use tools::Allowed;
 pub use versions::show_versions;
+pub use voters::show_voters;

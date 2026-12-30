@@ -6,19 +6,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, EventEmitter, FontWeight, Pixels, Render, Role,
-    SharedString, Stateful, Task, Toggled, Window, div, prelude::*, px, relative,
+    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, FontWeight, Pixels, Render,
+    Role, SharedString, Stateful, Task, Toggled, Window, div, prelude::*, px, relative,
 };
-use voicaw_client::chat::{Choice, Message, Poll, Tally};
+use voicaw_client::chat::{Choice, LONGEST_OPTION, Message, Poll, Tally};
+use voicaw_client::editor::Field;
 
 use super::reactions::picture;
 use crate::assets::icon;
-use crate::button::{Button, Size, own_focus, ring};
+use crate::button::{Button, Kind as Looking, Size, own_focus, ring};
 use crate::clock::now;
+use crate::form::{framed, small_field};
 use crate::known::Known;
 use crate::look::Looks;
+use crate::message_box::{BoxEvent, MessageBox};
 use crate::message_text::{Kind, NoticeLine, Part, Pressed, Target};
-use crate::ui::{Moves, colour, icon, moving, text, tip, under_pointer};
+use crate::named::Named;
+use crate::ui::{Moves, colour, icon, moving, text, tip, trouble, under_pointer};
 
 const GROWS: Moves = Moves { lasts: Duration::from_millis(200), ease: [0.25, 0.1, 0.25, 1.] };
 const RADIUS: f32 = 6.;
@@ -27,6 +31,13 @@ const LONGEST: i64 = 60_000;
 
 /// It's over, just now.
 pub struct Closed;
+
+/// What the server's been asked for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Doing {
+    Vote,
+    Answer,
+}
 
 pub struct PollCard {
     message: Arc<Message>,
@@ -40,6 +51,12 @@ pub struct PollCard {
     /// By their ids: they can be changed while somebody chooses.
     chosen: Vec<String>,
     shows_results: bool,
+    /// Nothing can be done: only what this device kept is shown.
+    is_kept: bool,
+    doing: Option<Doing>,
+    /// The answer somebody's adding, and why that isn't possible.
+    answer: Option<Entity<MessageBox>>,
+    trouble: Option<SharedString>,
     waiting: Option<Task<()>>,
 }
 
@@ -58,6 +75,10 @@ impl PollCard {
             ends_at: None,
             chosen: Vec::new(),
             shows_results: false,
+            is_kept: false,
+            doing: None,
+            answer: None,
+            trouble: None,
             waiting: None,
         };
         this.count(poll);
@@ -88,8 +109,128 @@ impl PollCard {
     }
 
     /// Somebody's in the middle of something here.
-    pub fn is_used(&self) -> bool {
-        self.shows_results || !self.chosen.is_empty()
+    pub fn is_used(&self, cx: &App) -> bool {
+        let is_answering = |it: &Entity<MessageBox>| !it.read(cx).editor().text().is_empty();
+        self.shows_results
+            || !self.chosen.is_empty()
+            || self.doing.is_some()
+            || self.answer.as_ref().is_some_and(is_answering)
+    }
+
+    pub fn set_kept(&mut self, is_kept: bool, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.is_kept, is_kept) != is_kept {
+            cx.notify();
+        }
+    }
+
+    /// What was asked for was done, or why it wasn't: then what's chosen or typed stays, to try again.
+    pub fn done(&mut self, done: &Result<(), SharedString>, cx: &mut Context<Self>) {
+        match (self.doing.take(), done) {
+            (Some(Doing::Vote), Ok(())) => {
+                self.chosen.clear();
+                self.shows_results = false;
+            }
+            // It isn't chosen: it would look voted for.
+            (Some(Doing::Answer), Ok(())) => {
+                self.trouble = None;
+                if let Some(answer) = &self.answer {
+                    answer.update(cx, |answer, cx| answer.empty(cx));
+                }
+            }
+            (Some(Doing::Answer), Err(why)) => self.trouble = Some(why.clone()),
+            (Some(Doing::Vote), Err(_)) | (None, _) => {}
+        }
+        cx.notify();
+    }
+
+    fn vote(&mut self, chosen: Vec<String>, cx: &mut Context<Self>) {
+        self.doing = Some(Doing::Vote);
+        cx.emit(Pressed(Target::Vote(chosen)));
+        cx.notify();
+    }
+
+    fn add(&mut self, cx: &mut Context<Self>) {
+        let Some(answer) = self.answer.as_ref().filter(|_| self.doing.is_none()) else { return };
+        let answer = answer.read(cx).editor().text().to_owned();
+        self.trouble = self.poll.answer_trouble(&answer, cx.language()).map(Into::into);
+        if self.trouble.is_none() {
+            self.doing = Some(Doing::Answer);
+            cx.emit(Pressed(Target::AddAnswer(answer)));
+        }
+        cx.notify();
+    }
+
+    /// For an answer of anybody's, under the others.
+    fn adding(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        if self.answer.is_none() {
+            let (label, hint) =
+                (cx.t("chat.poll.addAnswerLabel"), cx.t("chat.poll.addAnswerPlaceholder"));
+            let field = small_field(Field::Line, label, hint, Some(LONGEST_OPTION), window, cx);
+            cx.subscribe(&field, |this, _, event, cx| match event {
+                BoxEvent::Submitted => this.add(cx),
+                BoxEvent::Changed { edited: true } => {
+                    this.trouble = None;
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .detach();
+            self.answer = Some(field);
+        }
+        let answer = self.answer.as_ref();
+        let is_blank = answer.is_none_or(|it| it.read(cx).editor().text().trim().is_empty());
+        let answer = answer.map(|it| framed(it, window, cx).flex_1().min_w_0().named("add-answer"));
+        let add = Button::new("add", cx.t("chat.poll.addAnswer"))
+            .kind(Looking::Secondary)
+            .size(Size::Small)
+            .called("add-it")
+            .disabled(self.doing.is_some() || is_blank)
+            .on_press(cx.listener(|this, _, _, cx| this.add(cx)));
+        let line = div().flex().items_center().gap(px(6.)).children(answer);
+        let line = line.child(div().flex_none().line_height(px(21.)).child(add));
+        let why = self.trouble.clone().map(|why| trouble(why, cx).mt(px(6.)));
+        div().mt(px(6.)).child(line).children(why)
+    }
+
+    /// Takes one out that was added, after asking.
+    fn take_out(
+        &self,
+        option: &Choice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colours = cx.colours();
+        let (lit, danger) = (colour(colours.bg_elevated_hover), colour(colours.danger_text));
+        let id = SharedString::from(format!("take-out-{}", option.id));
+        let focus = own_focus(id.clone().into(), window, cx).tab_stop(self.doing.is_none());
+        let answer = option.id.clone();
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(cx.t_with("chat.poll.removeAnswerOf", &[("answer", &option.text)]))
+            .tooltip(tip(cx.t("chat.poll.removeAnswer")))
+            .track_focus(&focus)
+            .relative()
+            .flex_none()
+            .size(px(32.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(4.))
+            .text_size(px(20.))
+            .line_height(px(20.))
+            .text_color(colour(colours.fg_muted))
+            .cursor_pointer()
+            .child(under_pointer())
+            .when(self.doing.is_none(), |it| {
+                it.hover(|it| it.bg(lit).text_color(danger)).on_click(cx.listener(
+                    move |_, _, _, cx| {
+                        cx.emit(Pressed(Target::RemoveAnswer(answer.clone())));
+                    },
+                ))
+            })
+            .child(text("×"))
+            .children(ring(&focus, 4., 0., window, cx))
     }
 
     fn is_over(&self) -> bool {
@@ -250,7 +391,9 @@ impl PollCard {
                 it.border_color(accent).bg(behind)
             })
             .hover(|it| it.border_color(colour(colours.border_light)))
-            .on_click(cx.listener(move |this, _, _, cx| this.choose(&chosen, cx)))
+            .when(self.doing.is_none(), |it| {
+                it.on_click(cx.listener(move |this, _, _, cx| this.choose(&chosen, cx)))
+            })
             .child(check)
             .children(self.emoji(option))
             .child(self.words(option, false, cx))
@@ -392,13 +535,21 @@ impl Render for PollCard {
         self.wait(cx);
         let (has_voted, is_over) = (!self.mine.is_empty(), self.is_over());
         // Not one that's still being sent.
-        let can_vote = self.message.id.stored().is_some() && !is_over;
+        let can_vote = self.message.id.stored().is_some() && !is_over && !self.is_kept;
         let shows_results = has_voted || self.shows_results || !can_vote;
         let answers = (0..self.poll.options.len()).map(|at| {
             if shows_results {
                 self.result(at, window, cx)
             } else {
-                self.to_choose(&self.poll.options[at], window, cx)
+                let option = &self.poll.options[at];
+                let is_me = |by: i64| self.known.is_me(&by.to_string());
+                let is_hidden = self.is_hidden();
+                let by = self.message.by;
+                let choice = div().flex_1().min_w_0().child(self.to_choose(option, window, cx));
+                let can_take = self.poll.can_take_out(at, by, is_me, &self.tally, is_hidden);
+                let out = can_take.then(|| self.take_out(option, window, cx).named("take-out"));
+                let row = div().flex().items_center().gap(px(4.)).child(choice).children(out);
+                row.into_any_element()
             }
         });
         let answers: Vec<_> = answers.collect();
@@ -413,6 +564,9 @@ impl Render for PollCard {
             .text_size(px(14.))
             .line_height(px(22.4))
             .children(answers);
+        let can_add =
+            can_vote && !shows_results && self.poll.round.is_some() && !self.poll.is_full();
+        let adding = can_add.then(|| self.adding(window, cx));
 
         let is_mine = self.known.is_me(&self.message.by.to_string());
         let mut links = Vec::new();
@@ -423,35 +577,40 @@ impl Render for PollCard {
             let end = link("end", cx.t("chat.poll.end"), end, window, cx);
             let end =
                 end.my(px(8.)).py(px(4.)).px(px(20.)).text_size(px(14.)).line_height(px(22.4));
-            links.push(end.text_color(danger));
+            links.push(end.text_color(danger).named("poll-end").into_any_element());
         }
         if can_vote && !shows_results && !self.is_hidden() {
             let show = |this: &mut Self, cx: &mut Context<Self>| {
                 this.shows_results = true;
                 cx.notify();
             };
-            links.push(link("show", cx.t("chat.poll.showResults"), show, window, cx));
+            let show = link("show", cx.t("chat.poll.showResults"), show, window, cx);
+            links.push(show.named("poll-show").into_any_element());
         }
         if can_vote && has_voted {
-            let remove =
-                |_: &mut Self, cx: &mut Context<Self>| cx.emit(Pressed(Target::Vote(Vec::new())));
-            links.push(link("remove", cx.t("chat.poll.removeVote"), remove, window, cx));
+            let remove = |this: &mut Self, cx: &mut Context<Self>| {
+                if this.doing.is_none() {
+                    this.vote(Vec::new(), cx);
+                }
+            };
+            let remove = link("remove", cx.t("chat.poll.removeVote"), remove, window, cx);
+            links.push(remove.named("poll-remove").into_any_element());
         }
         if can_vote && shows_results && !has_voted {
             let back = |this: &mut Self, cx: &mut Context<Self>| {
                 this.shows_results = false;
                 cx.notify();
             };
-            links.push(link("back", cx.t("chat.poll.backToVote"), back, window, cx));
+            let back = link("back", cx.t("chat.poll.backToVote"), back, window, cx);
+            links.push(back.named("poll-back").into_any_element());
         }
         let vote = (can_vote && !shows_results).then(|| {
             Button::new("vote", cx.t("chat.poll.vote"))
                 .size(Size::Small)
                 .at_least(64.)
-                .disabled(self.chosen.is_empty())
-                .on_press(cx.listener(|this, _, _, cx| {
-                    cx.emit(Pressed(Target::Vote(this.chosen.clone())));
-                }))
+                .called("vote")
+                .disabled(self.chosen.is_empty() || self.doing.is_some())
+                .on_press(cx.listener(|this, _, _, cx| this.vote(this.chosen.clone(), cx)))
         });
         let footer = div()
             .flex()
@@ -465,6 +624,6 @@ impl Render for PollCard {
             .child(self.status(cx))
             .children(links)
             .children(vote.map(|it| div().flex_none().line_height(px(21.)).child(it)));
-        div().child(answers).child(footer)
+        div().child(answers).children(adding).child(footer)
     }
 }

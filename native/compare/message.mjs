@@ -43,11 +43,12 @@ async function withToday(draw) {
       drawn.push(createRoot(place));
       flushSync(() => drawn.at(-1).render(h(MemoryRouter, null, h(EmojiContext.Provider, { value: index },
         h(ChannelMentionContext.Provider, { value: channels }, shown)))));
-      return place.innerHTML
+      return pictured(place.innerHTML);
+    };
+    const pictured = (shown) => shown
         .replaceAll(/src="\/emoji\/([^"]+)"/g, `src="file://${root}/node_modules/@twemoji/svg/$1"`)
         .replaceAll('https://s3/emojis/12', bell);
-    };
-    const all = await draw({ load, h, html });
+    const all = await draw({ load, h, html, pictured });
     // Times that count would go on.
     flushSync(() => drawn.forEach((root) => root.unmount()));
     return all;
@@ -141,6 +142,19 @@ export function todaysGifs(gifs, favorites, folder) {
     const warning = await press(picker.querySelectorAll('.emoji-picker-tabs button')[1]);
     const liked = await press(picker.querySelector('.gif-picker-warning button'));
     return { warning, liked, favourites: await press(picker.querySelectorAll('.gif-picker-views button')[1]) };
+  });
+}
+
+/** Who voted for what (PollVoters), those of the answer `first`: in its dialog. `names`: by their ids. */
+export function todaysVoters(text, reactions, names, first) {
+  return withToday(async ({ load, h, html, pictured }) => {
+    const { default: PollVoters } = await load('/src/components/PollVoters.jsx');
+    const { parsePoll, pollWithAnswers, tallyVotes } = await load('/src/utils/pollMarkup.js');
+    const { mergeProfiles } = await load('/src/utils/profiles.js');
+    mergeProfiles(Object.entries(names).map(([id, username]) => ({ id: Number(id), username })));
+    const poll = pollWithAnswers(parsePoll(text), reactions, 2);
+    html(h(PollVoters, { poll, voters: tallyVotes(poll, reactions).voters, names, userId: 1, initialOption: first, onClose() {} }));
+    return pictured(window.document.querySelector('.vc-dialog').parentElement.outerHTML);
   });
 }
 

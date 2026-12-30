@@ -7,7 +7,7 @@ use gpui::{
     Overflow, Pixels, Style, Window, point, px,
 };
 
-use super::{MAX_HEIGHT, MessageBox, look::LINE_HEIGHT};
+use super::{MAX_HEIGHT, MessageBox};
 use crate::rich_text::Spot;
 use crate::scroll::Reach;
 
@@ -80,7 +80,7 @@ impl Element for Area {
             self.lines.iter_mut().map(|line| line.request_layout(window, cx)).collect();
         let placeholder = self.placeholder.as_mut().map(|one| one.request_layout(window, cx));
         let this = self.message_box.read(cx);
-        let one_line = this.is_one_line().then(|| LINE_HEIGHT + this.padding.height * 2.);
+        let one_line = this.is_one_line().then(|| this.size * 1.5 + this.padding.height * 2.);
         let (padding, height) = (this.padding, this.height.or(one_line));
         let mut style = Style {
             display: Display::Block,

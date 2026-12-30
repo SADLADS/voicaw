@@ -460,6 +460,18 @@ impl Chat {
         Ok(Change::Unreacted { message, reaction })
     }
 
+    /// The poll that this is closes after so many seconds: the server says so then, and learns no more of it.
+    pub async fn time_poll(&self, message: i64, lasts: i64) -> Result<()> {
+        let path = self.path("polls/dm", "polls/group", message, "/timer");
+        Ok(self.chats.0.server.post(path, &json!({ "duration": lasts })).done().await?)
+    }
+
+    /// The same, once its text says that it's closed.
+    pub async fn end_poll(&self, message: i64) -> Result<()> {
+        let path = self.path("polls/dm", "polls/group", message, "/end");
+        Ok(self.chats.0.server.post(path, &json!({})).done().await?)
+    }
+
     /// The last pinned first.
     pub async fn pins(&self) -> Result<Vec<Message>> {
         let path = match &self.with {

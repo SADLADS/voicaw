@@ -126,6 +126,8 @@ pub struct MessageBox {
     field: Option<Field>,
     /// The room left and right of the text, and above and under it.
     padding: Size<Pixels>,
+    /// Of its words.
+    size: Pixels,
     /// Else as high as its text, up to a point.
     height: Option<Pixels>,
     around: Rc<dyn Around>,
@@ -219,6 +221,7 @@ impl MessageBox {
             editor,
             field,
             padding: size(px(8.), px(8.)),
+            size: look::FONT_SIZE,
             height: None,
             around,
             label: None,
@@ -302,6 +305,13 @@ impl MessageBox {
 
     pub fn set_padding(&mut self, padding: Size<Pixels>) {
         self.padding = padding;
+    }
+
+    /// Of a field: smaller words than a message has.
+    pub fn set_text_size(&mut self, size: Pixels) {
+        self.size = size;
+        self.lines.clear();
+        self.show_lines();
     }
 
     pub fn set_height(&mut self, height: Pixels, cx: &mut Context<Self>) {
@@ -390,7 +400,8 @@ impl MessageBox {
                 None => {
                     let colours = self.theme.colours();
                     let part = composing.clone();
-                    let paragraph = look::paragraph(&content, range.clone(), &line, part, colours);
+                    let paragraph =
+                        look::paragraph(&content, range.clone(), &line, part, self.size, colours);
                     let (text, paragraph) =
                         (text.to_owned().into(), Rc::new(paragraph.edited_from(before)));
                     ShownLine { range, text, line, composing, paragraph }
@@ -921,8 +932,8 @@ impl Render for MessageBox {
                     .on_a11y_action(AccessibleAction::SetValue, asked(&this, true))
             })
             .on_key_down(cx.listener(Self::key_down))
-            .text_size(look::FONT_SIZE)
-            .line_height(look::LINE_HEIGHT)
+            .text_size(self.size)
+            .line_height(self.size * 1.5)
             .text_color(colour(colours.fg))
             .child(around("lines", &self.place, Bar::Page, area, window, cx))
     }

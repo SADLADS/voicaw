@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyView, App, Bounds, Context, Entity, EventEmitter, Pixels, Render, WeakEntity, Window,
-    canvas, div, prelude::*, px,
+    AnyView, App, Bounds, Context, Entity, EventEmitter, Pixels, Render, SharedString, WeakEntity,
+    Window, canvas, div, prelude::*, px,
 };
 use jiff::tz::TimeZone;
 use voicaw_client::chat::{Display, Id, Message, Row, Step, Timeline, rows, steps, with_changes};
@@ -159,7 +159,7 @@ impl MessageList {
 
     /// Nothing can be done with them while only what's kept is shown.
     pub fn set_can_write(&mut self, can_write: bool, cx: &mut Context<Self>) {
-        self.set_beside(Beside { can_write, ..self.around.clone() }, cx);
+        self.set_beside(Beside { can_write, is_kept: !can_write, ..self.around.clone() }, cx);
     }
 
     fn set_beside(&mut self, around: Beside, cx: &mut Context<Self>) {
@@ -171,6 +171,20 @@ impl MessageList {
             view.update(cx, |view, cx| view.set_beside(&self.around, cx));
         }
         cx.notify();
+    }
+
+    /// What was asked of a poll was done, or why it wasn't.
+    pub fn poll_done(
+        &mut self,
+        message: i64,
+        done: &Result<(), SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        for view in self.views.iter().flatten() {
+            if view.read(cx).message().id.stored() == Some(message) {
+                view.update(cx, |view, cx| view.poll_done(done, cx));
+            }
+        }
     }
 
     /// Shows a message as being edited, in this.

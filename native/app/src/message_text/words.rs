@@ -89,6 +89,10 @@ pub enum Target {
     Vote(Vec<String>),
     /// Who chose this answer.
     Voters(String),
+    /// To the poll, by anybody.
+    AddAnswer(String),
+    /// One that was added, by its id.
+    RemoveAnswer(String),
     EndPoll,
     Link(Arc<Link>),
     /// A picture under it, by the link in the message.

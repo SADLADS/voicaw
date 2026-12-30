@@ -42,6 +42,24 @@ pub fn field(
     })
 }
 
+/// A smaller one (`.form-control-sm`), that says `hint` until something's typed.
+pub fn small_field(
+    kind: Field,
+    label: impl Into<SharedString>,
+    hint: impl Into<SharedString>,
+    max_length: Option<usize>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<MessageBox> {
+    let (label, hint) = (label.into(), hint.into());
+    cx.new(|cx| {
+        let mut this = MessageBox::field(kind, "", max_length, label, hint, window, cx);
+        this.set_padding(size(px(8.), px(4.)));
+        this.set_text_size(px(14.));
+        this
+    })
+}
+
 /// A field with the line round it (`.form-control`).
 pub fn framed(field: &Entity<MessageBox>, window: &mut Window, cx: &mut App) -> Div {
     let id = ("framed", field.entity_id());

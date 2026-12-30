@@ -49,6 +49,8 @@ pub struct Beside {
     pub reacting: Option<Id>,
     /// Something can be done with them.
     pub can_write: bool,
+    /// Nothing at all: only what this device kept is shown.
+    pub is_kept: bool,
 }
 
 /// Where the pointer is, and since then where its buttons are.
@@ -74,6 +76,7 @@ pub struct MessageRow {
     is_quiet: bool,
     is_beside_edit: bool,
     can_write: bool,
+    is_kept: bool,
     is_edited_now: bool,
     pointed: Pointed,
     pub(super) card: Card,
@@ -102,6 +105,7 @@ impl MessageRow {
             is_quiet: false,
             is_beside_edit: false,
             can_write: false,
+            is_kept: false,
             is_edited_now: false,
             pointed: Pointed::default(),
             card: Card::default(),
@@ -165,10 +169,24 @@ impl MessageRow {
         let busy = beside.reacting.as_ref().or(beside.menu.as_ref());
         let (has_menu, is_quiet) = (busy == Some(id), busy.is_some_and(|busy| busy != id));
         let now = (is_answered, has_menu, is_quiet, beside.can_write);
+        self.is_kept = beside.is_kept;
+        self.show_kept(cx);
         let before = (self.is_answered, self.has_menu, self.is_quiet, self.can_write);
         (self.is_answered, self.has_menu, self.is_quiet, self.can_write) = now;
         if before != now {
             cx.notify();
+        }
+    }
+
+    fn show_kept(&self, cx: &mut Context<Self>) {
+        if let Some(poll) = &self.poll {
+            poll.update(cx, |poll, cx| poll.set_kept(self.is_kept, cx));
+        }
+    }
+
+    pub fn poll_done(&self, done: &Result<(), SharedString>, cx: &mut Context<Self>) {
+        if let Some(poll) = &self.poll {
+            poll.update(cx, |poll, cx| poll.done(done, cx));
         }
     }
 
@@ -258,7 +276,7 @@ impl MessageRow {
     pub fn is_opened(&self, cx: &App) -> bool {
         self.is_edited_now
             || self.text.read(cx).is_opened()
-            || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used())
+            || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used(cx))
     }
 
     /// Where its text ends.
@@ -288,6 +306,7 @@ impl MessageRow {
         self.row = row;
         let before = self.poll.take();
         self.poll = polled(&self.row.message, before, &self.known, cx);
+        self.show_kept(cx);
         if is_other {
             self.text = said(&self.row.message, self.poll.as_ref(), &self.known, cx);
             self.is_edited_now = false;
