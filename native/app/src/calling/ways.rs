@@ -1,11 +1,14 @@
-//! The computer's microphone and speakers, for a call.
+//! The computer's microphone, speakers and camera, for a call.
 
+use voicaw_camera::{Filming, Seen};
 use voicaw_sound::{Error, Heard, Microphone, Settings, Speakers};
 
 use crate::video;
 
 /// Takes what the microphone hears.
 pub type OnHeard = Box<dyn FnMut(Heard) + Send>;
+/// Takes what the camera sees.
+pub type OnSeen = Box<dyn FnMut(Seen<'_>) + Send>;
 /// Fills what's played next, left and right. Dropped when the speakers stop.
 pub type Fill = Box<dyn FnMut(&mut [[f32; 2]]) + Send>;
 
@@ -15,7 +18,7 @@ pub trait Hears: Send {
     fn set(&self, settings: Settings);
 }
 
-/// How a call hears and is heard: the computer's, or a test's own. All of it may wait for the system.
+/// How a call hears and is heard and seen: the computer's, or a test's own. All of it may wait for the system.
 pub trait Ways: Send + Sync {
     fn microphone(
         &self,
@@ -26,6 +29,13 @@ pub trait Ways: Send + Sync {
 
     /// They play until what's given is dropped.
     fn speakers(&self, chosen: Option<&str>, fill: Fill) -> Result<Box<dyn Send>, Error>;
+
+    /// It's on, and has given its first picture, until what's given is dropped.
+    fn camera(
+        &self,
+        chosen: Option<&str>,
+        on_seen: OnSeen,
+    ) -> Result<Box<dyn Send>, voicaw_camera::Error>;
 }
 
 impl Hears for Microphone {
@@ -48,5 +58,13 @@ impl Ways for video::Heard {
     fn speakers(&self, chosen: Option<&str>, mut fill: Fill) -> Result<Box<dyn Send>, Error> {
         let fill = move |samples: &mut [[f32; 2]], _| fill(samples);
         Ok(Box::new(Speakers::open(&self.sound, chosen, &self.playing, fill)?))
+    }
+
+    fn camera(
+        &self,
+        chosen: Option<&str>,
+        on_seen: OnSeen,
+    ) -> Result<Box<dyn Send>, voicaw_camera::Error> {
+        Ok(Box::new(Filming::start(chosen, on_seen)?))
     }
 }

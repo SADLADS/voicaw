@@ -227,7 +227,7 @@ mod tests {
     use voicaw_sound::{Error, Settings};
 
     use super::*;
-    use crate::calling::ways::{Fill, Hears, OnHeard};
+    use crate::calling::ways::{Fill, Hears, OnHeard, OnSeen};
 
     /// Speakers that play when they're told to.
     #[derive(Default)]
@@ -251,6 +251,14 @@ mod tests {
             }
             self.0.0.lock().unwrap().push((chosen.map(str::to_owned), fill));
             Ok(Box::new(()))
+        }
+
+        fn camera(
+            &self,
+            _: Option<&str>,
+            _: OnSeen,
+        ) -> Result<Box<dyn Send>, voicaw_camera::Error> {
+            Err(voicaw_camera::Error::NoCamera)
         }
     }
 

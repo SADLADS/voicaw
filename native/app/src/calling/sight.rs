@@ -3,10 +3,11 @@
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use futures::{Stream, StreamExt};
 use gpui::RenderImage;
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
-use voicaw_call::{Drawn, Pictures, Space, What};
+use voicaw_call::{Drawn, I420Buffer, Space, What};
 
 use crate::ui;
 
@@ -17,6 +18,8 @@ pub struct Sight(Arc<Inside>);
 struct Inside {
     from: String,
     what: What,
+    /// We see ourselves as in a mirror.
+    is_mirrored: bool,
     /// Where it's shown. Nothing's drawn before anybody says.
     space: watch::Sender<Space>,
     last: Mutex<Option<Seen>>,
@@ -46,8 +49,18 @@ impl fmt::Debug for Sight {
 
 impl Sight {
     pub(super) fn new(from: String, what: What) -> Self {
+        Self::made(from, what, false)
+    }
+
+    /// Our own camera.
+    pub(super) fn of_ours(own_id: String) -> Self {
+        Self::made(own_id, What::Camera, true)
+    }
+
+    fn made(from: String, what: What, is_mirrored: bool) -> Self {
         let (space, came) = (watch::Sender::default(), watch::Sender::default());
-        Self(Arc::new(Inside { from, what, space, last: Mutex::default(), came }))
+        let last = Mutex::default();
+        Self(Arc::new(Inside { from, what, is_mirrored, space, last, came }))
     }
 
     pub fn is_of(&self, who: &str, what: What) -> bool {
@@ -70,7 +83,7 @@ impl Sight {
     }
 
     /// Until there are no more.
-    pub(super) async fn follow(&self, mut pictures: Pictures) {
+    pub(super) async fn follow(&self, mut pictures: impl Stream<Item = I420Buffer> + Unpin) {
         let mut spaces = self.0.space.subscribe();
         let mut space = *spaces.borrow_and_update();
         // Kept, as a screen on which nothing moves may send no other one for long.
@@ -89,8 +102,11 @@ impl Sight {
                 continue;
             }
             let Some(mut picture) = last.take() else { continue };
+            let is_mirrored = self.0.is_mirrored;
             let drawing = spawn_blocking(move || {
-                let Drawn { natural, size, pixels } = Drawn::of(&mut picture, space);
+                let drawn = Drawn::of(&mut picture, space);
+                let drawn = if is_mirrored { drawn.mirrored() } else { drawn };
+                let Drawn { natural, size, pixels } = drawn;
                 (picture, natural, ui::image(pixels, size.0, size.1))
             });
             let Ok((picture, natural, image)) = drawing.await else { return };

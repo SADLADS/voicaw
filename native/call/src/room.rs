@@ -96,7 +96,7 @@ impl Person {
 }
 
 /// What the server lets us send.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
     pub voice: bool,
     pub camera: bool,
@@ -134,7 +134,6 @@ impl Inside {
         let Some(may) = self.room.local_participant().permission() else {
             return Allowed { voice: true, camera: false, screen: false };
         };
-        // With none named it's all of them.
         // LiveKit's numbers for them. With none named it's all of them.
         let [camera, voice, screen] = [1, 2, 3].map(|source| {
             let named = &may.can_publish_sources;

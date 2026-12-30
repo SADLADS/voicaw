@@ -2,6 +2,7 @@
 //! key that's held to talk, keeps the screen on, and plays the sounds of it all.
 
 pub mod bar;
+mod camera;
 pub(crate) mod controls;
 pub mod elsewhere;
 mod face;
@@ -472,7 +473,7 @@ fn group_title(id: &str, home: &Home, cx: &App) -> Option<SharedString> {
 mod tests {
     use std::collections::HashSet;
 
-    use voicaw_call::{Camera, Person};
+    use voicaw_call::{Allowed, Camera, Person};
 
     use super::*;
 
@@ -498,6 +499,9 @@ mod tests {
             is_held,
             trouble: None,
             failures: 0,
+            allowed: Allowed::default(),
+            has_camera: false,
+            camera_trouble: None,
         }
     }
 

@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep, sleep_until};
-use voicaw_call::{Call, Speaking, Voice};
+use voicaw_call::{Allowed, Call, Speaking, Voice};
 use voicaw_client::voice::{Choice, Noise, Sent};
 use voicaw_sound::{ALWAYS_OPEN_DB, Error, Heard, Opens, Settings};
 
@@ -99,7 +99,7 @@ impl Drop for On {
 pub(super) async fn speak(
     call: &Call,
     inside: &Arc<Inside>,
-    mut may_speak: watch::Receiver<bool>,
+    mut allowed: watch::Receiver<Allowed>,
 ) -> Infallible {
     let mut wishes = inside.wishes.clone();
     let voice: Arc<OnceLock<Voice>> = Arc::default();
@@ -111,7 +111,8 @@ pub(super) async fn speak(
         let wished = wishes.borrow_and_update().clone();
         // Muted, and to be heard again: it's tried once more.
         has_failed &= !wished.muting.is_silent();
-        let is_wanted = *may_speak.borrow_and_update() && !wished.muting.is_silent() && !has_failed;
+        let is_wanted =
+            allowed.borrow_and_update().voice && !wished.muting.is_silent() && !has_failed;
         let chosen = &wished.choice.microphone;
         let is_held_back = key.is_held_back(&wished, Instant::now());
         let is_held = !is_held_back && wished.choice.sent() == Sent::Held;
@@ -155,7 +156,7 @@ pub(super) async fn speak(
                 // Whoever's wishes these are has gone, and the call goes with them.
                 std::future::pending().await
             },
-            Ok(()) = may_speak.changed() => {}
+            Ok(()) = allowed.changed() => {}
             Some(()) = lost.recv() => {
                 if let Some(it) = on.take() {
                     it.off().await;
@@ -182,7 +183,7 @@ async fn turn_on(
     let opening = spawn_blocking(move || ways.microphone(device.as_deref(), with, heard));
     let microphone = opening.await.map_err(|_| Trouble::Failed)?.map_err(|why| match why {
         Error::NotAllowed => Trouble::Blocked,
-        Error::NoDevice => Trouble::NoMicrophone,
+        Error::NoDevice => Trouble::Missing,
         Error::Busy | Error::Other(_) => Trouble::Failed,
     })?;
     let on = On { microphone: Some(microphone), chosen, settings };

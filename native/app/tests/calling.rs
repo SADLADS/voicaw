@@ -1,4 +1,4 @@
-//! Being in a call as the app is, with a microphone and speakers that aren't there, on a LiveKit server of the test's
+//! Being in a call as the app is, with a microphone, speakers and cameras that aren't there, on a LiveKit server of the test's
 //! own.
 #![allow(clippy::unwrap_used)]
 
@@ -16,9 +16,12 @@ use server::{SOON, Server};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
-use voicaw_app::calling::room::{Now, Stage, Trouble, Wishes, run};
-use voicaw_app::calling::ways::{Fill, Hears, OnHeard, Ways};
-use voicaw_call::{Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Space, Voice, What};
+use voicaw_app::calling::room::{Now, Stage, Trouble, Wished, Wishes, run};
+use voicaw_app::calling::ways::{Fill, Hears, OnHeard, OnSeen, Ways};
+use voicaw_call::{
+    Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Size, Space, VideoBuffer, Voice, What,
+};
+use voicaw_camera::{Picture, Seen};
 use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::settings::ViewQuality;
 use voicaw_client::voice::Choice;
@@ -28,6 +31,9 @@ const KEY: [u8; 32] = [3; 32];
 /// What our microphone hears, and what the other one says.
 const OURS: f32 = 440.;
 const THEIRS: f32 = 1000.;
+/// The two halves of what our camera sees.
+const BRIGHT: u8 = 200;
+const DARK: u8 = 50;
 
 /// 10 ms of a tone, the `at`th of them.
 fn tone(hertz: f32, at: usize) -> [f32; FRAME] {
@@ -62,6 +68,11 @@ struct Pretend {
     /// They're unplugged.
     stops: AtomicBool,
     played: Arc<Mutex<Vec<f32>>>,
+    /// Why there's no camera.
+    refuses_camera: Mutex<Option<voicaw_camera::Error>>,
+    cameras: Mutex<Vec<(Option<String>, Weak<()>)>>,
+    /// It's unplugged.
+    camera_is_lost: AtomicBool,
 }
 
 struct Microphone(Mutex<Option<Settings>>);
@@ -121,6 +132,34 @@ impl Ways for Computer {
                 let mut samples = [[0.; 2]; FRAME];
                 fill(&mut samples);
                 pretend.played.lock().unwrap().extend(samples.iter().map(|it| it[0]));
+            }
+        });
+        Ok(Box::new(ours))
+    }
+
+    /// As large as cameras are that have only one size, its left half bright and its right half dark.
+    fn camera(
+        &self,
+        chosen: Option<&str>,
+        mut on_seen: OnSeen,
+    ) -> Result<Box<dyn Send>, voicaw_camera::Error> {
+        if let Some(why) = self.0.refuses_camera.lock().unwrap().take() {
+            return Err(why);
+        }
+        let ours = Arc::new(());
+        let (there, pretend) = (Arc::downgrade(&ours), self.0.clone());
+        pretend.cameras.lock().unwrap().push((chosen.map(str::to_owned), there.clone()));
+        std::thread::spawn(move || {
+            let (row, rows) = (1920, 1080);
+            let brightness = [vec![BRIGHT; row / 2], vec![DARK; row / 2]].concat().repeat(rows);
+            let colour = vec![128; row * rows / 2];
+            while there.upgrade().is_some() {
+                if pretend.camera_is_lost.swap(false, Ordering::Relaxed) {
+                    return on_seen(Seen::Lost);
+                }
+                let (size, brightness) = ((row as u32, rows as u32), &brightness);
+                on_seen(Seen::Picture(Picture { size, brightness, colour: &colour, row }));
+                std::thread::sleep(Duration::from_millis(33));
             }
         });
         Ok(Box::new(ours))
@@ -226,12 +265,17 @@ async fn until(what: &str, is_it: impl Fn() -> bool) {
     assert!(timeout(SOON, waiting).await.is_ok(), "{what} isn't so");
 }
 
+/// How large a picture of ours was, and how bright to the left and to the right.
+type Picked = ((u32, u32), [u8; 2]);
+
 /// Somebody else in it, who says something all the time.
 struct Other {
     call: Arc<Call>,
     /// How loud the last 100 ms of us were.
     hears: watch::Receiver<f32>,
     is_talking: Arc<AtomicBool>,
+    /// The last one, or None while none come.
+    sees: watch::Receiver<Option<Picked>>,
 }
 
 impl Other {
@@ -241,8 +285,9 @@ impl Other {
         let is_talking = Arc::new(AtomicBool::new(true));
         tokio::spawn(say(voice, is_talking.clone()));
         let (hear, hears) = watch::channel(0.);
-        tokio::spawn(listen(events, hear));
-        Self { call: Arc::new(call), hears, is_talking }
+        let (see, sees) = watch::channel(None);
+        tokio::spawn(listen(events, hear, see));
+        Self { call: Arc::new(call), hears, is_talking, sees }
     }
 
     async fn hears(&mut self, is_it: impl Fn(f32) -> bool) {
@@ -267,8 +312,8 @@ async fn say(voice: Voice, is_talking: Arc<AtomicBool>) {
     }
 }
 
-async fn listen(mut events: Events, hear: watch::Sender<f32>) {
-    let hear = Arc::new(hear);
+async fn listen(mut events: Events, hear: watch::Sender<f32>, see: watch::Sender<Option<Picked>>) {
+    let (hear, see) = (Arc::new(hear), Arc::new(see));
     loop {
         match events.next().await {
             Event::Sound { from, mut sound, .. } if from == "us" => {
@@ -281,6 +326,19 @@ async fn listen(mut events: Events, hear: watch::Sender<f32>) {
                             hear.send_replace(loud(OURS, &std::mem::take(&mut heard)));
                         }
                     }
+                });
+            }
+            Event::Pictures { from, mut pictures, .. } if from == "us" => {
+                let see = see.clone();
+                tokio::spawn(async move {
+                    while let Some(picture) = pictures.next().await {
+                        let (width, height) = (picture.width(), picture.height());
+                        let middle = (picture.strides().0 * height / 2) as usize;
+                        let row = &picture.data().0[middle..];
+                        let sides = [width / 4, width * 3 / 4].map(|at| row[at as usize]);
+                        see.send_replace(Some(((width, height), sides)));
+                    }
+                    see.send_replace(None);
                 });
             }
             Event::Over(_) => return,
@@ -510,4 +568,84 @@ async fn what_goes_wrong_is_told() {
     assert!(app.now.borrow().is_none());
     let played = app.pretend.played.lock().unwrap();
     assert!(loud(THEIRS, &played) < 0.001, "it was played");
+}
+
+/// Waits until we see ourselves, as in a mirror.
+async fn we_are_seen(app: &mut App) {
+    app.is("our camera", |now| now.has_camera && now.sights.len() == 1).await;
+    let sight = app.now.borrow().as_ref().unwrap().sights[0].clone();
+    assert!(sight.is_of("us", What::Camera));
+    sight.fit(Space { width: 320, height: 180, is_filled: false });
+    until("a picture of ourselves", || sight.seen().is_some()).await;
+    let seen = sight.seen().unwrap();
+    let size = seen.image.size(0);
+    assert_eq!((seen.natural, size.width.0, size.height.0), ((1280, 720), 320, 180));
+    let row = &seen.image.as_bytes(0).unwrap()[320 * 4 * 90..];
+    assert!(row[80 * 4] < 60 && row[240 * 4] > 200, "{} {}", row[80 * 4], row[240 * 4]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn our_camera_is_seen_while_its_wanted() {
+    let server = Server::start();
+    let mut other = Other::join(&server, "other", Some(&KEY)).await;
+    other.call.watch("us", What::Camera, Some(Size::Full));
+    let mut app = App::start(enter(server.1, "one", Server::token("us")));
+    app.is("we may", |now| now.stage == Stage::Connected && now.allowed.camera).await;
+    let press = |call: &str, press| Some(Wished { call: call.into(), press });
+    let last = |app: &App| {
+        let all = app.pretend.cameras.lock().unwrap();
+        all.last().map(|it| (all.len(), it.0.clone(), it.1.strong_count() > 0))
+    };
+    // It was turned on in another call.
+    app.wish(|it| it.camera = press("another", 1));
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(last(&app), None);
+
+    app.wish(|it| it.camera = press("one", 2));
+    we_are_seen(&mut app).await;
+    // The others get it as it is, and no larger than a call has them.
+    let is_whole = |seen: &Option<Picked>| {
+        seen.is_some_and(|(size, [left, right])| {
+            size == (1280, 720) && left.abs_diff(BRIGHT) < 9 && right.abs_diff(DARK) < 9
+        })
+    };
+    let came = timeout(SOON, other.sees.wait_for(is_whole)).await.is_ok();
+    assert!(came, "{:?}", *other.sees.borrow());
+    let camera =
+        |other: &Other| other.call.others().iter().find(|it| it.id == "us").map(|it| it.camera);
+    assert_eq!(camera(&other), Some(Camera::On));
+
+    // Another camera, without a gap for the others.
+    let chosen = |name: &str| choice(json!({ "camera": name }));
+    app.wish(|it| it.choice = chosen("second"));
+    until("the second", || last(&app) == Some((2, Some("second".into()), true))).await;
+    we_are_seen(&mut app).await;
+    assert_eq!(camera(&other), Some(Camera::On));
+    // It's unplugged, and there's one that works.
+    app.pretend.camera_is_lost.store(true, Ordering::Relaxed);
+    until("it's looked for again", || last(&app).unwrap().0 == 3).await;
+    we_are_seen(&mut app).await;
+    assert!(app.now.borrow().as_ref().unwrap().camera_trouble.is_none());
+
+    app.wish(|it| it.camera = None);
+    app.is("it's off", |now| !now.has_camera && now.sights.is_empty()).await;
+    assert!(!last(&app).unwrap().2);
+    until("nobody sees it", || camera(&other) == Some(Camera::Off)).await;
+
+    // It fails, and isn't tried again until somebody asks.
+    *app.pretend.refuses_camera.lock().unwrap() = Some(voicaw_camera::Error::NoCamera);
+    app.wish(|it| it.camera = press("one", 3));
+    app.is("why", |now| now.camera_trouble == Some((3, Trouble::Missing))).await;
+    app.wish(|it| it.choice = choice(json!({})));
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(last(&app).unwrap().0, 3);
+    assert!(!app.now.borrow().as_ref().unwrap().has_camera);
+    app.wish(|it| it.camera = press("one", 4));
+    we_are_seen(&mut app).await;
+    app.is("it's all well", |now| now.camera_trouble.is_none()).await;
+    let came = timeout(SOON, other.sees.wait_for(is_whole)).await.is_ok();
+    assert!(came, "{:?}", *other.sees.borrow());
+    // It's off when we leave.
+    app.orders.send(Order::Leave).unwrap();
+    until("its light is off", || !last(&app).unwrap().2).await;
 }

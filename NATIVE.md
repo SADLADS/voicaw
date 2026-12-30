@@ -54,7 +54,8 @@ it changed to `PARITY.md`.
 ## How it's built
 
 - `native/`: one Cargo workspace. `voicaw-sound` (microphone, speakers, the call's sound processing),
-  `voicaw-screen` (pictures of a shared screen or window), `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
+  `voicaw-screen` (pictures of a shared screen or window), `voicaw-camera` (the cameras there are, and one's pictures; `camera/try.sh` tries it with the kernel's
+  pretend ones, in a virtual machine), `voicaw-pdf` (PDF pages; the program starts itself again with `--draw-pdf` to draw them),
   `voicaw-video` (the app's side of videos: opening them, and `Player`, which keeps sound and picture together) and `voicaw-decoder` (a program of its own beside the app: the
   only thing that uses FFmpeg, built by `ffmpeg/build.sh`), `voicaw-desktop` (what the app does outside its window: notifications, the tray, one app at a time), `voicaw-helper` (what PDFs and videos have in common:
   starting such a process, talking to it, its limits),
@@ -371,7 +372,15 @@ only processes you started, by PID.
             (`calling/show.rs`, `stage.rs`, `stage_bar.rs`, `streams.rs`; full screen is `full.rs`, for videos too).
       - [x] And away from it: in the corner (with videos: first come, first served), in a window (`calling/elsewhere.rs`; `corner_slot.rs` and
             `own_window.rs`, for videos too).
-      - [ ] One's own screen and camera, with a program's sound, and games on Windows.
+      - [x] One's own camera, without a window: which there are and their pictures (`native/camera`: V4L2, Media Foundation), sent to the call in
+            its three sizes and seen by ourselves as in a mirror (`calling/camera.rs`, `Wishes::camera`, `Now::has_camera`), another one chosen, one
+            that's gone, and why there's none (`Now::camera_trouble`).
+      - [ ] The same in the window: its button under the list and in the call, ourselves among the cameras, what went wrong.
+      - [ ] One's own screen or a window, without a window: which there are and their pictures on Linux too (X11, and Wayland's portal), sent as large
+            and as often as chosen and as the server allows.
+      - [ ] The same in the window: its button, choosing what and how, ourselves as Live, stopping.
+      - [ ] With its sound, never with the app's own: a program's, or all others'.
+      - [ ] Games on Windows, as `electron/game-capture` does.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
       The rail's guilds and folders, + to add one, and the guild's name and picture in the title bar (`Pages::title`).
@@ -1272,3 +1281,14 @@ only processes you started, by PID.
   the dark one. `corner.mjs`, `film.mjs` and `watching.mjs` pass as before. Not as today's: a window that's over all of the screen stays
   so when it turns to something else. Not tried: a video brought back from its window while a screen has the corner (it's to stop), the
   app's window closed to the tray and opened again during a call, a call that's lost and comes back meanwhile, Wayland.
+- 2026-12-30: E2, ninth piece: our own camera, without a window yet. `native/camera` lists the cameras and gives one's pictures as a call sends them, on a
+  thread of its own. Linux: V4L2 through `linuxvideo` (0BSD), as today's app has it; what cameras send there (NV12, I420, YUYV, UYVY, JPEG) is
+  changed by us. Windows: Media Foundation, which does that itself. It's only looked for when it's needed, as the "N" Windows come without it and
+  the app has to start there too. Of what a camera can do, the nearest to 1280 x 720 with 30 a second is taken, as browsers do; larger pictures are
+  made smaller. This computer has no camera, and pretending one needs root and stays: `camera/try.sh` starts this computer's kernel in a
+  virtual machine (QEMU in Docker) with its two pretend cameras instead, and there they're listed, filmed (60 pictures in 2 s, the right colours),
+  busy, and unplugged. In the call (`app/tests/calling.rs`, with a pretend camera): seen by another one at 1280 x 720 and by ourselves mirrored, on only
+  in the call it was turned on in, changed to another without a gap in what's sent, looked for again when it's lost, off with its light when
+  it's turned off or we leave, and not tried again by itself once it has failed. Not as today's: why a camera that was unplugged can't be replaced
+  is said. Not tried: a real camera, one that sends JPEGs but for a file of our own, a call that's lost and comes back meanwhile, and on Windows
+  anything but a film from a file (`camera/tests/file.rs`), which GitHub has still to run.

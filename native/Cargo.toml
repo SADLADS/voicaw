@@ -2,7 +2,7 @@
 [workspace]
 exclude = ["patched"]
 resolver = "3"
-members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "call", "decoder", "web", "app"]
+members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "camera", "call", "decoder", "web", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ anyhow = "1"
 argon2 = "0.5"
 deep_filter = { path = "patched/deep_filter" }
 voicaw-call = { path = "call" }
+voicaw-camera = { path = "camera" }
 voicaw-client = { path = "client" }
 voicaw-desktop = { path = "desktop" }
 voicaw-helper = { path = "helper" }

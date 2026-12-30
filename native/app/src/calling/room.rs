@@ -6,20 +6,21 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures::Stream;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::sleep;
-use voicaw_call::{Call, Event, Events, Person, Pictures, Size, Sound, Speaking, What};
+use voicaw_call::{Allowed, Call, Event, Events, I420Buffer, Person, Size, Sound, Speaking, What};
 use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::muting::Muting;
 use voicaw_client::settings::ViewQuality;
 use voicaw_client::voice::Choice;
 
-use super::microphone;
 use super::mix::{Comes, Mix, Volumes};
 use super::sight::Sight;
 use super::ways::Ways;
+use super::{camera, microphone};
 
 /// The most there is of a camera while data's saved.
 const SMALL_CAMERA: (u32, u32) = (640, 360);
@@ -37,10 +38,21 @@ pub struct Wishes {
     pub watching: Option<String>,
     /// Whose cameras are seen, and how large in pixels.
     pub cameras: BTreeMap<String, (u32, u32)>,
+    /// Our own, while it's to be on.
+    pub camera: Option<Wished>,
     /// Of push to talk.
     pub is_key_held: bool,
     /// And the button for it.
     pub is_button_held: bool,
+}
+
+/// Something of ours that's to be sent. In no other call than the one it was turned on in, but still when that has
+/// to be joined again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wished {
+    pub call: String,
+    /// How often it's been turned on: if that failed, it's only tried again when somebody asks again.
+    pub press: usize,
 }
 
 impl Wishes {
@@ -74,12 +86,13 @@ pub enum Stage {
     Reconnecting,
 }
 
-/// Why nobody hears us.
+/// Why nobody hears or sees us.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trouble {
     /// The system doesn't let us.
     Blocked,
-    NoMicrophone,
+    /// There's none.
+    Missing,
     Failed,
 }
 
@@ -91,7 +104,9 @@ pub struct Now {
     /// Another one if it had to be joined anew (`Call::session`).
     pub session: String,
     pub others: Vec<Person>,
-    /// The screens and cameras that come.
+    /// What we may send.
+    pub allowed: Allowed,
+    /// The screens and cameras that come, and our own camera.
     pub sights: Vec<Sight>,
     /// Ourselves too.
     pub speaking: HashSet<String>,
@@ -101,6 +116,10 @@ pub struct Now {
     pub trouble: Option<Trouble>,
     /// How often there was trouble: it may be the same again.
     pub failures: usize,
+    /// Our camera's on, and sent.
+    pub has_camera: bool,
+    /// Which time it couldn't be turned on, and why, until it's tried again.
+    pub camera_trouble: Option<(usize, Trouble)>,
 }
 
 /// What all of it has to know.
@@ -177,11 +196,14 @@ async fn be_in(
         stage: Stage::Joining,
         session: String::new(),
         others: Vec::new(),
+        allowed: Allowed::default(),
         sights: Vec::new(),
         speaking: HashSet::new(),
         is_held: false,
         trouble: None,
         failures: 0,
+        has_camera: false,
+        camera_trouble: None,
     }));
     let (address, token, key) = (room.address.clone(), room.token.clone(), room.key.clone());
     let mut joining =
@@ -200,12 +222,13 @@ async fn be_in(
         joined = &mut joining => joined,
     };
     let Ok(Some((call, mut events))) = joined else { return Err(Told::NotEntered) };
-    let may_speak = watch::Sender::new(call.allowed().voice);
+    let allowed = watch::Sender::new(call.allowed());
     let over = tokio::select! {
         biased;
         next = orders.recv() => Ok(next),
-        end = follow(&call, &mut events, inside, &may_speak) => Err(end),
-        never = microphone::speak(&call, inside, may_speak.subscribe()) => match never {},
+        end = follow(&call, &mut events, inside, &allowed) => Err(end),
+        never = microphone::speak(&call, inside, allowed.subscribe()) => match never {},
+        never = camera::film(&call, &room.call, inside, allowed.subscribe()) => match never {},
         never = play(inside) => match never {},
         never = look(&call, inside) => match never {},
     };
@@ -219,7 +242,7 @@ async fn follow(
     call: &Call,
     events: &mut Events,
     inside: &Arc<Inside>,
-    may_speak: &watch::Sender<bool>,
+    allowed: &watch::Sender<Allowed>,
 ) -> Told {
     // They end with this.
     let mut voices = JoinSet::new();
@@ -228,9 +251,11 @@ async fn follow(
         // While it's lost nobody seems to be there.
         if stage == Stage::Connected {
             let (others, session) = (call.others(), call.session());
-            inside.change(|now| (now.stage, now.others, now.session) = (stage, others, session));
-            let is_allowed = call.allowed().voice;
-            may_speak.send_if_modified(|now| std::mem::replace(now, is_allowed) != is_allowed);
+            let may = call.allowed();
+            inside.change(|now| {
+                (now.stage, now.others, now.session, now.allowed) = (stage, others, session, may);
+            });
+            allowed.send_if_modified(|now| std::mem::replace(now, may) != may);
         } else {
             inside.change(|now| now.stage = stage);
         }
@@ -245,7 +270,8 @@ async fn follow(
             Event::NotEncrypted { .. } => return Told::Unencrypted,
             Event::Over(_) => return Told::Out,
             Event::Pictures { from, what, pictures } => {
-                voices.spawn(see(Sight::new(from, what), pictures, inside.clone()));
+                let sight = Sight::new(from, what);
+                voices.spawn(see(sight, pictures.stream(), inside.clone()));
             }
             Event::Joined | Event::Left | Event::Changed => {}
         }
@@ -270,8 +296,12 @@ async fn hear(from: String, what: What, mut sound: Sound, mut comes: Comes, insi
     }
 }
 
-/// Somebody's camera or screen.
-async fn see(sight: Sight, pictures: Pictures, inside: Arc<Inside>) {
+/// Somebody's camera or screen, or our own.
+pub(super) async fn see(
+    sight: Sight,
+    pictures: impl Stream<Item = I420Buffer> + Unpin,
+    inside: Arc<Inside>,
+) {
     inside.change(|now| now.sights.push(sight.clone()));
     sight.follow(pictures).await;
     inside.change(|now| now.sights.retain(|one| *one != sight));

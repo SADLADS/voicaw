@@ -174,7 +174,7 @@ impl Bar {
 fn trouble(why: Trouble, cx: &App) -> Stateful<Div> {
     let words = cx.t(match why {
         Trouble::Blocked => "voice.errors.micBlocked",
-        Trouble::NoMicrophone => "voice.errors.noMic",
+        Trouble::Missing => "voice.errors.noMic",
         Trouble::Failed => "voice.errors.micFailed",
     });
     div()

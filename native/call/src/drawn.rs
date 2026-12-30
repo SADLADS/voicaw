@@ -61,6 +61,14 @@ impl Drawn {
         }
         Self { natural, size, pixels }
     }
+
+    /// Left is right, as in a mirror.
+    pub fn mirrored(mut self) -> Self {
+        for row in self.pixels.chunks_exact_mut(self.size.0 as usize * 4) {
+            row.as_chunks_mut::<4>().0.reverse();
+        }
+        self
+    }
 }
 
 #[cfg(test)]
@@ -75,6 +83,14 @@ mod tests {
         assert_eq!(space(960, 900, true).fits(screen), (1600, 900));
         assert_eq!(space(4000, 4000, false).fits(screen), screen);
         assert_eq!(space(0, 0, false).fits(screen), (1, 1));
+    }
+
+    #[test]
+    fn a_mirror_changes_the_sides() {
+        let pixels = [[1; 4], [2; 4], [3; 4], [4; 4], [5; 4], [6; 4]].concat();
+        let drawn = Drawn { natural: (3, 2), size: (3, 2), pixels }.mirrored();
+        let firsts: Vec<_> = drawn.pixels.chunks(4).map(|it| it[0]).collect();
+        assert_eq!(firsts, [3, 2, 1, 6, 5, 4]);
     }
 
     #[test]

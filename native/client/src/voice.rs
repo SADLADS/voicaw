@@ -1,4 +1,4 @@
-//! Settings -> Voice & video: the microphone, the speakers, and what's done to somebody's voice before it's sent
+//! Settings -> Voice & video: the microphone, the speakers, the camera, and what's done to somebody's voice before it's sent
 //! (`client/src/voice/audioSettings.js`). It's about this computer, so it stays here.
 
 use std::time::Duration;
@@ -39,6 +39,9 @@ pub struct Choice {
     pub microphone: Option<String>,
     #[serde(deserialize_with = "or_usual")]
     pub speakers: Option<String>,
+    /// Also so (`videoSettings.js`).
+    #[serde(deserialize_with = "or_usual")]
+    pub camera: Option<String>,
     #[serde(deserialize_with = "or_usual")]
     input_volume: Option<f32>,
     #[serde(deserialize_with = "or_usual")]
@@ -68,6 +71,7 @@ impl Default for Choice {
         Self {
             microphone: None,
             speakers: None,
+            camera: None,
             input_volume: None,
             output_volume: None,
             echo_cancelling: true,

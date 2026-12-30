@@ -1,0 +1,21 @@
+[package]
+name = "voicaw-camera"
+description = "The native app's camera: which there are, and the pictures of one"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+linuxvideo = "0.3.5"
+rustix = { workspace = true, features = ["event"] }
+zune-jpeg = "0.5"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+jpeg-encoder.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+libloading.workspace = true
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com"] }
+
+[lints]
+workspace = true

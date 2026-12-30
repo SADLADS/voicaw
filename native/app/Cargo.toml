@@ -41,6 +41,7 @@ raw-window-handle.workspace = true
 resvg.workspace = true
 rtrb.workspace = true
 voicaw-call.workspace = true
+voicaw-camera.workspace = true
 voicaw-client.workspace = true
 voicaw-desktop.workspace = true
 voicaw-pdf.workspace = true

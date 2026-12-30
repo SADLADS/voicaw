@@ -1109,19 +1109,21 @@ Verify: `npx vitest run src/voice/userVolumes.test.js`
 
 ### `voice/videoSettings.js`
 
-**missing** · 78 lines · Camera settings on this device (Settings → Voice & video, localStorage 'videoSettings'): which camera.
+**partial** · 78 lines · Camera settings on this device (Settings → Voice & video, localStorage 'videoSettings'): which camera.
 
 Needs: `i18n/index.js`
+
+Native: `camera/src` (`cargo test -p voicaw-camera`, `camera/try.sh`), `client/src/voice.rs` (`Choice::camera`). Choosing one comes with Settings (E5).
 
 Verify: `npx vitest run src/voice/videoSettings.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| videoSettings > keeps a saved camera and drops anything else | missing | unit |
-| videoSettings > asks for the chosen camera, or the front one, at 720p | missing | unit |
-| videoSettings > asks for a phone's front or back camera once switched, over the chosen one | missing | unit |
-| The camera as LiveKit takes it: 720p at 30 fps (LiveKit sends it in three sizes, see CAMERA\_PUBLISH), the chosen camera as 'ideal' so a missing one falls back to another, the… | missing | line 51 |
-| The cameras, as { cameras: [{ id, label }], labelled }. | missing | line 67 |
+| videoSettings > keeps a saved camera and drops anything else | partial (choosing one comes with E5) | unit |
+| videoSettings > asks for the chosen camera, or the front one, at 720p | done | unit |
+| videoSettings > asks for a phone's front or back camera once switched, over the chosen one | n/a (phone) | unit |
+| The camera as LiveKit takes it: 720p at 30 fps (LiveKit sends it in three sizes, see CAMERA\_PUBLISH), the chosen camera as 'ideal' so a missing one falls back to another, the… | done | line 51 |
+| The cameras, as { cameras: [{ id, label }], labelled }. | partial (choosing one comes with E5) | line 67 |
 
 ### `voice/streamSettings.js`
 
@@ -8539,7 +8541,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | done | unit |
 | voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | done | unit |
 | voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | done | unit |
-| voiceClient camera > switches a phone's camera between front and back, and keeps the choice until leaving | missing | unit |
+| voiceClient camera > switches a phone's camera between front and back, and keeps the choice until leaving | n/a (phone) | unit |
 | voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | done | unit |
 | voiceClient camera > does not focus a camera that is not there, and forgets the focus on leaving | done | unit |
 | voiceClient camera > keeps a watched stream through a focus, and watching one brings it back | done | unit |
@@ -8547,8 +8549,8 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient camera > keeps a camera moving from one place to another subscribed, and lets go of one no longer shown | partial (written, not measured) | unit |
 | voiceClient camera > never asks for more of a camera than 360p on Data saver | done | unit |
 | voiceClient camera > keeps the screen on while the camera is on and shown | missing | unit |
-| voiceClient camera > pauses a phone's camera while the page is hidden, rather than leaving it frozen | missing | unit |
-| voiceClient camera > turns a phone's camera off when it can't come back | missing | unit |
+| voiceClient camera > pauses a phone's camera while the page is hidden, rather than leaving it frozen | n/a (phone) | unit |
+| voiceClient camera > turns a phone's camera off when it can't come back | n/a (phone) | unit |
 | voiceClient camera > keeps a computer's camera going while the page is hidden | missing | unit |
 | voiceClient camera > goes back to the camera it had when the other one fails | missing | unit |
 | voiceClient lost connections > the Android app rejoins at once with the screen off, and brings the camera back when shown | missing | unit |
@@ -8634,12 +8636,12 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Can this browser share a screen at all? (Phones' browsers can't; they can still watch.) | missing | line 1452 |
 | Shows 'identity''s stream on this device (null: stop watching). | done | line 1457 |
 | The name 'identity' joined with (from their token), for places drawn without a member list (the corner, a pop-out window): their profile may not have reached this device. | done | line 1467 |
-| Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | missing | line 1500 |
-| A phone's other camera (front ↔ back) while yours is on: the same track, restarted on the other one (the old one is let go first, as phones open one camera at a time), so it isn't… | missing | line 1544 |
+| Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | partial (written, its button comes next) | line 1500 |
+| A phone's other camera (front ↔ back) while yours is on: the same track, restarted on the other one (the old one is let go first, as phones open one camera at a time), so it isn't… | n/a (phone) | line 1544 |
 | Back to the one we had, so the camera isn't left stopped. | missing | line 1566 |
-| A phone gets no frames from its camera while the page is hidden (the screen off, another app in front: Android's WebView and phone browsers stop it), so others would see your last… | missing | line 1573 |
-| A phone that rejoined with the screen off (the Android app) left its camera for later (cameraWaitsForView): it comes back on once the app is shown. | missing | line 1601 |
-| A camera chosen in Settings → Voice & video while yours is on: switch to it. | missing | line 1615 |
+| A phone gets no frames from its camera while the page is hidden (the screen off, another app in front: Android's WebView and phone browsers stop it), so others would see your last… | n/a (phone) | line 1573 |
+| A phone that rejoined with the screen off (the Android app) left its camera for later (cameraWaitsForView): it comes back on once the app is shown. | n/a (phone) | line 1601 |
+| A camera chosen in Settings → Voice & video while yours is on: switch to it. | partial (written, choosing one comes with E5) | line 1615 |
 | Back from the background: cameras shown on screen are downloaded again (and not while hidden), your camera comes back on a phone and the screen is kept on again. | missing | line 1635 |
 
 ### `voice/callClient.js`

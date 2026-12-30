@@ -16,6 +16,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use futures::future::{Either, select};
+use futures::stream::unfold;
 use futures::{FutureExt, Stream, StreamExt};
 use livekit::e2ee::key_provider::{KeyDerivationAlgorithm, KeyProvider, KeyProviderOptions};
 use livekit::e2ee::{E2eeOptions, EncryptionType};
@@ -27,9 +28,10 @@ use livekit::track::{LocalAudioTrack, LocalTrack, LocalVideoTrack, RemoteTrack};
 use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::audio_stream::native::NativeAudioStream;
 use livekit::webrtc::prelude::{
-    AudioFrame, AudioSourceOptions, I420Buffer, NV12Buffer, RtcAudioSource, RtcVideoSource,
-    VideoFrame, VideoResolution, VideoRotation,
+    AudioFrame, AudioSourceOptions, NV12Buffer, RtcAudioSource, RtcVideoSource, VideoFrame,
+    VideoResolution, VideoRotation,
 };
+use livekit::webrtc::video_frame::native::VideoFrameBufferExt;
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_stream::native::NativeVideoStream;
 use livekit::{DisconnectReason, Room, RoomError, RoomEvent, RoomOptions};
@@ -38,8 +40,8 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 pub use drawn::{Drawn, Space};
-/// For the size of a picture that comes.
-pub use livekit::webrtc::prelude::VideoBuffer;
+/// A picture, and for its size.
+pub use livekit::webrtc::prelude::{I420Buffer, VideoBuffer};
 pub use room::{Allowed, Camera, Person, Size, What};
 pub use speaking::Speaking;
 
@@ -428,14 +430,40 @@ pub struct Shown(NativeVideoSource);
 impl Shown {
     /// The next picture, as `voicaw-screen` gives them: rows of brightness, then of colour.
     pub fn send(&self, size: (u32, u32), brightness: (&[u8], usize), colour: (&[u8], usize)) {
-        let (width, height) = size;
-        let mut buffer = NV12Buffer::new(width, height);
-        let (to_brightness, to_colour) = buffer.strides();
-        let planes = buffer.data_mut();
-        copy(brightness, (planes.0, to_brightness as usize), width as usize);
-        copy(colour, (planes.1, to_colour as usize), width.next_multiple_of(2) as usize);
+        let buffer = buffer(size, brightness, colour);
         self.0.capture_frame(&VideoFrame::new(VideoRotation::VideoRotation0, buffer));
     }
+
+    /// The next picture, which is given back.
+    pub fn show(&self, picture: I420Buffer) -> I420Buffer {
+        let frame = VideoFrame::new(VideoRotation::VideoRotation0, picture);
+        self.0.capture_frame(&frame);
+        frame.buffer
+    }
+}
+
+/// One of our own, from rows of brightness and of colour: no larger than `most`, and as wide as that makes it.
+pub fn picture(
+    size: (u32, u32),
+    brightness: (&[u8], usize),
+    colour: (&[u8], usize),
+    most: (u32, u32),
+) -> I420Buffer {
+    let mut whole = buffer(size, brightness, colour);
+    let (width, height) = Space { width: most.0, height: most.1, is_filled: false }.fits(size);
+    // Colour is for each two pixels.
+    let fits = (width.next_multiple_of(2), height.next_multiple_of(2));
+    if fits == size { whole.to_i420() } else { whole.scale(fits.0 as i32, fits.1 as i32).to_i420() }
+}
+
+fn buffer(size: (u32, u32), brightness: (&[u8], usize), colour: (&[u8], usize)) -> NV12Buffer {
+    let (width, height) = size;
+    let mut buffer = NV12Buffer::new(width, height);
+    let (to_brightness, to_colour) = buffer.strides();
+    let planes = buffer.data_mut();
+    copy(brightness, (planes.0, to_brightness as usize), width as usize);
+    copy(colour, (planes.1, to_colour as usize), width.next_multiple_of(2) as usize);
+    buffer
 }
 
 fn copy((from, from_row): (&[u8], usize), (to, to_row): (&mut [u8], usize), width: usize) {
@@ -482,6 +510,11 @@ impl Sound {
 pub struct Pictures(Coming<NativeVideoStream>);
 
 impl Pictures {
+    /// The same, one after the other.
+    pub fn stream(self) -> impl Stream<Item = I420Buffer> + Send + Unpin {
+        Box::pin(unfold(self, async |mut from| Some((from.next().await?, from))))
+    }
+
     /// None when it's over.
     pub async fn next(&mut self) -> Option<I420Buffer> {
         Some(self.0.next().await?.buffer.to_i420())
