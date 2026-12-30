@@ -201,18 +201,36 @@ impl Call {
 
     /// Starts sending a voice.
     pub async fn speak(&self, bits_per_second: u64) -> Result<Voice, Error> {
-        // What's to be done to the sound (voicaw-sound) already is.
-        let nothing = AudioSourceOptions {
-            echo_cancellation: false,
-            noise_suppression: false,
-            auto_gain_control: false,
-        };
-        // No queue: it's sent as it comes.
-        let source = NativeAudioSource::new(nothing, RATE, 1, 0);
+        let source = untouched(1);
+        let track = self.play(What::Voice, &source, bits_per_second).await?;
+        Ok(Voice {
+            source,
+            track,
+            inside: Arc::downgrade(&self.0),
+            is_muted: AtomicBool::new(false),
+        })
+    }
+
+    /// Starts sending what's heard with our screen.
+    pub async fn share_sound(
+        &self,
+        sound: &ScreenSound,
+        bits_per_second: u64,
+    ) -> Result<(), Error> {
+        self.play(What::ScreenSound, &sound.source, bits_per_second).await.map(drop)
+    }
+
+    async fn play(
+        &self,
+        what: What,
+        source: &NativeAudioSource,
+        bits_per_second: u64,
+    ) -> Result<LocalAudioTrack, Error> {
+        let name = if what == What::ScreenSound { "screen sound" } else { "voice" };
         let track =
-            LocalAudioTrack::create_audio_track("voice", RtcAudioSource::Native(source.clone()));
+            LocalAudioTrack::create_audio_track(name, RtcAudioSource::Native(source.clone()));
         let options = TrackPublishOptions {
-            source: What::Voice.into(),
+            source: what.into(),
             audio_encoding: Some(AudioEncoding { max_bitrate: bits_per_second }),
             dtx: true,
             red: true,
@@ -220,12 +238,7 @@ impl Call {
         };
         let to = self.0.room.local_participant();
         to.publish_track(LocalTrack::Audio(track.clone()), options).await?;
-        Ok(Voice {
-            source,
-            track,
-            inside: Arc::downgrade(&self.0),
-            is_muted: AtomicBool::new(false),
-        })
+        Ok(track)
     }
 
     /// Starts sending a screen or window, of about this size.
@@ -362,6 +375,58 @@ impl Events {
     }
 }
 
+/// What's to be done to the sound (voicaw-sound) already is.
+fn untouched(channels: u32) -> NativeAudioSource {
+    let nothing = AudioSourceOptions {
+        echo_cancellation: false,
+        noise_suppression: false,
+        auto_gain_control: false,
+    };
+    // No queue: it's sent as it comes.
+    NativeAudioSource::new(nothing, RATE, channels, 0)
+}
+
+/// Never waits.
+fn send(source: &NativeAudioSource, samples: &[f32]) {
+    let data: Vec<i16> =
+        samples.iter().map(|sample| (sample.clamp(-1., 1.) * 32767.).round() as i16).collect();
+    let frame = AudioFrame {
+        num_channels: (data.len() / FRAME) as u32,
+        data: Cow::Owned(data),
+        sample_rate: RATE,
+        samples_per_channel: FRAME as u32,
+    };
+    // Without a queue it's done at once, and fails only for a frame of another length.
+    let _ = source.capture_frame(&frame).now_or_never();
+}
+
+/// What's heard with our screen, left and right. Nobody hears it before `Call::share_sound`.
+#[derive(Clone)]
+pub struct ScreenSound {
+    source: NativeAudioSource,
+    /// What's left for the next 10 ms.
+    rest: Vec<[f32; 2]>,
+}
+
+impl Default for ScreenSound {
+    fn default() -> Self {
+        Self { source: untouched(2), rest: Vec::new() }
+    }
+}
+
+impl ScreenSound {
+    /// What comes next, as much as there is. Never waits.
+    pub fn send(&mut self, samples: &[[f32; 2]]) {
+        self.rest.extend_from_slice(samples);
+        let (frames, rest) = self.rest.as_chunks::<FRAME>();
+        for frame in frames {
+            send(&self.source, frame.as_flattened());
+        }
+        let sent = self.rest.len() - rest.len();
+        self.rest.drain(..sent);
+    }
+}
+
 /// Our voice.
 pub struct Voice {
     source: NativeAudioSource,
@@ -376,16 +441,7 @@ impl Voice {
         if self.is_muted.load(Ordering::Relaxed) {
             return;
         }
-        let data: Vec<i16> =
-            frame.iter().map(|sample| (sample.clamp(-1., 1.) * 32767.).round() as i16).collect();
-        let frame = AudioFrame {
-            data: Cow::Owned(data),
-            sample_rate: RATE,
-            num_channels: 1,
-            samples_per_channel: FRAME as u32,
-        };
-        // Without a queue it's done at once, and fails only for a frame of another length.
-        let _ = self.source.capture_frame(&frame).now_or_never();
+        send(&self.source, frame);
     }
 
     /// The others are told. It stays so when the call is lost and comes back.

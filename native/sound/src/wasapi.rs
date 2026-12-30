@@ -362,7 +362,12 @@ impl Host for Wasapi {
     }
 }
 
-/// What other programs play. Windows 10 2004 or later.
+/// Windows 10 2004 or later: before it the call's own voices couldn't be left out.
+pub(crate) fn can_hear_others() -> bool {
+    windows_version::OsVersion::current().build >= 19041
+}
+
+/// What other programs play, where that can be.
 pub(crate) fn hear_others(whose: Whose, mut hear: HearOthers) -> Result<Stream, Error> {
     // For COM.
     Wasapi::new()?;

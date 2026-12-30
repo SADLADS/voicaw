@@ -17,9 +17,11 @@ use server::{SOON, Server};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
-use voicaw_app::calling::room::{Now, Stage, Trouble, Wished, Wishes, run};
+use voicaw_app::calling::room::{Now, Stage, Trouble, Unshared, Wished, Wishes, run};
 use voicaw_app::calling::screen::Shared;
-use voicaw_app::calling::ways::{Fill, Hears, OnHeard, OnPicture, OnSeen, Sharing, Source, Ways};
+use voicaw_app::calling::ways::{
+    Fill, Hears, OnHeard, OnPicture, OnSeen, OnSound, Sharing, Source, Ways,
+};
 use voicaw_call::{
     Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Size, Space, VideoBuffer, Voice, What,
 };
@@ -29,12 +31,14 @@ use voicaw_client::settings::ViewQuality;
 use voicaw_client::streaming::{Limit, Quality, Rate};
 use voicaw_client::voice::Choice;
 use voicaw_screen::Id;
-use voicaw_sound::{Chain, Error, Heard, Settings};
+use voicaw_sound::{Chain, Error, Heard, Settings, Whose};
 
 const KEY: [u8; 32] = [3; 32];
 /// What our microphone hears, and what the other one says.
 const OURS: f32 = 440.;
 const THEIRS: f32 = 1000.;
+/// What another program here plays.
+const PROGRAMS: f32 = 700.;
 /// The two halves of what our camera sees.
 const BRIGHT: u8 = 200;
 const DARK: u8 = 50;
@@ -86,6 +90,10 @@ struct Pretend {
     screens: Mutex<Vec<(Source, voicaw_screen::Quality, Weak<()>)>>,
     /// The window's closed.
     screen_is_gone: AtomicBool,
+    /// Other programs' sound can't be had.
+    refuses_others: AtomicBool,
+    /// Whether it's heard.
+    others: Mutex<Weak<()>>,
 }
 
 /// A window that can't be shared.
@@ -210,6 +218,23 @@ impl Ways for Computer {
             }
             Ok(Some(pretend.share((source, quality), on_picture)))
         })
+    }
+
+    fn others(&self, whose: Whose, mut on_sound: OnSound) -> Result<Box<dyn Send>, Error> {
+        assert_eq!(whose, Whose::AllButOurs);
+        if self.0.refuses_others.load(Ordering::Relaxed) {
+            return Err(Error::NotAllowed);
+        }
+        let ours = Arc::new(());
+        let there = Arc::downgrade(&ours);
+        *self.0.others.lock().unwrap() = there.clone();
+        std::thread::spawn(move || {
+            let mut every = Every::default();
+            while there.upgrade().is_some() {
+                on_sound(&tone(PROGRAMS, every.next()).map(|it| [it; 2]));
+            }
+        });
+        Ok(Box::new(ours))
     }
 }
 
@@ -355,6 +380,8 @@ struct Other {
     is_talking: Arc<AtomicBool>,
     /// The last one, or None while none come.
     sees: watch::Receiver<Option<Picked>>,
+    /// How loud what comes with our screen is, or None while none does.
+    hears_screen: watch::Receiver<Option<f32>>,
 }
 
 impl Other {
@@ -365,8 +392,9 @@ impl Other {
         tokio::spawn(say(voice, is_talking.clone()));
         let (hear, hears) = watch::channel(0.);
         let (see, sees) = watch::channel(None);
-        tokio::spawn(listen(events, hear, see));
-        Self { call: Arc::new(call), hears, is_talking, sees }
+        let (hear_screen, hears_screen) = watch::channel(None);
+        tokio::spawn(listen(events, hear, see, hear_screen));
+        Self { call: Arc::new(call), hears, is_talking, sees, hears_screen }
     }
 
     async fn hears(&mut self, is_it: impl Fn(f32) -> bool) {
@@ -391,10 +419,28 @@ async fn say(voice: Voice, is_talking: Arc<AtomicBool>) {
     }
 }
 
-async fn listen(mut events: Events, hear: watch::Sender<f32>, see: watch::Sender<Option<Picked>>) {
-    let (hear, see) = (Arc::new(hear), Arc::new(see));
+async fn listen(
+    mut events: Events,
+    hear: watch::Sender<f32>,
+    see: watch::Sender<Option<Picked>>,
+    hear_screen: watch::Sender<Option<f32>>,
+) {
+    let (hear, see, hear_screen) = (Arc::new(hear), Arc::new(see), Arc::new(hear_screen));
     loop {
         match events.next().await {
+            Event::Sound { what: What::ScreenSound, mut sound, .. } => {
+                let hear = hear_screen.clone();
+                tokio::spawn(async move {
+                    let mut heard = Vec::new();
+                    while let Some(frame) = sound.next().await {
+                        heard.extend(frame.iter().step_by(2).map(|it| f32::from(*it) / 32768.));
+                        if heard.len() >= 10 * FRAME {
+                            hear.send_replace(Some(loud(PROGRAMS, &std::mem::take(&mut heard))));
+                        }
+                    }
+                    hear.send_replace(None);
+                });
+            }
             Event::Sound { from, mut sound, .. } if from == "us" => {
                 let hear = hear.clone();
                 tokio::spawn(async move {
@@ -742,9 +788,13 @@ impl App {
     }
 
     fn share(&self, press: usize, source: Source) {
+        self.share_with(press, source, None);
+    }
+
+    fn share_with(&self, press: usize, source: Source, sound: Option<Whose>) {
         let wished = Wished { call: "one".into(), press };
         let quality = Quality { rate: Rate::Fast, ..Quality::default() };
-        self.wish(|it| it.screen = Some(Shared { wished, source, quality }));
+        self.wish(|it| it.screen = Some(Shared { wished, source, quality, sound }));
     }
 
     /// Waits until ours is over, for us and for the other one.
@@ -805,16 +855,45 @@ async fn our_screen_is_seen_until_its_over() {
     app.shares_nothing(&other).await;
 
     app.share(4, GONE);
-    app.is("why", |now| now.screen_trouble == Some((4, Trouble::Failed))).await;
+    app.is("why", |now| now.screen_trouble == Some((4, Unshared::Screen))).await;
     assert!(!app.now.borrow().as_ref().unwrap().has_screen);
 
     #[cfg(target_os = "linux")]
     the_desktop_asks(&mut app, &other).await;
 
-    app.share(9, WINDOW);
+    its_sound_goes_with_it(&mut app, &mut other).await;
+
+    app.share(12, WINDOW);
     app.is("it's all well", |now| now.has_screen && now.screen_trouble.is_none()).await;
     app.orders.send(Order::Leave).unwrap();
     until("it's over when we leave", || !app.screens().1).await;
+}
+
+async fn its_sound_goes_with_it(app: &mut App, other: &mut Other) {
+    let pretend = app.pretend.clone();
+    let is_heard = || pretend.others.lock().unwrap().strong_count() > 0;
+    other.call.watch("us", What::ScreenSound, Some(Size::Full));
+    app.share_with(9, WINDOW, Some(Whose::AllButOurs));
+    let comes = other.hears_screen.wait_for(|it| it.is_some_and(TALKS));
+    assert!(timeout(SOON, comes).await.is_ok());
+    // It ends with the window.
+    pretend.screen_is_gone.store(true, Ordering::Relaxed);
+    app.shares_nothing(other).await;
+    assert!(!is_heard());
+    let ends = other.hears_screen.wait_for(Option::is_none);
+    assert!(timeout(SOON, ends).await.is_ok());
+
+    // Without it the screen's still shared, and we're told.
+    pretend.refuses_others.store(true, Ordering::Relaxed);
+    app.share_with(10, WINDOW, Some(Whose::AllButOurs));
+    app.is("no sound", |now| now.screen_trouble == Some((10, Unshared::Sound))).await;
+    assert!(app.now.borrow().as_ref().unwrap().has_screen);
+    until("it's seen", || is_shared(other)).await;
+    pretend.refuses_others.store(false, Ordering::Relaxed);
+    // Nobody asked for it.
+    app.share(11, WINDOW);
+    until("another", || app.screens().1 && !is_heard()).await;
+    app.is("it's all well", |now| now.has_screen && now.screen_trouble.is_none()).await;
 }
 
 #[cfg(target_os = "linux")]

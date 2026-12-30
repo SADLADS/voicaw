@@ -46,6 +46,13 @@ export async function quietRoom(folder) {
       writeFileSync(said, Buffer.concat(Array(times).fill(readFileSync(SAID))));
       return start('paplay', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--device=room', said);
     },
+    /** Another program plays a tone on the speakers, until it's killed or for two minutes. */
+    program: () => {
+      const tone = join(folder, 'tone');
+      const samples = Int16Array.from({ length: 2 * 60 * 48000 }, (_, at) => 0.25 * 32767 * Math.sin((at % 480) * 2 * Math.PI * 7 / 480));
+      writeFileSync(tone, Buffer.from(samples.buffer));
+      return start('paplay', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--device=speakers', tone);
+    },
     /** The loudest that comes out of the speakers meanwhile, 1 being as loud as they go. */
     loudest: async (ms) => {
       const ears = spawn('timeout', [String(ms / 1000), 'parec', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--latency-msec=20', '--device=speakers.monitor'], { env: all, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -65,14 +72,14 @@ export async function quietRoom(folder) {
   };
 }
 
-/** The loudest that a page of today's app hears of somebody else in its call within 1.5 s: of whoever's the first. */
-export const level = (page) => page.evaluate(async () => {
-  const element = document.querySelector('[data-voice-audio] audio');
-  if (!element?.srcObject) return -1;
+/** The loudest that a page of today's app hears of somebody else in its call within 1.5 s: of whoever's the first, or of all that comes. */
+export const level = (page, all = false) => page.evaluate(async (all) => {
+  const elements = [...document.querySelectorAll('[data-voice-audio] audio')].filter((it) => it.srcObject).slice(0, all ? undefined : 1);
+  if (!elements.length) return -1;
   const context = new AudioContext();
   const analyser = context.createAnalyser();
   analyser.fftSize = 2048;
-  context.createMediaStreamSource(element.srcObject).connect(analyser);
+  for (const element of elements) context.createMediaStreamSource(element.srcObject).connect(analyser);
   const samples = new Float32Array(analyser.fftSize);
   let most = 0;
   for (let i = 0; i < 40; i += 1) {
@@ -82,4 +89,4 @@ export const level = (page) => page.evaluate(async () => {
   }
   await context.close();
   return most;
-});
+}, all);

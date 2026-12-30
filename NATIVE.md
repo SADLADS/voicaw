@@ -385,7 +385,8 @@ only processes you started, by PID.
             (`client/src/streaming.rs`, `app/src/calling/screen.rs`).
       - [x] The same in the window: its button, choosing what and how (`calling/screen_picker.rs`, small pictures by `looks` in
             `voicaw-screen`), ourselves as Live, stopping.
-      - [ ] With its sound, never with the app's own: a program's, or all others'.
+      - [x] With its sound, never with the app's own: a window's program's on Windows, or all others' (`sound/src/others.rs`,
+            `Call::share_sound`).
       - [ ] Games on Windows, as `electron/game-capture` does.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
@@ -1346,3 +1347,15 @@ only processes you started, by PID.
   ben in today's app sees it, in all six themes beside today's app; the window closed, closed just before it's shared, the next call, a server
   that allows less, a desktop that can't. The scripts of calls no longer hide today's button. Not tried: Wayland's dialog on a real desktop,
   Windows' small pictures with windows drawn by the graphics card (GitHub only tries a plain one), icons in the list, several screens.
+- 2026-12-30: E2, fifteenth piece: a screen's sound. On Linux each other program's stream is recorded by itself (`direct_on_input`, by
+  PulseAudio's protocol, which PipeWire answers to as well) and mixed here, in stereo and in step with the clock; ours, and those of whatever we
+  started, are never asked for. Neither is what only passes sound on (loopbacks, filters), as the call's voices could be in it, and what it passes on is
+  heard already. Today's app makes a virtual microphone and links every program to it with PipeWire's tools, every two seconds; here there's
+  nothing left behind by a crash, it works on plain PulseAudio, and a program is heard half a second after it begins at the latest. As today, on Linux it's
+  everybody's sound for a window too; on Windows it's the window's program's. The picker has "Share sound", ticked, where the computer can
+  (Windows 10 2004 or later); without it the screen's shared all the same, and that's said. Found on the way: PulseAudio says of every program that its
+  module owns it, so that's no sign of a loopback; one that belongs to no client is. LiveKit's Rust library doesn't tell the server
+  that a sound has two sides, which made them one about every other time: now it does (`patched/README.md`). `sound/tests/others.rs` has PulseAudio and PipeWire of its own,
+  with another program, our own sound, one we started and a loopback; `call/tests/call.rs` has the two sides; in `compare/screen.mjs` ben, in today's
+  app, hears another program and not himself. Not tried: Windows in a call (GitHub tries the recording by itself), a real desktop's PipeWire with
+  many programs. If the sound server is restarted while sharing, the sound falls silent until it's shared anew.

@@ -1,5 +1,5 @@
 // Our own screen or a window in a call, in the real program and beside today's app: its button, what there is to choose from, how it's
-// sent, ourselves as live, and its end. Windows and the screen are those of the X server that the program is on.
+// sent, what's heard with it, ourselves as live, and its end. Windows and the screen are those of the X server that the program is on.
 // Needs cargo build -p voicaw-app -p voicaw-decoder --features voicaw-app/drive --bins
 //   node compare/screen.mjs <folder for pictures> [themes, or all]
 // Two at once: DRIVE_DISPLAY, E2E_WEB_PORT and the like have to be others (e2e/README.md).
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SIZE, sideBySide, until } from './drive.mjs';
 import { used } from './computer.mjs';
-import { quietRoom } from './room.mjs';
+import { level, quietRoom } from './room.mjs';
 import { LONG, camera, climbers, joins } from './sharing.mjs';
 import { startToday } from './today.mjs';
 
@@ -81,8 +81,11 @@ try {
   await enters();
   await page.click(share);
   await page.waitForSelector('.go-live-dialog');
-  // It's the desktop that asks, not a browser.
-  await page.evaluate(() => { const words = document.querySelector('.go-live-dialog p.vc-hint'); words.textContent = words.textContent.replace('Your browser', 'Your desktop'); });
+  // It's the desktop that asks, not a browser, and today's desktop app has sound to share.
+  await page.evaluate(() => { const words = document.querySelector('.go-live-dialog p.vc-hint'); words.textContent = words.textContent.replace('Your browser', 'Your desktop');
+    const sound = Object.assign(document.createElement('label'), { className: 'screen-picker-sound me-auto', innerHTML: '<input type="checkbox" checked><span>Share sound</span>' });
+    [...document.querySelectorAll('.go-live-dialog button')].find((it) => it.textContent === 'Cancel').before(sound);
+  });
   await drawn('asks');
   await page.evaluate(() => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('no', 'NotReadableError'); }; });
   await page.click('.go-live-dialog button:has-text("Go Live")');
@@ -94,7 +97,7 @@ try {
   await page.addInitScript(([name, thumbnail, wide, high]) => {
     const given = {
       platform: 'linux',
-      getScreenSources: async () => ({ canShareSound: false, soundFrom: null, games: [], sources: [{ id: 'screen:1', name: 'Entire screen', kind: 'screen', thumbnail: null, icon: null }, { id: 'window:1', name, kind: 'window', thumbnail, icon: null }] }),
+      getScreenSources: async () => ({ canShareSound: true, soundFrom: null, games: [], sources: [{ id: 'screen:1', name: 'Entire screen', kind: 'screen', thumbnail: null, icon: null }, { id: 'window:1', name, kind: 'window', thumbnail, icon: null }] }),
       chooseScreenSource: async () => true,
     };
     window.voicawDesktop = new Proxy(given, { get: (it, what) => (what in it ? it[what] : typeof what === 'string' && what.startsWith('on') ? () => () => {} : async () => null) });
@@ -269,6 +272,38 @@ try {
     await app.gone('bar-sharing');
     await benSeesNothing('stopped under the list, and nobody sees it');
 
+    // ---- what's heard with it
+    const benHears = (is, what) => until(what, async () => { const loud = await level(ben.page, true); return is ? loud > 0.1 : loud >= 0 && loud < 0.01; }, 15000).then(() => ok(what));
+    const program = room.program();
+    await picks();
+    await app.click(source);
+    await rest(300);
+    await app.click('go-live');
+    await app.place('stage-screen');
+    await ben.page.click('.call-panel button:has-text("Watch Stream")', LONG);
+    await benHears(true, 'ben hears what another program here plays');
+    program.kill();
+    await once(program, 'exit');
+    await until('his voice here', async () => await room.loudest(1500) > 0.02);
+    await benHears(false, "and not what we play: himself, who's heard here");
+    const later = room.program();
+    await benHears(true, 'one that begins later is heard too');
+    await app.click('screen');
+    await app.gone('stage-screen');
+    await benHears(false, 'it ends with the screen');
+    await picks();
+    await app.click(source);
+    await app.click('share-sound');
+    await rest(300);
+    await app.click('go-live');
+    await benWatches('unticked, only the window is shared');
+    await rest(1000);
+    await benHears(false, 'without a sound');
+    later.kill();
+    await app.click('screen');
+    await app.gone('stage-screen');
+    await benSeesNothing('stopped again');
+
     // ---- its end
     await picks();
     await app.doubleClick(source);
@@ -283,11 +318,17 @@ try {
     await until('the window', () => isThere(NAME));
     await rest(700);
     check(!app.has('stage-screen'), "one of the same name isn't shared by itself");
-    await picks();
-    await app.click(source);
-    await closes();
-    await app.click('go-live');
-    await app.place('trouble');
+    for (let again = 0; !app.has('trouble'); again += 1) {
+      if (again === 3) throw new Error('It always went from the list first');
+      if (again) { await app.key('Escape'); await app.gone('go-live'); closes = opens(display, NAME, '+100+760'); await until('the window', () => isThere(NAME)); }
+      await picks();
+      await app.click(source);
+      await closes();
+      await app.click('go-live');
+      // What there is may have been looked for just then, and the window is gone from the list: then nothing's chosen.
+      await until('what comes of it', () => app.has('trouble') || !app.has(source));
+      await rest(300);
+    }
     check(app.has('go-live') && !app.has('bar-sharing'), "closed before it's shared: pick again");
     await app.gone(source);
     ok('and it goes from the list');
@@ -319,6 +360,15 @@ try {
     await rest(300);
     await app.picture(join(out, 'limited-native.png'), { moves: true });
     ok('the server allows less, and it says so');
+    await app.click('source Entire screen');
+    await app.place('share-sound');
+    room.falls();
+    await rest(300);
+    await app.click('go-live');
+    await app.place('screen-trouble');
+    check(app.has('bar-sharing'), "without a sound server the screen's shared, and we're told that its sound isn't");
+    await rest(300);
+    await app.picture(join(out, 'silent-native.png'), { moves: true });
   });
   for (const what of SHOTS) {
     for (const theme of themes) {

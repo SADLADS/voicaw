@@ -163,6 +163,13 @@ impl Client {
             .await
     }
 
+    /// Fetches all sink inputs (what's being played) on the server.
+    pub async fn list_sink_inputs(&self) -> Result<Vec<protocol::SinkInputInfo>> {
+        self.handle
+            .roundtrip_reply(protocol::Command::GetSinkInputInfoList)
+            .await
+    }
+
     /// Fetches all sources available on the server.
     pub async fn list_sources(&self) -> Result<Vec<protocol::SourceInfo>> {
         self.handle

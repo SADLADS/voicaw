@@ -646,7 +646,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | Desktop | `chooseScreenSource` | `components/voice/ScreenPicker.jsx` | missing | `components/voice/ScreenPicker.test.jsx` |
 | Desktop | `startStreamSound` | `voice/voiceClient.js` | missing | by hand in the app itself |
 | Desktop | `stopStreamSound` | `voice/voiceClient.js` | missing | by hand in the app itself |
-| Desktop | `processSound` | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js` |
+| Desktop | `processSound` | `voice/voiceClient.js` | partial (tried by GitHub, not yet in a call) | `voice/voiceClient.test.js` |
 | Desktop | `gameCapture` | `components/voice/ScreenPicker.jsx`, `voice/gameCapture.js`, `voice/voiceClient.js` | missing | `voice/gameCapture.test.js`, `voice/voiceClient.test.js` |
 | Desktop | `paste` | `utils/editActions.js` | missing | by hand in the app itself |
 | Desktop | `spelling` | `components/Settings.jsx`, `utils/editActions.js` | missing | `components/Settings.test.jsx` |
@@ -1882,17 +1882,19 @@ Verify: no test of its own; through `src/voice/audioSettings.test.js`; on screen
 
 ### `voice/deviceStreamSound.js`
 
-**missing** · 36 lines · A screen share's sound in the desktop app on Linux (soundFrom 'device'): the app makes a virtual microphone carrying every other program's sound (electron/streamSound.js) and the page records it like a microphone, then publishes it as the share's sound.
+**done** · 36 lines · A screen share's sound in the desktop app on Linux (soundFrom 'device'): the app makes a virtual microphone carrying every other program's sound (electron/streamSound.js) and the page records it like a microphone, then publishes it as the share's sound.
+
+Native: `Others` in `voicaw-sound` (`sound/src/others.rs`, `wasapi.rs`), `app/src/calling/screen.rs`. `cargo test -p voicaw-sound`, `node native/compare/screen.mjs`. It's recorded without a microphone in between, so there's none to look for or to leave out of the microphones; on PulseAudio too, which today's can't.
 
 Verify: `npx vitest run src/voice/deviceStreamSound.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the desktop app\'s stream sound on Linux > records the app's microphone once the browser lists it, untouched | missing | unit |
-| the desktop app\'s stream sound on Linux > gives up if it never appears | missing | unit |
-| the desktop app\'s stream sound on Linux > is no microphone to choose | missing | unit |
-| Its sound, untouched (no echo cancellation, noise suppression or gain: it's not a voice). | missing | line 10 |
-| The microphone named 'label', recorded: a MediaStreamTrack. | missing | line 20 |
+| the desktop app\'s stream sound on Linux > records the app's microphone once the browser lists it, untouched | n/a (browser) | unit |
+| the desktop app\'s stream sound on Linux > gives up if it never appears | n/a (browser) | unit |
+| the desktop app\'s stream sound on Linux > is no microphone to choose | done | unit |
+| Its sound, untouched (no echo cancellation, noise suppression or gain: it's not a voice). | done | line 10 |
+| The microphone named 'label', recorded: a MediaStreamTrack. | n/a (browser) | line 20 |
 
 ### `voice/audioSettings.js`
 
@@ -8489,17 +8491,19 @@ Verify: `npx vitest run src/voice/rejoin.test.js`
 
 ### `voice/processStreamSound.js`
 
-**missing** · 79 lines · A screen share's sound in the desktop app on Windows (soundFrom 'process'): the app records it with Windows' per-process loopback, without Voicaw's own sound (electron/processSound.js), and hands its PCM over a piece at a time; here it becomes a MediaStreamTrack (a MediaStreamTrackGenerator fed AudioData) to publish as the share's sound.
+**partial** · 79 lines · A screen share's sound in the desktop app on Windows (soundFrom 'process'): the app records it with Windows' per-process loopback, without Voicaw's own sound (electron/processSound.js), and hands its PCM over a piece at a time; here it becomes a MediaStreamTrack (a MediaStreamTrackGenerator fed AudioData) to publish as the share's sound.
+
+Native: `Others` in `voicaw-sound` (`sound/src/others.rs`, `wasapi.rs`), `app/src/calling/screen.rs`. `cargo test -p voicaw-sound`, `node native/compare/screen.mjs`. On Windows it's tried by GitHub, not yet in a call.
 
 Verify: `npx vitest run src/voice/processStreamSound.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| a screen share\'s sound recorded by the desktop app on Windows (processStreamSound.js) > turns the app's PCM into an audio track, keeping time | missing | unit |
-| a screen share\'s sound recorded by the desktop app on Windows (processStreamSound.js) > ends when the recording ends by itself, or once the track is stopped | missing | unit |
-| a screen share\'s sound recorded by the desktop app on Windows (processStreamSound.js) > fails with the app's code, leaving nothing running | missing | unit |
-| Resolves to { track, stop } once the sound is coming; throws if it can't start (with the app's 'code'). | missing | line 6 |
-| what came before start() resolved | missing | line 20 |
+| a screen share\'s sound recorded by the desktop app on Windows (processStreamSound.js) > turns the app's PCM into an audio track, keeping time | done | unit |
+| a screen share\'s sound recorded by the desktop app on Windows (processStreamSound.js) > ends when the recording ends by itself, or once the track is stopped | partial (it falls silent) | unit |
+| a screen share\'s sound recorded by the desktop app on Windows (processStreamSound.js) > fails with the app's code, leaving nothing running | done | unit |
+| Resolves to { track, stop } once the sound is coming; throws if it can't start (with the app's 'code'). | done | line 6 |
+| what came before start() resolved | n/a (browser) | line 20 |
 
 ### `voice/voiceClient.js`
 
@@ -8535,7 +8539,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient speakers > keeps voices on the system default, whatever device LiveKit resolves it to | done | unit |
 | voiceClient speakers > plays on the chosen speakers, and goes back to the default when that is chosen | done | unit |
 | voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | done | unit |
-| voiceClient screen share quality > on Windows, shares the sound the app records itself, never getDisplayMedia's | missing | unit |
+| voiceClient screen share quality > on Windows, shares the sound the app records itself, never getDisplayMedia's | partial (tried by GitHub, not yet in a call) | unit |
 | voiceClient screen share quality > shares a game: its window first, then its own frames swapped in at the chosen resolution | missing | unit |
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
 | voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | missing | unit |
@@ -8628,9 +8632,9 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | While the microphone test runs (Settings → Voice & video) you're muted and deafened, so a call doesn't hear the test or play over it: what mute and deafen were before, put back… | missing | line 1204 |
 | Unmuting while deafened undeafens too (like Discord). | partial | line 1235 |
 | After the browser refused to play sound without a click: call from one. | n/a (browser) | line 1248 |
-| A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord: restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. | missing | line 1262 |
+| A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord: restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. | done | line 1262 |
 | Shares your screen (a voice channel, with Video). | missing | line 1269 |
-| The share's sound recorded by the desktop app, published beside the screen as its sound: on Linux ('device', deviceStreamSound.js) the app's microphone of every other program's… | missing | line 1306 |
+| The share's sound recorded by the desktop app, published beside the screen as its sound: on Linux ('device', deviceStreamSound.js) the app's microphone of every other program's… | done | line 1306 |
 | the MediaStreamTrack while shared | missing | line 1311 |
 | Game capture (voice/gameCapture.js; Game capture in docs/desktop-and-site.md): a game in exclusive full screen never reaches the desktop, so its window's capture shows a frozen… | missing | line 1358 |
 | Ours, not LiveKit's (true): it won't stop it or try to capture it again itself. | missing | line 1397 |
@@ -8913,13 +8917,13 @@ Verify: `node e2e/streamquality.mjs`, `node e2e/gamecapture.mjs`; no test of its
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `voice/voiceClient.js`, `components/guild/Modal.jsx`, `hooks/useVoice.js`, `components/voice/StreamQualityPicker.jsx`
 
-Native: `app/src/calling/screen_picker.rs`, `looks` in `voicaw-screen`. `node native/compare/screen.mjs`, `cargo test -p voicaw-screen`. Its sound and games come next in E2.
+Native: `app/src/calling/screen_picker.rs`, `looks` in `voicaw-screen`, `Others` in `voicaw-sound`. `node native/compare/screen.mjs`, `cargo test -p voicaw-screen -p voicaw-sound`. Games come next in E2.
 
 Verify: `npx vitest run src/components/voice/ScreenPicker.test.jsx`; `node e2e/gamecapture.mjs`, `node e2e/streamsound.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | checkbox | 101 | missing | by hand |
+| change | checkbox | 101 | done | by hand |
 | click | button “Cancel” | 105 | done | by hand |
 | click | button “Go Live” | 106 | done | unit |
 | click | button `.settings-tab` | 114 | done | by hand |
@@ -8927,11 +8931,11 @@ Verify: `npx vitest run src/components/voice/ScreenPicker.test.jsx`; `node e2e/g
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ScreenPicker > lists screens, then windows, and goes live with the one picked and its sound | partial (without its sound) | unit |
-| ScreenPicker > shares sound from the app's own microphone where that's how the system gives it (Linux) | missing | unit |
+| ScreenPicker > lists screens, then windows, and goes live with the one picked and its sound | done | unit |
+| ScreenPicker > shares sound from the app's own microphone where that's how the system gives it (Linux) | done | unit |
 | ScreenPicker > opens on the games running, shared through their window and then captured from inside | missing | unit |
 | ScreenPicker > has no Games tab while no game runs | done | unit |
-| ScreenPicker > offers no sound where the system can't share it, and picks again if the source went | partial (picks again, no sound yet) | unit |
+| ScreenPicker > offers no sound where the system can't share it, and picks again if the source went | done | unit |
 | ScreenPicker > picks the stream's quality, greying out what the server doesn't allow | done | unit |
 | A game running: start on it. With only windows to show (no screens listed), there. | partial (games come later) | line 42 |
 

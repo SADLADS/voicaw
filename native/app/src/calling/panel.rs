@@ -16,7 +16,7 @@ use voicaw_client::calls::{Call, Stage, With};
 use voicaw_client::pages::Route;
 
 use super::controls::{
-    HoldToTalk, Shades, Size, button, camera, camera_words, screen, sign, toggles,
+    HoldToTalk, Shades, Size, button, camera, camera_words, screen, screen_words, sign, toggles,
 };
 use super::face::{Face, face};
 use super::room::{self, Now};
@@ -658,7 +658,7 @@ impl Panel {
     /// Why our screen isn't shared, and why our camera isn't on.
     fn troubles(&self, cx: &App) -> Vec<Stateful<Div>> {
         let calling = self.calling.read(cx);
-        let screen = calling.screen_trouble().map(|_| "voice.errors.screenShareFailed");
+        let screen = calling.screen_trouble().map(screen_words);
         let screen = screen.map(|words| ("screen-trouble", words));
         let camera = calling.camera_trouble().map(|why| ("camera-trouble", camera_words(why)));
         let row = |(id, words): (&'static str, &'static str)| {

@@ -48,9 +48,10 @@ use voicaw_desktop::Place;
 use voicaw_desktop::awake::Awake;
 use voicaw_desktop::keyboard::{self, Keyboard};
 use voicaw_desktop::keys::Hold;
+use voicaw_sound::Whose;
 
 use self::looking::Looking;
-use self::room::{Now, Stage, Trouble, Wished, Wishes};
+use self::room::{Now, Stage, Trouble, Unshared, Wished, Wishes};
 use self::screen::Shared;
 use self::ways::Source;
 use crate::assets::icon;
@@ -244,20 +245,21 @@ impl Calling {
     }
 
     /// As it's chosen in the settings.
-    pub fn share_screen(&mut self, source: Source, cx: &mut Context<Self>) {
+    pub fn share_screen(&mut self, source: Source, sound: Option<Whose>, cx: &mut Context<Self>) {
         let Some(now) = self.now() else { return };
         self.presses += 1;
         let wished = Wished { call: now.call, press: self.presses };
         let quality = cx.settings().stream_quality;
-        self.wishes.send_modify(|wishes| wishes.screen = Some(Shared { wished, source, quality }));
+        let shared = Shared { wished, source, quality, sound };
+        self.wishes.send_modify(|wishes| wishes.screen = Some(shared));
     }
 
     pub fn stop_sharing(&mut self) {
         self.wishes.send_modify(|wishes| wishes.screen = None);
     }
 
-    /// Why our screen couldn't be shared, until that's been read.
-    pub fn screen_trouble(&self) -> Option<Trouble> {
+    /// That our screen or its sound couldn't be shared, until that's been read.
+    pub fn screen_trouble(&self) -> Option<Unshared> {
         let now = self.now.borrow();
         let (press, why) = now.as_ref()?.screen_trouble?;
         (press > self.read_screen).then_some(why)
@@ -713,7 +715,9 @@ mod tests {
         wishes.camera = on();
         assert!(wishes.is_in(None) && wishes.camera.is_none());
         let source = Source::This(voicaw_screen::Id::Window(1));
-        let shared = || on().map(|wished| Shared { wished, source, quality: Default::default() });
+        let shared = || {
+            on().map(|wished| Shared { wished, source, quality: Default::default(), sound: None })
+        };
         wishes.screen = shared();
         assert!(!wishes.is_in(Some("one")) && wishes.screen == shared());
         assert!(wishes.is_in(Some("another")) && wishes.screen.is_none());

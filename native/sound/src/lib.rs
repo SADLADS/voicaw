@@ -12,9 +12,10 @@ mod microphone;
 mod noise;
 mod opus;
 #[cfg(target_os = "linux")]
+mod others;
+#[cfg(target_os = "linux")]
 mod pulse;
 mod recording;
-#[cfg(windows)]
 mod shared;
 mod speakers;
 #[cfg(target_os = "linux")]
@@ -29,7 +30,6 @@ pub use devices::{Device, Devices, Error, Sound};
 pub use gate::{ALWAYS_OPEN_DB, Opens};
 pub use microphone::{Heard, Microphone};
 pub use recording::Recording;
-#[cfg(windows)]
 pub use shared::{Others, Whose};
 pub use speakers::{Playing, Speakers};
 
@@ -41,7 +41,6 @@ pub const RATE: u32 = 48_000;
 pub const FRAME: usize = RATE as usize / 100;
 
 /// Left and right.
-#[cfg(windows)]
 const SILENCE: [f32; 2] = [0.; 2];
 
 /// 10 ms of sound.

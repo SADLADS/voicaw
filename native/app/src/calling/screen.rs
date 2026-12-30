@@ -7,10 +7,12 @@ use std::sync::Arc;
 
 use tokio::sync::{oneshot, watch};
 use tokio::task::spawn_blocking;
-use voicaw_call::{Allowed, Call, Showing, What, picture};
+use voicaw_call::{Allowed, Call, ScreenSound, Showing, What, picture};
 use voicaw_client::streaming::{Limit, Quality};
+use voicaw_sound::Whose;
 
-use super::room::{Inside, Trouble, Wished, Wishes, see};
+use super::microphone::BITS_PER_SECOND;
+use super::room::{Inside, Unshared, Wished, Wishes, see};
 use super::sending::{Shows, sending};
 use super::sight::Sight;
 use super::ways::Source;
@@ -21,21 +23,24 @@ pub struct Shared {
     pub wished: Wished,
     pub source: Source,
     pub quality: Quality,
+    /// Whose sound goes with it, if any does.
+    pub sound: Option<Whose>,
 }
 
 struct On {
     press: usize,
     /// None once it's being ended.
     sharing: Option<Box<dyn Send>>,
+    sound: Option<Box<dyn Send>>,
     /// Fails when there's nothing more to come: the window's closed, or the desktop has ended it.
     over: oneshot::Receiver<()>,
 }
 
 impl On {
-    /// Nothing's seen after this.
+    /// Nothing's seen or heard after this.
     async fn off(mut self) {
-        let sharing = self.sharing.take();
-        let _ = spawn_blocking(move || drop(sharing)).await;
+        let both = (self.sharing.take(), self.sound.take());
+        let _ = spawn_blocking(move || drop(both)).await;
     }
 }
 
@@ -43,7 +48,8 @@ impl Drop for On {
     fn drop(&mut self) {
         // The call's over. That's waited for elsewhere.
         if let Some(sharing) = self.sharing.take() {
-            spawn_blocking(move || drop(sharing));
+            let both = (sharing, self.sound.take());
+            spawn_blocking(move || drop(both));
         }
     }
 }
@@ -82,14 +88,22 @@ pub(super) async fn share(
                 }
             };
             match started {
-                Ok(Some(it)) => {
-                    on = Some(it);
+                Ok(Some(mut it)) => {
                     inside.change(|now| now.has_screen = true);
+                    if let Some(whose) = wished.sound {
+                        it.sound = hear(call, inside, whose).await;
+                        if it.sound.is_none() {
+                            let why = Some((press, Unshared::Sound));
+                            inside.change(|now| now.screen_trouble = why);
+                        }
+                    }
+                    on = Some(it);
                 }
                 Ok(None) => done = Some(press),
-                Err(why) => {
+                Err(Failed) => {
                     done = Some(press);
-                    inside.change(|now| now.screen_trouble = Some((press, why)));
+                    let why = Some((press, Unshared::Screen));
+                    inside.change(|now| now.screen_trouble = why);
                 }
             }
             continue;
@@ -120,6 +134,7 @@ async fn end(call: &Call, inside: &Inside, on: On) {
     on.off().await;
     inside.change(|now| now.has_screen = false);
     let _ = call.stop(What::Screen).await;
+    let _ = call.stop(What::ScreenSound).await;
 }
 
 /// Until it isn't to be shared any more, or something else is.
@@ -136,13 +151,28 @@ async fn unwanted(inside: &Inside, allowed: &watch::Receiver<Allowed>, wished: &
     }
 }
 
+/// None if it can't be.
+async fn hear(call: &Call, inside: &Arc<Inside>, whose: Whose) -> Option<Box<dyn Send>> {
+    let sound = ScreenSound::default();
+    let (inside, mut sends) = (inside.clone(), sound.clone());
+    let on_sound = Box::new(move |samples: &[[f32; 2]]| sends.send(samples));
+    let hearing = spawn_blocking(move || inside.ways.others(whose, on_sound)).await.ok()?.ok()?;
+    if call.share_sound(&sound, BITS_PER_SECOND).await.is_err() {
+        let _ = spawn_blocking(move || drop(hearing)).await;
+        return None;
+    }
+    Some(hearing)
+}
+
+struct Failed;
+
 /// None if the desktop asked, and the person chose nothing.
 async fn start(
     call: &Call,
     inside: &Arc<Inside>,
     wished: &Shared,
     limit: Limit,
-) -> Result<Option<On>, Trouble> {
+) -> Result<Option<On>, Failed> {
     let shown = Shows::default();
     let (mut sends, sent) = sending(&shown);
     let (there, over) = oneshot::channel::<()>();
@@ -156,15 +186,15 @@ async fn start(
     let (height, per_second) = (quality.height.pixels(), quality.rate.per_second());
     let taken = voicaw_screen::Quality { height, per_second };
     let sharing = inside.ways.screen(wished.source, taken, on_picture);
-    let Some(sharing) = sharing.await.map_err(|_| Trouble::Failed)? else { return Ok(None) };
-    let on = On { press: wished.wished.press, sharing: Some(sharing), over };
+    let Some(sharing) = sharing.await.map_err(|_| Failed)? else { return Ok(None) };
+    let on = On { press: wished.wished.press, sharing: Some(sharing), sound: None, over };
     let bits_per_second = quality.bits_per_second();
     let show = async |(width, height)| {
         call.show_screen(&Showing { width, height, per_second, bits_per_second }).await
     };
     let Some(pictures) = sent.show(show).await else {
         on.off().await;
-        return Err(Trouble::Failed);
+        return Err(Failed);
     };
     let sight = Sight::of_ours(call.own_id(), What::Screen);
     tokio::spawn(see(sight, pictures, inside.clone()));

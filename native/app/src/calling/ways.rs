@@ -3,7 +3,7 @@
 use futures::future::BoxFuture;
 use tokio::task::spawn_blocking;
 use voicaw_camera::{Filming, Seen};
-use voicaw_sound::{Error, Heard, Microphone, Settings, Speakers};
+use voicaw_sound::{Error, Heard, Microphone, Others, Settings, Speakers, Whose};
 
 use crate::video;
 
@@ -16,6 +16,9 @@ pub type Fill = Box<dyn FnMut(&mut [[f32; 2]]) + Send>;
 
 /// Takes pictures of a screen. Dropped when there are no more.
 pub type OnPicture = Box<dyn FnMut(voicaw_screen::Picture<'_>) + Send>;
+
+/// Takes what's heard with a screen, left and right. Dropped when there's no more.
+pub type OnSound = Box<dyn FnMut(&[[f32; 2]]) + Send>;
 
 /// What of the screen is shared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +64,9 @@ pub trait Ways: Send + Sync {
         quality: voicaw_screen::Quality,
         on_picture: OnPicture,
     ) -> BoxFuture<'static, Sharing>;
+
+    /// What other programs play, until what's given is dropped.
+    fn others(&self, whose: Whose, on_sound: OnSound) -> Result<Box<dyn Send>, Error>;
 }
 
 impl Hears for Microphone {
@@ -113,6 +119,10 @@ impl Ways for video::Heard {
                 Source::Asked => asked::share(quality, on_picture).await,
             }
         })
+    }
+
+    fn others(&self, whose: Whose, on_sound: OnSound) -> Result<Box<dyn Send>, Error> {
+        Ok(Box::new(Others::hear(whose, on_sound)?))
     }
 }
 

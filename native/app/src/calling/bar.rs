@@ -8,7 +8,9 @@ use gpui::{
 use voicaw_client::calls::{Call, With};
 use voicaw_client::theme::{Colour, DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
 
-use super::controls::{HoldToTalk, Shades, Size, button, camera, camera_words, screen, sign};
+use super::controls::{
+    HoldToTalk, Shades, Size, button, camera, camera_words, screen, screen_words, sign,
+};
 use super::room::{Now, Stage, Trouble};
 use super::{Calling, group_title, name_of, route_of};
 use crate::assets::icon;
@@ -149,9 +151,8 @@ impl Bar {
 
     /// Why our screen isn't shared.
     fn screen_trouble(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
-        self.calling.read(cx).screen_trouble()?;
+        let words = screen_words(self.calling.read(cx).screen_trouble()?);
         let ids = ("bar-screen-trouble", "dismiss-screen-trouble");
-        let words = "voice.errors.screenShareFailed";
         Some(self.dismissed(ids, words, Calling::dismiss_screen_trouble, window, cx))
     }
 

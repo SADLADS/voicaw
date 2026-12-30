@@ -7,7 +7,7 @@ use gpui::{
 };
 use voicaw_client::theme::{Colours, RADIUS_MD};
 
-use super::room::{Stage, Trouble};
+use super::room::{Stage, Trouble, Unshared};
 use super::{Calling, screen_picker, toggle_deafened, toggle_silent};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
@@ -215,6 +215,14 @@ pub fn screen(
         false => screen_picker::open(calling.clone(), window, cx),
     };
     Some(sends((id, icon::DISPLAY), says, (size, is_on), press, window, cx))
+}
+
+/// What of our screen couldn't be shared.
+pub fn screen_words(what: Unshared) -> &'static str {
+    match what {
+        Unshared::Screen => "voice.errors.screenShareFailed",
+        Unshared::Sound => "voice.errors.streamSoundFailed",
+    }
 }
 
 /// Why our camera couldn't be turned on.

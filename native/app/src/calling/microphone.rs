@@ -20,7 +20,7 @@ use super::room::{Inside, Trouble, Wishes};
 use super::ways::{Hears, OnHeard};
 
 /// As today's app sends a voice.
-const BITS_PER_SECOND: u64 = 64_000;
+pub(super) const BITS_PER_SECOND: u64 = 64_000;
 /// Before looking for another microphone once one's gone: one that keeps failing isn't opened without end.
 const AGAIN: Duration = Duration::from_millis(300);
 

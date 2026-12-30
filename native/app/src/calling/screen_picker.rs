@@ -7,14 +7,16 @@ use std::time::Duration;
 use gpui::{
     AnyElement, App, ClickEvent, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
     FocusHandle, Focusable, FontWeight, ObjectFit, Render, RenderImage, Role, ScrollHandle,
-    SharedString, Stateful, Task, Window, div, img, prelude::*, px,
+    SharedString, Stateful, Task, Toggled, Window, div, img, prelude::*, px,
 };
 use voicaw_client::streaming::{Height, Limit, Rate};
 use voicaw_screen::{Id, Look, Small, Source, looks, sources};
+use voicaw_sound::{Others, Whose};
 
 use super::{Calling, ways};
 use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::dialog::{self, Dialog, actions, body};
+use crate::form::tick;
 use crate::form_dialog::hint;
 use crate::look::Looks;
 use crate::named::Named;
@@ -70,6 +72,9 @@ struct Picker {
     chosen: Option<Id>,
     /// The one that was chosen isn't there any more.
     is_gone: bool,
+    /// Whether this computer can share what's heard.
+    can_share_sound: bool,
+    shares_sound: bool,
     looking: Task<()>,
     starting: Option<Task<()>>,
     scroll: ScrollHandle,
@@ -115,6 +120,15 @@ pub fn open(calling: Entity<Calling>, window: &mut Window, cx: &mut App) {
             }
         })
         .detach();
+        let can_be_heard = cx.background_spawn(async { Others::can_be_heard() });
+        cx.spawn(async move |this: gpui::WeakEntity<Picker>, cx| {
+            let can_be_heard = can_be_heard.await;
+            let _ = this.update(cx, |this, cx| {
+                this.can_share_sound = can_be_heard;
+                cx.notify();
+            });
+        })
+        .detach();
         Picker {
             calling,
             limit,
@@ -124,6 +138,8 @@ pub fn open(calling: Entity<Calling>, window: &mut Window, cx: &mut App) {
             is_tab_chosen: false,
             chosen: None,
             is_gone: false,
+            can_share_sound: false,
+            shares_sound: true,
             looking: if does_desktop_ask { Task::ready(()) } else { Picker::look(cx) },
             starting: None,
             scroll: ScrollHandle::new(),
@@ -200,27 +216,28 @@ impl Picker {
         self.chosen.filter(|id| there.into_iter().any(|it| it.source.id == *id))
     }
 
-    fn share(&mut self, source: ways::Source, cx: &mut Context<Self>) {
-        self.calling.update(cx, |calling, cx| calling.share_screen(source, cx));
+    fn share(&mut self, source: ways::Source, whose: Whose, cx: &mut Context<Self>) {
+        let sound = (self.can_share_sound && self.shares_sound).then_some(whose);
+        self.calling.update(cx, |calling, cx| calling.share_screen(source, sound, cx));
         cx.emit(DismissEvent);
     }
 
     fn go_live(&mut self, cx: &mut Context<Self>) {
         #[cfg(target_os = "linux")]
         if self.does_desktop_ask {
-            return self.share(ways::Source::Asked, cx);
+            return self.share(ways::Source::Asked, Whose::AllButOurs, cx);
         }
         let Some(id) = self.chosen().filter(|_| self.starting.is_none()) else { return };
         // It may have been closed since they were looked for.
-        let is_there =
-            cx.background_spawn(async move { sources().iter().any(|source| source.id == id) });
+        let there = cx
+            .background_spawn(async move { sources().into_iter().find(|source| source.id == id) });
         self.starting = Some(cx.spawn(async move |this, cx| {
-            let is_there = is_there.await;
+            let there = there.await;
             // It may have been closed meanwhile.
             let _ = this.update(cx, |this, cx| {
                 this.starting = None;
-                if is_there {
-                    return this.share(ways::Source::This(id), cx);
+                if let Some(source) = there {
+                    return this.share(ways::Source::This(id), whose(&source), cx);
                 }
                 (this.is_gone, this.chosen) = (true, None);
                 this.looking = Self::look(cx);
@@ -346,6 +363,29 @@ impl Picker {
             .children(ring(&focus, 8., 2., window, cx))
     }
 
+    fn sound(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let label = cx.t("voice.screenPicker.shareSound");
+        let focus = own_focus("share-sound".into(), window, cx).tab_stop(true);
+        div()
+            .id("share-sound")
+            .named("share-sound")
+            .role(Role::CheckBox)
+            .aria_label(label.clone())
+            .aria_toggled(if self.shares_sound { Toggled::True } else { Toggled::False })
+            .track_focus(&focus)
+            .mr_auto()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_size(px(14.4))
+            .child(tick(self.shares_sound, 13., &focus, window, cx))
+            .child(text(label))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.shares_sound = !this.shares_sound;
+                cx.notify();
+            }))
+    }
+
     fn choices(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(there) = &self.there else {
             return hint(cx.t("voice.screenPicker.looking"), cx);
@@ -371,6 +411,17 @@ impl Picker {
             .children(shown)
             .into_any_element()
     }
+}
+
+/// On Windows a window's sound is its program's. Linux doesn't always say whose a window is: there it's everybody's, as for
+/// a screen.
+fn whose(source: &Source) -> Whose {
+    #[cfg(windows)]
+    if matches!(source.id, Id::Window(_)) {
+        return Whose::Program(source.process);
+    }
+    let _ = source;
+    Whose::AllButOurs
 }
 
 /// One of a few, side by side.
@@ -525,6 +576,7 @@ impl Render for Picker {
             .called("go-live")
             .disabled(!is_ready || self.starting.is_some())
             .on_press(cx.listener(|this, _, _, cx| this.go_live(cx)));
+        let sound = self.can_share_sound.then(|| self.sound(window, cx));
         div()
             .track_focus(&self.focus)
             .min_h_0()
@@ -532,6 +584,6 @@ impl Render for Picker {
             .flex_col()
             .text_size(px(TEXT))
             .child(body(&self.scroll, inside, window, cx))
-            .child(actions(cx).child(cancel).child(go_live))
+            .child(actions(cx).children(sound).child(cancel).child(go_live))
     }
 }

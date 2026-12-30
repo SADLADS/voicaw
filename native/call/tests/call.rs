@@ -14,8 +14,8 @@ use server::{SOON, Server};
 use tokio::task::JoinHandle;
 use tokio::time::{interval, sleep, timeout};
 use voicaw_call::{
-    Allowed, Call, Camera, Ended, Event, Events, FRAME, Person, RATE, Showing, Shown, Size,
-    Speaking, VideoBuffer, Voice, What,
+    Allowed, Call, Camera, Ended, Event, Events, FRAME, Person, RATE, ScreenSound, Showing, Shown,
+    Size, Speaking, VideoBuffer, Voice, What,
 };
 
 /// As today's app sends a voice.
@@ -156,6 +156,60 @@ async fn only_those_with_the_key_hear_and_see() {
     sending.abort();
     one.leave().await.unwrap();
     sleep(Duration::from_millis(100)).await;
+}
+
+/// It's as loud on each side as it's sent, whatever the pieces it comes in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_screens_sound_has_two_sides() {
+    let server = Server::start();
+    let key = [5; 32];
+    let (one, _events) = server.join("one", Some(&key)).await;
+    let mut sound = ScreenSound::default();
+    one.share_sound(&sound, VOICE).await.unwrap();
+    let sending = tokio::spawn(async move {
+        let mut every = interval(Duration::from_millis(7));
+        for piece in 0..10_000 {
+            every.tick().await;
+            let samples: [[f32; 2]; 336] = std::array::from_fn(|at| {
+                let turns = ((piece * 336 + at) % RATE as usize) as f32 * 440. / RATE as f32;
+                [0.4 * (turns * TAU).sin(), 0.]
+            });
+            sound.send(&samples);
+        }
+    });
+
+    let (two, mut events) = server.join("two", Some(&key)).await;
+    two.watch("one", What::ScreenSound, Some(Size::Full));
+    let mut heard = until(&mut events, |event| match event {
+        Event::Sound { what, sound, .. } => {
+            assert_eq!(what, What::ScreenSound);
+            Some(sound)
+        }
+        _ => None,
+    })
+    .await;
+    let sides = async {
+        // Once it's faded in.
+        for _ in 0..100 {
+            heard.next().await.unwrap();
+        }
+        let mut power = [0f32; 2];
+        for _ in 0..100 {
+            for both in heard.next().await.unwrap().as_chunks::<2>().0 {
+                for (power, sample) in power.iter_mut().zip(both) {
+                    *power += (f32::from(*sample) / 32768.).powi(2);
+                }
+            }
+        }
+        power.map(|power| 10. * (power / (100 * FRAME) as f32 + 1e-12).log10())
+    };
+    let [left, right] = timeout(SOON, sides).await.unwrap();
+    // Half of 0.4 squared.
+    assert!((left + 11.).abs() < 1.5 && right < left - 20., "{left} dB, {right} dB");
+    one.stop(What::ScreenSound).await.unwrap();
+    until(&mut events, |_| two.others().iter().all(|it| !it.shares_screen).then_some(())).await;
+    assert!(timeout(SOON, async { while heard.next().await.is_some() {} }).await.is_ok());
+    sending.abort();
 }
 
 /// How much of what's heard within two seconds is the tone (440 Hz), on average. Noise has some of it too.

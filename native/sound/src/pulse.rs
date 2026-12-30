@@ -1,7 +1,7 @@
 //! PulseAudio, and PipeWire which answers to it too: nearly every Linux desktop. It resamples for us,
 //! and moves what's playing when the default device changes or one is unplugged.
 
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,9 +16,11 @@ use pulseaudio::protocol::{
     ChannelMap, ChannelPosition, PlaybackStreamParams, Prop, Props, PulseError, RecordStreamParams,
     SampleFormat, SampleSpec,
 };
-use pulseaudio::{AsPlaybackSource, Client, ClientError, PlaybackStream};
+use pulseaudio::{AsPlaybackSource, Client, ClientError, PlaybackStream, RecordStream};
 
 use crate::devices::{Device, Devices, Error, Hear, Host, Play, Stream};
+use crate::others::{Heard, Program, Programs, listen};
+use crate::shared::HearOthers;
 use crate::{FRAME, RATE};
 
 /// What the system's volume control calls us.
@@ -230,3 +232,51 @@ impl Playing {
 /// Frames given to the speakers before they're heard: fewer is a shorter delay, too few is gaps when the
 /// computer's busy.
 const PLAYED_AHEAD: u32 = 3;
+
+/// What other programs play. On a connection of its own, as the microphone.
+pub(crate) fn hear_others(hear: HearOthers) -> Result<Stream, Error> {
+    let connection = Pulse::connect().ok_or(Error::NoDevice)?;
+    Ok(Box::new(listen(connection, hear)?))
+}
+
+impl Programs for Pulse {
+    type Recording = RecordStream;
+
+    fn there(&self) -> Result<Vec<Program>, Error> {
+        let there = block_on(self.0.list_sink_inputs())?.into_iter().map(|it| {
+            let process = it.props.get(Prop::ApplicationProcessId);
+            let process = process.and_then(|id| CStr::from_bytes_until_nul(id).ok());
+            Program {
+                number: it.index,
+                process: process.and_then(|id| id.to_str().ok()?.parse().ok()),
+                // PulseAudio's modules are nobody's, and PipeWire's say which other end they have.
+                passes_on: it.client_index.is_none()
+                    || it.props.get_bytes(c"node.link-group").is_some(),
+            }
+        });
+        Ok(there.collect())
+    }
+
+    fn record(&self, number: u32, mut heard: Heard) -> Result<RecordStream, Error> {
+        let stream = block_on(self.0.create_record_stream(
+            RecordStreamParams {
+                sample_spec: spec(2),
+                channel_map: ChannelMap::new([
+                    ChannelPosition::FrontLeft,
+                    ChannelPosition::FrontRight,
+                ]),
+                direct_on_input_index: Some(number),
+                buffer_attr: BufferAttr { fragment_size: 2 * FRAME_BYTES, ..Default::default() },
+                flags: flags(),
+                props: properties(),
+                ..Default::default()
+            },
+            move |bytes: &[u8]| {
+                let (samples, _) = bytes.as_chunks::<SAMPLE>();
+                let samples = samples.as_chunks::<2>().0.iter();
+                heard.next(samples.map(|both| both.map(f32::from_le_bytes)));
+            },
+        ))?;
+        Ok(stream)
+    }
+}

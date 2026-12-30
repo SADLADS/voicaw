@@ -225,10 +225,10 @@ fn run(ways: &dyn Ways, asks: &Receiver<Ask>) {
 #[cfg(test)]
 mod tests {
     use futures::future::BoxFuture;
-    use voicaw_sound::{Error, Settings};
+    use voicaw_sound::{Error, Settings, Whose};
 
     use super::*;
-    use crate::calling::ways::{Fill, Hears, OnHeard, OnPicture, OnSeen, Sharing, Source};
+    use crate::calling::ways::{Fill, Hears, OnHeard, OnPicture, OnSeen, OnSound, Sharing, Source};
 
     /// Speakers that play when they're told to.
     #[derive(Default)]
@@ -269,6 +269,10 @@ mod tests {
             _: OnPicture,
         ) -> BoxFuture<'static, Sharing> {
             Box::pin(async { Ok(None) })
+        }
+
+        fn others(&self, _: Whose, _: OnSound) -> Result<Box<dyn Send>, Error> {
+            Err(Error::NoDevice)
         }
     }
 

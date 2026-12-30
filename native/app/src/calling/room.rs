@@ -110,6 +110,14 @@ pub enum Trouble {
     Failed,
 }
 
+/// What couldn't be shared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unshared {
+    Screen,
+    /// The screen is.
+    Sound,
+}
+
 /// The call this device is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Now {
@@ -140,8 +148,8 @@ pub struct Now {
     pub camera_trouble: Option<(usize, Trouble)>,
     /// Our screen, or a window of it, is shared.
     pub has_screen: bool,
-    /// The same of that.
-    pub screen_trouble: Option<(usize, Trouble)>,
+    /// Which time it, or its sound, couldn't be shared, until it's tried again.
+    pub screen_trouble: Option<(usize, Unshared)>,
 }
 
 impl Now {
