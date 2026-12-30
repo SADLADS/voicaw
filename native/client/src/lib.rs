@@ -16,6 +16,7 @@ pub mod highlight;
 pub mod i18n;
 pub mod member;
 pub mod outside;
+mod page;
 pub mod pages;
 pub mod permissions;
 pub mod problem;

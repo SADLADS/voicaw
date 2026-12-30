@@ -8843,6 +8843,7 @@ dependencies = [
  "argon2",
  "bytes",
  "data-encoding",
+ "encoding_rs",
  "flate2",
  "futures",
  "getrandom 0.4.4",

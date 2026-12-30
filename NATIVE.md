@@ -273,7 +273,7 @@ only processes you started, by PID.
         "Upload a file" until the steps below add theirs. A picture in the tray opens once there's a viewer (E).
   - [x] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
   - [x] The GIF picker (`GifPicker.jsx`), in the emoji picker of the box.
-  - [ ] Previews of links in what's sent (`linkPreviewService.js`).
+  - [x] Previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
   - [ ] The rest of the box, below.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
@@ -904,3 +904,8 @@ only processes you started, by PID.
   `Config::has_gifs`. Only the GIFs that are seen, and those just beside them, are kept drawn. `compare/gifs.mjs` doesn't ask Klipy:
   a server between answers for it. Klipy's own answers, through a real key, haven't been tried. Different: one under the
   pointer is made brighter by a thin white, as GPUI has no `brightness()`.
+- 2026-12-30: D4, previews of links in what's sent (`client/src/page/`, `Chat::preview`). `open.rs` makes them after a message is sent
+  or edited, if Settings → Privacy says so; the next message doesn't wait. What's asked, and how much of it's read, is as in
+  `electron/pageFetch.js`. `compare/previews.mjs` answers for the site as a proxy, so the app needs no way to ask this computer. It found
+  a crash that the tests hadn't: Tokio's `timeout` has to be made on the network's threads. Different: half an emoji where a title
+  is cut is left out; a system's proxy, if there's one, is used, and then it's the proxy that looks up the address.

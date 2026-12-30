@@ -12,6 +12,7 @@ argon2.workspace = true
 bytes.workspace = true
 data-encoding.workspace = true
 flate2.workspace = true
+encoding_rs.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 hkdf.workspace = true

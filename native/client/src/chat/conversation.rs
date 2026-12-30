@@ -9,13 +9,14 @@ use serde_json::{Value, json};
 use super::brief::Onward;
 use super::files::{Attached, without_lost};
 use super::kept::Following;
+use super::links::to_preview;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
 use super::reader::{Reader, Sealed};
 use super::timeline::{Change, Edit};
 use super::unsent::Outgoing;
 use super::{Chats, Group, Person, Result, Trouble, Trust, nonce, now, read};
 use crate::attachment::uploads_in;
-use crate::encryption::{Conversation, Embed, Links};
+use crate::encryption::{Conversation, Embed, Links, as_read};
 use crate::server::Failure;
 
 /// Messages are asked for this many at a time.
@@ -526,6 +527,16 @@ impl Chat {
         Ok(first_unread_id)
     }
 
+    /// Looks at the pages that the links in one of our own lead to, and gives everybody previews of them. None if there's nothing
+    /// to show. Those pages' sites learn that somebody looks: not to be done if Settings → Privacy says so.
+    pub async fn preview(&self, message: &Message) -> Result<Option<Change>> {
+        let server = &self.chats.0.server;
+        let Some(text) = message.body.text() else { return Ok(None) };
+        let links = to_preview(text, server.place());
+        let embeds = self.chats.0.pages.previews(links).await;
+        if embeds.is_empty() { Ok(None) } else { self.set_embeds(message, embeds).await }
+    }
+
     /// Pictures of the links in one of our own. None if there's nothing to show.
     pub async fn set_embeds(
         &self,
@@ -535,7 +546,7 @@ impl Chat {
         let of = Self::sealed(message)?;
         let (id, epoch, content) = (of.id, of.epoch, message.content.clone());
         let reader = self.reader([epoch]).await?;
-        let stored = content.clone();
+        let (stored, text) = (content.clone(), message.body.text().cloned());
         let sealed = self.chats.heavy(move |inner| {
             let sealed = match &reader {
                 Reader::Direct { key, me, with } => {
@@ -545,7 +556,7 @@ impl Chat {
                     key.seal_previews(id, inner.me.id, &inner.me.identity, &stored, &embeds)
                 }),
             };
-            (sealed, embeds)
+            (sealed, as_read(&embeds, &stored, text.as_deref().unwrap_or_default()))
         });
         let (Some(previews), embeds) = sealed.await else { return Ok(None) };
         let path = self.path("dm-messages", "group-dm-messages", id, "/link-previews");

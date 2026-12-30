@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::ACCEPT;
-use reqwest::{Client, redirect};
+use reqwest::{Client, ClientBuilder, redirect};
 use tokio::sync::Semaphore;
 use url::{Host, Url};
 
@@ -93,14 +93,32 @@ impl Resolve for Public {
 }
 
 /// An address written as numbers is never looked up.
-fn may_be_asked(url: &Url) -> bool {
+pub(crate) fn may_be_asked(url: &Url) -> bool {
     let is_there = match url.host() {
-        Some(Host::Domain(_)) => true,
+        // Whoever stands between, if the system has one, would ask itself.
+        Some(Host::Domain(name)) => name != "localhost" && !name.ends_with(".localhost"),
         Some(Host::Ipv4(address)) => is_public_v4(address),
         Some(Host::Ipv6(address)) => is_public_v6(address),
         None => false,
     };
     is_there && url.username().is_empty() && url.password().is_none()
+}
+
+/// `is_open`: only a test may ask this computer. `may`: which addresses may be asked, when one's sent on to them too.
+pub(crate) fn client(
+    is_open: bool,
+    name: &str,
+    may: impl Fn(&Url) -> bool + Send + Sync + 'static,
+) -> ClientBuilder {
+    let redirects = redirect::Policy::custom(move |to| {
+        if to.previous().len() > MOST_REDIRECTS || !may(to.url()) { to.stop() } else { to.follow() }
+    });
+    let client = Client::builder()
+        .user_agent(name)
+        .referer(false)
+        .redirect(redirects)
+        .connect_timeout(CONNECT);
+    if is_open { client } else { client.dns_resolver(Arc::new(Public)) }
 }
 
 /// Every site but the server. Copies are the same.
@@ -119,21 +137,8 @@ impl Outside {
     }
 
     fn made(is_open: bool) -> Option<Self> {
-        let redirects = redirect::Policy::custom(move |to| {
-            if to.previous().len() > MOST_REDIRECTS || !(is_open || may_be_asked(to.url())) {
-                to.stop()
-            } else {
-                to.follow()
-            }
-        });
-        let client = Client::builder()
-            .user_agent(NAME)
-            .referer(false)
-            .https_only(!is_open)
-            .redirect(redirects)
-            .connect_timeout(CONNECT)
-            .read_timeout(SILENCE);
-        let client = if is_open { client } else { client.dns_resolver(Arc::new(Public)) };
+        let may = move |url: &Url| is_open || may_be_asked(url);
+        let client = client(is_open, NAME, may).https_only(!is_open).read_timeout(SILENCE);
         let places = Arc::new(Semaphore::new(AT_ONCE));
         Some(Self { client: client.build().ok()?, places, is_open })
     }
@@ -245,6 +250,8 @@ mod tests {
             ("https://2130706433/a.png", false),
             ("https://0x7f.1/a.png", false),
             ("https://ann:secret@example.com/a.png", false),
+            ("https://localhost/a.png", false),
+            ("https://a.localhost/a.png", false),
             ("https://1.1.1.1/a.png", true),
             ("https://example.com/a.png", true),
         ] {

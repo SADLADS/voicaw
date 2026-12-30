@@ -44,6 +44,24 @@ pub struct Edit {
     pub(super) content: Arc<str>,
 }
 
+impl Message {
+    /// As it is after that.
+    pub fn with(&self, edit: &Edit) -> Self {
+        Self {
+            is_edited: true,
+            edited_at: Some(edit.at),
+            // They're made again for the new text.
+            embeds: Vec::new(),
+            body: edit.body.clone(),
+            content: edit.content.clone(),
+            is_misplaced: edit.is_misplaced,
+            is_unsigned: edit.is_unsigned,
+            sent_id: edit.sent_id.clone(),
+            ..self.clone()
+        }
+    }
+}
+
 /// Messages are shared, so that one can be drawn while the list changes.
 #[derive(Default)]
 pub struct Timeline {
@@ -209,16 +227,7 @@ impl Timeline {
         let Some(at) = self.find_id(&Id::Stored(id)) else { return false };
         let mut message = Message::clone(&self.messages[at]);
         match change {
-            Change::Edited(edit) => {
-                let Edit { body, at, is_misplaced, is_unsigned, sent_id, content, .. } = *edit;
-                message.is_edited = true;
-                message.edited_at = Some(at);
-                // They're made again for the new text.
-                message.embeds.clear();
-                (message.body, message.content) = (body, content);
-                (message.is_misplaced, message.is_unsigned) = (is_misplaced, is_unsigned);
-                message.sent_id = sent_id;
-            }
+            Change::Edited(edit) => message = message.with(&edit),
             Change::Reacted { reaction, .. } => {
                 if !message.reactions.iter().any(|one| one.id == reaction.id) {
                     message.reactions.push(reaction);

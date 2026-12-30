@@ -109,6 +109,11 @@ pub(super) fn written(embeds: &[Embed], content: &str) -> Option<String> {
     })
 }
 
+/// What others see of them.
+pub(crate) fn as_read(embeds: &[Embed], content: &str, shown: &str) -> Vec<Embed> {
+    written(embeds, content).map(|json| read(&json, content, shown)).unwrap_or_default()
+}
+
 /// None at all if they're for another message.
 pub(super) fn read(json: &str, content: &str, shown: &str) -> Vec<Embed> {
     let Some(json) = parse(json) else { return Vec::new() };
@@ -189,7 +194,7 @@ impl Embed {
         shows.then_some(embed)
     }
 
-    pub(super) fn json(&self) -> String {
+    pub(crate) fn json(&self) -> String {
         let kind =
             KINDS.iter().find(|(kind, _)| *kind == self.kind).map_or("link", |(_, name)| name);
         let text = |value: &Option<String>| value.as_deref().map(quoted);

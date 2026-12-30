@@ -103,7 +103,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/group-dms/:groupId/messages` | `sendGroupMessage` | `services/groupService.js`:49 | missing | server `groupDms.test.js` |
 | `PUT` | `/group-dm-messages/:messageId` | `editGroupMessage` | `services/groupService.js`:53 | missing | server `groupDms.test.js` |
 | `GET` | `/group-dm-messages/:messageId/edits` | `fetchGroupEditHistory` | `services/groupService.js`:59 | missing | server `groupDms.test.js` |
-| `PUT` | `/group-dm-messages/:messageId/link-previews` | `setGroupLinkPreviews` | `services/groupService.js`:64 | missing | `services/chatSend.test.js`, server `groupDms.test.js` |
+| `PUT` | `/group-dm-messages/:messageId/link-previews` | `setGroupLinkPreviews` | `services/groupService.js`:64 | partial | `services/chatSend.test.js`, server `groupDms.test.js` |
 | `DELETE` | `/group-dm-messages/:messageId` | `deleteGroupMessage` | `services/groupService.js`:68 | missing | server `groupDms.test.js` |
 | `POST` | `/group-dm-messages/:messageId/reactions` | `addGroupReaction` | `services/groupService.js`:72 | missing | server `groupDms.test.js` |
 | `DELETE` | `/group-dm-reactions/:reactionId` | `removeGroupReaction` | `services/groupService.js`:76 | missing | server `groupDms.test.js` |
@@ -136,7 +136,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/dm-reactions/:reactionId` | `removeReaction` | `services/dmService.js`:55 | missing | `components/Dm.test.jsx`, server `reactions.test.js` |
 | `PUT` | `/update-message/:messageId` | `editMessage` | `services/dmService.js`:60 | missing | `components/Dm.test.jsx`, server `blocks.test.js` |
 | `GET` | `/dm-messages/:messageId/edits` | `fetchEditHistory` | `services/dmService.js`:66 | missing | `hooks/useConversation.test.jsx`, server `editHistory.test.js` |
-| `PUT` | `/dm-messages/:messageId/link-previews` | `setLinkPreviews` | `services/dmService.js`:71 | missing | `hooks/useConversation.test.jsx`, server `blocks.test.js` |
+| `PUT` | `/dm-messages/:messageId/link-previews` | `setLinkPreviews` | `services/dmService.js`:71 | partial | `hooks/useConversation.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/messages/:messageId` | `deleteMessage` | `services/dmService.js`:75 | missing | `components/Dm.test.jsx`, server `blocks.test.js` |
 | `GET` | `/dm-pins/:userId` | `fetchPins` | `services/dmService.js`:80 | missing | `components/Dm.test.jsx`, server `pins.test.js` |
 | `GET` | `/dm-calls/current` | `fetchCurrentCall` | `services/callService.js`:7 | missing | `voice/callClient.test.js`, server `calls.test.js` |
@@ -651,7 +651,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | Desktop | `paste` | `utils/editActions.js` | missing | by hand in the app itself |
 | Desktop | `spelling` | `components/Settings.jsx`, `utils/editActions.js` | missing | `components/Settings.test.jsx` |
 | Desktop | `setSpellingWords` | `spellcheck/personalDictionary.js` | missing | by hand in the app itself |
-| Desktop | `fetchPage` | `services/linkPreviewService.js` | missing | `services/linkPreviewService.test.js` |
+| Desktop | `fetchPage` | `services/linkPreviewService.js` | partial | `services/linkPreviewService.test.js` |
 | Desktop | `saveFile` | `services/attachmentSave.js` | partial | `services/attachmentSave.test.js` |
 | Desktop | `downloads` | `hooks/useDesktopDownloads.js`, `services/attachmentSave.js` | missing | `services/attachmentSave.test.js` |
 | Desktop | `getActivities` | `hooks/useDesktopApp.js` | missing | `hooks/useDesktopApp.test.jsx` |
@@ -1536,27 +1536,29 @@ Verify: no test of its own; through `src/components/ImageViewer.test.jsx`, `src/
 
 ### `utils/pageEmbed.js`
 
-**missing** · 151 lines · A link preview from a fetched page, made on this device for an end-to-end encrypted chat (see Link previews in docs/messages.md): the same Discord-shaped embed server/linkPreviews.js makes for guild messages, from the same OpenGraph / Twitter card tags.
+**partial** · 151 lines · A link preview from a fetched page, made on this device for an end-to-end encrypted chat (see Link previews in docs/messages.md): the same Discord-shaped embed server/linkPreviews.js makes for guild messages, from the same OpenGraph / Twitter card tags.
+
+Native: `native/client/src/page/card.rs`, checked by `native/vectors/pages.mjs`.
 
 Verify: `npx vitest run src/utils/pageEmbed.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| embedFromHtml > reads a page's OpenGraph and Twitter card | missing | unit |
-| embedFromHtml > uses &lt;title> and a small picture by default, and a video file when there is one | missing | unit |
-| embedFromHtml > gives nothing for a page that says nothing | missing | unit |
-| embedFromHtml > reads hostile pages in linear time | missing | unit |
-| embedFromHtml > still finds tags after a "&lt;meta" that is not one, and ignores &lt;titlebar> | missing | unit |
-| embedFromHtml > cuts long text | missing | unit |
-| embedFromResponse > shows a picture or a video as itself, and a page as its card | missing | unit |
-| embedFromResponse > gives nothing for errors and other files | missing | unit |
-| A picture or video's { url, width, height }, without the sizes it doesn't have. | missing | line 60 |
-| No ">" left: no later tag can close either. | missing | line 83 |
-| The text of the first &lt;title>, if it closes. | missing | line 90 |
-| "&lt;title>" or "&lt;title ...>", not "&lt;titlebar>". | missing | line 94 |
-| What a page says about itself: its &lt;head>'s meta tags and title. | missing | line 104 |
-| A big picture under the text when the page asks for one (or has a video), else a small one beside it. | missing | line 134 |
-| The embed for 'link' from what the desktop or Android app fetched (utils/pageFetch): { status, url (after redirects), contentType, html (pages only) }, or null. | missing | line 142 |
+| embedFromHtml > reads a page's OpenGraph and Twitter card | partial | unit |
+| embedFromHtml > uses &lt;title> and a small picture by default, and a video file when there is one | partial | unit |
+| embedFromHtml > gives nothing for a page that says nothing | partial | unit |
+| embedFromHtml > reads hostile pages in linear time | partial | unit |
+| embedFromHtml > still finds tags after a "&lt;meta" that is not one, and ignores &lt;titlebar> | partial | unit |
+| embedFromHtml > cuts long text | partial | unit |
+| embedFromResponse > shows a picture or a video as itself, and a page as its card | partial | unit |
+| embedFromResponse > gives nothing for errors and other files | partial | unit |
+| A picture or video's { url, width, height }, without the sizes it doesn't have. | partial | line 60 |
+| No ">" left: no later tag can close either. | partial | line 83 |
+| The text of the first &lt;title>, if it closes. | partial | line 90 |
+| "&lt;title>" or "&lt;title ...>", not "&lt;titlebar>". | partial | line 94 |
+| What a page says about itself: its &lt;head>'s meta tags and title. | partial | line 104 |
+| A big picture under the text when the page asks for one (or has a video), else a small one beside it. | partial | line 134 |
+| The embed for 'link' from what the desktop or Android app fetched (utils/pageFetch): { status, url (after redirects), contentType, html (pages only) }, or null. | partial | line 142 |
 
 ### `utils/faviconDot.js`
 
@@ -3143,7 +3145,9 @@ Verify: `npx vitest run src/services/linkPreviewCrypto.test.js`
 
 ### `services/linkPreviewService.js`
 
-**missing** · 48 lines · Link previews for a message this device sends in an end-to-end encrypted chat (see Link previews in docs/messages.md).
+**partial** · 48 lines · Link previews for a message this device sends in an end-to-end encrypted chat (see Link previews in docs/messages.md).
+
+Native: `native/client/src/page/mod.rs`, `Chat::preview`. `node native/compare/previews.mjs`. Not on a page yet.
 
 Needs: `utils/android.js`, `utils/privacy.js`, `utils/desktop.js`, `utils/linkPreviews.js`, `utils/pageEmbed.js`
 
@@ -3151,9 +3155,9 @@ Verify: `npx vitest run src/services/linkPreviewService.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| previewsFor > fetches the message's links, not those the app draws itself | missing | unit |
-| previewsFor > remembers a link, and leaves out ones that fail | missing | unit |
-| previewsFor > fetches nothing with "Show link previews" off | missing | unit |
+| previewsFor > fetches the message's links, not those the app draws itself | partial | unit |
+| previewsFor > remembers a link, and leaves out ones that fail | partial | unit |
+| previewsFor > fetches nothing with "Show link previews" off | partial | unit |
 
 ### `utils/latestUnread.js`
 

@@ -14,6 +14,7 @@ use super::*;
 use crate::attachment::{Known, Source};
 use crate::device::Keyring;
 use crate::encryption::{Embed, Kind};
+use crate::outside::a_site::site;
 use crate::server::{Live, News, Presence, wait_for};
 use crate::throwaway::Throwaway;
 use crate::throwaway::chats::Today;
@@ -137,6 +138,32 @@ fn typing(news: &mut UnboundedReceiver<News>) -> (String, i64) {
 
 fn react(chat: &Chat, message: &Message, emoji: &str) -> Change {
     wait_for(chat.react(message, emoji)).unwrap()
+}
+
+/// By a page on this computer, which only a test may ask.
+fn makes_previews(chat: &Chat) {
+    let (site, asked) = site(|_| {
+        let page = "<title>A page</title><meta name=description content=Words>";
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n";
+        format!("{head}{page}").into()
+    });
+    let text = format!("{site}/a `{site}/code` {site}/cat.png https://youtu.be/dQw4w9WgXcQ");
+    let sent = wait_for(chat.send("a-nonce-for-pages-1", &text, None)).unwrap();
+    let Some(Change::Embeds { embeds, .. }) = wait_for(chat.preview(&sent)).unwrap() else {
+        panic!("a preview");
+    };
+    assert_eq!(embeds[0].description.as_deref(), Some("Words"));
+    let read = || page(chat).into_iter().find(|message| message.id == sent.id).unwrap();
+    assert_eq!((read().embeds, asked.try_iter().count()), (embeds, 1));
+    // An edit takes them away, until they're made for the new text.
+    let Change::Edited(edit) = wait_for(chat.edit(&sent, &format!("now {site}/b"))).unwrap() else {
+        panic!("an edit");
+    };
+    assert!(read().embeds.is_empty());
+    assert!(wait_for(chat.preview(&sent.with(&edit))).unwrap().is_some());
+    assert_eq!(read().embeds[0].url, format!("{site}/b"));
+    let sent = wait_for(chat.send("a-nonce-for-pages-2", "no links", None)).unwrap();
+    assert!(wait_for(chat.preview(&sent)).unwrap().is_none());
 }
 
 fn shows_links(chat: &Chat, timeline: &mut Timeline) {
@@ -303,6 +330,8 @@ fn direct_messages_and_notes() {
 
     shows_links(&chat, &mut timeline);
 
+    makes_previews(&chat);
+
     // Notes, on this device and today's.
     let notes = ann.chats.notes().unwrap();
     let note = wait_for(notes.send("a-nonce-of-its-own-2", "milk", None)).unwrap();
@@ -414,6 +443,8 @@ fn groups() {
     assert_eq!(read[1]["reactions"], json!([reaction]));
 
     shows_links(&chat, &mut timeline);
+
+    makes_previews(&chat);
 
     // Names and pictures.
     cat.does(json!(["rename", id, "Cats"]));

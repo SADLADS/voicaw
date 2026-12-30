@@ -197,7 +197,24 @@ impl OpenChat {
         cx: &mut Context<Self>,
     ) -> Task<Result<(), Trouble>> {
         let chat = self.chat.clone();
-        self.make(async move { chat.edit(&message, &text).await }, cx)
+        let (tell, told) = oneshot::channel();
+        let editing = async move {
+            let change = chat.edit(&message, &text).await?;
+            if let Change::Edited(edit) = &change {
+                let _ = tell.send(message.with(edit));
+            }
+            Ok(change)
+        };
+        let edited = self.make(editing, cx);
+        let chat = self.chat.clone();
+        cx.spawn(async move |this, cx| {
+            // Fails when it couldn't be edited.
+            if let Ok(message) = told.await {
+                preview(&chat, &message, &this, cx).await;
+            }
+        })
+        .detach();
+        edited
     }
 
     pub fn delete(&self, message: i64, cx: &mut Context<Self>) -> Task<Result<(), Trouble>> {
@@ -312,6 +329,14 @@ impl OpenChat {
                 let sent = chat.send_or_keep(one).await;
                 if sent.is_ok() {
                     keep_sent(files.uploaded(), cx).await;
+                }
+                if let Ok(message) = &sent {
+                    let (chat, message, this) = (chat.clone(), message.clone(), this.clone());
+                    // The next one needn't wait for a page.
+                    let previews = async move |cx: &mut AsyncApp| {
+                        preview(&chat, &message, &this, cx).await;
+                    };
+                    cx.spawn(previews).detach();
                 }
                 let _ = this.update(cx, |this, cx| {
                     match sent {
@@ -602,6 +627,21 @@ async fn find(this: &WeakEntity<OpenChat>, message: i64, cx: &mut AsyncApp) -> b
             Err(_) => return false,
         }
     }
+}
+
+/// Everybody sees previews of the links in one of our own that's stored, once this device has looked at their pages. It isn't
+/// told of when that fails.
+async fn preview(chat: &Chat, message: &Message, this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {
+    if !cx.update(|cx| cx.settings().privacy.link_previews) {
+        return;
+    }
+    let Ok(Some(change)) = chat.preview(message).await else { return };
+    // Fails when the chat's been left.
+    let _ = this.update(cx, |this, cx| {
+        if this.timeline.apply(change) {
+            this.changed(cx);
+        }
+    });
 }
 
 async fn older(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {

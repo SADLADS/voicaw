@@ -86,6 +86,21 @@ pub fn previews(text: &str, embeds: &[Embed], place: &Place) -> Vec<Preview> {
     [cards.collect(), invites, events, videos, files].concat()
 }
 
+/// Those of its links that a preview is made for: the others are shown as they are.
+pub(super) fn to_preview(text: &str, place: &Place) -> Vec<String> {
+    // Nothing's shown under one.
+    if Poll::read(text).is_some() {
+        return Vec::new();
+    }
+    let is_shown = |link: &String| {
+        youtube(link).is_some()
+            || invite(link, place).is_some()
+            || event(link, place).is_some()
+            || file(link).is_some()
+    };
+    links_in(text).into_iter().filter(|link| !is_shown(link)).collect()
+}
+
 fn from_sender(embed: Embed) -> Preview {
     let link = embed.url.clone();
     match embed {

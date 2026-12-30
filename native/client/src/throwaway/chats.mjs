@@ -16,6 +16,7 @@ const request = createRequire(new URL('../../../../server/package.json', import.
 const app = await load([
   'services/encryptionService', 'services/groupCrypto', 'services/keyStore', 'services/contactKeys', 'services/dmService',
   'services/groupService', 'services/groupKeys', 'services/groupSend', 'utils/loginToken', 'utils/api', 'services/attachmentCrypto', 'services/chunkedAttachment',
+  'services/linkPreviewCrypto',
 ]);
 const { response, keys } = await loginUser(api, request, username, password);
 const me = { id: response.body.id, username };
@@ -54,6 +55,10 @@ const doings = {
   },
   // ---- with somebody, or notes
   read: async (id) => app.decryptMessagesBatch(await app.fetchMessagesForUser(id), await keyWith(id)),
+  async previews(id) {
+    const [key, rows] = [await keyWith(id), await doings.read(id)];
+    return Promise.all(rows.map((row) => row.link_previews && app.openDmPreviews(row.link_previews, row.content, row.plaintext, key, app.dmPreviewsContext(row.id, row.sender_id, row.recipient_id))));
+  },
   async write(id, text, replyTo = null) {
     const content = await app.encryptDmMessage(text, await keyWith(id), app.dmContext(me.id, id), { replyTo });
     return (await app.sendMessageToUser(id, content, replyTo)).id;

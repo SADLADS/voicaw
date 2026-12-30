@@ -49,6 +49,7 @@ use crate::account::Session;
 use crate::device::{self, Device};
 use crate::encryption::{EncryptionKey, IdentityKey, PublicKeys, Refused, random};
 use crate::i18n::Language;
+use crate::page::Pages;
 use crate::server::{Failure, Server};
 
 #[derive(Debug)]
@@ -178,6 +179,7 @@ struct Inner {
     /// Those that were opened, as they last were.
     groups: Mutex<HashMap<String, Arc<Group>>>,
     unsent: Unsent,
+    pages: Pages,
     /// What's typed in each chat and wasn't sent yet: only in memory, too (`services/draftStore.js`).
     typed: Mutex<HashMap<String, String>>,
     /// The files attached to that.
@@ -215,6 +217,7 @@ impl Chats {
             me,
             groups: Mutex::default(),
             unsent: Unsent::default(),
+            pages: Pages::default(),
             typed: Mutex::default(),
             files: Mutex::default(),
             going: files::Going::default(),

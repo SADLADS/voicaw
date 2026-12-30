@@ -98,6 +98,7 @@ struct Theirs(Gifs);
 impl gpui::Global for Theirs {}
 
 fn start_gifs(server: &Server, cx: &mut App) {
+    cx.change_settings(|it| it.privacy.link_previews = std::env::var("NO_PREVIEWS").is_err());
     let Ok(at) = std::env::var("GIFS") else { return };
     let server = Server::new(place(&at), server.login()).expect("certificates");
     cx.set_global(Theirs(Gifs::new(&server)));
