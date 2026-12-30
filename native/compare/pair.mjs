@@ -19,13 +19,18 @@ export async function pair(port, display) {
   const [api, near] = [`http://127.0.0.1:${port}`, `http://127.0.0.1:${port + 2}`];
   const env = { ...process.env, NODE_NO_WARNINGS: '1' };
   const sockets = new Set();
-  const line = { isGone: false, slow: 0, cut() { line.isGone = true; for (const one of sockets) one.destroy(); } };
+  // `asked`: what ann's app changed on the server, as `POST /api/...`.
+  const line = { isGone: false, slow: 0, asked: [], cut() { line.isGone = true; for (const one of sockets) one.destroy(); } };
   const between = net.createServer((socket) => {
     if (line.isGone) { socket.destroy(); return; }
     const on = net.connect(port, '127.0.0.1');
     for (const one of [socket, on]) { sockets.add(one); one.on('error', () => {}); one.on('close', () => { sockets.delete(one); socket.destroy(); on.destroy(); }); }
     on.pipe(socket);
-    setTimeout(() => socket.pipe(on), line.slow);
+    // Heard only once it's passed on: what comes before would be lost.
+    setTimeout(() => {
+      socket.pipe(on);
+      socket.on('data', (sent) => { line.asked.push(...(sent.toString('latin1').match(/^(?:POST|PUT|DELETE) \S+(?= HTTP)/gm) ?? [])); });
+    }, line.slow);
   }).listen(port + 2, '127.0.0.1');
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-chat-'));
   const server = spawn('node', ['e2e/start-api.mjs'], { cwd: root, env: { ...env, E2E_API_PORT: `${port}`, E2E_S3_PORT: `${port + 1}` }, stdio: 'ignore' });
@@ -51,8 +56,8 @@ export async function pair(port, display) {
     const id = await answer();
     const does = (...what) => { ben.stdin.write(`${JSON.stringify(what)}\n`); return answer(); };
     // `kept`: which of ann's devices it is. `more`: what else it finds in its environment.
-    const open = async (kept, theme = 'dark', isStill = '', more = {}) => {
-      const app = await startNative({ program: 'examples/chat', args: [api, near, 'ann', PASSWORD, `${id}`, join(folder, kept)], size: { width: 620, height: 632 }, env: { THEME: theme, STILL: isStill, STORE: `http://localhost:${port + 1}`, ...more }, display });
+    const open = async (kept, theme = 'dark', isStill = '', more = {}, size = { width: 620, height: 632 }) => {
+      const app = await startNative({ program: 'examples/chat', args: [api, near, 'ann', PASSWORD, `${id}`, join(folder, kept)], size, env: { THEME: theme, STILL: isStill, STORE: `http://localhost:${port + 1}`, ...more }, display });
       // Every state it was in: [only kept, whether there's more, texts, those that couldn't be sent].
       app.states = () => app.log().split('\n').filter((said) => said.startsWith('shown ')).map((said) => JSON.parse(said.slice(6)));
       app.now = () => app.states().at(-1) ?? [false, false, [], []];

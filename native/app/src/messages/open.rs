@@ -54,6 +54,8 @@ pub enum Told {
     NotSent(Trouble),
     /// It's marked as read, so less is unread now.
     Read,
+    /// The server won't say when a poll that was sent closes.
+    NotTimed,
     /// A message somebody wanted to be brought to isn't there.
     NotFound,
 }
@@ -441,17 +443,40 @@ impl OpenChat {
         &self.unsent
     }
 
-    /// Shows them at once, on their way: each goes once the one before it did. `reply_to`: of what's here.
-    pub fn send(&mut self, all: &[(&str, &[Attached], Option<&Message>)], cx: &mut Context<Self>) {
+    /// The newest one there is.
+    fn newest(&self) -> i64 {
         let newest = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
-        // Without the server nobody knows what's in it: nothing that's found later passes for this one.
-        let newest = if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX };
-        let all = all.iter();
-        let all = all.map(|(text, files, to)| self.chat.outgoing(text, files, *to, newest));
-        self.send_all(all.collect(), cx);
+        // Without the server nobody knows what's in it: nothing that's found later passes for one of ours.
+        if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX }
     }
 
-    fn send_all(&mut self, all: Vec<(Outgoing, Message)>, cx: &mut Context<Self>) {
+    /// Shows them at once, on their way: each goes once the one before it did. `reply_to`: of what's here.
+    pub fn send(&mut self, all: &[(&str, &[Attached], Option<&Message>)], cx: &mut Context<Self>) {
+        let newest = self.newest();
+        let all = all.iter();
+        let all = all.map(|(text, files, to)| self.chat.outgoing(text, files, *to, newest));
+        self.send_all(all.collect(), None, cx);
+    }
+
+    /// The same for one, where it's said here why it couldn't be sent. It's kept then, as others are.
+    pub fn send_poll(
+        &mut self,
+        poll: &Poll,
+        reply_to: Option<&Message>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let one = self.chat.outgoing(&poll.text(), &[], reply_to, self.newest());
+        let (tell, told) = oneshot::channel();
+        self.send_all(vec![one], Some(tell), cx);
+        cx.spawn(async move |_, _| told.await.unwrap_or(Ok(())))
+    }
+
+    fn send_all(
+        &mut self,
+        all: Vec<(Outgoing, Message)>,
+        mut tell: Option<oneshot::Sender<Result<(), Trouble>>>,
+        cx: &mut Context<Self>,
+    ) {
         let mut waiting = Vec::with_capacity(all.len());
         for (one, shown) in all {
             self.timeline.sending(shown);
@@ -471,6 +496,7 @@ impl OpenChat {
                     keep_sent(files.uploaded(), cx).await;
                 }
                 if let Ok(message) = &sent {
+                    time_poll(&chat, message, &this, cx);
                     let (chat, message, this) = (chat.clone(), message.clone(), this.clone());
                     // The next one needn't wait for a page.
                     let previews = async move |cx: &mut AsyncApp| {
@@ -483,7 +509,10 @@ impl OpenChat {
                         Ok(message) => this.timeline.sent(&nonce, message),
                         Err(trouble) => {
                             this.timeline.not_sent(&nonce);
-                            cx.emit(Told::NotSent(trouble));
+                            match tell.take() {
+                                Some(tell) => drop(tell.send(Err(trouble))),
+                                None => cx.emit(Told::NotSent(trouble)),
+                            }
                         }
                     }
                     this.changed(cx);
@@ -498,7 +527,7 @@ impl OpenChat {
         let Id::Unsent(nonce) = &message.id else { return };
         // It may just have arrived after all.
         if let Some(one) = self.chat.take_unsent(nonce).filter(|_| is_retry) {
-            self.send_all(vec![one], cx);
+            self.send_all(vec![one], None, cx);
         }
     }
 
@@ -792,6 +821,21 @@ async fn preview(chat: &Chat, message: &Message, this: &WeakEntity<OpenChat>, cx
             this.changed(cx);
         }
     });
+}
+
+/// If it's a poll, the server tells when it closes, once it knows when. It does close without that.
+fn time_poll(chat: &Chat, message: &Message, this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {
+    let poll = message.body.text().and_then(|text| Poll::read(text));
+    let lasts = poll.and_then(|poll| poll.lasts);
+    let (Some(id), Some(lasts)) = (message.id.stored(), lasts) else { return };
+    let (chat, this) = (chat.clone(), this.clone());
+    cx.spawn(async move |cx| {
+        if chat.time_poll(id, lasts).await.is_err() {
+            // Fails when the chat's been left.
+            let _ = this.update(cx, |_, cx| cx.emit(Told::NotTimed));
+        }
+    })
+    .detach();
 }
 
 async fn older(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {

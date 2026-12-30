@@ -68,7 +68,14 @@ impl Texts {
         let lines = lines.map(|(text, shown)| {
             let range = start..start + text.len();
             start = range.end + 1;
-            let made = paragraph(&content, range.clone(), &shown, None, px(16.), theme.colours());
+            let made = paragraph(
+                &content,
+                range.clone(),
+                &shown,
+                None,
+                (px(16.), px(24.)),
+                theme.colours(),
+            );
             (range, shown, Rc::new(made))
         });
         let lines = lines.collect();

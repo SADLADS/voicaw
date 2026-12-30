@@ -5,14 +5,15 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, CursorStyle, DispatchPhase, Div, ElementId, Entity, FocusHandle, Focusable, Hsla,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Role,
-    SharedString, Window, accesskit::Toggled, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, CursorStyle, DispatchPhase, Div, ElementId, Entity, FocusHandle,
+    Focusable, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder,
+    Pixels, Role, SharedString, Window, accesskit::Toggled, canvas, div, point, prelude::*, px,
+    size,
 };
 use voicaw_client::{
     editor::{Field, OBJECT},
     i18n::Piece,
-    theme::{DURATION_BASE, RADIUS_MD, Theme},
+    theme::{Colour, DURATION_BASE, RADIUS_MD, Theme},
 };
 
 use crate::button::{own_focus, ring};
@@ -55,25 +56,41 @@ pub fn small_field(
     cx.new(|cx| {
         let mut this = MessageBox::field(kind, "", max_length, label, hint, window, cx);
         this.set_padding(size(px(8.), px(4.)));
-        this.set_text_size(px(14.));
+        this.set_text(px(14.), px(21.));
         this
     })
 }
 
 /// A field with the line round it (`.form-control`).
 pub fn framed(field: &Entity<MessageBox>, window: &mut Window, cx: &mut App) -> Div {
+    let behind = cx.colours().bg_elevated;
+    within(field, (behind, behind), window, cx)
+}
+
+/// On a dialog, where that one couldn't be seen.
+pub fn framed_on_dialog(field: &Entity<MessageBox>, window: &mut Window, cx: &mut App) -> Div {
+    let colours = cx.colours();
+    within(field, (colours.border_dark, colours.bg_base), window, cx)
+}
+
+fn within(
+    field: &Entity<MessageBox>,
+    (line, behind): (Colour, Colour),
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     let id = ("framed", field.entity_id());
     let has_it = field.focus_handle(cx).is_focused(window);
     let at = moving(id, if has_it { 1. } else { 0. }, CHANGES, window, cx);
     let colours = cx.colours();
-    let line = colour(colours.bg_elevated).blend(colour(colours.accent).opacity(at));
+    let line = colour(line).blend(colour(colours.accent).opacity(at));
     div()
         .relative()
         .w_full()
         .border_1()
         .border_color(line)
         .rounded(px(RADIUS_MD))
-        .bg(colour(colours.bg_elevated))
+        .bg(colour(behind))
         .child(field.clone())
 }
 
@@ -218,9 +235,14 @@ impl Check {
     }
 }
 
-/// Chrome's box, 13 across, without the room it has around it (Bootstrap takes that away).
-fn tick(is_on: bool, focus: &FocusHandle, window: &Window, cx: &App) -> Object {
-    const SIDE: f32 = 13.;
+/// Chrome's box, `side` across, without the room it has around it (Bootstrap takes that away).
+pub(crate) fn tick(
+    is_on: bool,
+    side: f32,
+    focus: &FocusHandle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     const RADIUS: f32 = 2.;
     let colours = cx.colours();
     // The browser's own, by whether the theme is a light one.
@@ -230,8 +252,8 @@ fn tick(is_on: bool, focus: &FocusHandle, window: &Window, cx: &App) -> Object {
     let mark = canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, (), window, _| {
-            let at = |x: f32, y: f32| bounds.origin + point(px(SIDE * x), px(SIDE * y));
-            let mut mark = PathBuilder::stroke(px(SIDE * 0.16));
+            let at = |x: f32, y: f32| bounds.origin + point(px(side * x), px(side * y));
+            let mut mark = PathBuilder::stroke(px(side * 0.16));
             mark.move_to(at(0.2, 0.5));
             mark.line_to(at(0.4, 0.7));
             mark.line_to(at(0.8, 0.2));
@@ -240,15 +262,14 @@ fn tick(is_on: bool, focus: &FocusHandle, window: &Window, cx: &App) -> Object {
             }
         },
     );
-    let it = div().relative().size(px(SIDE)).rounded(px(RADIUS));
+    let it = div().relative().size(px(side)).rounded(px(RADIUS));
     let it = if is_on {
         it.bg(colour(colours.accent)).child(mark.size_full())
     } else {
         it.border_1().border_color(gpui::rgb(line)).bg(gpui::rgb(inside))
     };
     let border = if is_on { 0. } else { 1. };
-    let it = it.children(ring(focus, RADIUS, border, window, cx));
-    Object { element: it.into_any_element(), below: px(0.), middle: None }
+    it.children(ring(focus, RADIUS, border, window, cx)).into_any_element()
 }
 
 /// Only to the web: a server says where some links go.
@@ -273,7 +294,9 @@ impl RenderOnce for Check {
         let paragraph =
             Paragraph::new(self.text.into(), plain, looks, Vec::new(), px(self.size * 1.5));
         let paragraph = Rc::new(paragraph);
-        let words = RichText::new(paragraph.clone(), vec![tick(self.is_on, &focus, window, cx)]);
+        let tick = tick(self.is_on, 13., &focus, window, cx);
+        let tick = Object { element: tick, below: px(0.), middle: None };
+        let words = RichText::new(paragraph.clone(), vec![tick]);
 
         let id = self.id.clone();
         let links = Links { paragraph, links: self.links.into() };

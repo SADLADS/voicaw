@@ -353,7 +353,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/guild-messages/:messageId/component-interactions` | `useComponent` | `services/interactionService.js`:34 | missing | `components/InteractionNotes.test.jsx`, server `interactions.test.js` |
 | `POST` | `/modals/:modalId` | `submitModal` | `services/interactionService.js`:39 | missing | `components/BotModal.test.jsx`, server `interactions.test.js` |
 | `DELETE` | `/ephemeral-messages/:messageId` | `dismissEphemeral` | `services/interactionService.js`:44 | missing | `components/InteractionNotes.test.jsx` |
-| `POST` | `/polls/:kind/:messageId/timer` | `registerPollTimer` | `services/pollService.js`:8 | missing | server `groupDms.test.js` |
+| `POST` | `/polls/:kind/:messageId/timer` | `registerPollTimer` | `services/pollService.js`:8 | partial | server `groupDms.test.js` |
 | `POST` | `/polls/:kind/:messageId/end` | `endPollOnServer` | `services/pollService.js`:14 | partial | server `chatLimits.test.js` |
 | `GET` | `/guild-messages/:messageId/reactions` | `fetchGuildPollReactions` | `services/pollService.js`:21 | missing | `hooks/useChannel.test.jsx`, server `bots.test.js` |
 | `DELETE` | `/guild-messages/:messageId/poll-answers/:answerId` | `removeGuildPollAnswer` | `services/pollService.js`:29 | missing | server `polls.test.js` |
@@ -7642,35 +7642,37 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`, `src/com
 
 ### `components/PollDialog.jsx`
 
-**missing** · 280 lines · An answer's box: one line that grows to show all of a long answer (up to MAX\_OPTION\_LENGTH) instead of scrolling sideways.
+**partial** · 280 lines · An answer's box: one line that grows to show all of a long answer (up to MAX\_OPTION\_LENGTH) instead of scrolling sideways.
 
 Needs: `i18n/index.js`, `utils/errors.js`, `utils/pollMarkup.js`, `components/Icon.jsx`, `components/guild/Modal.jsx`, `components/EmojiPicker.jsx`, `components/MessageReactions.jsx`, `utils/reactionPickerPosition.js`
+
+Native: `app/src/poll_dialog.rs`, `choices.rs`. `node native/compare/polls.mjs`.
 
 Verify: `node e2e/polls.mjs`; no test of its own; through `src/components/Composer.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change, keydown | textarea `.form-control` | 35 | missing | by hand |
-| click | button “Cancel” | 146 | missing | by hand |
-| submit | form `.vc-form` | 153 | missing | by hand |
-| change | input “What would you like to ask?” | 155 | missing | by hand |
-| mousedown, click | button “Change the emoji of answer {{number}} / Add an emoji to answer {{number}}” | 172 | missing | by hand |
-| click | button “Remove the emoji of answer {{number}}” | 186 | missing | by hand |
-| click | button “Remove answer {{number}}” | 204 | missing | by hand |
-| click | button “+ Add another answer” | 219 | missing | polls.mjs |
-| change | select `.form-select` | 230 | missing | by hand |
-| change | checkbox | 243 | missing | by hand |
-| change | checkbox | 251 | missing | by hand |
-| change | checkbox | 259 | missing | by hand |
-| key | `Enter` |  | missing | by hand |
+| change, keydown | textarea `.form-control` | 35 | partial | by hand |
+| click | button “Cancel” | 146 | partial | by hand |
+| submit | form `.vc-form` | 153 | partial | by hand |
+| change | input “What would you like to ask?” | 155 | partial | by hand |
+| mousedown, click | button “Change the emoji of answer {{number}} / Add an emoji to answer {{number}}” | 172 | partial | by hand |
+| click | button “Remove the emoji of answer {{number}}” | 186 | partial | by hand |
+| click | button “Remove answer {{number}}” | 204 | partial | by hand |
+| click | button “+ Add another answer” | 219 | partial | polls.mjs |
+| change | select `.form-select` | 230 | partial | by hand |
+| change | checkbox | 243 | partial | by hand |
+| change | checkbox | 251 | partial | by hand |
+| change | checkbox | 259 | partial | by hand |
+| key | `Enter` |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Making a poll, or editing one ('poll'): a question and 1 to MAX\_POLL\_OPTIONS answers (empty rows are left out), each with an optional emoji (the smiley button: the emoji picker),… | missing | line 53 |
-| Focus the new answer once it's there. | missing | line 101 |
-| A click outside while picking an emoji only closes the picker (so does Escape, see Modal). | missing | line 142 |
-| Don't let the open picker's outside-click handler close it before this toggles. | missing | line 179 |
-| A poll from before durations runs until its author ends it. | missing | line 237 |
+| Making a poll, or editing one ('poll'): a question and 1 to MAX\_POLL\_OPTIONS answers (empty rows are left out), each with an optional emoji (the smiley button: the emoji picker),… | partial | line 53 |
+| Focus the new answer once it's there. | partial | line 101 |
+| A click outside while picking an emoji only closes the picker (so does Escape, see Modal). | partial | line 142 |
+| Don't let the open picker's outside-click handler close it before this toggles. | partial | line 179 |
+| A poll from before durations runs until its author ends it. | partial | line 237 |
 
 ### `components/TimestampDialog.jsx`
 
@@ -8013,7 +8015,7 @@ Native: `client/src/chat/unsent.rs`, `client/src/chat/files.rs`, `app/src/messag
 
 Needs: `utils/api.js`
 
-Native: `Chat::time_poll` (nothing calls it yet), `Chat::end_poll`.
+Native: `Chat::time_poll`, `Chat::end_poll`.
 
 Verify: no test of its own; through `src/hooks/useChannel.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 

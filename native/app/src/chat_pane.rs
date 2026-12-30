@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Anchor, AnyView, App, Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter,
+    AnyView, App, Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter,
     ExternalPaths, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role, SharedString,
-    Window, anchored, deferred, div, point, prelude::*, px,
+    Task, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{Chat, Id, Message, Onward, Poll, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
@@ -29,6 +29,7 @@ use crate::messages::{
     Allowed, Edit, Edited, OpenChat, Told, show_reactions, show_versions, show_voters,
 };
 use crate::named::cached;
+use crate::poll_dialog::show_poll_dialog;
 use crate::toast;
 use crate::typing::Typing;
 use crate::ui::{colour, falls, text};
@@ -120,6 +121,7 @@ impl ChatPane {
                 let why = Problem::chat(trouble, cx.language()).text;
                 Some(cx.t_with("chat.composer.sendFailed", &[("error", &why)]))
             }
+            Told::NotTimed => Some(cx.t("chat.pane.pollTimerFailed")),
             Told::NotFound => Some(cx.t("chat.pane.jumpFailed")),
             Told::Pressed(message, Target::Do(act)) => {
                 return self.does(message.clone(), act.clone(), cx);
@@ -307,19 +309,9 @@ impl ChatPane {
         messages.update(cx, |messages, cx| messages.react(message, &emoji.into(), cx));
     }
 
-    /// Over what was pressed, their right edges in line; or under it if there's no room.
     fn reaction_picker(&self, window: &Window) -> Option<impl IntoElement + use<>> {
         let Reacting { at, picker, .. } = self.reacting.as_ref()?;
-        let (room, high) = (window.viewport_size(), emoji_picker::height(window));
-        let right = at.right().max(px(emoji_picker::WIDTH + 12.)).min(room.width - px(12.));
-        let least = high + px(16.);
-        let (corner, y) = if at.top() < least {
-            (Anchor::TopRight, at.bottom().min(room.height - least) + px(8.))
-        } else {
-            (Anchor::BottomRight, at.top() - px(8.))
-        };
-        let placed = anchored().position(point(right, y)).anchor(corner).child(picker.clone());
-        Some(deferred(placed).with_priority(1))
+        Some(emoji_picker::beside(*at, picker, window))
     }
 
     fn open_menu(
@@ -354,6 +346,9 @@ impl ChatPane {
     fn edit(&mut self, message: &Arc<Message>, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(id), Some(said)) = (message.id.stored(), message.body.text()) else { return };
         self.composer.update(cx, |composer, cx| composer.stop_replying(cx));
+        if let Some(poll) = Poll::read(said) {
+            return self.edit_poll(message, id, poll, window, cx);
+        }
         if self.editing.as_ref().is_none_or(|editing| editing.message != id) {
             let (around, longest) = (self.around.clone(), self.longest);
             let edit = cx.new(|cx| Edit::new(said, around, longest, window, cx));
@@ -368,6 +363,38 @@ impl ChatPane {
         if let Some(Editing { edit, .. }) = &self.editing {
             window.focus(&edit.focus_handle(cx), cx);
         }
+    }
+
+    fn edit_poll(
+        &mut self,
+        message: &Arc<Message>,
+        id: i64,
+        poll: Poll,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // It may have closed while its menu was open.
+        if poll.is_over(Some(message.at), now() / 1000) {
+            let closed = cx.t("chat.pane.pollClosedEdit");
+            return self.composer.update(cx, |composer, cx| composer.say(Some(closed), cx));
+        }
+        let all = poll.with_added(&message.reactions, message.by, None);
+        let added = all.options.iter().filter(|one| one.added.is_some()).count();
+        let (messages, longest) = (self.messages.clone(), self.longest);
+        let save = move |poll: Poll, cx: &mut App| {
+            let text = poll.text();
+            if text.encode_utf16().count() > longest {
+                return Task::ready(Err(cx.t("chat.pane.pollTooLong")));
+            }
+            let of = messages.read(cx).timeline().find(id).cloned();
+            let Some(of) = of else { return Task::ready(Ok(())) };
+            let saved = messages.update(cx, |messages, cx| messages.edit(of, text, cx));
+            cx.spawn(async move |cx| {
+                let saved = saved.await;
+                saved.map_err(|why| cx.update(|cx| Problem::chat(&why, cx.language()).text.into()))
+            })
+        };
+        show_poll_dialog(Some((poll, added)), self.around.clone(), save, window, cx);
     }
 
     fn show_editing(&self, editing: Option<(i64, AnyView)>, cx: &mut Context<Self>) {

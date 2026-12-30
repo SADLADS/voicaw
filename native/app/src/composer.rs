@@ -11,9 +11,10 @@ use gpui::{
     Pixels, Render, Role, SharedString, Stateful, Task, Transformation, WeakEntity, Window,
     deferred, div, percentage, prelude::*, px,
 };
-use voicaw_client::chat::{Attached, Message, Onward, attached_in, brief, length_with};
+use voicaw_client::chat::{Attached, Message, Onward, Poll, attached_in, brief, length_with};
 use voicaw_client::editor::{Content, Editor};
 use voicaw_client::gifs::Gif;
+use voicaw_client::problem::Problem;
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_MD};
 use voicaw_sound::Recording;
 
@@ -26,6 +27,7 @@ use crate::menu::{self, Entry, Item, Menu};
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::OpenChat;
 use crate::named::Named;
+use crate::poll_dialog::show_poll_dialog;
 use crate::recorder::{Recorder, Told};
 use crate::suggestions::Suggestions;
 use crate::tray::{Asked, Tray};
@@ -294,6 +296,34 @@ impl Composer {
         });
     }
 
+    /// Goes out as a message of its own, too. Its dialog stays until it's sent.
+    fn make_poll(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let (this, longest) = (cx.weak_entity(), self.longest);
+        let send = move |poll: Poll, cx: &mut App| {
+            if poll.text().encode_utf16().count() > longest {
+                return Task::ready(Err(cx.t("chat.pane.pollTooLong")));
+            }
+            let sent = this.update(cx, |this, cx| {
+                let reply_to = this.reply_to.clone();
+                this.chat.update(cx, |chat, cx| chat.send_poll(&poll, reply_to.as_deref(), cx))
+            });
+            // The chat's been left.
+            let Ok(sent) = sent else { return Task::ready(Ok(())) };
+            let this = this.clone();
+            cx.spawn(async move |cx| {
+                let sent = sent.await;
+                cx.update(|cx| match sent {
+                    Ok(()) => {
+                        let _ = this.update(cx, |this, cx| this.set_reply(None, cx));
+                        Ok(())
+                    }
+                    Err(why) => Err(Problem::chat(&why, cx.language()).text.into()),
+                })
+            })
+        };
+        show_poll_dialog(None, self.around.clone(), send, window, cx);
+    }
+
     pub(crate) fn name(&self) -> &SharedString {
         &self.name
     }
@@ -366,7 +396,12 @@ impl Composer {
             let _ = this.update(cx, |this, cx| this.record(cx));
         });
         let (label, at) = (cx.t("common.add"), self.add_button.get());
-        let entries = [upload, voice].map(Entry::from);
+        let this = cx.weak_entity();
+        let poll = Item::new(cx.t("chat.composer.createPoll")).icon(icon::SQUARE_POLL_HORIZONTAL);
+        let poll = poll.on_pick(move |window, cx| {
+            let _ = this.update(cx, |this, cx| this.make_poll(window, cx));
+        });
+        let entries = [upload, poll, voice].map(Entry::from);
         let menu = cx.new(|cx| Menu::new(label, at, entries, window, cx).over());
         cx.observe_release(&menu, |this, _, cx| {
             this.menu = None;

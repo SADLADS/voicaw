@@ -55,9 +55,9 @@ try {
   let asked = 1;
   const pick = async (names) => {
     await app.click('add');
-    // The first of two.
+    // The first of three.
     const [x, y, width, height] = await app.place('menu');
-    await app.click([x + width / 2, y + height * 0.28]);
+    await app.click([x + width / 2, y + height * 0.2]);
     asked += 1;
     await until('the dialog', () => portal.said.length === asked);
     portal.stdin.write(`${names.map(at).join('\t')}\n`);
@@ -106,7 +106,9 @@ try {
     const [width, height, path] = JSON.parse(icon).upload;
     const [wide, high, microphone] = JSON.parse(icon).microphone;
     const second = `<button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${wide} ${high}"><path fill="currentColor" d="${microphone}"/></svg> Voice message</button>`;
-    const menu = `<div class="composer-add-menu"><button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${width} ${height}"><path fill="currentColor" d="${path}"/></svg> Upload a file</button>${second}</div>`;
+    const [across, down, poll] = JSON.parse(icon)['square-poll-horizontal'];
+    const between = `<button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${across} ${down}"><path fill="currentColor" d="${poll}"/></svg> Create poll</button>`;
+    const menu = `<div class="composer-add-menu"><button class="composer-add-item"><svg class="svg-inline--fa fa-fw" viewBox="0 0 ${width} ${height}"><path fill="currentColor" d="${path}"/></svg> Upload a file</button>${between}${second}</div>`;
     await both(theme, 'menu', empty.replace(/(<button class="attach-button"[^>]*aria-expanded=")false(".*?<\/button>)/s, `$1true$2${menu}`));
     await app.key('Escape');
     await app.gone('menu');

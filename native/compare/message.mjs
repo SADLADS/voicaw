@@ -145,6 +145,27 @@ export function todaysGifs(gifs, favorites, folder) {
   });
 }
 
+/** Today's dialog for a poll: a new one, or `text`, to be changed; with what's typed in it: { question, answers }. */
+export function todaysPollDialog(text, typed) {
+  return withToday(async ({ load, h, html, pictured }) => {
+    const { default: PollDialog } = await load('/src/components/PollDialog.jsx');
+    const { parsePoll } = await load('/src/utils/pollMarkup.js');
+    html(h(PollDialog, { poll: text && parsePoll(text), onSubmit() {}, onClose() {} }));
+    const dialog = window.document.querySelector('.vc-dialog').parentElement;
+    // What's in a field isn't in its HTML.
+    const fields = [dialog.querySelector('#poll-question'), ...dialog.querySelectorAll('textarea')];
+    fields.forEach((field, at) => {
+      const said = typed?.[at] ?? field.value;
+      if (field.tagName === 'INPUT') field.setAttribute('value', said); else field.textContent = said;
+    });
+    for (const box of dialog.querySelectorAll('input[type=checkbox]')) box.toggleAttribute('checked', box.checked);
+    const chosen = dialog.querySelector('select');
+    for (const one of chosen.options) one.toggleAttribute('selected', one.value === chosen.value);
+    if (typed) dialog.querySelector('button[type=submit]').removeAttribute('disabled');
+    return pictured(dialog.outerHTML);
+  });
+}
+
 /** Who voted for what (PollVoters), those of the answer `first`: in its dialog. `names`: by their ids. */
 export function todaysVoters(text, reactions, names, first) {
   return withToday(async ({ load, h, html, pictured }) => {

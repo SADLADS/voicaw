@@ -102,6 +102,8 @@ impl History {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
     Line,
+    /// One line too, but it goes on under itself if it's long.
+    Wrapped,
     Lines,
     /// A password: never copied or undone, one word whatever's in it, and wiped from memory.
     Secret,
@@ -160,6 +162,21 @@ impl Editor {
         let mut content = match self.field {
             Some(Field::Line | Field::Secret) => {
                 Content::plain(&Zeroizing::new(text.replace(['\r', '\n'], "")))
+            }
+            // Breaks beside each other are one space.
+            Some(Field::Wrapped) => {
+                let is_break = |c: char| matches!(c, '\r' | '\n');
+                let mut said = String::with_capacity(text.len());
+                let mut after_break = false;
+                for c in text.chars() {
+                    if !is_break(c) {
+                        said.push(c);
+                    } else if !after_break {
+                        said.push(' ');
+                    }
+                    after_break = is_break(c);
+                }
+                Content::plain(&said)
             }
             _ => Content::plain(text),
         };

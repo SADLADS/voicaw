@@ -24,6 +24,8 @@ const MARGIN: f32 = 16.;
 const WIDTH: f32 = 460.;
 const RADIUS: f32 = 16.;
 
+type Instead = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
+
 pub struct Dialog {
     title: SharedString,
     content: AnyView,
@@ -32,6 +34,8 @@ pub struct Dialog {
     pub(crate) focus: FocusHandle,
     /// What has the keyboard first.
     first: FocusHandle,
+    /// Something of its own closes instead, and it stays.
+    instead: Option<Instead>,
     _closes: Subscription,
 }
 
@@ -59,6 +63,7 @@ impl Dialog {
             content: content.into(),
             width: WIDTH,
             focus: cx.focus_handle(),
+            instead: None,
             _closes: closes,
         }
     }
@@ -69,13 +74,25 @@ impl Dialog {
         self
     }
 
+    /// `closes`: says whether something else was closed when this would have been, with Escape, a press beside it or its ×.
+    pub fn unless(mut self, closes: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
+        self.instead = Some(Rc::new(closes));
+        self
+    }
+
+    fn dismiss(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.instead.clone().is_some_and(|closes| closes(window, cx)) {
+            cx.emit(DismissEvent);
+        }
+    }
+
     pub fn has_keyboard(&self, window: &Window, cx: &App) -> bool {
         self.focus.contains_focused(window, cx)
     }
 
     fn on_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         match key.keystroke.key.as_str() {
-            "escape" => cx.emit(DismissEvent),
+            "escape" => self.dismiss(window, cx),
             "tab" => self.step(key.keystroke.modifiers.shift, window, cx),
             _ => return,
         }
@@ -132,7 +149,7 @@ pub fn actions(cx: &App) -> Div {
 
 impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let close = cx.listener(|_, _, _, cx| cx.emit(DismissEvent));
+        let close = cx.listener(|this, _, window, cx| this.dismiss(window, cx));
         let close = button::close("dialog-close", cx.t("common.close"), 32., close, window, cx);
         let colours = cx.colours();
         let title = div()
@@ -189,7 +206,7 @@ impl Render for Dialog {
             .justify_center()
             .p(px(MARGIN))
             .bg(rgba(0x0000_0099))
-            .on_any_mouse_down(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
+            .on_any_mouse_down(cx.listener(|this, _, window, cx| this.dismiss(window, cx)))
             .child(dialog)
             .with_animation("dark-comes", comes(DURATION_BASE), |it, done| it.opacity(done))
     }

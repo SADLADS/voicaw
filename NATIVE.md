@@ -275,7 +275,7 @@ only processes you started, by PID.
   - [x] The GIF picker (`GifPicker.jsx`), in the emoji picker of the box.
   - [x] Previews of links in what's sent (`linkPreviewService.js`).
   - [x] Polls: voting, answers of anybody's, ending one, who voted.
-  - [ ] Making and editing a poll (`PollDialog.jsx`).
+  - [x] Making and editing a poll (`PollDialog.jsx`).
   - [ ] The timestamps dialog (`TimestampDialog.jsx`).
   - [ ] The rest of the box, below.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
@@ -348,6 +348,10 @@ only processes you started, by PID.
 - Found in today's app: a poll's "End poll" is larger than the links beside it, with wide gaps round it, because the
   notice of a poll that ended has the same class name (`.poll-end` in `dms.css`). Is that meant? The native app looks the same
   until then.
+
+- Found in today's app: a poll that can't be sent stays in its dialog with what went wrong, and is also kept at the end of the chat with
+  "Retry". Whoever presses both "Post" and "Retry" posts it twice. Should the dialog close instead, or the poll not be kept? The native
+  app does as today's until then.
 
 - Found in today's app: `™` (and maybe other plain signs Twemoji draws in dark ink) is nearly
   invisible on the dark themes, because the emoji font draws it. Should both apps show it as
@@ -917,3 +921,8 @@ only processes you started, by PID.
   poll; what's chosen or typed stays if it fails. A chat that's only shown from what this device kept has results and no voting.
   `compare/polling.mjs` votes, adds, removes and ends with somebody in today's app. A vote of whoever added an answer doesn't keep
   it from being removed, only a third person's does, as today; the vectors check that, as the script has two people.
+- 2026-12-30: D4, making and changing polls (`app/src/poll_dialog.rs`). New for every form: `choices.rs` (`Toggle`, `Select`, which opens our
+  menu), `Field::Wrapped` (one line that goes on under itself), `form::framed_on_dialog`, and `Dialog::unless` (something in it closes
+  first). What the keyboard goes to in the dialog is scrolled to. The server's told when a poll closes once it's sent, after a retry too:
+  `pair.mjs` has `line.asked` for what the app asked for. GPUI leaves out half pixels of a line's height: use whole ones where lines add
+  up. Different: a ticked box that can't be changed is a pale accent, Chrome's is grey.

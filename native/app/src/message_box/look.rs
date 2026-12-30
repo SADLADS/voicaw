@@ -33,12 +33,12 @@ pub fn paragraph(
     range: Range<usize>,
     line: &Line,
     composing: Option<Range<usize>>,
-    font_size: Pixels,
+    (font_size, height): (Pixels, Pixels),
     colours: &Colours,
 ) -> Paragraph {
     let text = &content.text()[range];
     let mut plain = Look::plain(font_size, colour(colours.fg));
-    let mut line_height = font_size * 1.5;
+    let mut line_height = height;
     if let Some(Block::Code { .. }) = line.block {
         plain = Look { size: font_size * SMALL, code: true, ..plain };
         line_height *= SMALL;

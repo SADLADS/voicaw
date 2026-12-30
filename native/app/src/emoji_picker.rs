@@ -7,10 +7,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, AvailableSpace, Bounds, ClickEvent, ContentMask,
-    Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, Pixels, Render, Role, SharedString, Stateful, Toggled, Window,
-    canvas, div, point, prelude::*, px, size,
+    Anchor, Animation, AnimationExt, AnyElement, App, AvailableSpace, Bounds, ClickEvent,
+    ContentMask, Context, Deferred, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render, Role, SharedString, Stateful,
+    Toggled, Window, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 use voicaw_client::editor::Field;
 use voicaw_client::emoji::{self, KINDS, Used};
@@ -46,6 +46,20 @@ const HAND: &str = "hand";
 /// As high as it is in this window.
 pub fn height(window: &Window) -> Pixels {
     px(HIGHEST).min(window.viewport_size().height * 0.6)
+}
+
+/// One that's open over `at`, their right edges in line; or under it if there's no room.
+pub fn beside(at: Bounds<Pixels>, picker: &Entity<EmojiPicker>, window: &Window) -> Deferred {
+    let (room, high) = (window.viewport_size(), height(window));
+    let right = at.right().max(px(WIDTH + 12.)).min(room.width - px(12.));
+    let least = high + px(16.);
+    let (corner, y) = if at.top() < least {
+        (Anchor::TopRight, at.bottom().min(room.height - least) + px(8.))
+    } else {
+        (Anchor::BottomRight, at.top() - px(8.))
+    };
+    let placed = anchored().position(point(right, y)).anchor(corner).child(picker.clone());
+    deferred(placed).with_priority(1)
 }
 
 pub enum Picked {

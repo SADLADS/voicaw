@@ -54,9 +54,9 @@ try {
   const theirs = async () => (await does('read', ann)).map((it) => it.plaintext);
   const record = async (theme) => {
     await app.click('add');
-    // The lower one of two.
+    // The lowest one of three.
     const [x, y, width, height] = await app.place('menu');
-    await app.click([x + width / 2, y + height * 0.72]);
+    await app.click([x + width / 2, y + height * 0.8]);
     await app.place('recorder', theme);
     await until('the microphone', listens);
   };
@@ -172,7 +172,7 @@ try {
   await wait(500);
   await app.click('add');
   const [x, y, width, height] = await app.place('menu');
-  await app.click([x + width / 2, y + height * 0.72]);
+  await app.click([x + width / 2, y + height * 0.8]);
   await until('it to say so', () => app.has('said'));
   await app.gone('recorder');
   await wait(300);

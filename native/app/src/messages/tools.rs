@@ -16,6 +16,7 @@ use voicaw_client::theme::{DURATION_FAST, RADIUS_MD, RADIUS_SM, TEXT_MD};
 use super::reactions::{kept_picture, picture};
 use super::row::MessageRow;
 use crate::assets::icon;
+use crate::clock::now;
 use crate::known::{Known, quick};
 use crate::look::Looks;
 use crate::menu::{Entry, Item};
@@ -53,9 +54,10 @@ impl Allowed {
             return Self { copy, reactions, ..Self::default() };
         }
         let is_mine = known.is_me(&message.by.to_string());
-        // Which can be edited in its place.
+        // A poll only until it closes.
         let is_written = text.is_some_and(|text| {
-            Poll::read(text).is_none() && Forward::read(text).is_none() && !is_voice(text)
+            let is_open = |poll: Poll| !poll.is_over(Some(message.at), now() / 1000);
+            Poll::read(text).is_none_or(is_open) && Forward::read(text).is_none() && !is_voice(text)
         });
         Self {
             reply: is_stored && (!is_notice || matches!(message.body, Body::PollEnded { .. })),

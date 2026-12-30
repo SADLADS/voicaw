@@ -332,6 +332,9 @@ fn a_field_keeps_what_was_typed() {
     let mut lines = Editor::field(Field::Lines, "", None);
     lines.type_text("a\nb");
     assert_eq!(lines.message(), "a\nb");
+    let mut wrapped = Editor::field(Field::Wrapped, "", Some(6));
+    wrapped.paste("a\r\n\nb\nc and more", "", &NoNames);
+    assert_eq!(wrapped.message(), "a b c ");
 }
 
 #[test]

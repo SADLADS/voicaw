@@ -128,6 +128,7 @@ pub struct MessageBox {
     padding: Size<Pixels>,
     /// Of its words.
     size: Pixels,
+    line_height: Pixels,
     /// Else as high as its text, up to a point.
     height: Option<Pixels>,
     around: Rc<dyn Around>,
@@ -222,6 +223,7 @@ impl MessageBox {
             field,
             padding: size(px(8.), px(8.)),
             size: look::FONT_SIZE,
+            line_height: look::LINE_HEIGHT,
             height: None,
             around,
             label: None,
@@ -307,9 +309,9 @@ impl MessageBox {
         self.padding = padding;
     }
 
-    /// Of a field: smaller words than a message has.
-    pub fn set_text_size(&mut self, size: Pixels) {
-        self.size = size;
+    /// Of a field: other words than a message has.
+    pub fn set_text(&mut self, size: Pixels, line_height: Pixels) {
+        (self.size, self.line_height) = (size, line_height);
         self.lines.clear();
         self.show_lines();
     }
@@ -400,8 +402,14 @@ impl MessageBox {
                 None => {
                     let colours = self.theme.colours();
                     let part = composing.clone();
-                    let paragraph =
-                        look::paragraph(&content, range.clone(), &line, part, self.size, colours);
+                    let paragraph = look::paragraph(
+                        &content,
+                        range.clone(),
+                        &line,
+                        part,
+                        (self.size, self.line_height),
+                        colours,
+                    );
                     let (text, paragraph) =
                         (text.to_owned().into(), Rc::new(paragraph.edited_from(before)));
                     ShownLine { range, text, line, composing, paragraph }
@@ -429,7 +437,7 @@ impl MessageBox {
     }
 
     fn checks_spelling(&self) -> bool {
-        matches!(self.field, None | Some(Field::Lines))
+        matches!(self.field, None | Some(Field::Lines | Field::Wrapped))
     }
 
     fn check_spelling(&mut self, cx: &mut Context<Self>) {
@@ -654,7 +662,11 @@ impl MessageBox {
                 self.editor.redo();
                 self.changed(true, window, cx);
             }
-            ("enter", false, shift) if self.is_one_line() || (self.field.is_none() && !shift) => {
+            ("enter", false, shift)
+                if self.is_one_line()
+                    || self.field == Some(Field::Wrapped)
+                    || (self.field.is_none() && !shift) =>
+            {
                 cx.emit(BoxEvent::Submitted);
             }
             ("enter", false, _) => {
@@ -919,7 +931,7 @@ impl Render for MessageBox {
             .track_focus(&self.focus)
             .when_some(spoken, |it, spoken| {
                 let role = match self.field {
-                    None | Some(Field::Lines) => Role::MultilineTextInput,
+                    None | Some(Field::Lines | Field::Wrapped) => Role::MultilineTextInput,
                     Some(Field::Line) => Role::TextInput,
                     Some(Field::Secret) => Role::PasswordInput,
                 };
@@ -933,7 +945,7 @@ impl Render for MessageBox {
             })
             .on_key_down(cx.listener(Self::key_down))
             .text_size(self.size)
-            .line_height(self.size * 1.5)
+            .line_height(self.line_height)
             .text_color(colour(colours.fg))
             .child(around("lines", &self.place, Bar::Page, area, window, cx))
     }
