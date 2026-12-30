@@ -284,6 +284,13 @@ only processes you started, by PID.
         cut off at its edges and stay under menus and dialogs, and what does it cost in memory? WebView2 on Windows, WebKitGTK
         on Linux, in a process of its own that's only there while a player is, and never slows the start. It gets only YouTube's address:
         nothing of ours, no keys, no login. The privacy setting goes as today. E8's installers need the web view.
+    - [x] The trial on Linux: a window of WebKitGTK's kept out of sight, its frames drawn by us, clicks passed on (Log, 2026-12-30).
+    - [ ] The helper for it on Linux (a crate of its own; the library loaded when it's first needed, never linked), with its test: a
+          page of the test's own with a video in it, not YouTube.
+    - [ ] The trial on Windows, by GitHub: WebView2 in a window out of sight, its picture taken as `screen` takes a window's. Does it
+          go on drawing there, and how many frames come? Then the same helper on it.
+    - [ ] In the message: `YouTubeEmbed`, its placeholder, full screen, keys, sound going on while it's scrolled away as today, one
+          that's gone ending its process; without a web view, the picture that opens the browser, as now.
 
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
       Polls: `Target::Vote`, `EndPoll` (after asking) and `Voters` (who chose what, `PollVoters`) are only told so far; adding an
@@ -942,3 +949,10 @@ only processes you started, by PID.
 - 2026-12-30: D4, dragging selected text (`message_box/dragging.rs`, `Editor::drag_to`), as ProseMirror does it: what's dropped stays
   selected, one step to undo. `compare/box.mjs` has it (`dragText`): 345 of 345 the same. Only within one box: a browser also lets text be
   dragged to another box or program, and near a long text's edge it scrolls; ours doesn't.
+- 2026-12-30: D4, YouTube, the trial on Linux (Xvfb, no graphics card, WebKitGTK 2.54, called from a script). A child window over ours
+  would cover menus and couldn't be there on Wayland, so the player is drawn out of sight and its frames are ours to draw: scrolling, being
+  cut off and lying under menus come by themselves. `GtkOffscreenWindow` is a dead end: WebKit has no media player in it, not even for a
+  plain file (`networkState` 3, whatever the acceleration policy). What works: a popup window at -3000, -3000 and `gtk_widget_draw` into a
+  picture of ours at each "draw": 30 frames a second, half a core, 375 MB in three processes, first picture after 1.7 s. Made up
+  `GdkEvent`s given to `gtk_main_do_event` press its buttons. YouTube wants a Referer: today's `https://app.voicaw.com/`
+  (`electron/youtube.js`). Not tried: Wayland (it needs XWayland, `GDK_BACKEND=x11`), a real graphics card, keys, sound.
