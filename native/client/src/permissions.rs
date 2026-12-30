@@ -1,7 +1,14 @@
 //! What people may do in a guild (`server/permissions.js`, which decides; `client/src/utils/permissions.js`). Here it's only
 //! to show what can be done, and to draw roles.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+
+/// What the server says yes to: `true`, or 1 where it's as its database has it.
+pub(crate) fn yes<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    let said = Value::deserialize(from)?;
+    Ok(said == true || said.as_i64().is_some_and(|said| said != 0))
+}
 
 /// Any number of them, as the server sends them.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -243,10 +250,12 @@ pub fn are_same(one: &[Override], other: &[Override]) -> bool {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Role {
     pub id: i64,
+    #[serde(default)]
+    pub name: String,
     pub position: i64,
     /// 0xRRGGBB. None for the usual one.
     pub color: Option<u32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "yes")]
     pub is_everyone: bool,
 }
 
@@ -278,7 +287,7 @@ pub const SWATCHES: [u32; 20] = [
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
 

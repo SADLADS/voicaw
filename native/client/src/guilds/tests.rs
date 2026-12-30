@@ -1,0 +1,443 @@
+use serde_json::{Value, json};
+
+use super::*;
+use crate::permissions::Permissions;
+
+const ME: i64 = 1;
+const NOW: i64 = 1000;
+
+fn news(kind: &str, body: Value) -> News {
+    News::Event { kind: kind.to_owned(), body }
+}
+
+/// Two guilds, with 2 in a voice channel of the first.
+fn guilds() -> Guilds {
+    let mut guilds = Guilds::new(ME);
+    let answer = json!([
+        { "id": 5, "name": "Alpha", "owner": 1, "icon_version": 0, "created_at": 1, "voice": { "50": [2] }, "streams": [] },
+        { "id": 6, "name": "Beta", "owner": 2, "icon_version": 3, "created_at": null, "voice": {},
+          "streams": [{ "user_id": 9, "channel_id": 60, "channel_name": "lounge" }] },
+    ]);
+    guilds.take(List::Guilds, &answer);
+    guilds
+}
+
+fn channel(id: i64, kind: &str, category: Option<i64>, more: &Value) -> Value {
+    let mut channel = json!({
+        "id": id, "name": format!("c{id}"), "type": kind, "category_id": category, "topic": null,
+        "position": id, "my_permissions": Permissions::EVERYONE,
+    });
+    channel.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+    channel
+}
+
+/// The first guild with these in it.
+fn alpha(channels: &[Value], threads: &[Value]) -> Value {
+    let category = |id: i64| json!({ "id": id, "name": "", "position": id, "my_permissions": 1 });
+    json!({
+        "id": 5, "name": "Alpha", "owner": 1, "icon_version": 0, "categories": [category(9), category(10)],
+        "channels": channels, "threads": threads, "my_permissions": 1, "my_role_ids": [], "my_notify_level": "all",
+        "roles": [{ "id": 3, "name": "@everyone", "position": 0, "color": null, "is_everyone": 1 }],
+    })
+}
+
+fn voice(guild: i64, channel: i64, who: i64, state: &Value) -> News {
+    let body = json!({ "guildId": guild, "channelId": channel, "userId": who, "state": state });
+    news("guild_voice_state", body)
+}
+
+fn message(guild: i64, channel: i64, from: i64) -> News {
+    let message = json!({ "id": 1, "channel_id": channel, "sender_id": from });
+    news("guild_message_new", json!({ "guildId": guild, "message": message }))
+}
+
+fn told(guilds: &Guilds, now: i64) -> Vec<i64> {
+    guilds.news(now).map(|unread| unread.channel).collect()
+}
+
+#[test]
+fn as_todays_app_has_it() {
+    // Made by vectors/guilds.mjs.
+    let today = include_str!("../../../vectors/data/guilds.json");
+    let today: Value = serde_json::from_str(today).unwrap();
+    for case in today["initials"].as_array().unwrap() {
+        let guild = json!({ "id": 1, "name": case[0], "owner": 1 });
+        assert_eq!(Guild::deserialize(guild).unwrap().initials(), case[1].as_str().unwrap());
+    }
+    for case in today["layouts"].as_array().unwrap() {
+        let layout = Layout::read(&case["guild"]).unwrap();
+        assert_eq!(layout.channels.len(), case["guild"]["channels"].as_array().unwrap().len());
+        let ids = |group: &Group| group.channels.iter().map(|it| it.id).collect::<Vec<_>>();
+        let grouped = layout.grouped();
+        let grouped = grouped.iter().map(|it| (it.category.map(|category| category.id), ids(it)));
+        assert_eq!(json!(grouped.collect::<Vec<_>>()), case["grouped"]);
+        assert_eq!(json!(layout.first(None).map(|channel| channel.id)), case["first"]);
+        // Wherever they were last, whatever kind it is.
+        for channel in &layout.channels {
+            assert_eq!(layout.first(Some(channel.id)), Some(channel));
+        }
+        assert_eq!(json!(layout.first(Some(404)).map(|channel| channel.id)), case["first"]);
+    }
+}
+
+#[test]
+fn knows_who_is_in_voice_in_every_guild() {
+    let mut guilds = guilds();
+    let talking = |guilds: &Guilds| [5, 6].map(|guild| guilds.talking(guild));
+    assert_eq!(talking(&guilds), [Some(Talking::Others), None]);
+    let here = |who: i64| json!({ "user_id": who });
+    guilds.hear(&voice(6, 60, 1, &here(1)));
+    assert_eq!(talking(&guilds), [Some(Talking::Others), Some(Talking::Us)]);
+    // From one channel to the next, and away.
+    guilds.hear(&voice(5, 50, 2, &Value::Null));
+    guilds.hear(&voice(5, 51, 2, &here(2)));
+    assert_eq!(guilds.talking(5), Some(Talking::Others));
+    guilds.hear(&voice(5, 51, 2, &Value::Null));
+    assert_eq!(talking(&guilds), [None, Some(Talking::Us)]);
+
+    // What's in a guild says who's there as well.
+    let inside = json!({ "voice": [{ "user_id": 2, "self_mute": true }, { "user_id": 3 }] });
+    let channels = [channel(50, "voice", None, &inside), channel(51, "voice", None, &json!({}))];
+    guilds.put(&alpha(&channels, &[]));
+    assert_eq!(guilds.talking(5), Some(Talking::Others));
+    let who = |guilds: &Guilds, channel| {
+        let channel = guilds.layout(5).unwrap().channel(channel).unwrap();
+        channel.voice.iter().map(|it| (it.user_id, it.self_mute)).collect::<Vec<_>>()
+    };
+    // Changed where they are, come at the end, and moved.
+    guilds.hear(&voice(5, 50, 2, &here(2)));
+    guilds.hear(&voice(5, 50, 1, &here(1)));
+    assert_eq!(who(&guilds, 50), [(2, false), (3, false), (1, false)]);
+    guilds.hear(&voice(5, 51, 3, &here(3)));
+    assert_eq!(
+        (who(&guilds, 50), who(&guilds, 51)),
+        (vec![(2, false), (1, false)], vec![(3, false)])
+    );
+}
+
+#[test]
+fn knows_who_shares_their_screen() {
+    let mut guilds = guilds();
+    let stream = |guilds: &Guilds, who| {
+        guilds.stream_of(who).map(|it| (it.guild, it.channel, it.channel_name.clone()))
+    };
+    let lounge = Some((6, 60, "lounge".to_owned()));
+    assert_eq!(stream(&guilds, 9), lounge);
+    let sharing = json!({ "user_id": 9, "self_stream": true });
+    // They leave a channel of another guild, and what's told without the channel's name keeps it.
+    guilds.hear(&voice(5, 50, 9, &Value::Null));
+    guilds.hear(&voice(6, 60, 9, &sharing));
+    assert_eq!(stream(&guilds, 9), lounge);
+    guilds.hear(&voice(6, 60, 9, &json!({ "user_id": 9 })));
+    assert_eq!(stream(&guilds, 9), None);
+    let inside = json!({ "voice": [{ "user_id": 2, "self_stream": true }] });
+    guilds.put(&alpha(&[channel(50, "voice", None, &inside)], &[]));
+    assert_eq!(stream(&guilds, 2), Some((5, 50, "c50".to_owned())));
+    guilds.put(&alpha(&[], &[]));
+    assert_eq!(stream(&guilds, 2), None);
+}
+
+#[test]
+fn asks_again_for_what_was_missed() {
+    let mut guilds = guilds();
+    let after = guilds.hear(&news("presence_snapshot", json!({})));
+    assert_eq!(after, List::ALL.map(After::Ask));
+    guilds.put(&alpha(&[], &[]));
+    let after = guilds.hear(&news("presence_snapshot", json!({})));
+    assert_eq!(after.last(), Some(&After::AskGuild(5)));
+    // The emoji of a guild that's just been joined weren't among the others.
+    let gamma = json!({ "id": 7, "name": "Gamma", "owner": 3, "icon_version": 0 });
+    let add = |guilds: &mut Guilds| guilds.hear(&news("guild_add", json!({ "guild": gamma })));
+    assert_eq!(add(&mut guilds), [After::Ask(List::Emoji)]);
+    assert_eq!(add(&mut guilds), []);
+    assert!(guilds.guild(7).is_some() && guilds.layout(7).is_none());
+
+    let blob = json!({ "id": 70, "guild_id": 7, "name": "blob", "animated": 1 });
+    guilds.take(List::Emoji, &json!([blob]));
+    assert!(guilds.emoji(7)[0].animated);
+    guilds.hear(&news("guild_emojis_update", json!({ "guildId": 7, "emojis": [] })));
+    assert_eq!(guilds.emoji(7), []);
+}
+
+#[test]
+fn counts_what_is_new() {
+    let mut guilds = guilds();
+    let row = |channel: i64, guild: i64, count: u64, mentions: u64| json!({ "channel_id": channel, "guild_id": guild, "category_id": null, "count": count, "mentions": mentions });
+    guilds.take(List::Unread, &json!([row(50, 5, 3, 2), row(60, 6, 2, 0)]));
+    let read = |channel: i64, all: bool| {
+        news("guild_channel_read", json!({ "guildId": 5, "channelId": channel, "allRead": all }))
+    };
+    assert_eq!(guilds.hear(&read(50, true)), []);
+    assert_eq!(told(&guilds, NOW), [60]);
+    assert_eq!(guilds.hear(&read(60, false)), [After::Ask(List::Unread)]);
+
+    // Not their own, nor where they are; a mention comes after its message.
+    guilds.open(Some(51), Some(54));
+    for (channel, from) in [(51, 2), (54, 2), (52, ME), (53, 2), (53, 2)] {
+        assert_eq!(guilds.hear(&message(5, channel, from)), []);
+    }
+    for channel in [51, 53, 55] {
+        guilds.hear(&news("guild_mention", json!({ "guildId": 5, "channelId": channel })));
+    }
+    let count = |guilds: &Guilds| -> Vec<_> {
+        guilds.unread().iter().map(|it| (it.channel, it.count, it.mentions)).collect()
+    };
+    assert_eq!(count(&guilds), [(60, 2, 0), (53, 2, 1), (55, 1, 1)]);
+    // An answer from before it was opened.
+    guilds.open(Some(60), None);
+    guilds.take(List::Unread, &json!([row(60, 6, 2, 0)]));
+    assert_eq!(count(&guilds), []);
+}
+
+#[test]
+fn leaves_out_what_is_muted_but_not_mentions() {
+    let mut guilds = guilds();
+    let row = |channel: i64, guild: i64, category: Option<i64>, mentions: u64| json!({ "channel_id": channel, "guild_id": guild, "category_id": category, "count": 1, "mentions": mentions });
+    guilds.take(
+        List::Unread,
+        &json!([
+            row(50, 5, Some(9), 0),
+            row(51, 5, Some(9), 1),
+            row(52, 5, None, 0),
+            row(60, 6, None, 0)
+        ]),
+    );
+    guilds.take(List::GuildMutes, &json!([{ "guild_id": 5, "until": null }]));
+    assert_eq!(told(&guilds, NOW), [51, 60]);
+    assert!(!guilds.is_muted(Muted::Channel(50), NOW));
+    let mute = |kind: &str, body: Value| news(kind, body);
+    guilds.hear(&mute("guild_mute", json!({ "guildId": 6, "muted": true, "until": NOW + 60 })));
+    assert_eq!(told(&guilds, NOW), [51]);
+    assert_eq!((guilds.next_unmuted(NOW), guilds.next_unmuted(NOW + 60)), (Some(NOW + 60), None));
+    // It's run out.
+    assert_eq!(told(&guilds, NOW + 60), [51, 60]);
+    guilds.hear(&mute("guild_mute", json!({ "guildId": 5, "muted": false, "until": null })));
+    assert_eq!(told(&guilds, NOW), [50, 51, 52]);
+
+    guilds.take(List::CategoryMutes, &json!([{ "category_id": 9, "guild_id": 5, "until": null }]));
+    assert_eq!(told(&guilds, NOW), [51, 52,]);
+    let is_muted = |guilds: &Guilds, channel| guilds.is_muted(Muted::Channel(channel), NOW);
+    assert!(is_muted(&guilds, 50) && !guilds.has_own_mute(Muted::Channel(50), NOW));
+    // Once it's opened a guild says where its channels are, and its threads are where those are.
+    let channels =
+        [channel(50, "text", Some(10), &json!({})), channel(53, "text", Some(9), &json!({}))];
+    let thread = json!({ "id": 54, "parent_id": 53, "name": "t", "joined": true });
+    guilds.put(&alpha(&channels, &[thread]));
+    assert_eq!([50, 53, 54].map(|it| is_muted(&guilds, it)), [false, true, true]);
+    let own = json!({ "guildId": 5, "channelId": 50, "muted": true, "until": null });
+    guilds.hear(&mute("guild_channel_mute", own));
+    assert!(guilds.has_own_mute(Muted::Channel(50), NOW));
+
+    // One that isn't known, in a guild where a category's muted: it may be in that one.
+    assert_eq!(guilds.hear(&message(5, 59, 2)), [After::AskSoon(List::Unread)]);
+    assert_eq!(guilds.hear(&message(6, 69, 2)), []);
+    assert_eq!(guilds.hear(&message(5, 53, 2)), []);
+
+    guilds.take_level(&json!({ "guildId": 5, "channelId": 50, "level": "none" }));
+    assert_eq!(guilds.level(50), Some(Level::None));
+    // Nothing of it stays.
+    assert_eq!(guilds.hear(&news("guild_remove", json!({ "guildId": 5 }))), [After::Gone(5)]);
+    assert!(guilds.guild(5).is_none() && guilds.layout(5).is_none() && guilds.level(50).is_none());
+    assert_eq!(guilds.next_unmuted(NOW), Some(NOW + 60));
+    assert!(!guilds.is_muted(Muted::Category(9), NOW) && guilds.talking(5).is_none());
+    assert!(guilds.unread().iter().all(|it| it.guild == 6));
+}
+
+#[test]
+fn follows_threads_and_what_is_watched() {
+    let mut guilds = guilds();
+    let thread = |id: i64, more: Value| {
+        let mut thread = json!({ "id": id, "parent_id": 50, "name": "t", "archived": false });
+        thread.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap());
+        thread
+    };
+    let known = [thread(54, json!({ "joined": true })), thread(55, json!({ "joined": false }))];
+    guilds.put(&alpha(&[channel(50, "text", None, &json!({}))], &known));
+    let threads = |guilds: &Guilds| -> Vec<_> {
+        let threads = &guilds.layout(5).unwrap().threads;
+        threads.iter().map(|it| (it.id, it.joined)).collect()
+    };
+    guilds.hear(&message(5, 54, 2));
+    guilds.hear(&message(5, 55, 2));
+    assert_eq!(told(&guilds, NOW), [54]);
+
+    // One that's changed comes first, and stays joined; one that's archived goes.
+    let update =
+        |thread: Value| news("guild_thread_update", json!({ "guildId": 5, "thread": thread }));
+    guilds.hear(&update(thread(56, json!({}))));
+    guilds.hear(&update(thread(54, json!({ "message_count": 3 }))));
+    assert_eq!(threads(&guilds), [(54, true), (56, false), (55, false)]);
+    let mine = guilds.layout(5).unwrap().thread(56).unwrap().my_permissions;
+    assert_eq!(mine, Permissions::EVERYONE.in_thread());
+    guilds.hear(&update(thread(56, json!({ "archived": true }))));
+    guilds.hear(&update(thread(57, json!({ "parent_id": 404 }))));
+    let member = |id: i64, joined: bool| {
+        news("guild_thread_member", json!({ "guildId": 5, "threadId": id, "joined": joined }))
+    };
+    guilds.hear(&member(55, true));
+    guilds.hear(&member(54, false));
+    assert_eq!((threads(&guilds), told(&guilds, NOW)), (vec![(54, false), (55, true)], vec![]));
+    guilds.hear(&message(5, 55, 2));
+    guilds.hear(&news("guild_thread_delete", json!({ "guildId": 5, "threadId": 55 })));
+    assert_eq!((threads(&guilds), told(&guilds, NOW)), (vec![(54, false)], vec![]));
+
+    let current = json!({ "source": "youtube", "video_id": "x", "title": "A film" });
+    let party = |party: Value| {
+        news("guild_watch_party", json!({ "guildId": 5, "channelId": 50, "party": party }))
+    };
+    let watched = |guilds: &Guilds| {
+        let party = guilds.layout(5).unwrap().channel(50).unwrap().watch_party.clone();
+        party.map(|party| (party.title, party.playing))
+    };
+    guilds.hear(&party(json!({ "current": current, "playing": true })));
+    assert_eq!(watched(&guilds), Some((Some("A film".to_owned()), true)));
+    guilds.hear(&party(Value::Null));
+    assert_eq!(watched(&guilds), None);
+}
+
+#[test]
+fn has_a_rail_with_folders() {
+    let mut guilds = guilds();
+    assert_eq!(guilds.rail(), []);
+    guilds.take(
+        List::Folders,
+        &json!([{ "id": 9, "name": "Both", "color": null, "guildIds": [5, 6] }]),
+    );
+    let both = guilds.rail();
+    let [Item::Folder(folder)] = both.as_slice() else { panic!("{both:?}") };
+    assert_eq!(
+        (folder.guilds.as_slice(), guilds.folder_name(folder)),
+        (&[5, 6][..], "Both".into())
+    );
+    let unnamed = Folder { name: None, ..folder.clone() };
+    assert_eq!(guilds.folder_name(&unnamed), "Alpha, Beta");
+
+    // Taken apart, the other way round.
+    let apart = [Item::Guild(6), Item::Guild(5)];
+    assert_eq!(guilds.set_rail(&apart), (vec![6, 5], vec![]));
+    assert_eq!(guilds.rail(), apart);
+    let folder = json!({ "id": 4, "name": null, "color": 1, "guildIds": [5, 6] });
+    let order = json!({ "guildIds": [5, 6], "folders": [folder] });
+    guilds.hear(&news("guild_order", order));
+    assert_eq!(guilds.rail().iter().map(Item::key).collect::<Vec<_>>(), [rail::Key::Folder(4)]);
+    // Folders that can't be asked for again stay.
+    guilds.without_folders();
+    assert_eq!(guilds.rail().len(), 1);
+    let mut none = self::guilds();
+    none.without_folders();
+    assert_eq!(none.rail(), [Item::Guild(5), Item::Guild(6)]);
+}
+
+/// With the real server.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_server_tells_the_same() {
+    use std::time::Duration;
+
+    use reqwest::Method;
+    use tokio::time::timeout;
+
+    use crate::server::{Live, Presence, Server, wait_for};
+    use crate::throwaway::Throwaway;
+
+    const PASSWORD: &str = "correct horse";
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    throwaway.register("ben", PASSWORD);
+    let (ann, session) = throwaway.log_in("ann", PASSWORD).unwrap();
+    let (ben, _) = throwaway.log_in("ben", PASSWORD).unwrap();
+    let me = session.account.id;
+    let post = |server: &Server, path: String, body: Value| -> Value {
+        wait_for(server.post(path, &body).send()).unwrap()
+    };
+    let mut guilds = Guilds::new(me);
+    let ask_all = |guilds: &mut Guilds| {
+        for list in List::ALL {
+            guilds.take(list, &wait_for(list.ask(&ann)).unwrap());
+        }
+    };
+    ask_all(&mut guilds);
+    assert_eq!((guilds.all(), guilds.rail()), (&[][..], vec![]));
+
+    let (_live, mut news) = Live::start(&ann, Presence::default());
+    let mut hear = |guilds: &mut Guilds, until: &str| {
+        wait_for(async {
+            loop {
+                let one = timeout(Duration::from_secs(10), news.recv()).await;
+                let one = one.ok().flatten().unwrap_or_else(|| panic!("no {until}"));
+                let after = guilds.hear(&one);
+                if matches!(&one, News::Event { kind, .. } if kind == until) {
+                    return after;
+                }
+            }
+        })
+    };
+    hear(&mut guilds, "presence_snapshot");
+    // Made on another device, and by ben, who asks ann in.
+    let ours = post(&ann, "guilds".into(), json!({ "name": "Test Guild" }))["id"].as_i64().unwrap();
+    assert_eq!(hear(&mut guilds, "guild_add"), [After::Ask(List::Emoji)]);
+    let theirs = post(&ben, "guilds".into(), json!({ "name": "Club" }))["id"].as_i64().unwrap();
+    let invite = post(&ben, format!("guilds/{theirs}/invites"), json!({}));
+    let invite = invite["code"].as_str().unwrap();
+    post(&ann, format!("invites/{invite}"), json!({}));
+    hear(&mut guilds, "guild_add");
+    assert_eq!(guilds.all().iter().map(|it| it.id).collect::<Vec<_>>(), [ours, theirs]);
+
+    let layout = guilds.layout(ours).unwrap();
+    let club = guilds.layout(theirs).unwrap();
+    assert_eq!((layout.roles.len(), layout.channels.len(), layout.categories.len()), (1, 1, 1));
+    assert!(layout.roles[0].is_everyone && layout.roles[0].name == "@everyone");
+    assert!(layout.my_permissions.has(Permissions::MANAGE_GUILD));
+    assert!(!club.my_permissions.has(Permissions::MANAGE_GUILD));
+    let general = club.first(None).unwrap().id;
+    let asked = wait_for(ask_guild(&ann, theirs)).unwrap();
+    assert_eq!(Layout::read(&asked).as_ref(), Some(club));
+
+    let say = |text: String| {
+        let path = format!("channels/{general}/messages");
+        post(&ben, path, json!({ "content": text }))["id"].as_i64().unwrap()
+    };
+    let hello = say(format!("hello <@{me}>"));
+    hear(&mut guilds, "guild_mention");
+    let expected = [Unread { channel: general, guild: theirs, count: 1, mentions: 1 }];
+    assert_eq!(guilds.unread(), expected);
+    ask_all(&mut guilds);
+    assert_eq!(guilds.unread(), expected);
+    let started = json!({ "name": "aside", "messageId": hello });
+    let thread = post(&ben, format!("channels/{general}/threads"), started)["id"].as_i64().unwrap();
+    while guilds.layout(theirs).unwrap().thread(thread).is_none() {
+        hear(&mut guilds, "guild_thread_update");
+    }
+
+    let club = theirs;
+    for (path, what) in [
+        (format!("channels/{general}/mute"), Muted::Channel(general)),
+        (format!("guilds/{club}/mute"), Muted::Guild(club)),
+    ] {
+        let now = jiff::Timestamp::now().as_second();
+        let muting = ann.ask(Method::PUT, path.clone()).with(&json!({ "duration": 900 })).send();
+        guilds.take_mute(&wait_for(muting).unwrap());
+        assert!(guilds.has_own_mute(what, now) && guilds.muted_until(what).is_some());
+        // As another device is told of it, and as it's asked for.
+        ask_all(&mut guilds);
+        assert!(guilds.has_own_mute(what, now));
+        guilds.take_mute(&wait_for(ann.ask(Method::DELETE, path).send()).unwrap());
+        assert!(!guilds.is_muted(what, now));
+    }
+    let level = ann.ask(Method::PUT, format!("channels/{general}/notifications"));
+    guilds.take_level(&wait_for(level.with(&json!({ "level": "all" })).send()).unwrap());
+    ask_all(&mut guilds);
+    assert_eq!(guilds.level(general), Some(Level::All));
+
+    let folder = Folder { id: 9, name: None, color: Some(0xff), guilds: vec![theirs, ours] };
+    let (order, folders) = guilds.set_rail(&[Item::Folder(folder.clone())]);
+    wait_for(save_rail(&ann, &order, &folders)).unwrap();
+    let mut other = Guilds::new(me);
+    ask_all(&mut other);
+    assert_eq!(other.rail(), [Item::Folder(folder.clone())]);
+    assert_eq!(other.folder_name(&folder), "Club, Test Guild");
+
+    wait_for(ann.ask(Method::DELETE, format!("guilds/{theirs}/members/me")).done()).unwrap();
+    assert_eq!(hear(&mut guilds, "guild_remove"), [After::Gone(theirs)]);
+    assert_eq!(guilds.rail(), [Item::Guild(ours)]);
+}

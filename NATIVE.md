@@ -387,10 +387,24 @@ only processes you started, by PID.
             `voicaw-screen`), ourselves as Live, stopping.
       - [x] With its sound, never with the app's own: a window's program's on Windows, or all others' (`sound/src/others.rs`,
             `Call::share_sound`).
-      - [ ] Games on Windows, as `electron/game-capture` does.
+      - [ ] Games on Windows, as `electron/game-capture` does. Waits for an answer (Questions: OBS's files are under the GPL).
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
-      The rail's guilds and folders, + to add one, and the guild's name and picture in the title bar (`Pages::title`).
+      Voice channels' pages, the soundboard and Watch Together (phase 9's rows for guilds) are pieces of it as well. A guild's page is opened by
+      `Route::Guild`, its name and picture go in the title bar (`Pages::title`).
+      Piece by piece:
+      - [x] The guilds without a window (`client/src/guilds`): what's in them, unread and muted, who's in voice, folders and dragging them.
+      - [ ] They're in the app (`Home` asks and hears) and on the rail: pictures, pills, mentions, the speaker, folders opened and closed, the title bar.
+      - [ ] The rail's menus and dialogs: a guild's and a folder's, + to make or join one, inviting, dragging.
+      - [ ] The list of channels: categories, threads, who's in voice, what's unread; its menus, muting and notification levels.
+      - [ ] A text channel: its messages (`useChannel.js`), writing, reacting, pinning, mentions of people, roles and channels, guilds' emoji.
+      - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
+      - [ ] Threads, and searching a guild.
+      - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
+      - [ ] Voice channels: joining, the page, moving people, their text chat.
+      - [ ] The soundboard and Watch Together.
+      - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
+      - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
 - [ ] E5 Settings, admin and developer pages (phase 13).
 - [ ] E6 What `electron/` does: updates, notifications, tray, push to talk, overlay, game
@@ -410,7 +424,11 @@ only processes you started, by PID.
 
 ## Questions for the user
 
-- Nothing holds anything up.
+- **Games on Windows (E2) wait for this:** today's app captures a game in exclusive full screen with OBS's hook and its helpers, unmodified
+  programs under the GPL v2 (chosen 2026-11-10, for the Electron app). Here GPL isn't allowed. May the native app's Windows installer have the
+  same files beside it, with their licence and source as today, driven by our own code as separate programs? Otherwise: a hook of our own (much work, not
+  signed by anybody that games' anti-cheat knows), or no Games tab: then a game in exclusive full screen is a frozen picture, and one in a
+  window or borderless is shared as any window. Nothing else waits for it.
 
 - Found in today's app: the list of a stream's qualities is meant to have a line over "Receiving…", but it has none: `voice.css` asks for
   `--vc-border`, which no theme has. The native app has none either until then. `--vc-border-light` in both?
@@ -1359,3 +1377,10 @@ only processes you started, by PID.
   with another program, our own sound, one we started and a loopback; `call/tests/call.rs` has the two sides; in `compare/screen.mjs` ben, in today's
   app, hears another program and not himself. Not tried: Windows in a call (GitHub tries the recording by itself), a real desktop's PipeWire with
   many programs. If the sound server is restarted while sharing, the sound falls silent until it's shared anew.
+- 2026-12-30: E2's last piece, games on Windows, waits for an answer (Questions): the hook that today's app uses is under the GPL. On with E3.
+- 2026-12-30: E3, first piece: the guilds without a window (`client/src/guilds`). As `Directory`, `Guilds` only knows what it's told: `take` has the
+  server's lists, `hear` the news, `put` a guild with what's in it, and what's to be asked again comes back as `After`. What's muted counts by the time
+  it's asked at, so nothing has to run out by a timer; `next_unmuted` says when to look again. The rail's rules (`rail.rs`) are compared with today's on
+  every place each guild and folder can be dropped at (`vectors/guilds.mjs`), and all of it is tried against today's server. Different from today's: after a
+  lost connection what's unread is asked for again as well, as it is for people. Found on the way: the server says 1 and not `true` for a role that's everyone's, which
+  `Role` couldn't read; its test had `true`.

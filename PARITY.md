@@ -3386,7 +3386,9 @@ Verify: no test of its own; through `src/App.test.jsx`, `src/AuthProvider.test.j
 
 ### `utils/voiceStreams.js`
 
-**missing** · 77 lines · Who's sharing their screen in a guild voice channel you can see ("Streaming in #lounge" on their card and in lists, as Discord's Go Live), by user id: { guildId, channelId, channelName }.
+**partial** · 77 lines · Who's sharing their screen in a guild voice channel you can see ("Streaming in #lounge" on their card and in lists, as Discord's Go Live), by user id: { guildId, channelId, channelName }.
+
+Native: `client/src/guilds` (`Guilds::stream_of`). Its logic is there, checked by `cargo test -p voicaw-client guilds::`; the app shows it with the next pieces of E3.
 
 Verify: no test of its own; through `src/hooks/useGuildList.test.js`, `src/utils/ws-client.test.js`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
@@ -10949,29 +10951,31 @@ Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen
 
 ### `utils/guildFolders.js`
 
-**missing** · 163 lines · Guild folders in the rail (as Discord's): the rail is a list of items, each a guild or a folder of guilds, saved as the order of every guild plus the folders (PUT /guilds-order).
+**partial** · 163 lines · Guild folders in the rail (as Discord's): the rail is a list of items, each a guild or a folder of guilds, saved as the order of every guild plus the folders (PUT /guilds-order).
 
 Needs: `utils/server.js`
+
+Native: `client/src/guilds/rail.rs`. Its logic is there, checked by `cargo test -p voicaw-client guilds::`; the app shows it with the next pieces of E3. Which folders are open here comes with them.
 
 Verify: `npx vitest run src/utils/guildFolders.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| buildRail > puts each folder where its first guild is | missing | unit |
-| buildRail > shows a folder with one guild left as that guild | missing | unit |
-| buildRail > round-trips through the saved layout | missing | unit |
-| folderLabel > is the name, or the guilds’ names | missing | unit |
-| dropTarget > combines on a guild’s middle, and goes between near its edges | missing | unit |
-| dropTarget > goes into folders | missing | unit |
-| dropTarget > only goes between rows when dragging a folder | missing | unit |
-| applyDrop > makes a folder from a guild dropped on another | missing | unit |
-| applyDrop > adds a guild to a folder and takes one out | missing | unit |
-| applyDrop > moves a folder whole | missing | unit |
-| applyDrop > says when nothing moved | missing | unit |
-| The rail's items from the guilds (in rail order) and the folders ({ id, name, color, guildIds }). | missing | line 11 |
-| Where a dragged item would land, from the rail's rows as drawn and the pointer's height 'y'. | missing | line 53 |
-| The items after dropping the item 'key' at 'target' (dropTarget's), or null if nothing moved. | missing | line 79 |
-| A guild inside a folder: in the folder beside it (a folder dragged there goes beside the folder instead). | missing | line 117 |
+| buildRail > puts each folder where its first guild is | partial | unit |
+| buildRail > shows a folder with one guild left as that guild | partial | unit |
+| buildRail > round-trips through the saved layout | partial | unit |
+| folderLabel > is the name, or the guilds’ names | partial | unit |
+| dropTarget > combines on a guild’s middle, and goes between near its edges | partial | unit |
+| dropTarget > goes into folders | partial | unit |
+| dropTarget > only goes between rows when dragging a folder | partial | unit |
+| applyDrop > makes a folder from a guild dropped on another | partial | unit |
+| applyDrop > adds a guild to a folder and takes one out | partial | unit |
+| applyDrop > moves a folder whole | partial | unit |
+| applyDrop > says when nothing moved | partial | unit |
+| The rail's items from the guilds (in rail order) and the folders ({ id, name, color, guildIds }). | partial | line 11 |
+| Where a dragged item would land, from the rail's rows as drawn and the pointer's height 'y'. | partial | line 53 |
+| The items after dropping the item 'key' at 'target' (dropTarget's), or null if nothing moved. | partial | line 79 |
+| A guild inside a folder: in the folder beside it (a folder dragged there goes beside the folder instead). | partial | line 117 |
 | Which folders are open on this device (as Discord, not synced): a Set of ids. | missing | line 143 |
 | Private mode or storage off: it just isn't remembered. | missing | line 160 |
 
@@ -11675,30 +11679,32 @@ Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/v
 
 ### `hooks/useGuildList.js`
 
-**missing** · 502 lines · The logged-in user's guilds, for the whole layout (Layout puts this in LayoutContext): - 'guilds': the list for the guild rail ([{ id, name, owner, icon\_version }]). - 'layouts': guilds opened so far, by id, with their 'categories' and 'channels' (a voice channel's 'voice': who's in it) ('loadGuild(id)' fetches one; websocket updates keep them current). - 'guildVoice': { [guildId]: 'self' \| 'others' } for guilds…
+**partial** · 502 lines · The logged-in user's guilds, for the whole layout (Layout puts this in LayoutContext): - 'guilds': the list for the guild rail ([{ id, name, owner, icon\_version }]). - 'layouts': guilds opened so far, by id, with their 'categories' and 'channels' (a voice channel's 'voice': who's in it) ('loadGuild(id)' fetches one; websocket updates keep them current). - 'guildVoice': { [guildId]: 'self' \| 'others' } for guilds…
 
 Needs: `utils/voiceStreams.js`, `utils/ws-client.js`, `services/guildService.js`, `utils/permissions.js`, `utils/guildFolders.js`
+
+Native: `client/src/guilds`. Its logic is there, checked by `cargo test -p voicaw-client guilds::`; the app shows it with the next pieces of E3.
 
 Verify: `npx vitest run src/hooks/useGuildList.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useGuildList guildVoice > follows who is in voice in every guild, and whether it is you | missing | unit |
-| useGuildList reconnecting > fetches the opened guilds' layouts again, so voice leaves missed while offline go | missing | unit |
-| useGuildList emojis > loads a guild's emoji when you join it | missing | unit |
-| useGuildList guild mutes > drops a channel read on another device, mentions and all, and recounts a partly read one | missing | unit |
-| useGuildList guild mutes > leaves a muted guild's unread messages out, but not its mentions, until unmuted or run out | missing | unit |
-| useGuildList category mutes > leaves a muted category's channels and threads out, but not their mentions, until unmuted or run out | missing | unit |
-| useGuildList folders > builds the rail from the folders, saves a new one and follows other devices | missing | unit |
-| The rail waits for the folders the first time, so its guilds don't jump into them. | missing | line 64 |
-| A live message in a channel whose category isn't known yet (its guild not opened, no unread row from the server), in a guild with a muted category: the unread list is fetched… | missing | line 100 |
-| Mutes changed on another device, voice joins and leaves, and emoji added or removed, while this one was offline are caught up on. | missing | line 244 |
-| Each channel's category ({ [channelId]: categoryId }; a thread: its channel's), from the layouts opened so far and the unread rows (which carry it for guilds not opened yet). | missing | line 279 |
-| Puts the guilds in 'guildIds' order (any not listed keep their place at the end). | missing | line 333 |
-| not opened yet: its layout will have it | missing | line 399 |
-| A channel read on one of your devices: its unread row (and mentions) goes, or (read up to an older message) the counts are fetched again. | missing | line 435 |
-| Sent to you, right after the message itself, when it mentions you. | missing | line 441 |
-| Archived threads leave the list (the channel's thread list still has them). | missing | line 455 |
+| useGuildList guildVoice > follows who is in voice in every guild, and whether it is you | partial | unit |
+| useGuildList reconnecting > fetches the opened guilds' layouts again, so voice leaves missed while offline go | partial | unit |
+| useGuildList emojis > loads a guild's emoji when you join it | partial | unit |
+| useGuildList guild mutes > drops a channel read on another device, mentions and all, and recounts a partly read one | partial | unit |
+| useGuildList guild mutes > leaves a muted guild's unread messages out, but not its mentions, until unmuted or run out | partial | unit |
+| useGuildList category mutes > leaves a muted category's channels and threads out, but not their mentions, until unmuted or run out | partial | unit |
+| useGuildList folders > builds the rail from the folders, saves a new one and follows other devices | partial | unit |
+| The rail waits for the folders the first time, so its guilds don't jump into them. | partial | line 64 |
+| A live message in a channel whose category isn't known yet (its guild not opened, no unread row from the server), in a guild with a muted category: the unread list is fetched… | partial | line 100 |
+| Mutes changed on another device, voice joins and leaves, and emoji added or removed, while this one was offline are caught up on. | partial | line 244 |
+| Each channel's category ({ [channelId]: categoryId }; a thread: its channel's), from the layouts opened so far and the unread rows (which carry it for guilds not opened yet). | partial | line 279 |
+| Puts the guilds in 'guildIds' order (any not listed keep their place at the end). | partial | line 333 |
+| not opened yet: its layout will have it | partial | line 399 |
+| A channel read on one of your devices: its unread row (and mentions) goes, or (read up to an older message) the counts are fetched again. | partial | line 435 |
+| Sent to you, right after the message itself, when it mentions you. | partial | line 441 |
+| Archived threads leave the list (the channel's thread list still has them). | partial | line 455 |
 
 ### `components/guild/MemberList.jsx`
 

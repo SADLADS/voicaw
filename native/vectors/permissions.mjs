@@ -4,7 +4,7 @@ import { load } from './app.mjs';
 
 const app = await load(['utils/permissions']);
 const roles = [
-  { id: 1, position: 3, color: null }, { id: 2, position: 2, color: 0x00ff7f }, { id: 3, position: 1, color: 0 }, { id: 4, position: 0, color: 0xffffff, is_everyone: true },
+  { id: 1, position: 3, color: null }, { id: 2, position: 2, color: 0x00ff7f }, { id: 3, position: 1, color: 0 }, { id: 4, position: 0, color: 0xffffff, is_everyone: 1 },
 ];
 const members = [[], [1], [3, 2], [3], [1, 2, 3, 4], [9]].map((ids) => ({
   ids, roles: app.memberRoles(roles, ids).map(({ id }) => id), color: app.memberColor(roles, ids), rank: app.memberRank({ owner: 7, roles }, 8, ids),
