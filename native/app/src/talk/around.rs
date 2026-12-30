@@ -34,6 +34,12 @@ pub struct Between {
 }
 
 impl Between {
+    /// Whom a bot's chat is with.
+    pub fn bot(&self) -> Option<i64> {
+        let Route::Bot(id) = self.of else { return None };
+        self.directory.borrow().bot(id).map(|it| it.bot_id)
+    }
+
     fn store_address(&self) -> String {
         self.config.borrow().s3_endpoint.clone()
     }
@@ -62,6 +68,9 @@ impl Known for Between {
     }
     fn tells_of_pins(&self) -> bool {
         self.of != Route::Notes
+    }
+    fn is_text_only(&self) -> bool {
+        matches!(self.of, Route::Bot(_))
     }
     fn other(&self) -> Option<i64> {
         match self.of {
@@ -98,6 +107,9 @@ impl Known for Between {
             Route::Group(id) => {
                 let group = directory.group(id);
                 group.into_iter().flat_map(|it| &it.members).map(|member| member.id).collect()
+            }
+            Route::Bot(id) => {
+                directory.bot(*id).map(|it| it.bot_id).into_iter().chain([me]).collect()
             }
             _ => vec![me],
         };

@@ -2,9 +2,11 @@
 
 mod attached;
 mod code;
+mod enclosed;
 mod head;
 mod lines;
 mod notice;
+mod panel;
 mod preview;
 mod stops;
 mod words;
@@ -20,10 +22,10 @@ use gpui::{
     MouseMoveEvent, Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*,
     px,
 };
-use voicaw_client::chat::{self, Forward};
+use voicaw_client::chat::{self, File, Forward, Plain};
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
-use voicaw_client::formatted::{Block, What, read};
+use voicaw_client::formatted::{Block, What, read_on};
 use voicaw_client::theme::{Colour, Colours, RADIUS_LG, Theme};
 
 use crate::clip::Clip;
@@ -36,6 +38,7 @@ use crate::selecting::{Place, Selection};
 use crate::ui::{colour, tip};
 use attached::Attached;
 use code::Code;
+use enclosed::Enclosed;
 pub use head::{Around, Doubt, Marks, Name};
 use lines::Line;
 pub use lines::Spot;
@@ -52,12 +55,15 @@ struct Look {
     size: Pixels,
     line_height: Pixels,
     weight: FontWeight,
+    /// There's nothing but emoji.
+    is_large: bool,
 }
 
 /// `--bs-code-color`: on dark, and on light.
 const CODE: [Colour; 2] = [Colour(0xe685_b5ff), Colour(0xd633_84ff)];
 
-const PLAIN: Look = Look { size: SIZE, line_height: LINE_HEIGHT, weight: FontWeight::NORMAL };
+const PLAIN: Look =
+    Look { size: SIZE, line_height: LINE_HEIGHT, weight: FontWeight::NORMAL, is_large: false };
 
 /// What mentions of what isn't here any more say.
 struct Unknown {
@@ -82,8 +88,8 @@ struct Texts {
     dates: Dates,
     unknown: Unknown,
     said: Said,
-    /// Nothing but emoji.
-    is_large: bool,
+    /// Its own, but for a bot's panels.
+    look: Look,
     /// It couldn't be sent.
     is_failed: bool,
     /// Whether `@everyone` in it was told to them.
@@ -134,9 +140,15 @@ enum Made {
     Result(Words, bool),
     /// For a link in it, under all of it.
     Preview(preview::Ready),
+    /// What a bot sent with it.
+    Panel(panel::Ready),
+    Enclosed(Vec<Entity<Enclosed>>),
     /// Its number among the message's, its lines, and what's behind them.
     Code(usize, Vec<Rc<rich_text::Paragraph>>, Option<Colour>),
 }
+
+/// Those of the message that are still to come, with their numbers.
+type Codes<'a> = Enumerate<Iter<'a, Code>>;
 
 /// All of a message, and its lines in order.
 struct Whole {
@@ -172,6 +184,11 @@ pub struct MessageText {
     made: Option<(Theme, Dates, bool, Rc<Whole>)>,
     /// For the links in it, and all their pictures.
     previews: Vec<preview::Shown>,
+    /// What a bot sent with it.
+    panels: Vec<panel::Shown>,
+    enclosed: Vec<Entity<Enclosed>>,
+    /// How many are in its own text.
+    spoilers: u16,
     players: Vec<Entity<preview::YouTube>>,
     pictures: Vec<Entity<PictureView>>,
     /// Of links.
@@ -219,7 +236,7 @@ impl MessageText {
             forged: (cx.t("chat.message.unverified"), cx.t("chat.message.unverifiedTitle")),
             misplaced: (cx.t("chat.message.misplaced"), cx.t("chat.message.misplacedTitle")),
         };
-        let (is_large, shown) = (is_only_emoji(text), HashSet::new());
+        let look = Look { is_large: is_only_emoji(text), ..PLAIN };
         let forward = Forward::read(text);
         let text = forward.as_ref().map_or(text, |it| it.text);
         let form = forward.as_ref().map_or(Form::Message, |it| Form::Forward(it.at));
@@ -228,20 +245,17 @@ impl MessageText {
             dates: cx.dates(),
             unknown,
             said,
-            is_large,
+            look,
             is_failed: false,
             tells_everyone,
-            shown,
+            shown: HashSet::new(),
             over: None,
             here,
             attached: HashMap::new(),
             code: CODE[0],
         };
-        let blocks = read(text);
-        let mut counting = Vec::new();
-        let mut codes = Vec::new();
-        let mut files = Vec::new();
-        find(&blocks, &mut counting, &mut codes, &mut files);
+        let mut spoilers = 0;
+        let blocks = read_on(text, &mut spoilers);
         let (made, waiting, colouring) = (None, None, None);
         let (selecting, selected) = (None, None);
         let mut this = Self {
@@ -252,19 +266,67 @@ impl MessageText {
             texts,
             made,
             previews: Vec::new(),
+            panels: Vec::new(),
+            enclosed: Vec::new(),
+            spoilers,
             players: Vec::new(),
             pictures: Vec::new(),
             videos: Vec::new(),
-            codes,
+            codes: Vec::new(),
             colouring,
             selecting,
             selected,
-            counting,
+            counting: Vec::new(),
             waiting,
         };
-        this.attach(files, cx);
-        this.colour_code(cx);
+        this.gather(cx);
         this
+    }
+
+    /// What's in all of its texts.
+    fn found(&self) -> Found {
+        let mut found = Found::default();
+        found.look_in(&self.blocks, SIZE);
+        for (blocks, size) in self.panels.iter().flat_map(panel::Shown::texts) {
+            found.look_in(blocks, size);
+        }
+        found
+    }
+
+    fn gather(&mut self, cx: &mut Context<Self>) {
+        let Found { times, codes, files } = self.found();
+        (self.counting, self.codes) = (times, codes);
+        self.attach(files, cx);
+        self.colour_code(cx);
+    }
+
+    /// What a bot sent with it. What was there already stays.
+    pub fn set_plain(&mut self, plain: &Plain, cx: &mut Context<Self>) {
+        let Plain { panels, files, .. } = plain;
+        if [self.panels.len(), self.enclosed.len(), panels.len(), files.len()] == [0; 4] {
+            return;
+        }
+        let mut spoilers = self.spoilers;
+        let before = std::mem::take(&mut self.panels);
+        let panel = |one| panel::Shown::new(one, &before, &mut spoilers, cx);
+        self.panels = panels.iter().map(panel).collect();
+        // Those that were opened may be others now.
+        self.texts.shown.retain(|spoiler| *spoiler <= self.spoilers);
+        let before = std::mem::take(&mut self.enclosed);
+        let file = |file: &File| {
+            let is_it = |one: &&Entity<Enclosed>| one.read(cx).is_of(file);
+            before.iter().find(is_it).cloned().unwrap_or_else(|| {
+                let view = cx.new(|cx| Enclosed::new(file.clone(), cx));
+                cx.subscribe(&view, |this, _, Pressed(target), cx| {
+                    this.press(target.clone(), false, cx);
+                })
+                .detach();
+                view
+            })
+        };
+        self.enclosed = files.iter().map(file).collect();
+        self.gather(cx);
+        self.changed(cx);
     }
 
     /// Something that's told of between messages. `told`: none if there's nothing to say.
@@ -322,8 +384,7 @@ impl MessageText {
         if self.texts.attached.values().any(|it| is_waiting(it, cx))
             && self.texts.known.store().is_some()
         {
-            let mut files = Vec::new();
-            find(&self.blocks, &mut Vec::new(), &mut Vec::new(), &mut files);
+            let files = self.found().files;
             self.texts.attached.retain(|_, it| !is_waiting(it, cx));
             self.attach(files, cx);
         }
@@ -351,7 +412,7 @@ impl MessageText {
             }
             Form::Forward(at) => {
                 let mut all = vec![notice::forwarded(&cx.t("chat.forward.label"), colours)];
-                all.extend(make(&self.blocks, texts, codes, theme));
+                all.extend(make(&self.blocks, texts.look, texts, codes, theme));
                 all.extend(at.map(|at| notice::first_sent(at, texts, colours)));
                 Some(Made::Forward(all))
             }
@@ -361,6 +422,11 @@ impl MessageText {
             (_, Some(inside)) => whole(&[], Some(inside), &self.around, texts, codes, theme),
             (_, None) => whole(&self.blocks, None, &self.around, texts, codes, theme),
         };
+        let panels = self.panels.iter();
+        blocks.extend(panels.map(|it| Made::Panel(it.ready(texts, codes, theme, cx))));
+        if !self.enclosed.is_empty() {
+            blocks.push(Made::Enclosed(self.enclosed.clone()));
+        }
         let previews = self.previews.iter().filter(|_| has_previews);
         blocks.extend(previews.map(|it| Made::Preview(it.ready(texts, colours))));
         let made = Rc::new(Whole { lines: lines::lines(&blocks), blocks });
@@ -484,6 +550,12 @@ impl MessageText {
                 };
                 self.preview(ready, words, cx).into_any_element()
             }
+            Made::Panel(ready) => self.panel(ready, path, window, cx).into_any_element(),
+            Made::Enclosed(files) => {
+                let files =
+                    div().flex().flex_col().items_start().gap(px(4.)).children(files.clone());
+                files.into_any_element()
+            }
             Made::List { first, items } => {
                 self.list(*first, items, path, window, cx).into_any_element()
             }
@@ -521,8 +593,8 @@ impl MessageText {
             div().id(("list", path.line)).role(Role::List).flex().flex_col().pl(px(ROOM));
         for (index, item) in items.iter().enumerate() {
             let marker = match first {
-                Some(_) => number_before(number),
-                None => bullet(depth, colour(cx.colours().fg)),
+                Some(_) => number_before(number, path.look),
+                None => bullet(depth, colour(cx.colours().fg), path.look),
             };
             number = number.saturating_add(1);
             let top = item.first().map_or(0., |block| margins(block).0);
@@ -530,7 +602,7 @@ impl MessageText {
             below = item.last().map_or(0., |block| margins(block).1);
             let id = ("item", path.line);
             path.number = first.map(|_| number.saturating_sub(1));
-            let inside = self.column(item, path, window, cx).min_h(LINE_HEIGHT);
+            let inside = self.column(item, path, window, cx).min_h(path.look.line_height);
             list = list.child(
                 div()
                     .id(id)
@@ -630,6 +702,8 @@ struct Path<'a> {
     goes_on: Option<Target>,
     /// How many lists with bullets it's in.
     lists: usize,
+    /// Of the text around what it's drawing.
+    look: Look,
 }
 
 /// Whether a key says that a link is wanted elsewhere.
@@ -656,38 +730,46 @@ fn margins(block: &Made) -> (f32, f32) {
         Made::Forward(_) => (2., 2.),
         Made::Card(..) => (4., 4.),
         Made::Preview(preview::Ready::Alone(_, preview::Kind::YouTube)) => (10., 10.),
-        Made::Preview(_) => (4., 0.),
+        Made::Preview(_) | Made::Panel(_) | Made::Enclosed(_) => (4., 0.),
         Made::Code(..) => (4., 4.),
     }
 }
 
-/// The times that are told by how far off they are, the blocks of code and the files, in their order.
-fn find(
-    blocks: &[Block],
-    times: &mut Vec<i64>,
-    codes: &mut Vec<Code>,
-    files: &mut Vec<(String, String)>,
-) {
-    for block in blocks {
-        match block {
-            Block::Paragraph(line) | Block::Heading(_, line) => {
-                times.extend(line.iter().filter_map(|piece| match piece.what {
-                    What::Time { unix, style: Some('R') } => Some(unix),
-                    _ => None,
-                }));
-                files.extend(line.iter().filter_map(|piece| match &piece.what {
-                    What::Attached { address, name } => Some((address.clone(), name.clone())),
-                    _ => None,
-                }));
+/// In the order that it's drawn in.
+#[derive(Default)]
+struct Found {
+    /// Those that are told by how far off they are.
+    times: Vec<i64>,
+    codes: Vec<Code>,
+    /// Their addresses and names.
+    files: Vec<(String, String)>,
+}
+
+impl Found {
+    /// `size`: of the text there.
+    fn look_in(&mut self, blocks: &[Block], size: Pixels) {
+        for block in blocks {
+            match block {
+                Block::Paragraph(line) | Block::Heading(_, line) => {
+                    for piece in line {
+                        match &piece.what {
+                            What::Time { unix, style: Some('R') } => self.times.push(*unix),
+                            What::Attached { address, name } => {
+                                self.files.push((address.clone(), name.clone()));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Block::Quote(inside) => self.look_in(inside, size),
+                Block::List { items, .. } => {
+                    items.iter().for_each(|item| self.look_in(item, size));
+                }
+                Block::Code { language, text } => {
+                    self.codes.push(Code::new(language.clone(), text.clone(), size));
+                }
+                Block::Blank => {}
             }
-            Block::Quote(inside) => find(inside, times, codes, files),
-            Block::List { items, .. } => {
-                items.iter().for_each(|item| find(item, times, codes, files));
-            }
-            Block::Code { language, text } => {
-                codes.push(Code::new(language.clone(), text.clone()));
-            }
-            Block::Blank => {}
         }
     }
 }
@@ -698,7 +780,7 @@ fn whole(
     inside: Option<Made>,
     around: &Around,
     texts: &Texts,
-    codes: &mut Enumerate<Iter<Code>>,
+    codes: &mut Codes<'_>,
     theme: Theme,
 ) -> Vec<Made> {
     let colours = theme.colours();
@@ -719,54 +801,59 @@ fn whole(
             before: (is_before && index == 0).then_some(around),
             after: (is_after && index == last).then_some(around),
         };
-        made.push(make_one(block, edges, texts, codes, theme));
+        made.push(make_one(block, texts.look, edges, texts, codes, theme));
     }
     if !is_after {
         let edges = Edges { before: None, after: Some(around) };
-        let rows = rows(&Vec::new(), PLAIN, texts, colours, edges);
+        let rows = rows(&Vec::new(), texts.look, texts, colours, edges);
         made.extend(rows.into_iter().filter(Words::is_any).map(line));
     }
     made
 }
 
+/// `look`: of what isn't marked.
 fn make(
     blocks: &[Block],
+    look: Look,
     texts: &Texts,
-    codes: &mut Enumerate<Iter<Code>>,
+    codes: &mut Codes<'_>,
     theme: Theme,
 ) -> Vec<Made> {
-    let made = blocks.iter().map(|block| make_one(block, Edges::default(), texts, codes, theme));
+    let made =
+        blocks.iter().map(|block| make_one(block, look, Edges::default(), texts, codes, theme));
     made.collect()
 }
 
 fn make_one(
     block: &Block,
+    look: Look,
     edges: Edges<'_>,
     texts: &Texts,
-    codes: &mut Enumerate<Iter<Code>>,
+    codes: &mut Codes<'_>,
     theme: Theme,
 ) -> Made {
     let colours = theme.colours();
     match block {
         Block::Paragraph(line) => {
-            let rows = rows(line, PLAIN, texts, colours, edges);
+            let rows = rows(line, look, texts, colours, edges);
             let is_joined = edges.is_joined();
             Made::Lines { rows, margins: (0., 0.), heading: None, is_joined }
         }
-        Block::Blank => Made::Blank(rows(&Vec::new(), PLAIN, texts, colours, edges).remove(0)),
+        Block::Blank => Made::Blank(rows(&Vec::new(), look, texts, colours, edges).remove(0)),
         Block::Heading(level, line) => {
             let size = px(match level {
                 1 => 24.,
                 2 => 20.,
                 _ => 16.,
             });
-            let look = Look { size, line_height: (size * 1.3).round(), weight: FontWeight::BOLD };
+            let line_height = (size * 1.3).round();
+            let look = Look { size, line_height, weight: FontWeight::BOLD, ..look };
             let rows = rows(line, look, texts, colours, edges);
             Made::Lines { rows, margins: (4., 2.), heading: Some(*level), is_joined: false }
         }
-        Block::Quote(inside) => Made::Quote(make(inside, texts, codes, theme)),
+        Block::Quote(inside) => Made::Quote(make(inside, look, texts, codes, theme)),
         Block::List { first, items } => {
-            let items = items.iter().map(|item| make(item, texts, codes, theme)).collect();
+            let items = items.iter().map(|item| make(item, look, texts, codes, theme)).collect();
             Made::List { first: *first, items }
         }
         Block::Code { .. } => {
@@ -777,21 +864,22 @@ fn make_one(
     }
 }
 
-fn number_before(number: u32) -> Div {
+fn number_before(number: u32, look: Look) -> Div {
     let words = crate::ui::text(format!("{number}. "));
     div()
         .absolute()
         .right_full()
         .whitespace_nowrap()
-        .text_size(SIZE)
-        .line_height(LINE_HEIGHT)
+        .text_size(look.size)
+        .line_height(look.line_height)
         .child(words)
 }
 
 /// Full, then a ring, then square, by how many lists it's in.
-fn bullet(depth: usize, shade: gpui::Hsla) -> Div {
+fn bullet(depth: usize, shade: gpui::Hsla, look: Look) -> Div {
     const SIDE: Pixels = px(5.);
-    let bullet = div().absolute().left(px(-14.)).top((LINE_HEIGHT - SIDE) / 2. + px(1.)).size(SIDE);
+    let bullet =
+        div().absolute().left(px(-14.)).top((look.line_height - SIDE) / 2. + px(1.)).size(SIDE);
     match depth {
         1 => bullet.rounded_full().bg(shade),
         2 => bullet.rounded_full().border_1().border_color(shade),
@@ -803,8 +891,14 @@ impl Render for MessageText {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let made = self.made(cx);
         let blocks = &made.blocks;
-        let mut path =
-            Path { line: 0, lines_of: &made.lines, number: None, goes_on: None, lists: 0 };
+        let mut path = Path {
+            line: 0,
+            lines_of: &made.lines,
+            number: None,
+            goes_on: None,
+            lists: 0,
+            look: self.texts.look,
+        };
         let above = blocks.first().map_or(0., |block| margins(block).0);
         let below = blocks.last().map_or(0., |block| margins(block).1);
         self.column(blocks, &mut path, window, cx)

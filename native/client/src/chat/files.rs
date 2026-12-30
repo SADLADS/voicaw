@@ -83,6 +83,7 @@ impl Attached {
             poster: small.as_ref().map(|_| format!("{url}:small")),
             url,
             key: String::new(),
+            is_plain: false,
             nonce: None,
             kind: safe(&self.kind),
             size: Some(self.source.size()),
@@ -103,6 +104,7 @@ impl Attached {
         let address = Address {
             url,
             key: "A".repeat(43),
+            is_plain: false,
             nonce: Some("A".repeat(16)),
             kind: self.kind.to_string(),
             size: Some(self.source.size()),

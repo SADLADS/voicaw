@@ -18,6 +18,8 @@ pub struct Address {
     /// Where the encrypted file is.
     pub url: String,
     pub key: String,
+    /// It isn't encrypted, and has no key: a bot sent it. No address that's in a message says so.
+    pub is_plain: bool,
     /// None for the older kind, encrypted in one piece.
     pub nonce: Option<String>,
     /// Only a type that can't hold a program.
@@ -108,6 +110,7 @@ impl Address {
         Some(Self {
             url: url.to_owned(),
             key: key.to_owned(),
+            is_plain: false,
             kind: safe(get("t").unwrap_or_default()),
             size,
             shape: get("w").and_then(number).zip(get("h").and_then(number)),

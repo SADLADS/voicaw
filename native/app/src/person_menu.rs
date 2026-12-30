@@ -1,7 +1,7 @@
 //! What can be done with somebody, by a right click on them (`personMenu.js`), and being friends with them.
 
 use gpui::{App, ClipboardItem, Entity, Pixels, Point, SharedString, Window};
-use voicaw_client::directory::{Kept, List, Relation, add_friend, remove_friend};
+use voicaw_client::directory::{Kept, List, Relation, add_friend, message_bot, remove_friend};
 use voicaw_client::pages::Route;
 
 use crate::assets::icon;
@@ -39,6 +39,19 @@ pub fn ask_to_unfriend(person: i64, name: &str, window: &mut Window, cx: &mut Ap
     ask(question, move |_, cx| unfriend(person, cx), window, cx);
 }
 
+/// Goes to the conversation with it, which is started if there's none.
+fn message_a_bot(bot: i64, cx: &mut App) -> Picked {
+    Home::ask_there(
+        async move |server| message_bot(&server, bot).await,
+        |home, conversation, cx| {
+            let mut to = None;
+            home.change(|directory| to = directory.talks_to(&conversation), cx);
+            to.into_iter().for_each(|route| go(route, cx));
+        },
+        cx,
+    )
+}
+
 fn friend_item(person: i64, name: &SharedString, is: Option<Relation>, cx: &App) -> Item {
     let item = |key, path| Item::new(cx.t(key)).icon(path);
     match is {
@@ -72,7 +85,10 @@ pub fn show_menu(
     let mut all: Vec<Entry> = Vec::new();
     if person != directory.me() {
         let message = Item::new(cx.t("app.personMenu.message")).icon(icon::MESSAGE);
-        all.push(message.on_pick(move |_, cx| go(Route::Direct(person), cx)).into());
+        all.push(match is_bot {
+            true => message.on_pick_waiting(move |_, _, cx| message_a_bot(person, cx)).into(),
+            false => message.on_pick(move |_, cx| go(Route::Direct(person), cx)).into(),
+        });
         if directory.has(List::Friends) && !is_bot && !is_gone && !is_blocked {
             let relation = directory.friends().relation(person);
             all.push(friend_item(person, &name, relation, cx).into());

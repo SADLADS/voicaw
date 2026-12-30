@@ -3,10 +3,12 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::changes::Members;
 use super::files::Attached;
 use super::kept::Found;
+use super::plain::Plain;
 use super::reader::Sealed;
 use crate::encryption::Embed;
 
@@ -62,7 +64,7 @@ impl Body {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Message {
     pub id: Id,
     /// Stays the same from when it's sent until it's stored, so that it stays the same one on screen.
@@ -79,6 +81,10 @@ pub struct Message {
     pub pin: Option<Pin>,
     pub reactions: Vec<Reaction>,
     pub embeds: Vec<Embed>,
+    /// What else is in it where the server reads along. None in an encrypted chat, whatever it says there. Such chats aren't
+    /// in the copies on this device.
+    #[serde(skip)]
+    pub plain: Option<Arc<Plain>>,
     /// What its sender says of it doesn't fit what the server does: shown with a warning.
     pub is_misplaced: bool,
     /// From before messages in groups were signed.
@@ -118,6 +124,7 @@ impl Message {
             pin: None,
             reactions: Vec::new(),
             embeds: Vec::new(),
+            plain: None,
             is_misplaced: false,
             is_unsigned: false,
             sent_id: None,
@@ -186,6 +193,10 @@ pub(super) struct Row {
     pub parent_username: Option<String>,
     pub reactions: Vec<ReactionRow>,
     pub poll_reactions: Vec<ReactionRow>,
+    /// A bot's.
+    pub embeds: Value,
+    pub attachments: Value,
+    pub flags: i64,
 }
 
 impl Row {

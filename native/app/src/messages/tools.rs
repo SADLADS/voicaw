@@ -61,17 +61,19 @@ impl Allowed {
             let is_open = |poll: Poll| !poll.is_over(Some(message.at), now() / 1000);
             Poll::read(text).is_none_or(is_open) && Forward::read(text).is_none() && !is_voice(text)
         });
+        // A bot is only sent text.
+        let is_whole = is_stored && !known.is_text_only();
         Self {
-            reply: is_stored && (!is_notice || matches!(message.body, Body::PollEnded { .. })),
-            react: is_stored,
+            reply: is_whole && (!is_notice || matches!(message.body, Body::PollEnded { .. })),
+            react: is_whole,
             reactions,
             forward: Onward::of(message).is_some(),
             edit: is_stored && is_mine && is_written,
-            pin: is_stored && !is_notice,
+            pin: is_whole && !is_notice,
             copy,
-            versions: has_versions(message),
+            versions: is_whole && has_versions(message),
             delete: is_mine && !is_notice && !matches!(message.id, Id::Sending(_)),
-            report: is_stored && !is_mine && !is_notice,
+            report: is_whole && !is_mine && !is_notice,
         }
     }
 
@@ -82,7 +84,7 @@ impl Allowed {
 
     /// Beside it. One that couldn't be sent can only go.
     fn beside(self) -> bool {
-        self.react || self.delete
+        self.react || self.forward || self.delete
     }
 
     /// What's in its menu, which is `at` there. `does`: what's done when one is picked.
@@ -141,7 +143,7 @@ impl Allowed {
             all.splice(0..0, quick);
         }
         // One that never got there is done with below it.
-        if self.delete && self.pin {
+        if self.delete && message.id.stored().is_some() {
             let does = does.clone();
             let delete = Item::new(cx.t("chat.messageMenu.delete")).icon(icon::TRASH).danger();
             let delete = delete.on_pick_waiting(move |held, _, cx| {

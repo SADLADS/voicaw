@@ -297,7 +297,7 @@ only processes you started, by PID.
       answer, taking one out, and not pressing twice while a vote is on its way are still to do.
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
       cleaned links (`linkRules.js`).
-- [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+- [x] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
       On logging in: `Used::new`, and `OwnWords::new` given to `Spelling::set_words`; both hear all news. On logging out: `set_words(None)`.
       `notices::NoRecoveryCode` goes under a direct message's header, on top of the page without one; its button, and the wrong
       codes' one, go to their part of Settings once there is one (E).
@@ -325,7 +325,7 @@ only processes you started, by PID.
   - [x] Searching a chat.
   - [x] Safety numbers (whether they're shown is E5's setting). Where the app starts, and a chat that's gone; a guild that's gone
         comes with E3.
-  - [ ] Bots' chats.
+  - [x] Bots' chats. What a bot sends besides text (`message_text/panel.rs`, `enclosed.rs`) is for guilds' webhooks too (E3).
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
@@ -1072,3 +1072,13 @@ only processes you started, by PID.
   last chat; the bird; a group that's gone meanwhile, while it's open and while another page is; without the server; after logging out.
   The app doesn't start on Friends any more, so the scripts for the list, the menus and Friends go there themselves. A press on the
   chat that's open already leaves the keyboard on its row, as today: scripts press the message box before they write.
+- 2026-12-30: D5, bots' chats (`app/src/bot.rs`; `chat/plain.rs` reads embeds and files): `node native/compare/bots.mjs <folder> all`: beside
+  today's in the six themes (`--pictures`: only those; `--does`: only what follows), then writing, editing, what the bot writes, changes
+  and deletes, blocking, deleting it here, elsewhere, and while the app was closed. A file that isn't encrypted is an `Address` with
+  `is_plain`, so the players and saving are the ones there were. Differs: a sound has the voice messages' player, as there's no
+  browser's; a panel is a few pixels higher, as GPUI rounds each text's height up (link previews' too). Not tried: a bot's video, saving
+  its file from the window, "Message" in a bot's menu (nothing shows that menu for a bot before E3).
+- 2026-12-30: Why the call test failed on some of GitHub's Windows computers and not on others (run of `e0eed787`): its server was at
+  127.0.0.1, and nothing that the client sent from the computer's own address got there. The server is at that address now.
+- 2026-12-30: D5 is done, so it can be tried. For the user: how smooth it is on a real graphics card, a 1080p60 and a 4K video at full
+  size, a YouTube video on Windows, Ctrl and the arrow keys in the message box.

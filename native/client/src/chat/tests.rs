@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
@@ -13,6 +14,7 @@ use super::message::Row;
 use super::*;
 use crate::attachment::{Known, Source};
 use crate::device::Keyring;
+use crate::directory;
 use crate::encryption::{Embed, Kind};
 use crate::outside::a_site::site;
 use crate::server::{Live, News, Presence, wait_for};
@@ -60,7 +62,7 @@ impl Native {
 
     fn befriend(&self, today: &mut Today) {
         let path = format!("friends/{}", today.id);
-        wait_for(self.server.ask(reqwest::Method::PUT, path).done()).unwrap();
+        wait_for(self.server.ask(Method::PUT, path).done()).unwrap();
         today.does(json!(["befriend", self.session.account.id]));
     }
 
@@ -347,6 +349,93 @@ fn direct_messages_and_notes() {
     assert_eq!(wait_for(notes.mark_read(more)).unwrap(), None);
 }
 
+/// With a bot, which the server reads along with.
+#[test]
+fn a_bots_chat() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let me = ann.session.account.id;
+    let post = |path: &str, body: Value| -> Value {
+        wait_for(ann.server.post(path, &body).send()).unwrap()
+    };
+    let guild = post("guilds", json!({ "name": "Games" }));
+    let made = post("applications", json!({ "name": "Chess" }));
+    let let_in = json!({ "client_id": made["id"].to_string().trim_matches('"'), "guild_id": guild["id"], "permissions": "3072" });
+    post("oauth2/authorize", let_in);
+    // What its maker's program asks.
+    let http = reqwest::Client::new();
+    let bot = |method: Method, path: String, body: Value| -> Value {
+        let url = format!("{}/api/v10/{path}", throwaway.address());
+        let token = format!("Bot {}", made["token"].as_str().unwrap());
+        let request = http.request(method, url).header("Authorization", token);
+        let request = if body.is_null() {
+            request
+        } else {
+            request.header("Content-Type", "application/json").body(body.to_string())
+        };
+        wait_for(async {
+            let answer = request.send().await.unwrap();
+            assert!(answer.status().is_success(), "{path}: {}", answer.status());
+            serde_json::from_slice(&answer.bytes().await.unwrap()).unwrap_or_default()
+        })
+    };
+    let (_live, mut news) = ann.live();
+    let with = json!({ "recipient_id": me.to_string() });
+    let channel = bot(Method::POST, "users/@me/channels".into(), with);
+    let channel = channel["id"].as_str().unwrap().to_owned();
+    let bots = wait_for(ann.server.get("bot-dms").send::<Value>()).unwrap();
+    let (id, bot_id) = (bots[0]["id"].as_i64().unwrap(), bots[0]["bot"]["id"].as_i64().unwrap());
+    let started = wait_for(directory::message_bot(&ann.server, bot_id)).unwrap();
+    assert_eq!(started["id"].as_i64(), Some(id));
+
+    let chat = ann.chats.bot(id);
+    let mut timeline = Timeline::default();
+    let turn = json!({ "content": "Your move https://a.test/cat.png", "embeds": [{ "title": "Chess", "color": 255 }] });
+    let sent = bot(Method::POST, format!("channels/{channel}/messages"), turn);
+    hear(&chat, &mut news, &mut timeline, "bot_dm_message_new");
+    let shown = timeline.messages()[0].clone();
+    let place = ann.server.place();
+    let panels = &shown.plain.as_ref().unwrap().panels;
+    assert_eq!((shown.by, panels[0].colour, shown.previews(place)), (bot_id, Some(255), vec![]));
+
+    let text = "On it: https://voicaw.com/invite/cool";
+    timeline.sending(chat.draft("a-nonce-for-a-bot-1", text, None));
+    let mine = wait_for(chat.send("a-nonce-for-a-bot-1", text, None)).unwrap();
+    hear(&chat, &mut news, &mut timeline, "bot_dm_message_new");
+    timeline.sent("a-nonce-for-a-bot-1", mine.clone());
+    assert_eq!((mine.by, &mine.body), (me, &Body::Text(text.into())));
+    timeline.apply(wait_for(chat.edit(&mine, "Done")).unwrap());
+    let kept = timeline.messages()[1].clone();
+    assert_eq!(
+        (&kept.body, kept.is_edited, kept.nonce.as_deref()),
+        (&Body::Text("Done".into()), true, Some("a-nonce-for-a-bot-1"))
+    );
+    let edit = json!({ "content": "Mate", "embeds": [] });
+    let path = format!("channels/{channel}/messages/{}", sent["id"].as_str().unwrap());
+    bot(Method::PATCH, path.clone(), edit);
+    // Ours is told to this device, too.
+    hear(&chat, &mut news, &mut timeline, "bot_dm_message_edit");
+    hear(&chat, &mut news, &mut timeline, "bot_dm_message_edit");
+    let shown = timeline.messages()[0].clone();
+    assert!(shown.plain.as_ref().unwrap().panels.is_empty() && shown.is_edited);
+    assert_eq!(texts(&page(&chat)), texts(timeline.messages().iter().map(|one| &**one)));
+
+    // There's nothing of these.
+    assert!(wait_for(chat.react(&shown, "👍")).is_err() && wait_for(chat.pins()).is_err());
+    assert!(wait_for(chat.preview(&kept)).unwrap().is_none() && chat.follow().is_none());
+    assert!(!wait_for(chat.tell_typing()));
+    wait_for(chat.mark_read(kept.id.stored().unwrap())).unwrap();
+
+    timeline.apply(wait_for(chat.delete(kept.id.stored().unwrap())).unwrap());
+    bot(Method::DELETE, path, Value::Null);
+    hear(&chat, &mut news, &mut timeline, "bot_dm_message_delete");
+    hear(&chat, &mut news, &mut timeline, "bot_dm_message_delete");
+    assert!(timeline.messages().is_empty());
+    wait_for(directory::delete_conversation(&ann.server, id)).unwrap();
+    assert!(wait_for(chat.page(None)).is_err());
+}
+
 #[test]
 fn a_long_chat_and_what_was_missed() {
     let throwaway = Throwaway::start();
@@ -517,7 +606,8 @@ fn chats_without_a_connection() {
     let group = wait_for(ann.chats.group(&id)).unwrap();
     let mine = wait_for(group.send("a-nonce-of-its-own-1", "in the group", None)).unwrap();
     let grouped = page(&group);
-    wait_for(group.follow().save(grouped.iter().cloned().map(Arc::new).collect(), true)).unwrap();
+    wait_for(group.follow().unwrap().save(grouped.iter().cloned().map(Arc::new).collect(), true))
+        .unwrap();
 
     let chat = ann.direct(ben.id);
     let first = ben.number(json!(["write", me, "zero"]));
@@ -547,7 +637,7 @@ fn chats_without_a_connection() {
     shown.replace(page_now, true);
     let ids: Vec<_> = shown.messages().iter().map(|message| message.id.clone()).collect();
     assert!(ids == expected && shown.has_more);
-    let mut following = chat.follow();
+    let mut following = chat.follow().unwrap();
     wait_for(following.save(there[20..].to_vec(), false)).unwrap();
     let kept = |chat: &Chat, before| wait_for(chat.kept_page(before)).unwrap().unwrap();
     let newest = kept(&chat, None);
@@ -569,10 +659,10 @@ fn chats_without_a_connection() {
     assert!(kept(&chat, None).messages.iter().all(|message| message.id != Id::Stored(gone)));
     ben.does(json!(["edit", me, first + 3, "three"]));
     let latest = page(&chat).into_iter().map(Arc::new).collect();
-    wait_for(chat.follow().save(latest, false)).unwrap();
+    wait_for(chat.follow().unwrap().save(latest, false)).unwrap();
     let older = kept(&chat, Some(first + 19));
     assert!(older.messages.is_empty() && !older.has_more);
-    wait_for(chat.follow().save(all(&chat), true)).unwrap();
+    wait_for(chat.follow().unwrap().save(all(&chat), true)).unwrap();
     assert_eq!(kept(&chat, Some(first + 20)).messages[3].body, Body::Text("three".into()));
 
     // The server's gone, and the app's started again.

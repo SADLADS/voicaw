@@ -39,7 +39,7 @@ app are listed only where the page uses them: also read `electron/` and
 | `/dm/notes` | Your notes | `components/Notes.jsx` | partial | `node e2e/notes.mjs` |
 | `/dm/friends` | Friends | `components/Friends.jsx` | done | `node e2e/friends.mjs` |
 | `/dm/g/:groupId` | A group DM | `components/group/GroupDm.jsx` | missing | `node e2e/groups.mjs` |
-| `/dm/b/:dmId` | A conversation with a bot | `components/BotDm.jsx` | missing | `node e2e/botdms.mjs` |
+| `/dm/b/:dmId` | A conversation with a bot | `components/BotDm.jsx` | done | `node e2e/botdms.mjs` |
 | `/guild/:guildId/:channelId?` | A guild, by its channel's kind: text, voice, list, documents. No channel: the one last open there | `components/guild/GuildView.jsx` | missing | `node e2e/guildswipe.mjs`, `GuildView.test.jsx` |
 | `/invite/:code` | An invite to a guild (logged out: the login page first, then the invite) | `components/guild/InvitePage.jsx` | missing | `node e2e/invites.mjs`, `node e2e/vanity.mjs` |
 | `/join/:code` | An invite to the app: the sign-up form with it filled in (logged in: goes to `/`) | `App.jsx` | missing | `App.test.jsx`, by hand with an invite from Settings → Admin |
@@ -377,14 +377,14 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/playback` | `setPlayback` | `voice/watchParty.js`:224 | missing | by hand (browser's network panel) |
 | `POST` | `/guilds/:guildId/channels/:channelId/watch-party/skip` | `skipVideo` | `voice/watchParty.js`:227 | missing | `voice/watchParty.test.js` |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/duration` | `reportDuration` | `voice/watchParty.js`:234 | missing | `voice/watchParty.test.js` |
-| `GET` | `/bot-dms` | `fetchBotDms` | `services/botDmService.js`:7 | missing | `components/Layout.test.jsx`, server `botDms.test.js` |
-| `POST` | `/bot-dms` | `startBotDm` | `services/botDmService.js`:9 | missing | server `botDms.test.js` |
-| `GET` | `/bot-dms/:dmId/messages` | `fetchBotDmMessages` | `services/botDmService.js`:10 | missing | `components/BotDm.test.jsx`, server `botDms.test.js` |
-| `POST` | `/bot-dms/:dmId/messages` | `sendBotDmMessage` | `services/botDmService.js`:11 | missing | `components/BotDm.test.jsx`, server `botDms.test.js` |
-| `PUT` | `/bot-dms/:dmId/messages/:messageId` | `editBotDmMessage` | `services/botDmService.js`:12 | missing | `components/BotDm.test.jsx`, server `botDms.test.js` |
-| `DELETE` | `/bot-dms/:dmId/messages/:messageId` | `deleteBotDmMessage` | `services/botDmService.js`:13 | missing | `components/BotDm.test.jsx`, server `botDms.test.js` |
-| `POST` | `/bot-dms/:dmId/read` | `markBotDmRead` | `services/botDmService.js`:16 | missing | `components/BotDm.test.jsx`, server `botDms.test.js` |
-| `DELETE` | `/bot-dms/:dmId` | `deleteBotDm` | `services/botDmService.js`:18 | missing | `components/BotDm.test.jsx`, server `botDms.test.js` |
+| `GET` | `/bot-dms` | `fetchBotDms` | `services/botDmService.js`:7 | done | `components/Layout.test.jsx`, server `botDms.test.js` |
+| `POST` | `/bot-dms` | `startBotDm` | `services/botDmService.js`:9 | partial | server `botDms.test.js` |
+| `GET` | `/bot-dms/:dmId/messages` | `fetchBotDmMessages` | `services/botDmService.js`:10 | done | `components/BotDm.test.jsx`, server `botDms.test.js` |
+| `POST` | `/bot-dms/:dmId/messages` | `sendBotDmMessage` | `services/botDmService.js`:11 | done | `components/BotDm.test.jsx`, server `botDms.test.js` |
+| `PUT` | `/bot-dms/:dmId/messages/:messageId` | `editBotDmMessage` | `services/botDmService.js`:12 | done | `components/BotDm.test.jsx`, server `botDms.test.js` |
+| `DELETE` | `/bot-dms/:dmId/messages/:messageId` | `deleteBotDmMessage` | `services/botDmService.js`:13 | partial | `components/BotDm.test.jsx`, server `botDms.test.js` |
+| `POST` | `/bot-dms/:dmId/read` | `markBotDmRead` | `services/botDmService.js`:16 | partial | `components/BotDm.test.jsx`, server `botDms.test.js` |
+| `DELETE` | `/bot-dms/:dmId` | `deleteBotDm` | `services/botDmService.js`:18 | done | `components/BotDm.test.jsx`, server `botDms.test.js` |
 | `GET` | `/admin/alerts` | `load` | `hooks/useAdminAlerts.js`:17 | missing | `components/Attachment.test.jsx`, server `adminAlerts.test.js` |
 | `GET` | `/preferences` | `load` | `hooks/usePreferencesSync.js`:12 | missing | `components/Attachment.test.jsx`, server `botDms.test.js` |
 | `GET` | `/blocks` | `load` | `hooks/useBlocksSync.js`:11 | missing | `components/Attachment.test.jsx`, server `blocks.test.js` |
@@ -438,7 +438,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET /config` on a server being chosen | `utils/server.js` | missing | `node e2e/servers.mjs` |
 | The app's sounds, soundboard sounds | `sounds/sounds.js` | missing | `sounds/sounds.test.js` |
 | Spelling dictionaries, from the app itself | `spellcheck/spellWorker.js` | missing | `node e2e/textmenu.mjs` |
-| A webhook's file, to save it | `components/MessageFiles.jsx` | missing | `node e2e/webhooks.mjs` |
+| A webhook's file, to save it | `components/MessageFiles.jsx` | partial | `node e2e/webhooks.mjs` |
 
 ## Websocket messages
 
@@ -479,11 +479,11 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `user_activities` | received | `utils/ws-client.js` | missing | server `activities.test.js` |
 | `user_profile` | received | `utils/ws-client.js` | missing | server `account.test.js` |
 | `user_status` | received | `utils/ws-client.js` | missing | `utils/ws-client.test.js`, server `presence.test.js` |
-| `bot_dm_delete` | received | `services/floatingVideo.js`, `hooks/useBotDmList.js` | missing | `services/floatingVideo.test.js` |
-| `bot_dm_message_delete` | received | `services/floatingVideo.js`, `hooks/useBotDm.js` | missing | by hand, two browsers open |
-| `bot_dm_message_edit` | received | `hooks/useBotDm.js` | missing | by hand, two browsers open |
-| `bot_dm_message_new` | received | `hooks/useBotDmList.js`, `hooks/useBotDm.js` | missing | `components/BotDm.test.jsx`, `hooks/loadingRace.test.jsx` |
-| `bot_dm_read` | received | `hooks/useBotDmList.js` | missing | by hand, two browsers open |
+| `bot_dm_delete` | received | `services/floatingVideo.js`, `hooks/useBotDmList.js` | done | `services/floatingVideo.test.js` |
+| `bot_dm_message_delete` | received | `services/floatingVideo.js`, `hooks/useBotDm.js` | done | by hand, two browsers open |
+| `bot_dm_message_edit` | received | `hooks/useBotDm.js` | done | by hand, two browsers open |
+| `bot_dm_message_new` | received | `hooks/useBotDmList.js`, `hooks/useBotDm.js` | done | `components/BotDm.test.jsx`, `hooks/loadingRace.test.jsx` |
+| `bot_dm_read` | received | `hooks/useBotDmList.js` | partial | by hand, two browsers open |
 | `call_end` | received | `voice/callClient.js` | missing | `voice/callClient.test.js`, server `calls.test.js` |
 | `call_incoming` | received | `voice/callClient.js` | missing | `voice/callClient.test.js`, server `calls.test.js` |
 | `call_update` | received | `voice/callClient.js` | missing | `voice/callClient.test.js`, server `calls.test.js` |
@@ -6291,40 +6291,44 @@ Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedpri
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/privacy.js`, `hooks/useMediaCover.js`, `components/MediaCover.jsx`, `components/SiteMediaGate.jsx`, `components/Attachment.jsx`, `components/LinkMedia.jsx`, `components/RemovableEmbed.jsx`
 
+Native: a sender's embeds in `app/src/message_text/panel.rs`, link previews in `preview.rs`. `node native/compare/bots.mjs`. Its picture opens nothing yet (E1).
+
 Verify: `npx vitest run src/components/MessageEmbeds.test.jsx`; `node e2e/linkpreviews.mjs`, `node e2e/webhooks.mjs`, `node e2e/dmlinkpreviews.mjs`, `node e2e/previewprivacy.mjs` (and 3 more scripts that touch it)
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | MessageEmbeds (link previews) > draws a page's card, its text as plain text | partial | unit |
-| MessageEmbeds (link previews) > shows a picture link as the picture and a video link as a player | missing | unit |
+| MessageEmbeds (link previews) > shows a picture link as the picture and a video link as a player | partial | unit |
 | MessageEmbeds (link previews) > holds other sites' pictures back when Settings → Privacy says so, the text still showing | partial | unit |
 | MessageEmbeds (link previews) > hides link previews, not the sender's own embeds, when Settings → Privacy turns them off | partial | unit |
-| MessageEmbeds (link previews) > doesn't hold back a webhook embed's picture that is one of its own files | missing | unit |
-| MessageEmbeds (link previews) > sizes the author and footer icons by the embed's icon\_size, else leaves it to the stylesheet | missing | unit |
-| An image from the embed: another site's ('external': loaded straight from it, no referrer; held back by SiteMediaGate while Settings → Privacy says so) or a file sent with the… | missing | line 17 |
-| One of Discord's embeds (a webhook's or a bot's, or a link preview's card): coloured bar, provider, author, title, description (markdown, or plain text without 'renderMarkdown'),… | missing | line 48 |
-| A link preview (server/linkPreviews.js): a link straight to a picture or a video shows just that, a GIF site's page its GIF ('gifv', server/gifLinks.js, as a GIF from the picker),… | missing | line 105 |
-| A message's embeds. 'renderMarkdown(text)' draws markdown as the message's own text is drawn; 'ownUrls': the message's own files (an embed showing one isn't another site's… | missing | line 122 |
+| MessageEmbeds (link previews) > doesn't hold back a webhook embed's picture that is one of its own files | partial | unit |
+| MessageEmbeds (link previews) > sizes the author and footer icons by the embed's icon\_size, else leaves it to the stylesheet | partial | unit |
+| An image from the embed: another site's ('external': loaded straight from it, no referrer; held back by SiteMediaGate while Settings → Privacy says so) or a file sent with the… | partial | line 17 |
+| One of Discord's embeds (a webhook's or a bot's, or a link preview's card): coloured bar, provider, author, title, description (markdown, or plain text without 'renderMarkdown'),… | done | line 48 |
+| A link preview (server/linkPreviews.js): a link straight to a picture or a video shows just that, a GIF site's page its GIF ('gifv', server/gifLinks.js, as a GIF from the picker),… | partial | line 105 |
+| A message's embeds. 'renderMarkdown(text)' draws markdown as the message's own text is drawn; 'ownUrls': the message's own files (an embed showing one isn't another site's… | partial | line 122 |
 
 ### `components/MessageFiles.jsx`
 
-**missing** · 126 lines · Files a webhook sent with a message (Discord's 'attachments'; plain files in our object store, not encrypted, like the rest of a guild): images, videos and sounds inline, anything else a download box (a book or PDF in our store with Read or Open beside it).
+**partial** · 126 lines · Files a webhook sent with a message (Discord's 'attachments'; plain files in our object store, not encrypted, like the rest of a guild): images, videos and sounds inline, anything else a download box (a book or PDF in our store with Read or Open beside it).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/saveFile.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `utils/epub.js`, `utils/mediaBox.js`, `components/Icon.jsx`, `utils/imageGallery.js`, `utils/readerPosition.js`, `hooks/useMediaCover.js`, `components/VideoPlayer.jsx` and 1 more
+
+Native: `app/src/message_text/enclosed.rs`. `node native/compare/bots.mjs`. A sound has the player of voice messages, as there's no browser's. The viewer and the readers come with E1.
 
 Verify: `npx vitest run src/components/MessageFiles.test.jsx`; `node e2e/botimages.mjs`, `node e2e/webhooks.mjs`, `node e2e/webviewposter.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Open / Read” | 117 | missing | unit |
+| click | button “Open / Read” | 117 | partial | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageFiles > opens a bot's image in the image viewer, with the message's other images | missing | unit |
+| MessageFiles > opens a bot's image in the image viewer, with the message's other images | partial | unit |
 | MessageFiles > leaves a Ctrl or middle click to the browser (a new tab) | missing | unit |
 | MessageFiles > stays a plain link without a viewer | missing | unit |
-| MessageFiles > lets a bot's book in our store be read, but not one on another site | missing | unit |
-| MessageFiles > lets a bot's PDF in our store be opened, but not one on another site | missing | unit |
+| MessageFiles > lets a bot's book in our store be read, but not one on another site | partial | unit |
+| MessageFiles > lets a bot's PDF in our store be opened, but not one on another site | partial | unit |
 
 ### `utils/linkCleaner.js`
 
@@ -9553,11 +9557,13 @@ The chats outside guilds, and the list they're in. Needs phases 1, 2, 3, 5, 6, 8
 
 Needs: `utils/api.js`
 
+Native: `client/src/chat/conversation.rs`, `client/src/directory/requests.rs`; its test `a_bots_chat` has a real server. `node native/compare/bots.mjs`. Starting one (a person's menu) can be reached once guilds are there (E3).
+
 Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/components/DmMenu.test.jsx`; on screen through `node e2e/botdms.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Returns the oldest message that was unread until now (null if none: where the "New" divider goes). | missing | line 14 |
+| Returns the oldest message that was unread until now (null if none: where the "New" divider goes). | done | line 14 |
 
 ### `components/DmMenu.jsx`
 
@@ -9673,12 +9679,14 @@ Verify: `npx vitest run src/hooks/useGroupList.test.js`
 
 Needs: `utils/profiles.js`, `utils/ws-client.js`, `services/botDmService.js`
 
+Native: `client/src/directory/mod.rs`. `node native/compare/bots.mjs`.
+
 Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The list has come from the server at least once. | partial | line 12 |
-| The bots' names and pictures, which the app may not have from a guild. | partial | line 24 |
+| The list has come from the server at least once. | done | line 12 |
+| The bots' names and pictures, which the app may not have from a guild. | done | line 24 |
 
 ### `hooks/useConversationSettings.js`
 
@@ -9980,37 +9988,41 @@ Verify: `node e2e/grouppictures.mjs`, `node e2e/groupcard.mjs`, `node e2e/groupn
 
 ### `hooks/useBotDm.js`
 
-**missing** · 213 lines · One conversation with a bot (server/botDms.js): loads and pages its history, sends, edits and deletes your messages, applies live changes, and keeps it read while it's shown.
+**partial** · 213 lines · One conversation with a bot (server/botDms.js): loads and pages its history, sends, edits and deletes your messages, applies live changes, and keeps it read while it's shown.
 
 Needs: `services/floatingVideo.js`, `utils/catchUp.js`, `utils/ws-client.js`, `services/botDmService.js`, `hooks/useCatchUp.js`
+
+Native: `client/src/chat/` (`With::Bot`), with what other chats share. `node native/compare/bots.mjs`. Trying again and what's missed while away are only checked in other chats (`direct.mjs`).
 
 Verify: no test of its own; through `src/components/BotDm.test.jsx`; on screen through `node e2e/botdms.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Bumped by retry() (an error state's Try again): loads it again. | missing | line 20 |
-| Where the unread messages started when the conversation opened ({ id }; useConversation's). | missing | line 23 |
-| Same contract as useConversation's sendMessage. | missing | line 105 |
-| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | missing | line 143 |
-| The server doesn't push for this conversation while it's on screen. | missing | line 154 |
+| Bumped by retry() (an error state's Try again): loads it again. | partial | line 20 |
+| Where the unread messages started when the conversation opened ({ id }; useConversation's). | done | line 23 |
+| Same contract as useConversation's sendMessage. | done | line 105 |
+| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | partial | line 143 |
+| The server doesn't push for this conversation while it's on screen. | partial | line 154 |
 
 ### `components/BotDm.jsx`
 
-**missing** · 107 lines · A conversation with a bot (/dm/b/:dmId; server/botDms.js).
+**done** · 107 lines · A conversation with a bot (/dm/b/:dmId; server/botDms.js).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `components/guild/ConfirmDialog.jsx`, `services/botDmService.js`, `utils/blocks.js`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `hooks/useBotDm.js`
+
+Native: `app/src/bot.rs`. `node native/compare/bots.mjs`.
 
 Verify: `npx vitest run src/components/BotDm.test.jsx`; `node e2e/botdms.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Delete conversation” | 51 | missing | unit |
-| click | button “Unblock” | 86 | missing | by hand |
+| click | button “Delete conversation” | 51 | done | unit |
+| click | button “Unblock” | 86 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| BotDm > says it isn't encrypted, reads the conversation, and sends text | missing | unit |
-| BotDm > shows what the bot sends live, and deletes the conversation after asking | missing | unit |
+| BotDm > says it isn't encrypted, reads the conversation, and sends text | done | unit |
+| BotDm > shows what the bot sends live, and deletes the conversation after asking | done | unit |
 
 ### `hooks/useIsAdmin.js`
 

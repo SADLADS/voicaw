@@ -57,7 +57,7 @@ pub(super) enum Ready {
 }
 
 /// As a page shows text: any room in it is one space.
-fn in_one(text: &str) -> String {
+pub(super) fn in_one(text: &str) -> String {
     let words = text.split([' ', '\n', '\t', '\r']).filter(|word| !word.is_empty());
     words.collect::<Vec<_>>().join(" ")
 }
@@ -68,7 +68,7 @@ impl Shown {
             Self::Alone(view, kind) => Ready::Alone(view.clone(), *kind),
             Self::Card(card) => Ready::Card {
                 words: card.words(texts, colours),
-                bar: card.embed.colour.map(|it| Colour(it << 8 | 0xff)),
+                bar: card.embed.colour.map(Colour::solid),
                 picture: card.picture.clone(),
                 thumbnail: card.thumbnail.clone().map(Into::into),
             },
@@ -211,26 +211,36 @@ impl MessageText {
         let body = div().flex_1().min_w_0().children(words).children(
             picture.clone().map(|it| div().when(has_words, |it| it.pt(px(6.))).child(it)),
         );
-        // The bar goes round the card's corners, as its border there.
-        div()
-            .w_full()
-            .max_w(px(520.))
-            .flex()
-            .items_start()
-            .gap(px(16.))
-            .pt(px(8.))
-            .pr(px(16.))
-            .pb(px(12.))
-            .pl(px(12.))
-            .border_l(px(4.))
-            .border_color(colour(bar.unwrap_or(colours.border_light)))
-            .rounded(px(4.))
-            .bg(colour(colours.bg_card))
-            .child(body)
-            .children(thumbnail.clone().map(|it| {
-                div().flex_none().self_stretch().max_h(px(80.)).flex().items_center().child(it)
-            }))
+        frame(*bar, body, thumbnail.clone(), colours)
     }
+}
+
+/// `body` in a card, with a bar at its left, and `thumbnail` in its corner.
+pub(super) fn frame(
+    bar: Option<Colour>,
+    body: Div,
+    thumbnail: Option<AnyView>,
+    colours: &Colours,
+) -> Div {
+    // The bar goes round the card's corners, as its border there.
+    div()
+        .w_full()
+        .max_w(px(520.))
+        .flex()
+        .items_start()
+        .gap(px(16.))
+        .pt(px(8.))
+        .pr(px(16.))
+        .pb(px(12.))
+        .pl(px(12.))
+        .border_l(px(4.))
+        .border_color(colour(bar.unwrap_or(colours.border_light)))
+        .rounded(px(4.))
+        .bg(colour(colours.bg_card))
+        .child(body)
+        .children(thumbnail.map(|it| {
+            div().flex_none().self_stretch().max_h(px(80.)).flex().items_center().child(it)
+        }))
 }
 
 /// There's no web view on this computer: what it would play opens in the browser.

@@ -713,7 +713,7 @@ impl Render for Composer {
             None => div()
                 .m(px(8.))
                 .flex()
-                .child(add)
+                .children((!self.around.is_text_only()).then_some(add))
                 .child(
                     div()
                         .flex_1()

@@ -11,6 +11,8 @@ use crate::encryption::{Embed, copies};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     New(Box<Message>),
+    /// All of one that's here is as it is in this.
+    Replaced(Box<Message>),
     Edited(Box<Edit>),
     Deleted(i64),
     Reacted {
@@ -219,6 +221,10 @@ impl Timeline {
                 return true;
             }
             Change::Edited(edit) => edit.message,
+            Change::Replaced(message) => {
+                let Some(id) = message.id.stored() else { return false };
+                id
+            }
             Change::Reacted { message, .. }
             | Change::Unreacted { message, .. }
             | Change::Pinned { message, .. }
@@ -228,6 +234,7 @@ impl Timeline {
         let mut message = Message::clone(&self.messages[at]);
         match change {
             Change::Edited(edit) => message = message.with(&edit),
+            Change::Replaced(new) => message = Message { nonce: message.nonce, ..*new },
             Change::Reacted { reaction, .. } => {
                 if !message.reactions.iter().any(|one| one.id == reaction.id) {
                     message.reactions.push(reaction);

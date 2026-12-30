@@ -11,7 +11,7 @@ use voicaw_client::chat::Trouble;
 use voicaw_client::directory::Conversation;
 use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
-use voicaw_client::theme::{Colour, HEADER_HEIGHT, TEXT_LG, TEXT_SM, TEXT_XS, Theme};
+use voicaw_client::theme::{Colour, Colours, HEADER_HEIGHT, TEXT_LG, TEXT_SM, TEXT_XS, Theme};
 
 use crate::assets::icon;
 use crate::avatar::avatar;
@@ -194,7 +194,7 @@ impl Directs {
                     .flex_none()
                     .ml(px(6.))
                     .tooltip(tip(cx.t("chat.message.botTitle")))
-                    .child(bot_tag(cx));
+                    .child(bot_tag(cx.side_colours(), cx));
                 let words = div().flex().items_center().child(title(&name)).child(tag);
                 (name, face, words, 4.)
             }
@@ -417,8 +417,7 @@ pub fn badge(count: impl Into<SharedString>, size: f32, is_gold: bool, cx: &App)
 }
 
 /// After a bot's name.
-pub fn bot_tag(cx: &App) -> Div {
-    let colours = cx.side_colours();
+pub fn bot_tag(colours: &Colours, cx: &App) -> Div {
     div()
         .px(px(4.))
         .rounded(px(3.))

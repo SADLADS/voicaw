@@ -113,6 +113,11 @@ const DEEPEST: usize = 40;
 
 /// Slow enough (a tenth of a millisecond or so) to do once for each message.
 pub fn read(text: &str) -> Vec<Block> {
+    read_on(text, &mut 0)
+}
+
+/// One of a message's texts. `spoilers`: how many were in those before it, which is counted on.
+pub fn read_on(text: &str, spoilers: &mut u16) -> Vec<Block> {
     let as_typed = || {
         let piece = Piece { what: What::Text(text.to_owned()), style: Style::default() };
         vec![Block::Paragraph(vec![piece])]
@@ -129,7 +134,7 @@ pub fn read(text: &str) -> Vec<Block> {
     let seen = Seen::new(text);
     let parsed = catch_unwind(|| markdown::to_mdast(&seen.text, &options()));
     match parsed {
-        Ok(Ok(root)) => tree::blocks(root, &seen),
+        Ok(Ok(root)) => tree::blocks(root, &seen, spoilers),
         _ => as_typed(),
     }
 }

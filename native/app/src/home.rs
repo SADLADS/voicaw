@@ -270,6 +270,15 @@ impl Home {
         take: impl FnOnce(&mut Directory, T) + 'static,
         cx: &mut App,
     ) -> Picked {
+        Self::ask_there(ask, |home, answer, cx| home.change(|it| take(it, answer), cx), cx)
+    }
+
+    /// Asks it for something, and `then` does something with what it answered.
+    pub fn ask_there<T: 'static, F: Future<Output = Result<T, Failure>> + 'static>(
+        ask: impl FnOnce(Server) -> F,
+        then: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        cx: &mut App,
+    ) -> Picked {
         let server = Sessions::of(cx).read(cx).server().cloned();
         let (Some(home), Some(server)) = (Self::of(cx), server) else {
             return Task::ready(Ok(()));
@@ -279,7 +288,7 @@ impl Home {
             let answer = asking.await;
             cx.update(|cx| match answer {
                 Ok(answer) => {
-                    home.update(cx, |home, cx| home.change(|it| take(it, answer), cx));
+                    home.update(cx, |home, cx| then(home, answer, cx));
                     Ok(())
                 }
                 Err(failure) => Err(Problem::server(&failure, cx.language()).text.into()),
@@ -311,6 +320,13 @@ impl Home {
     /// We aren't in it any more.
     pub fn left(&mut self, group: &str, cx: &mut Context<Self>) {
         let gone = self.directory.borrow_mut().left(group);
+        self.gone(gone, cx);
+        self.changed(cx);
+    }
+
+    /// A conversation with a bot was deleted.
+    pub fn deleted(&mut self, conversation: i64, cx: &mut Context<Self>) {
+        let gone = self.directory.borrow_mut().forget_bot(conversation);
         self.gone(gone, cx);
         self.changed(cx);
     }

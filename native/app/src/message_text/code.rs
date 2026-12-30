@@ -5,8 +5,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, ClipboardItem, Context, FontWeight, Role, ScrollHandle, Stateful, Task, Window,
-    div, prelude::*, px, relative,
+    AnyElement, ClipboardItem, Context, FontWeight, Pixels, Role, ScrollHandle, Stateful, Task,
+    Window, div, prelude::*, px, relative,
 };
 use voicaw_client::highlight::{Run, highlight};
 use voicaw_client::theme::{Colour, Colours, Theme};
@@ -20,8 +20,9 @@ use crate::rich_text::{self, Paragraph, RichText};
 use crate::scroll::sideways;
 use crate::ui::{colour, icon, tip};
 
-const SIZE: f32 = 13.125;
-const LINE_HEIGHT: f32 = 21.;
+/// Of the text around it, and how high its lines are.
+const SIZE: f32 = 0.875;
+const LINE_HEIGHT: f32 = 1.6;
 const RADIUS: f32 = 4.;
 /// How long the button says what came of it.
 const SAYS_FOR: Duration = Duration::from_secs(2);
@@ -30,6 +31,7 @@ const SAYS_FOR: Duration = Duration::from_secs(2);
 pub struct Code {
     pub language: Option<String>,
     pub text: String,
+    size: Pixels,
     /// Once they're worked out.
     runs: Option<Vec<Run>>,
     scroll: ScrollHandle,
@@ -37,8 +39,10 @@ pub struct Code {
 }
 
 impl Code {
-    pub fn new(language: Option<String>, text: String) -> Self {
-        Self { language, text, runs: None, scroll: ScrollHandle::new(), copied: None }
+    /// `around`: how large the text around it is.
+    pub fn new(language: Option<String>, text: String, around: Pixels) -> Self {
+        let size = around * SIZE;
+        Self { language, text, size, runs: None, scroll: ScrollHandle::new(), copied: None }
     }
 
     /// Its lines, and what's behind them if that's not as any block's.
@@ -46,7 +50,7 @@ impl Code {
         let shades = self.language.is_some().then(|| Shades::of(theme));
         let front = shades.map_or(theme.colours().fg, |shades| shades.front);
         let plain =
-            rich_text::Look { code: true, ..rich_text::Look::plain(px(SIZE), colour(front)) };
+            rich_text::Look { code: true, ..rich_text::Look::plain(self.size, colour(front)) };
         let mut lines = vec![(String::new(), Vec::new())];
         let whole = [Run { text: self.text.clone(), scopes: Vec::new() }];
         for run in self.runs.as_deref().unwrap_or(&whole) {
@@ -62,7 +66,7 @@ impl Code {
             }
         }
         let made = lines.into_iter().map(|(line, looks)| {
-            let line = Paragraph::new(line.into(), plain, looks, vec![], px(LINE_HEIGHT));
+            let line = Paragraph::new(line.into(), plain, looks, vec![], self.size * LINE_HEIGHT);
             Rc::new(line.in_one_row())
         });
         (made.collect(), shades.map(|shades| shades.behind))

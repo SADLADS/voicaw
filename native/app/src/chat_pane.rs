@@ -574,7 +574,9 @@ impl ChatPane {
     /// Not while there's something else to answer, or nothing can be written.
     fn takes_files(&self, window: &Window, cx: &App) -> bool {
         let frame = window.root::<Frame>().flatten();
-        self.why_closed(cx).is_none() && !frame.is_some_and(|frame| frame.read(cx).has_dialog())
+        !self.around.is_text_only()
+            && self.why_closed(cx).is_none()
+            && !frame.is_some_and(|frame| frame.read(cx).has_dialog())
     }
 
     fn dragged_over(&mut self, window: &Window, cx: &mut Context<Self>) {

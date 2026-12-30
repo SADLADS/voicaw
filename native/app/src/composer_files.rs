@@ -71,6 +71,9 @@ impl Composer {
     }
 
     pub(crate) fn paste_files(&mut self, item: &ClipboardItem, cx: &mut Context<Self>) {
+        if self.around().is_text_only() {
+            return;
+        }
         let entries = item.entries().iter();
         let paths = entries.clone().filter_map(|entry| match entry {
             ClipboardEntry::ExternalPaths(paths) => Some(paths.paths().to_vec()),

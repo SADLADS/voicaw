@@ -348,6 +348,7 @@ fn attachments(made: &mut Made) {
     let video = Address {
         url: format!("{folder}a.bin"),
         key: sealer.key(),
+        is_plain: false,
         nonce: Some(sealer.nonce()),
         kind: "video/mp4".into(),
         size: Some(5),

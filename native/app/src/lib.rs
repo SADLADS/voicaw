@@ -4,6 +4,7 @@ pub mod assets;
 pub mod attaching;
 pub mod avatar;
 pub mod bench;
+pub mod bot;
 pub mod button;
 pub mod chat_pane;
 pub mod choices;

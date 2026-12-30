@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colour(pub u32);
 
+impl Colour {
+    /// Red, green and blue, without anything behind it showing.
+    pub fn solid(rgb: u32) -> Self {
+        Self(rgb << 8 | 0xff)
+    }
+}
+
 include!(concat!(env!("OUT_DIR"), "/colours.rs"));
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]

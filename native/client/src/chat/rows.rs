@@ -210,6 +210,7 @@ mod tests {
             pin: None,
             reactions: Vec::new(),
             embeds: Vec::new(),
+            plain: None,
             is_misplaced: false,
             is_unsigned: false,
             sent_id: None,

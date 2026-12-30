@@ -138,7 +138,10 @@ impl OpenChat {
         let (jobs, given) = unbounded();
         let (keeps, kept) = unbounded();
         // On its own: what's waiting is kept when the chat's left, too.
-        cx.background_spawn(keep(chat.follow(), kept, cx.background_executor().clone())).detach();
+        if let Some(following) = chat.follow() {
+            let executor = cx.background_executor().clone();
+            cx.background_spawn(keep(following, kept, executor)).detach();
+        }
         let work = cx.spawn(async move |this, cx| {
             show_kept(&this, cx).await;
             work(this, given, cx).await;

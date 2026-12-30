@@ -232,7 +232,8 @@ pub(super) fn rows(
                 }
             }
         } else {
-            let range = thing(&mut row, what, look, texts, colours, hidden.is_some());
+            let range =
+                thing(&mut row, what, look, texts, colours, (hidden.is_some(), whole.is_large));
             finish(&mut row, range, style, hidden, texts, colours);
         }
     }
@@ -325,14 +326,14 @@ fn finish(
     }
 }
 
-/// Adds something that isn't just text.
+/// Adds something that isn't just text. `is_large`: there's nothing but emoji.
 fn thing(
     row: &mut Row,
     what: &What,
     look: Look,
     texts: &Texts,
     colours: &Colours,
-    is_hidden: bool,
+    (is_hidden, is_large): (bool, bool),
 ) -> Range<usize> {
     let known = &texts.known;
     let accent = (colour(colours.accent_text), colour(colours.accent_soft));
@@ -340,7 +341,7 @@ fn thing(
     let start = row.text.len();
     let (words, (words_colour, behind)) = match what {
         What::Text(_) => return start..start,
-        What::Emoji { text, .. } if texts.is_large => {
+        What::Emoji { text, .. } if is_large => {
             return row.object(Inline::LargeEmoji(text.clone()), look, is_hidden);
         }
         What::Emoji { text, id } => {
@@ -355,7 +356,7 @@ fn thing(
             return range;
         }
         What::CustomEmoji { id, name } => {
-            let (size, is_large) = (look.size, texts.is_large);
+            let size = look.size;
             let emoji = Inline::CustomEmoji { id: id.clone(), name: name.clone(), size, is_large };
             let range = row.object(emoji, look, is_hidden);
             row.targets.push((range.clone(), Target::Hint(format!(":{name}:").into())));

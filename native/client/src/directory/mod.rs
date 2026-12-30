@@ -21,8 +21,8 @@ use serde_json::Value;
 pub use friends::{Among, Friends, Relation, Request};
 pub use profile::{Activity, Profile, Status};
 pub use requests::{
-    Asked, Change, add_friend, add_friend_by_name, change_setting, mark_read, remove_friend,
-    set_blocked, set_own_status,
+    Asked, Change, add_friend, add_friend_by_name, change_setting, delete_conversation, mark_read,
+    message_bot, remove_friend, set_blocked, set_own_status,
 };
 
 use crate::chat::{CallLog, GroupRow, Person};
@@ -461,6 +461,12 @@ impl Directory {
         Route::Group(group.to_owned())
     }
 
+    /// A conversation with a bot was deleted.
+    pub fn forget_bot(&mut self, conversation: i64) -> Route {
+        self.bots.retain(|bot| bot.id != conversation);
+        Route::Bot(conversation)
+    }
+
     /// As the server tells of it, or as it's just been made.
     pub fn put_group(&mut self, group: &Value) {
         let Ok(row) = GroupRow::deserialize(group) else { return };
@@ -470,6 +476,18 @@ impl Directory {
             None => self.groups.insert(0, row),
         }
         self.read_open();
+    }
+
+    /// One with a bot, new or not, as the server has it. Gives where it is.
+    pub fn talks_to(&mut self, row: &Value) -> Option<Route> {
+        let bot = BotRow::deserialize(row).ok()?;
+        self.meet(&row["bot"]);
+        let route = Route::Bot(bot.id);
+        match self.bots.iter_mut().find(|known| known.id == bot.id) {
+            Some(known) => *known = bot,
+            None => self.bots.push(bot),
+        }
+        Some(route)
     }
 
     fn hear_bot(&mut self, kind: &str, body: &Value) -> Vec<After> {
@@ -491,10 +509,7 @@ impl Directory {
                 }
             }
             "bot_dm_read" => self.read(&Route::Bot(id)),
-            "bot_dm_delete" => {
-                self.bots.retain(|bot| bot.id != id);
-                return vec![After::Gone(Route::Bot(id))];
-            }
+            "bot_dm_delete" => return vec![After::Gone(self.forget_bot(id))],
             _ => {}
         }
         Vec::new()

@@ -29,6 +29,10 @@ pub trait Known: Names {
     fn tells_of_pins(&self) -> bool {
         true
     }
+    /// Nothing but text can be sent there, and there's nothing to add to a message: with a bot.
+    fn is_text_only(&self) -> bool {
+        false
+    }
     /// Who a chat with one person is with. None if it's with several.
     fn other(&self) -> Option<i64> {
         None

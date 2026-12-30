@@ -16,6 +16,7 @@ use gpui::{
     div, prelude::*, px,
 };
 use voicaw_client::chat::{Chat, Group, Message, Onward};
+use voicaw_client::editor::Names;
 use voicaw_client::pages::Route;
 use voicaw_client::server::{Config, News};
 use voicaw_client::theme::RADIUS_MD;
@@ -45,7 +46,7 @@ pub struct Talk {
 }
 
 impl Talk {
-    /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it.
+    /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it, with a bot's name in it.
     pub fn new(
         home: &Entity<Home>,
         of: Route,
@@ -69,7 +70,11 @@ impl Talk {
             config: RefCell::new(config),
             label: RefCell::default(),
         });
-        let empty = move |cx: &App| cx.t(empty);
+        let with = around.clone();
+        let empty = move |cx: &App| {
+            let name = with.bot().and_then(|bot| with.person(&bot.to_string()));
+            cx.t_with(empty, &[("name", &name.unwrap_or_default())])
+        };
         let known = around.clone();
         let pane =
             cx.new(|cx| ChatPane::new(chat, known, name.clone(), empty, longest, window, cx));

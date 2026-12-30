@@ -28,6 +28,8 @@ const NOBODY: &[u8] = include_bytes!("../../../../client/src/assets/images/defau
 pub enum Small {
     /// Among the server's files, by its address.
     Stored(String),
+    /// Another site's, which learns who looks: only if that's what somebody wants.
+    Site(String),
     /// By the group's id: only its members can read it.
     Group(Chats, String, Picture),
     Nobody,
@@ -38,6 +40,7 @@ impl Small {
     fn name(&self) -> String {
         match self {
             Self::Stored(address) => address.clone(),
+            Self::Site(address) => format!("site {address}"),
             Self::Group(_, group, picture) => format!("group {group} {}", picture.id()),
             Self::Nobody => String::new(),
         }
@@ -47,6 +50,10 @@ impl Small {
         match self {
             Self::Stored(address) => {
                 let source = Source::Stored(Stored::Plain(address.clone()));
+                cx.update(|cx| file(&source, cx)).await
+            }
+            Self::Site(address) => {
+                let source = Source::Site(address.clone());
                 cx.update(|cx| file(&source, cx)).await
             }
             Self::Group(chats, group, picture) => {

@@ -15,6 +15,7 @@ pub struct Heard(What);
 
 enum What {
     New(Box<Row>),
+    Replaced(Box<Row>),
     Edited {
         message: Arc<Message>,
         content: String,
@@ -69,6 +70,17 @@ impl Chat {
                     _ => kind.strip_prefix("message_").unwrap_or(kind),
                 }
             }
+            With::Bot { id: dm } => {
+                let kind = kind.strip_prefix("bot_dm_message_");
+                let kind = kind.filter(|_| id("dmId") == Some(*dm))?;
+                let row = || Some(Box::new(read(&body["message"])?));
+                return Some(Heard(match kind {
+                    "new" => What::New(row()?),
+                    "edit" => What::Replaced(row()?),
+                    "delete" => What::Done(Change::Deleted(id("messageId")?)),
+                    _ => return None,
+                }));
+            }
         };
         let what = match kind {
             "edit" => {
@@ -110,6 +122,10 @@ impl Chat {
                 let reader = self.reader([row.epoch, row.parent_epoch]).await?;
                 let message = crate::server::heavy(move || reader.message(*row)).await;
                 Some(Change::New(Box::new(message)))
+            }
+            What::Replaced(row) => {
+                let message = self.open_rows(vec![*row]).await?.pop();
+                message.map(|message| Change::Replaced(Box::new(message)))
             }
             What::Edited { message, content } => {
                 let reader = self.reader([message.epoch]).await?;

@@ -10,7 +10,7 @@ use gpui::{
     EventEmitter, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render,
     Role, SharedString, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
-use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Poll, Row, previews};
+use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Poll, Row};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
@@ -359,7 +359,8 @@ impl MessageRow {
     pub fn set(&mut self, row: Row, cx: &mut Context<Self>) -> bool {
         let is_other =
             self.row.message.body != row.message.body || self.row.message.by != row.message.by;
-        let has_others = self.row.message.embeds != row.message.embeds;
+        let has_others = self.row.message.embeds != row.message.embeds
+            || self.row.message.plain != row.message.plain;
         self.row = row;
         let before = self.poll.take();
         self.poll = polled(&self.row.message, before, &self.known, cx);
@@ -423,9 +424,12 @@ pub(super) fn show_previews(
     cx: &mut App,
 ) {
     let Body::Text(words) = &message.body else { return };
+    if let Some(plain) = &message.plain {
+        text.update(cx, |text, cx| text.set_plain(plain, cx));
+    }
     // Most have none, and never had.
     if words.contains("://") {
-        let previews = previews(words, &message.embeds, &known.place());
+        let previews = message.previews(&known.place());
         text.update(cx, |text, cx| text.set_previews(previews, cx));
     }
 }

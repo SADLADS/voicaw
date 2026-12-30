@@ -13,6 +13,7 @@ use voicaw_client::server::Place;
 use voicaw_client::theme::TEXT_SM;
 
 use crate::assets::icon;
+use crate::bot::BotPage;
 use crate::button::{Button, Kind, Size};
 use crate::direct::Direct;
 use crate::directs::Directs;
@@ -125,6 +126,9 @@ fn shows(route: &Route, sides: Option<&Sides>, window: &mut Window, cx: &mut App
         }
         (None, Some(Sides { home, .. })) if let Route::Group(id) = route => {
             Page::new(cx.new(|cx| GroupPage::new(home.clone(), id.clone(), window, cx)))
+        }
+        (None, Some(Sides { home, .. })) if let Route::Bot(id) = route => {
+            Page::new(cx.new(|cx| BotPage::new(home.clone(), *id, window, cx)))
         }
         _ => {
             let line = route.is_direct().then(|| cx.new(NoRecoveryCode::new));

@@ -187,6 +187,7 @@ impl Outgoing {
         let address = Address {
             url,
             key: sealer.key(),
+            is_plain: false,
             nonce: Some(sealer.nonce()),
             kind: self.kind,
             size: Some(self.source.size),

@@ -54,12 +54,12 @@ enum Inside {
 
 struct Reader<'a> {
     seen: &'a Seen,
-    spoilers: u16,
+    spoilers: &'a mut u16,
 }
 
-pub fn blocks(root: mdast::Node, seen: &Seen) -> Vec<Block> {
+pub fn blocks(root: mdast::Node, seen: &Seen, spoilers: &mut u16) -> Vec<Block> {
     let mdast::Node::Root(root) = root else { return Vec::new() };
-    Reader { seen, spoilers: 0 }.blocks(root.children, Inside::Message)
+    Reader { seen, spoilers }.blocks(root.children, Inside::Message)
 }
 
 fn place(node: &mdast::Node) -> (usize, usize) {
@@ -185,7 +185,7 @@ impl Reader<'_> {
     }
 
     fn line(&mut self, nodes: Vec<Node>) -> super::Line {
-        pieces::line(nodes, &mut self.spoilers)
+        pieces::line(nodes, self.spoilers)
     }
 
     /// What's in a line, or in part of one. `is_linked`: in a link, where there are no others.

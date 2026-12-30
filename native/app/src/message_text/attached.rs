@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, Entity, EventEmitter, Render, Role, SharedString,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, Render, Role, SharedString,
     Stateful, Window, div, prelude::*, px,
 };
 use voicaw_client::attachment::{Address, Shown, Stored, shown, shown_here};
@@ -134,12 +134,8 @@ impl Attached {
     /// The second line of its box. `has_failed`: it couldn't be shown.
     fn detail(&self, it: &Address, has_failed: bool, cx: &Context<Self>) -> SharedString {
         match self.status {
-            Some(Status::Coming(at)) if at < 1. => {
-                let percent = (at * 100.).floor().to_string();
-                cx.t_with("media.attachment.downloading", &[("percent", &percent)])
-            }
-            Some(Status::Coming(_)) => cx.t("media.attachment.decrypting"),
-            Some(Status::Failed) => cx.t("media.attachment.downloadFailed"),
+            Some(Status::Coming(1.)) => cx.t("media.attachment.decrypting"),
+            status if let Some(says) = saving(status, cx) => says,
             _ if has_failed => cx.t("media.attachment.downloadFailed"),
             _ => {
                 let size = it.size.map(|size| downloads::in_words(size, cx)).unwrap_or_default();
@@ -187,53 +183,6 @@ impl Attached {
             .into_any_element()
     }
 
-    /// Opens it in its reader.
-    fn reads(
-        &self,
-        it: &Arc<Address>,
-        is_pdf: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let colours = cx.colours();
-        let (says, called) = match is_pdf {
-            true => ("media.pdf.open", "media.pdf.openName"),
-            false => ("media.epub.read", "media.epub.readName"),
-        };
-        let focus = own_focus("read".into(), window, cx).tab_stop(true);
-        let target = Target::Document(it.clone(), self.name.clone());
-        div()
-            .id("read")
-            .role(Role::Button)
-            .aria_label(cx.t_with(called, &[("name", &self.name)]))
-            .track_focus(&focus)
-            .relative()
-            .self_start()
-            .mt(px(8.))
-            .px(px(12.))
-            .py(px(4.))
-            .flex()
-            .items_center()
-            .gap(px(9.5))
-            .rounded(px(6.))
-            .bg(colour(colours.bg_hover))
-            .text_size(px(14.))
-            .line_height(px(21.))
-            .cursor_pointer()
-            .hover(|it| it.bg(colour(colours.bg_elevated_hover)))
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Pressed(target.clone()))))
-            .child(under_pointer())
-            .child(
-                div()
-                    .w(px(17.5))
-                    .flex()
-                    .justify_center()
-                    .child(icon(icon::BOOK_OPEN).size(px(14.)).text_color(colour(colours.fg))),
-            )
-            .child(text(cx.t(says)))
-            .children(ring(&focus, 6., 0., window, cx))
-    }
-
     fn file(
         &self,
         it: &Arc<Address>,
@@ -272,7 +221,10 @@ impl Attached {
                     .text_color(colour(colours.fg_muted))
                     .child(text(self.detail(it, has_failed, cx))),
             )
-            .when(is_document, |words| words.child(self.reads(it, is_pdf, window, cx)));
+            .when(is_document, |words| {
+                let read = read_button(it, &self.name, is_pdf, window, cx);
+                words.child(read.self_start().mt(px(8.)))
+            });
         let saves = div().flex_none().self_center().child(self.saves(it, window, cx));
         div()
             .max_w(px(360.))
@@ -302,6 +254,63 @@ impl Attached {
             .child(text(format!("📎 {}", self.name)))
             .into_any_element()
     }
+}
+
+/// How saving a file is going, if it is.
+pub(super) fn saving(status: Option<Status>, cx: &App) -> Option<SharedString> {
+    match status? {
+        Status::Coming(at) => {
+            let percent = (at * 100.).floor().to_string();
+            Some(cx.t_with("media.attachment.downloading", &[("percent", &percent)]))
+        }
+        Status::Failed => Some(cx.t("media.attachment.downloadFailed")),
+        Status::Asking => None,
+    }
+}
+
+/// Opens it in its reader.
+pub(super) fn read_button<V: EventEmitter<Pressed>>(
+    it: &Arc<Address>,
+    name: &SharedString,
+    is_pdf: bool,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Stateful<Div> {
+    let colours = cx.colours();
+    let (says, called) = match is_pdf {
+        true => ("media.pdf.open", "media.pdf.openName"),
+        false => ("media.epub.read", "media.epub.readName"),
+    };
+    let focus = own_focus("read".into(), window, cx).tab_stop(true);
+    let target = Target::Document(it.clone(), name.clone());
+    div()
+        .id("read")
+        .role(Role::Button)
+        .aria_label(cx.t_with(called, &[("name", name)]))
+        .track_focus(&focus)
+        .relative()
+        .px(px(12.))
+        .py(px(4.))
+        .flex()
+        .items_center()
+        .gap(px(9.5))
+        .rounded(px(6.))
+        .bg(colour(colours.bg_hover))
+        .text_size(px(14.))
+        .line_height(px(21.))
+        .cursor_pointer()
+        .hover(|it| it.bg(colour(colours.bg_elevated_hover)))
+        .on_click(cx.listener(move |_, _, _, cx| cx.emit(Pressed(target.clone()))))
+        .child(under_pointer())
+        .child(
+            div()
+                .w(px(17.5))
+                .flex()
+                .justify_center()
+                .child(icon(icon::BOOK_OPEN).size(px(14.)).text_color(colour(colours.fg))),
+        )
+        .child(text(cx.t(says)))
+        .children(ring(&focus, 6., 0., window, cx))
 }
 
 /// What of the server's files it is.

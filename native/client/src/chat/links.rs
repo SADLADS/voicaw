@@ -7,7 +7,7 @@ use percent_encoding::percent_decode_str;
 use regex::Regex;
 use url::Url;
 
-use super::{Forward, Poll};
+use super::{Forward, Message, Poll};
 use crate::encryption::{Embed, Kind, Media, links_in};
 use crate::server::Place;
 
@@ -45,8 +45,22 @@ impl Preview {
     }
 }
 
-/// `place`: whose invites and events these are.
-pub fn previews(text: &str, embeds: &[Embed], place: &Place) -> Vec<Preview> {
+impl Message {
+    /// `place`: whose invites and events those in it are.
+    pub fn previews(&self, place: &Place) -> Vec<Preview> {
+        let Some(text) = self.body.text() else { return Vec::new() };
+        let mut all = previews(text, &self.embeds, place);
+        if let Some(plain) = &self.plain {
+            // Where the server reads along, it's the one that looks at pages, and at files.
+            let is_file =
+                |it: &Preview| matches!(it, Preview::Picture { .. } | Preview::Video { .. });
+            all.retain(|one| !plain.hides_previews && !is_file(one));
+        }
+        all
+    }
+}
+
+fn previews(text: &str, embeds: &[Embed], place: &Place) -> Vec<Preview> {
     if !text.contains("://") || Poll::read(text).is_some() {
         return Vec::new();
     }

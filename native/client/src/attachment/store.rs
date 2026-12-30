@@ -87,6 +87,12 @@ impl Store {
         if let Some(here) = &of.here {
             return here.file.open().map_err(|_| Failed::Disk);
         }
+        let url =
+            Url::parse(&of.url).ok().filter(|url| is_safe(url, "http")).ok_or(Failed::Network)?;
+        if of.is_plain {
+            let remote = Remote::new(self.client.clone(), url, want);
+            return remote.open().map_err(|_| Failed::Network);
+        }
         let (Some(nonce), Some(size)) = (&of.nonce, of.size) else {
             // The older kind can only be opened whole.
             let whole =
@@ -94,8 +100,6 @@ impl Store {
             return Ok(Box::new(Cursor::new(whole)));
         };
         let opener = Opener::new(&of.key, nonce, size).map_err(|_| Failed::Damaged)?;
-        let url =
-            Url::parse(&of.url).ok().filter(|url| is_safe(url, "http")).ok_or(Failed::Network)?;
         Ok(Box::new(Reader::new(opener, Remote::new(self.client.clone(), url, want))))
     }
 
@@ -130,6 +134,7 @@ impl Store {
                 let sort = if of.nonce.is_some() { Whole::Poster } else { Whole::Thumbnail };
                 (of.poster.as_ref().ok_or(Failed::Network)?, Sort::Whole(sort, of.key.clone()))
             }
+            Stored::File(of) if of.is_plain => (&of.url, Sort::Plain),
             Stored::File(of) => {
                 let sort = match (&of.nonce, of.size) {
                     (Some(nonce), Some(size)) => {
@@ -345,7 +350,7 @@ pub fn safe_name(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PIECE, Sealer};
+    use super::super::{PIECE, Sealer, wanted};
     use super::*;
     use crate::outside::a_site::{found, site};
 
@@ -360,6 +365,25 @@ mod tests {
             file.len()
         );
         (stored, Address::read(&address).unwrap())
+    }
+
+    #[test]
+    fn a_bots_files_are_as_they_are() {
+        let file: Vec<u8> = (0..300_000).map(|n| (n % 251) as u8).collect();
+        let whole = found(&file);
+        let (there, _asked) = site(move |_| whole.clone());
+        let (_, mut address) = sealed(b"");
+        (address.url, address.key, address.nonce) = (there, String::new(), None);
+        address.is_plain = true;
+        let to = std::env::temp_dir().join(format!("voicaw-plain-{}", std::process::id()));
+        assert_eq!(save(address.clone(), &to), (Ok(()), 1.));
+        assert_eq!(fs::read(&to).unwrap(), file);
+        fs::remove_file(&to).unwrap();
+        let mut read = Vec::new();
+        let (_still, want) = wanted();
+        let mut stream = Store::get().unwrap().stream(&address.into(), &want).unwrap();
+        stream.read_to_end(&mut read).unwrap();
+        assert_eq!(read, file);
     }
 
     fn save(address: Address, to: &Path) -> (Result<(), Failed>, f32) {

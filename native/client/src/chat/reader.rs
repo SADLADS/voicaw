@@ -4,13 +4,20 @@ use std::sync::Arc;
 
 use super::Group;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
+use super::plain::Plain;
 use crate::encryption::{Conversation, Embed, Links, Refused, Row as SentRow, Sent, Signature};
 
 /// Everything it takes, so that it can go to another thread.
 #[derive(Clone)]
 pub(super) enum Reader {
-    Direct { key: Arc<Conversation>, me: i64, with: i64 },
+    Direct {
+        key: Arc<Conversation>,
+        me: i64,
+        with: i64,
+    },
     Group(Arc<Group>),
+    /// Nothing's encrypted.
+    Plain,
 }
 
 /// A text the server sends, with what it says of it.
@@ -55,6 +62,7 @@ impl Reader {
 
     pub fn text(&self, of: &Sealed) -> Text {
         match self {
+            Self::Plain => Text::only(Body::Text(of.content.into())),
             Self::Direct { key, me, with } => {
                 let Ok((text, sent)) = key.open(Self::people(*me, *with, of.by), of.content) else {
                     return Text::only(Body::Unreadable);
@@ -88,6 +96,8 @@ impl Reader {
     /// Those that open, and are from who the server says. `of`: the message they're on.
     pub fn reactions(&self, of: &Sealed, rows: &[ReactionRow]) -> Vec<Reaction> {
         let open = |row: &ReactionRow| match self {
+            // There are none yet.
+            Self::Plain => Err(Refused),
             Self::Direct { key, me, with } => {
                 key.open_reaction(of.id, row.user_id, Self::people(*me, *with, of.by), &row.content)
             }
@@ -113,6 +123,7 @@ impl Reader {
     /// `shown`: the message's text, which its previews have to be of.
     pub fn embeds(&self, of: &Sealed, shown: &str, previews: &str) -> Vec<Embed> {
         match self {
+            Self::Plain => Vec::new(),
             Self::Direct { key, me, with } => key.open_previews(
                 of.id,
                 Self::people(*me, *with, of.by),
@@ -155,6 +166,8 @@ impl Reader {
             // Something newer than this app.
             Some(_) => Text::only(Body::Unknown),
         };
+        let plain = matches!(self, Self::Plain)
+            .then(|| Plain::read(&row.embeds, &row.attachments, row.flags).into());
         let shown = text.body.text().zip(row.link_previews.as_deref());
         let sent_at = if sealed.is_edited { row.edited_at } else { Some(row.timestamp) };
         Message {
@@ -177,6 +190,7 @@ impl Reader {
             embeds: shown
                 .map(|(shown, previews)| self.embeds(&sealed, shown, previews))
                 .unwrap_or_default(),
+            plain,
             is_misplaced: text.is_misplaced(&sealed, sent_at),
             is_unsigned: text.is_unsigned,
             sent_id: text.sent_id(),

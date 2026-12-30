@@ -87,6 +87,18 @@ pub async fn set_own_status(
     server.ask(Method::PUT, "profile").with(&body).send().await
 }
 
+/// Starts a conversation with a bot, or finds it. Gives it as [`List::Bots`] has it, for [`Directory::talks_to`].
+///
+/// [`Directory::talks_to`]: super::Directory::talks_to
+pub async fn message_bot(server: &Server, bot: i64) -> Result<Value, Failure> {
+    server.post("bot-dms", &json!({ "bot_id": bot })).send().await
+}
+
+/// All of it, for the bot too.
+pub async fn delete_conversation(server: &Server, with_bot: i64) -> Result<(), Failure> {
+    server.ask(Method::DELETE, format!("bot-dms/{with_bot}")).done().await
+}
+
 /// To one conversation, by whose it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {

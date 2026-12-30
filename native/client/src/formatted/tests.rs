@@ -109,3 +109,16 @@ fn no_message_takes_long_or_breaks_it() {
         assert!(started.elapsed() < Duration::from_secs(2), "{mark:?}: {:?}", started.elapsed());
     }
 }
+
+#[test]
+fn a_messages_texts_have_spoilers_of_their_own() {
+    let mut count = 0;
+    let mut numbers = |text| {
+        let blocks = read_on(text, &mut count);
+        let [Block::Paragraph(pieces)] = &*blocks else { panic!("a line") };
+        pieces.iter().filter_map(|piece| piece.style.spoiler).collect::<Vec<_>>()
+    };
+    let (first, second) = (numbers("||a|| ||b||"), numbers("||c||"));
+    assert_eq!((first.len(), second.len()), (2, 1));
+    assert!(!first.contains(&second[0]) && first[0] != first[1]);
+}

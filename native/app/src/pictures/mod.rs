@@ -33,6 +33,8 @@ pub use small::{Small, forget_small, small};
 pub enum Shape {
     /// By itself. It can be opened.
     Alone,
+    /// Likewise, sent by a bot.
+    Sent,
     /// Across a card.
     Wide,
     /// In a card's corner.
@@ -59,6 +61,7 @@ impl Shape {
     fn room(self) -> (f32, f32) {
         match self {
             Self::Alone => (420., 360.),
+            Self::Sent => (400., 300.),
             Self::Wide => (520., 300.),
             Self::Small => (80., 80.),
             // As wide as it is, however high.
@@ -80,6 +83,11 @@ impl Shape {
         }
     }
 
+    /// It can be opened.
+    fn opens(self) -> bool {
+        matches!(self, Self::Alone | Self::Sent)
+    }
+
     /// It has no place of its own.
     fn is_filling(self) -> bool {
         matches!(self, Self::Over | Self::Within | Self::Picked | Self::Tile | Self::Veiled)
@@ -88,7 +96,7 @@ impl Shape {
     fn radius(self) -> Pixels {
         px(match self {
             Self::Alone | Self::Picked => 6.,
-            Self::Wide | Self::Small | Self::Book => 4.,
+            Self::Sent | Self::Wide | Self::Small | Self::Book => 4.,
             Self::Over => 0.,
             // Inside its edge.
             Self::Tile | Self::Veiled => 5.,
@@ -324,7 +332,7 @@ impl PictureView {
                 return Some(div().size_full());
             }
             // What its message says stays, so that nothing moves.
-            Shape::Alone | Shape::Book => self.of.size.or_else(|| self.natural()),
+            Shape::Alone | Shape::Sent | Shape::Book => self.of.size.or_else(|| self.natural()),
             Shape::Wide | Shape::Small => self.natural(),
         };
         // As the front of most books is.
@@ -336,6 +344,7 @@ impl PictureView {
             Shape::Wide => div().w_full().max_w(px(300. * ratio)).aspect_ratio(ratio),
             Shape::Small | Shape::Book => div().flex_none().w(px(width)).h(px(height)),
             Shape::Alone
+            | Shape::Sent
             | Shape::Over
             | Shape::Within
             | Shape::Picked
@@ -393,7 +402,7 @@ impl PictureView {
                 .children(ring(&focus, 4., 1., window, cx))
                 .into_any_element();
         }
-        let known = Some(self.shape).filter(|it| *it == Shape::Alone).and_then(|_| self.place());
+        let known = Some(self.shape).filter(|it| it.opens()).and_then(|_| self.place());
         let place = known.unwrap_or_else(|| div().w(px(240.)).max_w_full().aspect_ratio(16. / 9.));
         let button = Button::new("show", cx.t("media.attachment.show")).kind(Kind::Secondary);
         place
@@ -488,7 +497,7 @@ impl Render for PictureView {
         // One of theirs has its place before it's there.
         let is_coming = !self.of.source.is_outside() && !matches!(self.state, State::Shown { .. });
         let place = self.place().or_else(|| {
-            let is_its = is_coming && self.shape == Shape::Alone;
+            let is_its = is_coming && self.shape.opens();
             is_its.then(|| div().w(px(240.)).max_w_full().h(px(160.)))
         });
         let Some(place) = place else {
@@ -526,7 +535,7 @@ impl Render for PictureView {
             }
             _ => place,
         };
-        if is_coming && self.shape == Shape::Alone {
+        if is_coming && self.shape.opens() {
             let says = cx.t_with("media.attachment.loading", &[("name", &self.of.name)]);
             let pulse = Animation::new(Duration::from_millis(1200)).repeat().with_easing(|time| {
                 // To the middle and back.
@@ -547,11 +556,11 @@ impl Render for PictureView {
             return self.covered(place.children(picture), window, cx);
         }
         let place = place.children(picture);
-        if self.shape != Shape::Alone {
+        if !self.shape.opens() {
             return place.into_any_element();
         }
         let focus = own_focus("picture".into(), window, cx).tab_stop(true);
-        let ring = ring(&focus, 6., 0., window, cx);
+        let ring = ring(&focus, self.shape.radius().into(), 0., window, cx);
         place
             .id("picture")
             .role(Role::Button)
