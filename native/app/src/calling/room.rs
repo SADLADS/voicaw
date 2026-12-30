@@ -1,7 +1,7 @@
 //! Being in a call: joining it as `Calls` orders, sending what we say, playing the others, and leaving
 //! (`client/src/voice/voiceClient.js`). Without anything of the window, and all of it on a Tokio runtime.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,8 +27,18 @@ const SPEAKERS_AGAIN: Duration = Duration::from_secs(2);
 pub struct Wishes {
     pub choice: Choice,
     pub muting: Muting,
+    /// How loud each of the others is, if not as they come.
+    pub volumes: BTreeMap<String, f32>,
     /// Of push to talk.
     pub is_key_held: bool,
+    /// And the button for it.
+    pub is_button_held: bool,
+}
+
+impl Wishes {
+    pub(super) fn is_held(&self) -> bool {
+        self.is_key_held || self.is_button_held
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +66,12 @@ pub struct Now {
     pub others: Vec<Person>,
     /// Ourselves too.
     pub speaking: HashSet<String>,
+    /// It's sent because somebody holds the key to talk, or has only just let it go.
+    pub is_held: bool,
     /// Until there's a microphone that works.
     pub trouble: Option<Trouble>,
+    /// How often there was trouble: it may be the same again.
+    pub failures: usize,
 }
 
 /// What all of it has to know.
@@ -134,7 +148,9 @@ async fn be_in(
         stage: Stage::Joining,
         others: Vec::new(),
         speaking: HashSet::new(),
+        is_held: false,
         trouble: None,
+        failures: 0,
     }));
     let (address, token, key) = (room.address.clone(), room.token.clone(), room.key.clone());
     let mut joining =
@@ -189,7 +205,8 @@ async fn follow(
         match events.next().await {
             Event::Sound { from, what, sound } => {
                 while voices.try_join_next().is_some() {}
-                voices.spawn(hear(from, what, sound, inside.mix.add(), inside.clone()));
+                let comes = inside.mix.add((what == What::Voice).then(|| from.clone()));
+                voices.spawn(hear(from, what, sound, comes, inside.clone()));
             }
             Event::Reconnecting => stage = Stage::Reconnecting,
             Event::Reconnected => stage = Stage::Connected,
@@ -231,7 +248,8 @@ async fn play(inside: &Arc<Inside>) -> Infallible {
     let mut wishes = inside.wishes.clone();
     let mut playing: Option<Playing> = None;
     loop {
-        let Wishes { choice, muting, .. } = wishes.borrow_and_update().clone();
+        let Wishes { choice, muting, volumes, .. } = wishes.borrow_and_update().clone();
+        inside.mix.set_volumes(volumes);
         let loudness = if muting.is_deafened() { 0. } else { choice.output_volume() };
         inside.mix.set_loudness(loudness);
         if playing.as_ref().is_none_or(|it| it.chosen != choice.speakers) {

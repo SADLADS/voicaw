@@ -21,7 +21,7 @@ use crate::assets::icon;
 use crate::button::{Button, Kind, Size};
 use crate::failed::Failed;
 use crate::form_dialog::hint;
-use crate::header_button::header_button;
+use crate::header_button::{Is, header_button};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -309,7 +309,9 @@ impl GroupPage {
             cx.change_settings(|settings| settings.hides_members = !settings.hides_members);
             cx.notify();
         });
-        header_button(("show-members", icon::USERS), label, is_shown, under, press, window, cx)
+        let sign = ("show-members", icon::USERS);
+        let is = if is_shown { Is::On } else { Is::Off };
+        header_button(sign, (label.clone(), label), is, under, press, window, cx)
     }
 }
 

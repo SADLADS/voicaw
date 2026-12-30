@@ -68,8 +68,6 @@ try {
     change('today')('/dms-list', said);
     await route.fulfill({ response: answer, json: said });
   });
-  // Its call isn't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.pins-button) { display: none !important; } .pins-button { margin-left: auto !important; }';
   const pages = [
     ['ben', `/dm/${ben.id}`, '.message-scroller :text("I would")'],
     ['blocked', `/dm/${cat.id}`, '.blocked-message'],
@@ -88,7 +86,6 @@ try {
         keys.today = keysFor(what);
         await page.goto(`${WEB}${path}`);
         await page.waitForSelector(there);
-        await page.addStyleTag({ content: hides });
         await page.mouse.move(5, 5);
         await rest(700);
         await page.screenshot({ path: join(out, `${what}-${theme}-today.png`), clip: PART });

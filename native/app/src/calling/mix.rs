@@ -1,7 +1,8 @@
 //! Everybody's voices, played together.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 use voicaw_sound::FRAME;
@@ -18,17 +19,28 @@ const ROOM: usize = 50 * FRAME;
 
 #[derive(Default)]
 pub(super) struct Mix {
-    voices: Mutex<Vec<Voice>>,
+    people: Mutex<People>,
     /// An `f32`'s bits.
     loudness: AtomicU32,
+}
+
+#[derive(Default)]
+struct People {
+    voices: Vec<Voice>,
+    /// Of those who aren't as loud as they come.
+    volumes: BTreeMap<String, f32>,
 }
 
 /// Where one voice comes in, until it's dropped.
 pub(super) struct Comes(Producer<Sample>);
 
 struct Voice {
+    /// None if nobody's volume counts for it.
+    who: Option<String>,
     waiting: Consumer<Sample>,
     is_playing: bool,
+    /// How loud the last of it was.
+    was: f32,
 }
 
 impl Comes {
@@ -44,12 +56,22 @@ impl Comes {
 }
 
 impl Mix {
-    pub(super) fn add(&self) -> Comes {
+    fn people(&self) -> MutexGuard<'_, People> {
+        self.people.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn add(&self, who: Option<String>) -> Comes {
         let (comes, waiting) = RingBuffer::new(ROOM);
-        let mut voices = self.voices.lock().unwrap_or_else(PoisonError::into_inner);
-        voices.retain(|voice| !voice.waiting.is_abandoned());
-        voices.push(Voice { waiting, is_playing: false });
+        let mut people = self.people();
+        people.voices.retain(|voice| !voice.waiting.is_abandoned());
+        people.voices.push(Voice { who, waiting, is_playing: false, was: 0. });
         Comes(comes)
+    }
+
+    /// How loud somebody's to be, 1 being as they come: of everybody who isn't that.
+    pub(super) fn set_volumes(&self, volumes: BTreeMap<String, f32>) {
+        // What there was is dropped once the speakers can go on.
+        let _before = std::mem::replace(&mut self.people().volumes, volumes);
     }
 
     /// 1 is as they come.
@@ -58,12 +80,16 @@ impl Mix {
     }
 
     /// Puts what's next of everybody into `out`. `was`: how loud the last of it was, so a change doesn't click. Never
-    /// waits for long: the lock is otherwise only held to add a voice.
+    /// waits for long: the lock is otherwise only held to add a voice, or to say how loud they are.
     pub(super) fn fill(&self, out: &mut [Sample], was: &mut f32) {
         out.fill([0.; 2]);
-        let mut voices = self.voices.lock().unwrap_or_else(PoisonError::into_inner);
-        voices.iter_mut().for_each(|voice| voice.add_to(out));
-        drop(voices);
+        let mut people = self.people();
+        let People { voices, volumes } = &mut *people;
+        for voice in voices {
+            let loudness = voice.who.as_ref().and_then(|who| volumes.get(who)).copied();
+            voice.add_to(out, loudness.unwrap_or(1.));
+        }
+        drop(people);
         let loudness = f32::from_bits(self.loudness.load(Ordering::Relaxed));
         let step = (loudness - *was) / out.len().max(1) as f32;
         for sample in out {
@@ -75,9 +101,13 @@ impl Mix {
 }
 
 impl Voice {
-    fn add_to(&mut self, out: &mut [Sample]) {
+    fn add_to(&mut self, out: &mut [Sample], loudness: f32) {
         let (wanted, waiting) = (out.len(), self.waiting.slots());
         self.is_playing &= waiting > wanted;
+        if !self.is_playing {
+            // It begins as loud as it's to be.
+            self.was = loudness;
+        }
         self.is_playing |= waiting >= wanted + AHEAD;
         if !self.is_playing || wanted < 2 {
             return;
@@ -97,13 +127,16 @@ impl Voice {
         let (first, second) = chunk.as_slices();
         let sample = |at: usize| first.get(at).or_else(|| second.get(at - first.len()));
         let step = (taken - 1) as f64 / (wanted - 1) as f64;
+        let (before_it, louder) = (self.was, (loudness - self.was) / wanted as f32);
+        self.was = loudness;
         for (at, out) in out.iter_mut().enumerate() {
+            let loudness = before_it + louder * (at + 1) as f32;
             let at = at as f64 * step;
             let (before, part) = (at as usize, at.fract() as f32);
             let Some(from) = sample(before) else { break };
             let to = sample(before + 1).unwrap_or(from);
             for side in 0..2 {
-                out[side] += from[side] + (to[side] - from[side]) * part;
+                out[side] += (from[side] + (to[side] - from[side]) * part) * loudness;
             }
         }
         chunk.commit_all();
@@ -131,7 +164,7 @@ mod tests {
     fn voices_are_heard_together_once_there_is_enough() {
         let (mix, next) = mix();
         assert_eq!(next(&mix), [[0.; 2]; FRAME]);
-        let (mut one, mut other) = (mix.add(), mix.add());
+        let (mut one, mut other) = (mix.add(None), mix.add(None));
         (0..2).for_each(|_| one.play(&QUARTER));
         assert_eq!(next(&mix), [[0.; 2]; FRAME]);
         (0..2).for_each(|_| one.play(&QUARTER));
@@ -151,9 +184,26 @@ mod tests {
     }
 
     #[test]
+    fn each_is_as_loud_as_somebody_wants_them() {
+        let (mix, next) = mix();
+        mix.set_volumes([("quiet".into(), 0.5), ("loud".into(), 2.)].into());
+        let mut quiet = mix.add(Some("quiet".into()));
+        (0..5).for_each(|_| quiet.play(&QUARTER));
+        assert!(next(&mix) == [[0.125; 2]; FRAME]);
+        let mut loud = mix.add(Some("loud".into()));
+        (0..5).for_each(|_| loud.play(&QUARTER));
+        assert!(next(&mix) == [[0.625; 2]; FRAME]);
+        // It changes bit by bit.
+        mix.set_volumes([("loud".into(), 0.)].into());
+        let changing = next(&mix);
+        assert!((changing[0][0] - 0.625).abs() < 0.01, "{:?}", changing[0]);
+        assert!((changing[FRAME - 1][0] - 0.25).abs() < 1e-6, "{:?}", changing[FRAME - 1]);
+    }
+
+    #[test]
     fn a_change_of_loudness_doesnt_click() {
         let (mix, _) = mix();
-        let mut voice = mix.add();
+        let mut voice = mix.add(None);
         (0..4).for_each(|_| voice.play(&QUARTER));
         let (mut out, mut was) = ([[0.; 2]; FRAME], 0.);
         mix.fill(&mut out, &mut was);
@@ -166,7 +216,7 @@ mod tests {
     fn speakers_that_count_otherwise_are_followed() {
         for sent in [FRAME - 1, FRAME + 1] {
             let (mix, next) = mix();
-            let mut voice = mix.add();
+            let mut voice = mix.add(None);
             let mut at = 0_f32;
             let mut comes = || {
                 let sound: Vec<i16> = (0..sent)
@@ -188,7 +238,7 @@ mod tests {
                     assert!(step < 0.006, "{sent}: a step of {step}");
                 }
             }
-            let waiting = mix.voices.lock().unwrap()[0].waiting.slots();
+            let waiting = mix.people().voices[0].waiting.slots();
             assert!((FRAME / 2..5 * FRAME).contains(&waiting), "{sent}: {waiting}");
         }
     }
@@ -196,10 +246,10 @@ mod tests {
     #[test]
     fn what_waited_too_long_is_left_out() {
         let (mix, next) = mix();
-        let mut voice = mix.add();
+        let mut voice = mix.add(None);
         (0..40).for_each(|_| voice.play(&QUARTER));
         next(&mix);
-        let waiting = mix.voices.lock().unwrap()[0].waiting.slots();
+        let waiting = mix.people().voices[0].waiting.slots();
         assert_eq!(waiting, AHEAD);
     }
 }

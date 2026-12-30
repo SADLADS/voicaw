@@ -150,36 +150,47 @@ impl Shown {
     }
 }
 
-/// All there are, with what started them.
-fn processes() -> Vec<(u32, u32)> {
+/// One that runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Process {
+    id: u32,
+    /// What started it.
+    parent: u32,
+    name: String,
+}
+
+/// All there are.
+fn processes() -> Vec<Process> {
     let mut list = if cfg!(windows) {
         let mut list = Command::new("powershell");
         list.args(["-NoProfile", "-Command"]).arg(
-            r#"Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ParentProcessId)" }"#,
+            r#"Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }"#,
         );
         list
     } else {
         let mut list = Command::new("ps");
-        list.args(["-eo", "pid=,ppid="]);
+        list.args(["-eo", "pid=,ppid=,comm="]);
         list
     };
     let listed = String::from_utf8(list.output().unwrap().stdout).unwrap();
-    let both = |line: &str| {
-        let mut both = line.split_whitespace().map(|one| one.parse().unwrap());
-        Some((both.next()?, both.next()?))
+    let one = |line: &str| {
+        let mut words = line.split_whitespace();
+        let mut id = || words.next()?.parse().ok();
+        let (id, parent) = (id()?, id()?);
+        Some(Process { id, parent, name: words.collect::<Vec<_>>().join(" ") })
     };
-    listed.lines().filter_map(both).collect()
+    listed.lines().filter_map(one).collect()
 }
 
 /// One, and all that it started.
-fn family(of: u32) -> Vec<u32> {
+fn family(of: u32) -> Vec<Process> {
     let all = processes();
-    let mut found = vec![of];
+    let mut found: Vec<_> = all.iter().filter(|one| one.id == of).cloned().collect();
     let mut at = 0;
-    while let Some(parent) = found.get(at).copied() {
-        for (id, its) in &all {
-            if *its == parent && !found.contains(id) {
-                found.push(*id);
+    while let Some(parent) = found.get(at).map(|one| one.id) {
+        for one in &all {
+            if one.parent == parent && !found.contains(one) {
+                found.push(one.clone());
             }
         }
         at += 1;
@@ -252,8 +263,17 @@ fn a_page_is_drawn_and_used() {
     drop(shown);
     over.join().unwrap();
     let until = Instant::now() + Duration::from_secs(15);
-    while processes().iter().any(|(id, _)| its.contains(id)) {
-        assert!(Instant::now() < until, "some are left");
+    loop {
+        // Windows gives an id to another program soon after.
+        let is_same = |one: &Process, it: &Process| {
+            one.id == it.id && (one.name == it.name || cfg!(not(windows)))
+        };
+        let is_its = |one: &Process| its.iter().any(|it| is_same(one, it));
+        let left: Vec<_> = processes().into_iter().filter(is_its).collect();
+        if left.is_empty() {
+            break;
+        }
+        assert!(Instant::now() < until, "some are left: {left:?}, of {its:?}");
         thread::sleep(Duration::from_millis(50));
     }
 }

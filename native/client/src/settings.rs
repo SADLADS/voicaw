@@ -16,9 +16,11 @@ use crate::device::files;
 use crate::i18n::Language;
 use crate::muting::Muting;
 use crate::server;
+use crate::sounds;
 use crate::spelling;
 use crate::theme::{Theme, ThemeChoice};
 use crate::voice;
+use crate::volumes::Volumes;
 
 pub(crate) const FILE: &str = "settings.json";
 
@@ -68,6 +70,11 @@ pub struct Settings {
     pub muting: Muting,
     #[serde(deserialize_with = "or_usual")]
     pub voice: voice::Choice,
+    /// Of each person's voice.
+    #[serde(deserialize_with = "or_usual")]
+    pub volumes: Volumes,
+    #[serde(deserialize_with = "or_usual")]
+    pub sounds: sounds::Choice,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,

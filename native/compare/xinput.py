@@ -6,7 +6,8 @@ a line and answers "ok", with what it asks for, or "error ...":
   move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES [ctrl|shift|alt] (down is positive)
   time X Y W H N    the ms from pressing a letter to that part of the screen changing, N times
   front [TITLE]     the app's window over the others, or that one
-  close TITLE       asks that window to close
+  close [TITLE]     asks the app's window to close, or that one
+  down NAME | up NAME  that key, until it's let go
   hidden 1|0        fails unless the pointer is, or isn't
   drag X1 Y1 X2 Y2 [MS it stays there [a held key]] | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
@@ -51,6 +52,10 @@ def key(name):
     if not keysym or not code_of(keysym):
         raise ValueError(f"no key called {last}")
     with_held(held, code_of(keysym))
+
+
+def hold(name, down):
+    press(code_of(x.XStringToKeysym(name.encode())), down)
 
 
 def type_text(text):
@@ -142,7 +147,8 @@ def close(*title):
     global window
     own = window
     try:
-        find(" ".join(title))
+        if title:
+            find(" ".join(title))
         x.XInternAtom.restype = ctypes.c_ulong
         protocols, gone = (x.XInternAtom(display, name, 0) for name in (b"WM_PROTOCOLS", b"WM_DELETE_WINDOW"))
         message = Message(type=33, window=window.value, kind=protocols, format=32, data=(gone, 0))
@@ -215,6 +221,7 @@ def time_typing(a, b, width, height, times):
 
 
 COMMANDS = {"find": find, "front": front, "close": close, "hidden": hidden, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
+            "down": lambda name: hold(name, True), "up": lambda name: hold(name, False),
             "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")

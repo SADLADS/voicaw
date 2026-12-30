@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, DispatchPhase, ElementId, HitboxBehavior, KeyDownEvent, MouseButton,
+    App, Bounds, DispatchPhase, ElementId, FocusHandle, HitboxBehavior, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Window, canvas, div,
     prelude::*, px,
 };
@@ -29,6 +29,7 @@ pub struct Slider {
     step: f32,
     value: f32,
     change: Change,
+    focus: Option<FocusHandle>,
 }
 
 impl Slider {
@@ -40,7 +41,13 @@ impl Slider {
         value: f32,
         change: impl Fn(f32, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { id: id.into(), label, range, step, value, change: Rc::new(change) }
+        Self { id: id.into(), label, range, step, value, change: Rc::new(change), focus: None }
+    }
+
+    /// One of the caller's, to give it the keyboard. It has its own otherwise.
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
+        self
     }
 }
 
@@ -50,10 +57,10 @@ struct Held(Option<Pixels>);
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, label, range, step, value, change } = self;
+        let Self { id, label, range, step, value, change, focus } = self;
         let (least, most) = (*range.start(), *range.end());
         let at = ((value - least) / (most - least)).clamp(0., 1.);
-        let focus = own_focus(id.clone(), window, cx).tab_stop(true);
+        let focus = focus.unwrap_or_else(|| own_focus(id.clone(), window, cx)).tab_stop(true);
         let held = window.use_keyed_state((id.clone(), "held"), cx, |_, _| Held::default());
         let accent = colour(cx.colours().accent);
         let to = {

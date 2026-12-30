@@ -68,6 +68,7 @@ pub mod selecting;
 pub mod session;
 pub mod shell;
 mod slider;
+mod sounds;
 pub mod spaced;
 pub mod spelling;
 pub mod suggestions;

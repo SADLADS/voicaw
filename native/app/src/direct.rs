@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, MouseButton, Render,
-    Role, SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
+    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, MouseButton,
+    Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::chat::{Chat, Person, Trouble, Trust};
 use voicaw_client::directory::Status;
@@ -17,7 +17,9 @@ use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG};
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{Button, Kind, Size, own_focus, ring};
+use crate::calling::panel::Panel;
 use crate::failed::Failed;
+use crate::header_button::{Is, header_button};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -45,6 +47,8 @@ pub struct Direct {
     /// How everybody looked when it was last drawn (`Directory::faces`).
     faces: u64,
     no_code: Entity<NoRecoveryCode>,
+    /// The call with them.
+    call: Option<Entity<Panel>>,
     /// While there's no chat.
     focus: FocusHandle,
 }
@@ -102,6 +106,7 @@ impl Direct {
             is_verified: false,
             faces: 0,
             no_code: cx.new(NoRecoveryCode::new),
+            call: None,
             focus: cx.focus_handle(),
         };
         this.look(window, cx);
@@ -129,6 +134,14 @@ impl Direct {
     /// Something's different: who there is, how they are, or what this device has.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+        if self.call.is_none()
+            && let (Some(person), Some(calling)) =
+                (self.person, self.home.read(cx).calling().cloned())
+        {
+            cx.observe(&calling, |_, _, cx| cx.notify()).detach();
+            let home = self.home.clone();
+            self.call = Some(cx.new(|cx| Panel::new(home, calling, person, window, cx)));
+        }
         let (config, home) = (self.sessions.read(cx).shared_config(), self.home.read(cx));
         if home.chats().is_none() {
             // Nothing can be kept on this device, so there are no chats either.
@@ -271,7 +284,12 @@ impl Direct {
         let pins = match &self.now {
             Now::Open(talk) => {
                 let tools = div().flex_none().ml_auto().flex().items_center().gap(px(6.));
-                Some(tools.child(talk.pins().clone()).child(talk.finder().clone()))
+                Some(
+                    tools
+                        .children(self.call_button(window, cx))
+                        .child(talk.pins().clone())
+                        .child(talk.finder().clone()),
+                )
             }
             _ => None,
         };
@@ -336,6 +354,31 @@ impl Direct {
         });
         let badge = self.badge(person, window, cx);
         header.child(face).child(title).children(badge).children(unblock).children(pins)
+    }
+
+    /// Calls them, unless there's a call already.
+    fn call_button(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<gpui::Div>> {
+        let person = self.with.as_ref()?.person.clone()?;
+        let has_calls = self.sessions.read(cx).config().has_calls;
+        if !has_calls || self.closed(cx).is_some() {
+            return None;
+        }
+        let calls = self.home.read(cx).calling()?.read(cx).calls().clone();
+        let is_busy = calls.now().is_some();
+        let name = self.name(cx);
+        let label = cx.t_with("chat.dm.call", &[("name", &name)]);
+        let says = match is_busy {
+            true => cx.t("chat.dm.alreadyInCall"),
+            false => cx.t_with("chat.dm.startCall", &[("name", &name)]),
+        };
+        let is = if is_busy { Is::Disabled } else { Is::Off };
+        let under = colour(cx.colours().online);
+        let press = move |_: &ClickEvent, _: &mut Window, _: &mut App| calls.start(person.clone());
+        Some(header_button(("call", icon::PHONE), (label, says), is, under, press, window, cx))
     }
 
     /// Whether the keys were compared, which leads to what's compared. Only for those who want to see it.
@@ -447,6 +490,7 @@ impl Render for Direct {
             .line_height(relative(1.5))
             .child(self.header(window, cx))
             .child(self.no_code.clone())
+            .children(self.call.clone())
             .child(div().flex_1().min_h_0().child(inside))
     }
 }

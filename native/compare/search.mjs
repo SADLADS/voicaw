@@ -52,15 +52,12 @@ try {
   ok(`a group, and a chat with ${many} messages and some more`);
 
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
-  // Its call isn't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.pins-button) { display: none !important; } .pins-button { margin-left: auto !important; }';
   /** What's typed for each picture, and whether Enter's pressed. */
   const PICTURES = { filters: [''], people: ['from:'], has: ['has:'], day: ['before:20/10/2026'], found: ['treasure', true], none: ['zebra', true], wrong: ['from:nobody', true] };
   const drawn = async (theme) => {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await openChat(page, ben.id);
     await page.reload();
-    await page.addStyleTag({ content: hides });
     await page.waitForSelector(`.message-scroller :text("chatter ${many}")`);
     await rest(1000);
     for (const [what, [text, enters]] of Object.entries(PICTURES)) {

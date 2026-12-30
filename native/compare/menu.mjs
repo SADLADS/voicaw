@@ -53,7 +53,7 @@ try {
   await makeFriends(ben, dan);
   await newGroup(ben.page, 'Climbers', [ann, dan]);
   await send(ben.page, 'Up we go');
-  // Not the last in the list: today's menu wouldn't fit under it with its call.
+  // Not the last in the list: the menu wouldn't fit under it.
   await openChat(dan.page, ann.id);
   await send(dan.page, 'Hello');
   await openChat(cat.page, ann.id);
@@ -68,12 +68,6 @@ try {
   await asked(page, 'PUT', `conversation-settings/dm/${dan.id}`, { mute: { duration: null } });
   ok('some people, and what they said');
 
-  // Its call isn't there yet, nor what guilds have on the rail.
-  const noCall = () => page.evaluate(() => {
-    const call = [...document.querySelectorAll('[role="menuitem"]')].find((one) => one.textContent.trim() === 'Start Call');
-    call?.nextElementSibling?.remove();
-    call?.remove();
-  });
   const entry = (one) => `#dm-sidebar .dm-user:has-text("${one.name}")`;
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
   const POINT = { x: 120, y: 20 };
@@ -81,13 +75,13 @@ try {
     const shot = (what) => page.screenshot({ path: join(out, `${what}-${theme}-today.png`), clip: PARTS[what] });
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await page.goto(`${WEB}/dm/friends`);
+    // What guilds have on the rail isn't there yet.
     await page.addStyleTag({ content: '.rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
     await page.waitForSelector('.rail-unread-chat:nth-of-type(4)');
     await page.mouse.move(900, 5);
     await rest(700);
     await shot('rail');
     await page.click(entry(ben), { button: 'right', position: POINT });
-    await noCall();
     await page.mouse.move(900, 5);
     await rest(300);
     await shot('menu');
@@ -98,7 +92,6 @@ try {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.click(entry(dan), { button: 'right', position: POINT });
-    await noCall();
     await page.mouse.move(900, 5);
     await rest(300);
     await shot('muted');

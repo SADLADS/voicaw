@@ -301,9 +301,8 @@ impl Calls {
         let this = self.clone();
         network().spawn(async move {
             let rung = this.ring(&id, person).await;
-            if let Err(stopped) = this.come_in(&id, rung, None) {
+            if !this.come_in(&id, rung, None, "calls.errors.start") {
                 this.ask(Method::DELETE, format!("dm-calls/{id}"));
-                this.say(stopped.notice("calls.errors.start"));
             }
         });
     }
@@ -348,9 +347,8 @@ impl Calls {
                 }
                 return;
             }
-            if let Err(stopped) = this.come_in(&id, rung, Some(Stage::Active)) {
+            if !this.come_in(&id, rung, Some(Stage::Active), "calls.errors.start") {
                 this.ask(Method::DELETE, format!("dm-calls/{id}"));
-                this.say(stopped.notice("calls.errors.start"));
             }
         });
     }
@@ -390,14 +388,11 @@ impl Calls {
                 Some(group) => this.accept_in_group(&offer, group).await,
                 None => this.accept_from(&offer).await,
             };
-            let come = this.come_in(&offer.id, accepted, Some(Stage::Active));
-            let Err(stopped) = come else { return };
-            if offer.group_id.is_some() {
-                this.say(stopped.notice("calls.errors.join"));
-            } else {
+            let is_group = offer.group_id.is_some();
+            let otherwise = if is_group { "calls.errors.join" } else { "calls.errors.answer" };
+            if !this.come_in(&offer.id, accepted, Some(Stage::Active), otherwise) && !is_group {
                 // It isn't hung up: another device may have answered, and that one's call is to go on.
                 this.ask(Method::POST, format!("dm-calls/{}/decline", offer.id));
-                this.say(stopped.notice("calls.errors.answer"));
             }
         });
     }
@@ -437,33 +432,41 @@ impl Calls {
         self.0.server.ask(Method::POST, format!("dm-calls/{id}/accept")).send().await
     }
 
-    /// The server's let us in, or not: then the call's gone from here, and this gives why, unless it had gone already.
-    /// `stage`: how far it is now, if that's another.
+    /// The server's let us in, or not: then the call's gone from here, with why, and this is false, unless it had gone
+    /// already. `stage`: how far it is now, if that's another. `otherwise`: what's said if there's no reason.
     fn come_in(
         &self,
         id: &str,
         granted: Result<(CallKey, Granted), Stopped>,
         stage: Option<Stage>,
-    ) -> Result<(), Stopped> {
+        otherwise: &'static str,
+    ) -> bool {
         let was_let_in = granted.is_ok();
         let is_unheard = self.change(|state| {
             if !state.is_at(id) {
                 // It's been hung up meanwhile, which the server may have heard of too soon. It takes that for whichever
                 // call we're in, so not if there's another.
-                return Ok::<_, Stopped>(state.call.is_none() && was_let_in);
+                return Some(state.call.is_none() && was_let_in);
             }
-            let (key, granted) = granted.inspect_err(|_| drop(state.clear()))?;
+            let (key, granted) = match granted {
+                Ok(granted) => granted,
+                Err(stopped) => {
+                    state.clear();
+                    state.notice = Some(stopped.notice(otherwise));
+                    return None;
+                }
+            };
             if let Some(stage) = stage {
                 state.set_going(&granted.call);
                 state.call = Some(granted.call.call(state.me, stage, now()));
             }
             state.enter(granted.room(key));
-            Ok(false)
+            Some(false)
         });
-        if is_unheard? {
+        if is_unheard == Some(true) {
             self.ask(Method::DELETE, format!("dm-calls/{id}"));
         }
-        Ok(())
+        is_unheard.is_some()
     }
 
     fn me(&self) -> Somebody {
@@ -479,10 +482,6 @@ impl Calls {
             }
             is_free
         })
-    }
-
-    fn say(&self, notice: Notice) {
-        self.change(|state| state.notice = Some(notice));
     }
 
     /// Doesn't answer the call that rings here.

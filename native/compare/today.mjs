@@ -10,7 +10,8 @@ process.env.E2E_API_PORT ??= '3287';
 export const API = `http://localhost:${process.env.E2E_API_PORT}`;
 export const WEB = `http://localhost:${process.env.E2E_WEB_PORT}`;
 
-export async function startToday() {
+/** `args`: for Chrome. */
+export async function startToday(args = []) {
   const answers = async (url) => { try { await fetch(url); return true; } catch { return false; } };
   if (await answers(WEB) || await answers(API)) throw new Error('Ports taken: set E2E_WEB_PORT and E2E_API_PORT');
   let log = '';
@@ -31,7 +32,7 @@ export async function startToday() {
     }, 60000);
     // Reads the ports when it's imported.
     const { launchChrome } = await import('../../e2e/helpers.mjs');
-    browser = await launchChrome(BARS);
+    browser = await launchChrome({ ...BARS, args });
     // A page of the size the native window has, in a theme that stays (the app picks Halloween's or
     // Christmas's itself in their months).
     const open = async (theme = 'dark', size = SIZE) => {

@@ -16,6 +16,8 @@ use voicaw_client::theme::{DOCK_HEIGHT, DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_M
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{own_focus, ring};
+use crate::calling::bar::Bar;
+use crate::calling::controls::{Size, toggles};
 use crate::connection::Connection;
 use crate::home::Home;
 use crate::look::Looks;
@@ -40,6 +42,8 @@ pub struct UserPanel {
     /// Where they are, which opens their menu.
     place: Rc<Cell<Bounds<Pixels>>>,
     menu: Option<Entity<UserMenu>>,
+    /// The call. Once there can be any.
+    bar: Option<Entity<Bar>>,
     /// Of what opens it.
     focus: FocusHandle,
 }
@@ -59,6 +63,7 @@ impl UserPanel {
             is_on_gear: false,
             place: Rc::default(),
             menu: None,
+            bar: None,
             focus: cx.focus_handle().tab_stop(true),
         }
     }
@@ -209,6 +214,16 @@ impl UserPanel {
 
 impl Render for UserPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.bar.is_none()
+            && let Some(calling) = self.home.read(cx).calling().cloned()
+        {
+            cx.observe(&calling, |_, _, cx| cx.notify()).detach();
+            let home = self.home.clone();
+            self.bar = Some(cx.new(|cx| Bar::new(home, calling, window, cx)));
+        }
+        let bar = self.bar.clone().filter(|bar| bar.read(cx).is_shown(cx));
+        let has_calls = self.sessions.read(cx).config().has_calls;
+        let toggles = has_calls.then(|| toggles(Size::Small, window, cx));
         let colours = cx.side_colours();
         let card = div()
             .id("user-panel")
@@ -227,10 +242,13 @@ impl Render for UserPanel {
             .border_1()
             .border_color(colour(colours.border_dark))
             .rounded(px(RADIUS_LG))
+            // One card with the call's.
+            .when(bar.is_some(), |it| it.rounded_t(px(0.)))
             .bg(colour(colours.bg_subtle))
             .text_color(colour(colours.fg))
             .child(self.me(window, cx))
+            .children(toggles.into_iter().flatten())
             .child(self.gear(window, cx));
-        div().w_full().child(card).children(self.menu.clone())
+        div().w_full().children(bar).child(card).children(self.menu.clone())
     }
 }

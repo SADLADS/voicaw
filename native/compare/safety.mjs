@@ -38,13 +38,10 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.safety-number span').length === 12);
     return (await page.locator('.safety-number span').allTextContents()).join(' ');
   };
-  // Its call isn't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.pins-button) { display: none !important; } .pins-button { margin-left: auto !important; }';
   /** Today's, in this theme: the page, the number, and once it's verified. */
   const drawn = async (theme) => {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await page.reload();
-    await page.addStyleTag({ content: hides });
     await page.waitForSelector('.message-scroller :text("Hello ben")');
     const shot = async (what) => {
       await page.mouse.move(...AWAY);

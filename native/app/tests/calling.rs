@@ -308,6 +308,9 @@ async fn we_hear_and_are_heard_as_we_wish() {
     // As loud as we want them, and not at all.
     app.wish(|it| it.choice = choice(json!({ "output_volume": 0.5 })));
     app.plays(0.15).await;
+    app.wish(|it| it.volumes = [("other".into(), 1.6), ("nobody".into(), 0.)].into());
+    app.plays(0.24).await;
+    app.wish(|it| it.volumes.clear());
     app.wish(|it| it.muting.toggle_deafened());
     app.plays(0.).await;
     other.sees_us(|muted| muted == Some(true)).await;
@@ -355,7 +358,15 @@ async fn we_hear_and_are_heard_as_we_wish() {
     other.hears(TALKS).await;
     app.wish(|it| it.is_key_held = false);
     sleep(Duration::from_millis(100)).await;
-    assert!(app.now.borrow().as_ref().is_some_and(|now| has(now, "us")), "it's cut off");
+    let is_sent = |now: &Option<Now>| now.as_ref().is_some_and(|now| now.is_held && has(now, "us"));
+    assert!(is_sent(&app.now.borrow()), "it's cut off");
+    other.hears(SILENT).await;
+    app.is("it's let go", |now| !now.is_held).await;
+    // The button does the same, and the one may be let go while the other's held.
+    app.wish(|it| (it.is_key_held, it.is_button_held) = (true, true));
+    app.wish(|it| it.is_key_held = false);
+    other.hears(TALKS).await;
+    app.wish(|it| it.is_button_held = false);
     other.hears(SILENT).await;
     app.has_microphone(4, true).await;
     assert!(!other.call.others()[0].is_muted);
@@ -385,6 +396,12 @@ async fn what_goes_wrong_is_told() {
     app.wish(|it| it.choice = choice(json!({ "input_volume": 0.5 })));
     sleep(Duration::from_millis(200)).await;
     assert!(app.pretend.microphones.lock().unwrap().is_empty());
+    app.wish(|it| it.muting.mute());
+    sleep(Duration::from_millis(50)).await;
+    // The same again is told again.
+    *app.pretend.refuses.lock().unwrap() = Some(Error::NotAllowed);
+    app.wish(|it| it.muting.toggle_silent());
+    app.is("trouble again", |now| now.failures == 2 && now.trouble.is_some()).await;
     app.wish(|it| it.muting.mute());
     sleep(Duration::from_millis(50)).await;
     app.wish(|it| it.muting.toggle_silent());

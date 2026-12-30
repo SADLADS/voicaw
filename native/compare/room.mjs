@@ -1,7 +1,7 @@
 // A sound server of its own, with a microphone that hears what's played in the "room". The computer's isn't touched.
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { until } from './drive.mjs';
@@ -40,7 +40,23 @@ export async function quietRoom(folder) {
   return {
     env,
     close,
-    speaks: () => start('paplay', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--device=room', SAID),
+    /** So many times over, unless it's killed. */
+    speaks: (times = 1) => {
+      const said = join(folder, `said-${times}`);
+      writeFileSync(said, Buffer.concat(Array(times).fill(readFileSync(SAID))));
+      return start('paplay', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--device=room', said);
+    },
+    /** The loudest that comes out of the speakers meanwhile, 1 being as loud as they go. */
+    loudest: async (ms) => {
+      const ears = spawn('timeout', [String(ms / 1000), 'parec', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--latency-msec=20', '--device=speakers.monitor'], { env: all, stdio: ['ignore', 'pipe', 'ignore'] });
+      const parts = [];
+      ears.stdout.on('data', (part) => parts.push(part));
+      await once(ears, 'close');
+      const heard = Buffer.concat(parts);
+      let most = 0;
+      for (let at = 0; at + 1 < heard.length; at += 2) most = Math.max(most, Math.abs(heard.readInt16LE(at)));
+      return most / 32768;
+    },
     /** Whether somebody else hears the microphone. */
     listens: () => listeners() === 2,
     plays: () => pactl('list', 'short', 'sink-inputs').includes('protocol-native'),

@@ -59,7 +59,7 @@ impl Key {
             *self = Self::default();
             return false;
         }
-        if wishes.is_key_held {
+        if wishes.is_held() {
             *self = Self { was_held: true, until: None };
             return false;
         }
@@ -113,7 +113,10 @@ pub(super) async fn speak(
         has_failed &= !wished.muting.is_silent();
         let is_wanted = *may_speak.borrow_and_update() && !wished.muting.is_silent() && !has_failed;
         let chosen = &wished.choice.microphone;
-        let settings = settings(&wished.choice, key.is_held_back(&wished, Instant::now()));
+        let is_held_back = key.is_held_back(&wished, Instant::now());
+        let is_held = !is_held_back && wished.choice.sent() == Sent::Held;
+        inside.change(|now| now.is_held = is_held);
+        let settings = settings(&wished.choice, is_held_back);
         if !is_wanted && let Some(voice) = voice.get() {
             voice.mute(true);
         }
@@ -141,7 +144,10 @@ pub(super) async fn speak(
                 }
                 Err(why) => Some(why),
             };
-            inside.change(|now| now.trouble = trouble);
+            inside.change(|now| {
+                now.trouble = trouble;
+                now.failures += usize::from(trouble.is_some());
+            });
             continue;
         }
         tokio::select! {

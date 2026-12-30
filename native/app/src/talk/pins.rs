@@ -14,7 +14,7 @@ use super::panel::{
     Alone, Place, alone, failed, head, jump, message, note, nothing, on_escape, panel, small, title,
 };
 use crate::assets::icon;
-use crate::header_button::header_button;
+use crate::header_button::{Is, header_button};
 use crate::look::Looks;
 use crate::messages::{MessageAlone, OpenChat, Told};
 use crate::named::Named;
@@ -163,8 +163,9 @@ impl Render for Pins {
             },
         );
         let sign = ("pins", icon::THUMBTACK);
-        let is_open = self.open.is_some();
-        let button = header_button(sign, label.clone(), is_open, under, toggle, window, cx);
+        let is = if self.open.is_some() { Is::On } else { Is::Off };
+        let button =
+            header_button(sign, (label.clone(), label.clone()), is, under, toggle, window, cx);
         let scroll = self.open.as_ref().map(|open| open.scroll.clone());
         let open = scroll.map(|scroll| {
             let inside = self.list(window, cx);

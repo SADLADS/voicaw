@@ -1,0 +1,223 @@
+//! Over whoever's logged in, while there's a call (`VoiceBar.jsx`): how it's connected, with whom, and the way out. Or why
+//! there's none any more.
+
+use gpui::{
+    App, ClickEvent, Context, Div, Entity, FontWeight, MouseButton, Render, Role, SharedString,
+    Stateful, Window, div, prelude::*, px, relative,
+};
+use voicaw_client::calls::{Call, With};
+use voicaw_client::theme::{DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
+
+use super::controls::{HoldToTalk, Shades, Size, button, sign};
+use super::room::{Now, Stage, Trouble};
+use super::{Calling, group_title, name_of, route_of};
+use crate::assets::icon;
+use crate::button::{own_focus, ring};
+use crate::home::Home;
+use crate::look::Looks;
+use crate::named::Named;
+use crate::pages::go;
+use crate::ui::{colour, icon, text};
+
+pub struct Bar {
+    home: Entity<Home>,
+    calling: Entity<Calling>,
+    hold_to_talk: Entity<HoldToTalk>,
+}
+
+impl Bar {
+    pub fn new(
+        home: Entity<Home>,
+        calling: Entity<Calling>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&home, |_, _, cx| cx.notify()).detach();
+        cx.observe(&calling, |_, _, cx| cx.notify()).detach();
+        let hold_to_talk = cx.new(|cx| HoldToTalk::new(calling.clone(), Size::Small, window, cx));
+        Self { home, calling, hold_to_talk }
+    }
+
+    pub fn is_shown(&self, cx: &App) -> bool {
+        let calling = self.calling.read(cx);
+        calling.now().is_some() || calling.calls().read_notice(|_| ()).is_some()
+    }
+
+    fn title(&self, call: Option<&Call>, cx: &App) -> SharedString {
+        let home = self.home.read(cx);
+        match call.map(|call| &call.with) {
+            Some(With::Person(who)) => {
+                cx.t_with("voice.bar.callWith", &[("name", &name_of(who, home))])
+            }
+            Some(With::Group { id, .. }) => {
+                let name = group_title(id, home, cx).unwrap_or_else(|| cx.t("voice.bar.aGroup"));
+                cx.t_with("voice.bar.callInGroup", &[("name", &name)])
+            }
+            None => cx.t("voice.bar.call"),
+        }
+    }
+
+    fn head(&self, now: &Now, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let colours = cx.side_colours();
+        let (says, shade) = match now.stage {
+            Stage::Joining => ("voice.bar.connecting", colours.warning),
+            Stage::Reconnecting => ("voice.bar.reconnecting", colours.warning),
+            Stage::Connected => ("voice.bar.callConnected", colours.online),
+        };
+        let shade = colour(shade);
+        let signal = div()
+            .flex_none()
+            .size(px(32.))
+            .rounded(px(RADIUS_MD))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(shade.opacity(0.16))
+            .child(sign(icon::SIGNAL, 15.).text_color(shade));
+        // Between two calls it may be another one already.
+        let call = self.calling.read(cx).calls().now().filter(|call| call.id == now.call);
+        let title = self.title(call.as_ref(), cx);
+        let to = call.map(|call| route_of(&call.with));
+        let focus = own_focus("call-title".into(), window, cx).tab_stop(true);
+        let front = colour(colours.fg);
+        let title = div()
+            .id("call-title")
+            .named("call-title")
+            .role(Role::Link)
+            .aria_label(title.clone())
+            .track_focus(&focus)
+            .relative()
+            .max_w_full()
+            .text_size(px(TEXT_SM))
+            .text_color(colour(colours.fg_muted))
+            .cursor_pointer()
+            .hover(|it| it.text_color(front).underline())
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(move |_, _, cx| to.iter().for_each(|to| go(to.clone(), cx)))
+            .child(div().truncate().child(text(title)))
+            .children(ring(&focus, 0., 0., window, cx));
+        let state = div()
+            .text_size(px(TEXT_MD))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(shade)
+            .child(text(cx.t(says)));
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .items_start()
+            .line_height(relative(1.3))
+            .child(state)
+            .child(title);
+        let calls = self.calling.read(cx).calls().clone();
+        let leave = move |_: &ClickEvent, _: &mut Window, _: &mut App| drop(calls.hang_up());
+        let leave =
+            self.small(("hang-up", icon::PHONE_SLASH), "voice.bar.hangUp", leave, window, cx);
+        div().flex().items_center().gap(px(10.)).child(signal).child(words).child(leave)
+    }
+
+    /// Red under the pointer, or as every other one.
+    fn small(
+        &self,
+        sign: (&'static str, &'static str),
+        says: &'static str,
+        press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colours = cx.side_colours();
+        let under = if sign.1 == icon::PHONE_SLASH { colours.danger_text } else { colours.fg };
+        let shades = Shades {
+            front: colour(colours.fg_muted),
+            behind: None,
+            front_under: colour(under),
+            behind_under: colour(colours.bg_elevated_hover),
+        };
+        button(sign, cx.t(says), Size::Small, shades, press, window, cx)
+    }
+
+    /// Why there's no call any more.
+    fn notice(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let calls = self.calling.read(cx).calls().clone();
+        let language = cx.language();
+        let words: SharedString = calls.read_notice(|notice| notice.text(language))?.into();
+        let press = move |_: &ClickEvent, _: &mut Window, _: &mut App| calls.dismiss_notice();
+        let sign = ("dismiss-notice", icon::XMARK);
+        let dismiss = self.small(sign, "voice.bar.dismiss", press, window, cx);
+        let colours = cx.side_colours();
+        let warns =
+            icon(icon::TRIANGLE_EXCLAMATION).size(px(16. * icon::wide(icon::TRIANGLE_EXCLAMATION)));
+        let row = div()
+            .id("call-notice")
+            .named("call-notice")
+            .role(Role::Status)
+            .aria_label(words.clone())
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(warns.text_color(colour(colours.warning)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(12.))
+                    .text_color(colour(colours.fg_muted))
+                    .child(text(words)),
+            )
+            .child(dismiss);
+        Some(row)
+    }
+}
+
+/// Why nobody hears us.
+fn trouble(why: Trouble, cx: &App) -> Stateful<Div> {
+    let words = cx.t(match why {
+        Trouble::Blocked => "voice.errors.micBlocked",
+        Trouble::NoMicrophone => "voice.errors.noMic",
+        Trouble::Failed => "voice.errors.micFailed",
+    });
+    div()
+        .id("call-trouble")
+        .named("call-trouble")
+        .role(Role::Status)
+        .aria_label(words.clone())
+        .mt(px(4.))
+        .text_size(px(12.))
+        .text_color(colour(cx.side_colours().warning))
+        .child(text(words))
+}
+
+impl Render for Bar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = self.calling.read(cx).now();
+        let inside = match &now {
+            Some(now) => {
+                let head = self.head(now, window, cx);
+                let trouble = now.trouble.map(|why| trouble(why, cx));
+                div().child(head).child(self.hold_to_talk.clone()).children(trouble)
+            }
+            None => match self.notice(window, cx) {
+                Some(notice) => div().child(notice),
+                None => return div().into_any_element(),
+            },
+        };
+        let colours = cx.side_colours();
+        // One card with what's under it, a line between them.
+        div()
+            .id("call-bar")
+            .named("call-bar")
+            .role(Role::Group)
+            .aria_label(cx.t("voice.bar.label"))
+            .mx(px(DOCK_INSET))
+            .p(px(10.))
+            .border_1()
+            .border_b_0()
+            .border_color(colour(colours.border_dark))
+            .rounded_t(px(RADIUS_LG))
+            .bg(colour(colours.bg_subtle))
+            .text_color(colour(colours.fg))
+            .child(inside)
+            .into_any_element()
+    }
+}

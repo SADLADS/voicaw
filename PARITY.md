@@ -1054,7 +1054,9 @@ Verify: `npx vitest run src/utils/desktop.test.js`
 
 ### `sounds/soundList.js`
 
-**missing** · 81 lines · Every sound the app plays: Discord's set, for the things Voicaw has.
+**partial** · 81 lines · Every sound the app plays: Discord's set, for the things Voicaw has.
+
+Native: `client/src/sounds.rs`. The message sound comes with notifications (E6), their names with Settings (E5).
 
 Verify: no test of its own; through `src/sounds/sounds.test.js`; on screen through `node e2e/sounds.mjs`, `node e2e/iphonesounds.mjs`
 
@@ -1076,32 +1078,34 @@ Verify: no test of its own; through `src/voice/audioSettings.test.js`, `src/voic
 
 ### `voice/userVolumes.js`
 
-**missing** · 101 lines · How loud each person is on this device (like Discord's User Volume and Stream Volume): 0–200% of their voice, and separately of their screen share's sound, on top of the output volume (audioSettings.js).
+**partial** · 101 lines · How loud each person is on this device (like Discord's User Volume and Stream Volume): 0–200% of their voice, and separately of their screen share's sound, on top of the output volume (audioSettings.js).
 
 Uses, from later phases: `voice/audioSettings.js` (2). Leave those parts out until then.
 
 Needs: `utils/server.js`
 
+Native: `client/src/volumes.rs`, `app/src/calling/mix.rs`; `app/tests/calling.rs`, `node native/compare/calling.mjs`. A stream's own volume comes with others' screens (E2).
+
 Verify: `npx vitest run src/voice/userVolumes.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `storage` on window |  | missing | by hand |
+| listens | `storage` on window |  | n/a (browser) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | stream volumes > are kept apart from the person’s own volume | missing | unit |
-| cleanUserVolumes > keeps user ids with volumes, clamped to 0–200%, and drops 100% | missing | unit |
-| cleanUserVolumes > takes anything else as nothing saved | missing | unit |
-| playbackVolume > multiplies the output volume by the person’s | missing | unit |
-| playbackVolume > goes past 100% only through Web Audio, and never past 200% | missing | unit |
-| playbackVolume > is silent while deafened or at 0% | missing | unit |
-| canBoostVolume > boosts through Web Audio that can choose the speakers (Chrome) | missing | unit |
-| canBoostVolume > boosts through Web Audio where no speakers can be chosen at all | missing | unit |
-| canBoostVolume > plays through Web Audio on iPhones, which ignore a media element’s volume | missing | unit |
-| canBoostVolume > stops at 100% where only media elements can choose the speakers (Firefox), or without Web Audio | missing | unit |
-| Whether others' voices play through Web Audio here, so a person can be turned up past 100%: not where the browser can choose the speakers for a media element but not for an… | missing | line 15 |
-| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | partial (deafened and the output volume; each one's own with the next piece of E2) | line 94 |
+| cleanUserVolumes > keeps user ids with volumes, clamped to 0–200%, and drops 100% | done | unit |
+| cleanUserVolumes > takes anything else as nothing saved | done | unit |
+| playbackVolume > multiplies the output volume by the person’s | done | unit |
+| playbackVolume > goes past 100% only through Web Audio, and never past 200% | done | unit |
+| playbackVolume > is silent while deafened or at 0% | done | unit |
+| canBoostVolume > boosts through Web Audio that can choose the speakers (Chrome) | n/a (browser) | unit |
+| canBoostVolume > boosts through Web Audio where no speakers can be chosen at all | n/a (browser) | unit |
+| canBoostVolume > plays through Web Audio on iPhones, which ignore a media element’s volume | n/a (browser) | unit |
+| canBoostVolume > stops at 100% where only media elements can choose the speakers (Firefox), or without Web Audio | n/a (browser) | unit |
+| Whether others' voices play through Web Audio here, so a person can be turned up past 100%: not where the browser can choose the speakers for a media element but not for an… | n/a (browser) | line 15 |
+| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | partial (a stream's own volume comes with others' screens) | line 94 |
 
 ### `voice/videoSettings.js`
 
@@ -3479,50 +3483,52 @@ Verify: `npx vitest run src/services/floatingVideo.test.js`
 
 ### `sounds/sounds.js`
 
-**missing** · 381 lines · The app's sound effects (soundList.js has them all): played with one shared Web Audio context, as oscillator tones or, for a sound with a 'file', that file.
+**partial** · 381 lines · The app's sound effects (soundList.js has them all): played with one shared Web Audio context, as oscillator tones or, for a sound with a 'file', that file.
 
 Needs: `utils/presence.js`, `utils/android.js`, `utils/desktop.js`, `sounds/soundList.js`, `voice/audioSettings.js`
+
+Native: `app/src/sounds.rs`, `client/src/sounds.rs`; `node native/compare/calling.mjs`. The message sound comes with notifications (E6), choosing and trying them with Settings (E5), soundboards with voice channels (E3).
 
 Verify: `npx vitest run src/sounds/sounds.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `visibilitychange` on document |  | missing | unit |
-| listens | `message` on navigator.serviceWor |  | missing | unit |
+| listens | `visibilitychange` on document |  | n/a (browser) | unit |
+| listens | `message` on navigator.serviceWor |  | n/a (browser) | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| sounds > plays a sound as its tone, at the chosen volume | missing | unit |
+| sounds > plays a sound as its tone, at the chosen volume | done | unit |
 | sounds > plays a sound's file turned down, every time | missing | unit |
 | sounds > falls back to its tone without the file: detuned pairs through a closing lowpass | missing | unit |
-| sounds > skips sounds turned off (and everything at volume 0), but previews them | missing | unit |
-| sounds > remembers the choices on this device | missing | unit |
+| sounds > skips sounds turned off (and everything at volume 0), but previews them | partial (trying one comes with E5) | unit |
+| sounds > remembers the choices on this device | done | unit |
 | sounds > dings once for a burst of messages | missing | unit |
-| sounds > loops a ring until stopped, then cuts it off | missing | unit |
+| sounds > loops a ring until stopped, then cuts it off | done | unit |
 | sounds > plays a sound file when one is given, and falls back to the tone without it | missing | unit |
 | sounds > plays the message sound in front, and behind other windows once its audio has started | missing | unit |
-| sounds > leaves the sound to the notification on a phone when not in front | missing | unit |
-| on an iPhone > starts no audio for a tap, only for a sound, and lets it go afterwards | missing | unit |
-| on an iPhone > lets the audio go as soon as the app is hidden | missing | unit |
-| on an iPhone > skips sounds before a tap; a ring starts sounding once there is one | missing | unit |
-| on an iPhone > leaves the Message sound to the notification, unless it is turned off | missing | unit |
-| on an iPhone > dings once for several tabs | missing | unit |
-| on an iPhone > tells the service worker whether it plays the sound | missing | unit |
-| iPhones and iPads: a running audio context can stop other apps' music (a friend of the user's did whenever Voicaw was opened, iOS 27), and iOS starts one again by itself each time… | missing | line 65 |
-| iOS lets it run without a tap from then on | missing | line 72 |
-| Asked every time: 'state' still says 'running' just after a suspend, and Safari has an 'interrupted' of its own. | missing | line 83 |
-| The context, running (or about to), or null when it can't be. | missing | line 106 |
-| Without a tap it wouldn't start, and everything played meanwhile would sound at once later. | missing | line 110 |
-| Starts the audio context on the first click or key press (a context made before one stays suspended), so a sound that comes later (a message, a ring) can play. | missing | line 121 |
-| Called while joining voice, from the click: on iPhones it's what lets the sounds that come later without one (people joining, the soundboard) play. | missing | line 137 |
-| Plays a sound once, if it's on ('preview': anyway, for Settings). | missing | line 235 |
+| sounds > leaves the sound to the notification on a phone when not in front | n/a (phone) | unit |
+| on an iPhone > starts no audio for a tap, only for a sound, and lets it go afterwards | n/a (phone) | unit |
+| on an iPhone > lets the audio go as soon as the app is hidden | n/a (phone) | unit |
+| on an iPhone > skips sounds before a tap; a ring starts sounding once there is one | n/a (phone) | unit |
+| on an iPhone > leaves the Message sound to the notification, unless it is turned off | n/a (phone) | unit |
+| on an iPhone > dings once for several tabs | n/a (phone) | unit |
+| on an iPhone > tells the service worker whether it plays the sound | n/a (phone) | unit |
+| iPhones and iPads: a running audio context can stop other apps' music (a friend of the user's did whenever Voicaw was opened, iOS 27), and iOS starts one again by itself each time… | n/a (phone) | line 65 |
+| iOS lets it run without a tap from then on | n/a (phone) | line 72 |
+| Asked every time: 'state' still says 'running' just after a suspend, and Safari has an 'interrupted' of its own. | n/a (phone) | line 83 |
+| The context, running (or about to), or null when it can't be. | n/a (browser) | line 106 |
+| Without a tap it wouldn't start, and everything played meanwhile would sound at once later. | n/a (browser) | line 110 |
+| Starts the audio context on the first click or key press (a context made before one stays suspended), so a sound that comes later (a message, a ring) can play. | n/a (browser) | line 121 |
+| Called while joining voice, from the click: on iPhones it's what lets the sounds that come later without one (people joining, the soundboard) play. | n/a (phone) | line 137 |
+| Plays a sound once, if it's on ('preview': anyway, for Settings). | partial (trying one comes with E5) | line 235 |
 | Soundboard sounds (voice/soundboard.js): a file by its address, decoded once and kept (the last MAX\_CLIPS), played at 'volume' (not the app sounds' volume) for at most… | missing | line 252 |
-| One looping sound at a time (the rings), every 'every' ms until stopLoop(). | missing | line 305 |
-| Asks for the context each time: on iPhones it may only be able to start by a later ring. | missing | line 314 |
-| Cuts off anything still sounding. | missing | line 332 |
+| One looping sound at a time (the rings), every 'every' ms until stopLoop(). | done | line 305 |
+| Asks for the context each time: on iPhones it may only be able to start by a later ring. | n/a (phone) | line 314 |
+| Cuts off anything still sounding. | done | line 332 |
 | The server says a message arrived that you'd be notified about (server/push.js), in front of you or not. | missing | line 337 |
-| Several tabs open in one browser ding once: whichever takes the lock first, held for the sound's minGap so the others find it taken. | missing | line 354 |
-| Before showing a message notification, the service worker asks the open pages whether one of them plays the sound itself (the notification then stays quiet). | missing | line 372 |
+| Several tabs open in one browser ding once: whichever takes the lock first, held for the sound's minGap so the others find it taken. | n/a (browser) | line 354 |
+| Before showing a message notification, the service worker asks the open pages whether one of them plays the sound itself (the notification then stays quiet). | n/a (browser) | line 372 |
 
 ### `utils/catchUp.js`
 
@@ -4676,9 +4682,11 @@ Verify: no test of its own; through `src/components/DmSidebar.test.jsx`, `src/co
 
 ### `components/voice/UserAvatar.jsx`
 
-**missing** · 9 lines · A user's profile picture (the default one if they have none), round.
+**done** · 9 lines · A user's profile picture (the default one if they have none), round.
 
 Needs: `components/Avatar.jsx`
+
+Native: `app/src/calling/face.rs`.
 
 Verify: `node e2e/calls.mjs`, `node e2e/groups.mjs`, `node e2e/halloween.mjs`, `node e2e/streamwatchers.mjs` (and 2 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/group/GroupMembers.test.jsx`
 
@@ -8419,7 +8427,7 @@ Verify: `npx vitest run src/voice/speaking.test.js`
 
 **partial** · 159 lines · Push to talk (Settings → Voice & video, Input mode), like Discord's: the microphone is only sent while the chosen key or mouse button is held, and for the release delay after it's let go (so the last word isn't cut off).
 
-Native: `app/src/calling`, `sound/src/chain.rs`, `desktop/src/keyboard.rs`; `app/tests/calling.rs`.
+Native: `app/src/calling`, `sound/src/chain.rs`, `desktop/src/keyboard.rs`; `app/tests/calling.rs`, `node native/compare/calling.mjs`.
 
 Needs: `voice/pushToTalkKeys.js`, `voice/audioSettings.js`
 
@@ -8437,10 +8445,10 @@ Verify: `npx vitest run src/voice/pushToTalk.test.js`
 |---|---|---|
 | push to talk (pushToTalk.js) > always sends with voice activity, only while held with push to talk | done | unit |
 | push to talk (pushToTalk.js) > keeps sending for the release delay, and a new press inside it carries on | done | unit |
-| push to talk (pushToTalk.js) > talks while any source is held | n/a (there is only the key: the button to hold is for phones) | unit |
+| push to talk (pushToTalk.js) > talks while any source is held | done | unit |
 | push to talk (pushToTalk.js) > silences the chain stage until held, and opens it with voice activity again | done | unit |
 | push to talk (pushToTalk.js) > starts a stage built while held open | done | unit |
-| push to talk (pushToTalk.js) > tells listeners when talking starts and stops | partial (without its sounds yet) | unit |
+| push to talk (pushToTalk.js) > tells listeners when talking starts and stops | done | unit |
 | push to talk (pushToTalk.js) > follows the chosen key and mouse button in the page, only with push to talk on | done | unit |
 | push to talk (pushToTalk.js) > lets go when the key changes | done | unit |
 | push to talk keys (pushToTalkKeys.js) > takes keys and side buttons, not ones the app needs | done | unit |
@@ -8636,37 +8644,37 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 
 Needs: `i18n/index.js`, `utils/android.js`, `utils/errors.js`, `sounds/sounds.js`, `utils/catchUp.js`, `services/pushService.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`, `services/contactKeys.js`, `services/groupCrypto.js`, `services/groupKeys.js` and 3 more
 
-Native: `client/src/calls`, `client/src/chat/calling.rs`. `cargo test -p voicaw-client calls::`. The app joins what `Calls` orders (`app/src/calling`), but shows and sounds nothing of it yet (E2); answering and declining from a notification comes with E6
+Native: `client/src/calls`, `client/src/chat/calling.rs`, `app/src/calling`. `cargo test -p voicaw-client calls::`, `node native/compare/calling.mjs`. A group's comes with the next piece of E2; answering and declining from a notification with E6.
 
 Verify: `npx vitest run src/voice/callClient.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| callClient > sends an encrypted key that the person called opens to the same key | partial | unit |
-| callClient > never rings again for a call it answered (a recording of it, replayed by the server) | partial | unit |
-| callClient > won't call someone whose key changed | partial | unit |
-| callClient > stops ringing when another of my devices answers | partial | unit |
-| callClient > times the call by this device's clock, even when it's behind the server's | partial | unit |
-| callClient > tells the caller why it ended, after leaving | partial | unit |
-| callClient > hangs up | partial | unit |
-| catching up with the server > shows a call that started while it was asleep | partial | unit |
-| catching up with the server > drops a ringing call that ended while it was asleep | partial | unit |
-| catching up with the server > keeps a call still ringing | partial | unit |
-| catching up with the server > doesn't drop a call that started while it was asking | partial | unit |
-| catching up with the server > doesn't bring back a call declined while it was asking | partial | unit |
+| callClient > sends an encrypted key that the person called opens to the same key | done | unit |
+| callClient > never rings again for a call it answered (a recording of it, replayed by the server) | done | unit |
+| callClient > won't call someone whose key changed | done | unit |
+| callClient > stops ringing when another of my devices answers | done | unit |
+| callClient > times the call by this device's clock, even when it's behind the server's | done | unit |
+| callClient > tells the caller why it ended, after leaving | done | unit |
+| callClient > hangs up | done | unit |
+| catching up with the server > shows a call that started while it was asleep | done | unit |
+| catching up with the server > drops a ringing call that ended while it was asleep | done | unit |
+| catching up with the server > keeps a call still ringing | done | unit |
+| catching up with the server > doesn't drop a call that started while it was asking | done | unit |
+| catching up with the server > doesn't bring back a call declined while it was asking | done | unit |
 | catching up with the server > declines from a notification the call ringing here, or one this page hasn't heard of | missing | unit |
-| catching up with the server > moves the caller on when the call was answered while asleep | partial | unit |
-| catching up with the server > leaves a call the server forgot while still in its room (an API restart) | partial | unit |
-| catching up with the server > ends a call that has gone, room and all | partial | unit |
-| catching up with the server > checks at once when the call's room closes, without waiting for the app to come back | partial | unit |
-| catching up with the server > doesn't end a call still being placed | partial | unit |
+| catching up with the server > moves the caller on when the call was answered while asleep | done | unit |
+| catching up with the server > leaves a call the server forgot while still in its room (an API restart) | done | unit |
+| catching up with the server > ends a call that has gone, room and all | done | unit |
+| catching up with the server > checks at once when the call's room closes, without waiting for the app to come back | done | unit |
+| catching up with the server > doesn't end a call still being placed | done | unit |
 | Answer on the notification > answers a call this page never heard of, asking the server | missing | unit |
 | Answer on the notification > keeps trying while the server is out of reach | missing | unit |
 | Answer on the notification > says so when the call has already ended | missing | unit |
 | Answer on the notification > does nothing more for a call already being answered | missing | unit |
-| answering going wrong > doesn't hang up a call another device answered first | partial | unit |
-| answering going wrong > leaves the call when its room can't be joined | partial | unit |
-| answering going wrong > stays in the call when joining was only overtaken | partial | unit |
+| answering going wrong > doesn't hang up a call another device answered first | done | unit |
+| answering going wrong > leaves the call when its room can't be joined | done | unit |
+| answering going wrong > stays in the call when joining was only overtaken | done | unit |
 | group calls > joins with the key the caller signed, made for the members there are now | partial | unit |
 | group calls > still joins after someone was added (they never had the key) | partial | unit |
 | group calls > won't join a call whose key someone who has left the group holds | partial | unit |
@@ -8674,40 +8682,42 @@ Verify: `npx vitest run src/voice/callClient.test.js`
 | group calls > leaves when someone leaves or is removed from the group during the call, not when someone joins | partial | unit |
 | group calls > doesn't bring back a call that has ended from a group fetched before that | partial | unit |
 | group calls > hangs up and says why when someone sends audio or video that isn't encrypted | partial | unit |
-| Calls this page is done with (declined, ended, failed): an answer from the server sent before that doesn't bring one back. | partial | line 61 |
+| Calls this page is done with (declined, ended, failed): an answer from the server sent before that doesn't bring one back. | done | line 61 |
 | Calls the server said have ended ('call\_end'): a group's details fetched before that (as the group page does when its members change, often just as a call ends) don't bring one… | partial | line 64 |
-| 1:1 calls this device has answered (their ids, the newest last), kept across reloads: a call's key is bound to its id (callKeyContext), and nothing else makes an id single-use, so… | partial | line 68 |
-| Storage blocked: only this page remembers ('finished'). | partial | line 93 |
+| 1:1 calls this device has answered (their ids, the newest last), kept across reloads: a call's key is bound to its id (callKeyContext), and nothing else makes an id single-use, so… | done | line 68 |
+| Storage blocked: only this page remembers ('finished'). | done | line 93 |
 | How long Answer on a notification keeps trying while the server can't be reached (the phone may be just waking up), and how often. | missing | line 97 |
-| The DM conversation key with 'peer' (a user row with their public keys), from the key this device has pinned for them (checked like opening the chat does). | partial | line 131 |
-| Why a call failed: this device's own reasons (a changed key) are already in words; the fallback ('calls.errors.\*') only stands in for a refusal the server gave no reason for. | partial | line 149 |
-| a call already answered here, again | partial | line 173 |
+| The DM conversation key with 'peer' (a user row with their public keys), from the key this device has pinned for them (checked like opening the chat does). | done | line 131 |
+| Why a call failed: this device's own reasons (a changed key) are already in words; the fallback ('calls.errors.\*') only stands in for a refusal the server gave no reason for. | done | line 149 |
+| a call already answered here, again | done | line 173 |
 | The Android app rings itself, from the call's push (one ringtone, also when closed). | n/a (phone) | line 176 |
-| Ringing here, but not any more: declined or joined on another device, or it rang out. | partial | line 183 |
-| After leaving (which clears the voice bar's message). | partial | line 212 |
-| The server doesn't have it. Over, unless it's a call whose room we're still in (an API restart forgets calls, and people keep talking) or one still being placed (ringing, not in… | partial | line 233 |
-| Catches up with the server. Events only reach an open socket, and a phone's page is often asleep with a dead one: a call can start, be answered or end without this page hearing of… | partial | line 240 |
-| A call that appeared after asking: the answer may not know it yet. | partial | line 248 |
-| Called by Layout once logged in (and with null on logout): listens for calls, picks up one already ringing (the app was opened from the call's notification), and checks again… | missing | line 259 |
-| Out of the call's room without hanging up (the others hung up and it closed, with the call's end not reaching a dead socket, or the connection went): is the call still on? | partial | line 274 |
-| Resolves when the call changes, or after 'ms'. | partial | line 291 |
+| Ringing here, but not any more: declined or joined on another device, or it rang out. | done | line 183 |
+| After leaving (which clears the voice bar's message). | done | line 212 |
+| The server doesn't have it. Over, unless it's a call whose room we're still in (an API restart forgets calls, and people keep talking) or one still being placed (ringing, not in… | done | line 233 |
+| Catches up with the server. Events only reach an open socket, and a phone's page is often asleep with a dead one: a call can start, be answered or end without this page hearing of… | done | line 240 |
+| A call that appeared after asking: the answer may not know it yet. | done | line 248 |
+| Called by Layout once logged in (and with null on logout): listens for calls, picks up one already ringing (the app was opened from the call's notification), and checks again… | done | line 259 |
+| Out of the call's room without hanging up (the others hung up and it closed, with the call's end not reaching a dead socket, or the connection went): is the call still on? | done | line 274 |
+| Resolves when the call changes, or after 'ms'. | done | line 291 |
 | Answer on the phone's notification, for 'callId'. | missing | line 304 |
-| Into the call's room. If that fails (voiceClient says why in the voice bar), this device leaves the call rather than showing it going on with nothing connected and the others… | partial | line 333 |
-| Leaves call 'id' (if it's still this device's) and says why ('reason', a translation key): something about it can't be trusted. | partial | line 342 |
+| Into the call's room. If that fails (voiceClient says why in the voice bar), this device leaves the call rather than showing it going on with nothing connected and the others… | done | line 333 |
+| Leaves call 'id' (if it's still this device's) and says why ('reason', a translation key): something about it can't be trusted. | done | line 342 |
 | Someone left the group (or was removed) during its call: they still have the call's key, so the call isn't private any more and this device leaves it (the next call has a new key). | partial | line 350 |
 | A group's call as the server gave it with the group (GET /group-dms/:id), so the group shows it even if it started before this page loaded. | partial | line 365 |
 | Only from someone in the group now, with a key nobody who has left holds (the server could otherwise bring back an old call, or one a removed member made). | partial | line 402 |
 | Starts a call in a group (or joins the one already going). | partial | line 426 |
 | Joins a group's call from its page (not rung, or rung earlier). | partial | line 469 |
-| Hanging up only if this device answered: the server may have refused because another of this person's devices did, and that call must go on. | partial | line 503 |
+| Hanging up only if this device answered: the server may have refused because another of this person's devices did, and that call must go on. | done | line 503 |
 | Decline on a notification, for 'callId': the call ringing here, or (this page may not have heard of it) straight to the server. | missing | line 517 |
 | Hangs up (a 1:1 call ends; before it's answered, the caller cancels it) or leaves a group call. | partial | line 527 |
 
 ### `hooks/useVoice.js`
 
-**missing** · 9 lines · This device's voice connection (voice/voiceClient.js): { status, guildId, channelId, selfMute, selfDeaf, micTesting, canSpeak, speaking, error, micError, audioBlocked }.
+**partial** · 9 lines · This device's voice connection (voice/voiceClient.js): { status, guildId, channelId, selfMute, selfDeaf, micTesting, canSpeak, speaking, error, micError, audioBlocked }.
 
 Needs: `voice/voiceClient.js`
+
+Native: `app/src/calling` (`Calling::now`). Voice channels come with E3.
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`, `src/components/call/CallPanel.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
@@ -8760,9 +8770,11 @@ Verify: `npx vitest run src/voice/soundClip.test.js`
 
 ### `hooks/useCall.js`
 
-**missing** · 14 lines · This device's call (voice/callClient.js): null or { id, groupId, peerId, peerName, callerName, outgoing, state: 'ringing' \| 'connecting' \| 'active', answeredAt, participants }.
+**done** · 14 lines · This device's call (voice/callClient.js): null or { id, groupId, peerId, peerName, callerName, outgoing, state: 'ringing' \| 'connecting' \| 'active', answeredAt, participants }.
 
 Needs: `voice/callClient.js`
+
+Native: `client/src/calls` (`Calls::now`).
 
 Verify: no test of its own; through `src/components/Dm.test.jsx`, `src/components/DmMenu.test.jsx`; on screen through `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`
 
@@ -8794,49 +8806,55 @@ Verify: `node e2e/regions.mjs`, `node e2e/voicemove.mjs`; no test of its own; th
 
 ### `hooks/useVolumeMenu.js`
 
-**missing** · 63 lines · Opens the volume popover (voice/UserVolumeMenu.jsx) for someone you can hear: a click (or Enter) on them, a right click there or a long press; 'inRoom': you're connected to the voice channel or call they're shown in (everyone there but you can be adjusted).
+**partial** · 63 lines · Opens the volume popover (voice/UserVolumeMenu.jsx) for someone you can hear: a click (or Enter) on them, a right click there or a long press; 'inRoom': you're connected to the voice channel or call they're shown in (everyone there but you can be adjusted).
 
 Needs: `i18n/index.js`, `hooks/useVoice.js`, `hooks/useLongPress.js`
+
+Native: `app/src/calling/panel.rs`. A press on somebody's picture opens it until there are profile cards (E5), which that opens today; the right button and Enter do what they do today.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/guild/VoiceChannelMembers.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
 ### `components/voice/UserVolumeMenu.jsx`
 
-**missing** · 147 lines · How loud one person is on this device (Discord's User Volume), 0–200% (100% where voices can't be boosted, userVolumes.js 'maxUserVolume'): a slider floating by 'anchor' (a rect) on a computer, a sheet from the bottom on a phone ('sheet').
+**partial** · 147 lines · How loud one person is on this device (Discord's User Volume), 0–200% (100% where voices can't be boosted, userVolumes.js 'maxUserVolume'): a slider floating by 'anchor' (a rect) on a computer, a sheet from the bottom on a phone ('sheet').
 
 Needs: `i18n/index.js`, `voice/userVolumes.js`, `utils/copyId.js`, `utils/menuPlacement.js`, `hooks/useBackCloses.js`
+
+Native: `app/src/calling/volume.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. That it closes when the window changes or is left wasn't tried.
 
 Verify: `node e2e/uservolume.mjs`, `node e2e/camerafocus.mjs`, `node e2e/camera.mjs`, `node e2e/profilecards.mjs`; no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/guild/VoiceChannelMembers.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | range `.user-volume-slider` | 69 | missing | uservolume.mjs |
-| click | button “Reset to 100%” | 82 | missing | by hand |
-| click | button “Copy User ID” | 90 | missing | by hand |
-| pointerdown, clickcapture, click, contextmenu | div `.action-sheet-backdrop` | 106 | missing | uservolume.mjs |
-| click | div “{{name}}: volume” | 118 | missing | by hand |
-| contextmenu | div “{{name}}: volume” | 133 | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `blur` on window |  | missing | by hand |
-| listens | `resize` on window |  | missing | by hand |
+| change | range `.user-volume-slider` | 69 | done | uservolume.mjs |
+| click | button “Reset to 100%” | 82 | done | by hand |
+| click | button “Copy User ID” | 90 | done | by hand |
+| pointerdown, clickcapture, click, contextmenu | div `.action-sheet-backdrop` | 106 | n/a (phone) | uservolume.mjs |
+| click | div “{{name}}: volume” | 118 | n/a (phone) | by hand |
+| contextmenu | div “{{name}}: volume” | 133 | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (phone) | by hand |
+| listens | `blur` on window |  | partial | by hand |
+| listens | `resize` on window |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A click only counts from a touch that started on the sheet (not the finger lifting from the long press that opened it). | missing | line 22 |
+| A click only counts from a touch that started on the sheet (not the finger lifting from the long press that opened it). | n/a (phone) | line 22 |
 
 ### `components/voice/VoiceIcons.jsx`
 
-**missing** · 31 lines · A phone's other camera (front or back).
+**done** · 31 lines · A phone's other camera (front or back).
 
 Needs: `components/Icon.jsx`
+
+Native: `app/build.rs`. A phone's other camera is only for phones.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/guild/VoiceChannelMembers.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Headphones, struck through when deafened (Font Awesome's free set has no such icon). | missing | line 23 |
+| Headphones, struck through when deafened (Font Awesome's free set has no such icon). | done | line 23 |
 
 ### `components/guild/VoiceChannelMembers.jsx`
 
@@ -8854,16 +8872,18 @@ Verify: `npx vitest run src/components/guild/VoiceChannelMembers.test.jsx`; `nod
 
 ### `components/voice/VoiceControls.jsx`
 
-**missing** · 40 lines · Mute and deafen buttons (in the user panel, and the voice channel view).
+**done** · 40 lines · Mute and deafen buttons (in the user panel, and the voice channel view).
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `components/voice/VoiceIcons.jsx`
+
+Native: `app/src/calling/controls.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`.
 
 Verify: `node e2e/voicesettings.mjs`; no test of its own; through `src/components/UserPanel.test.jsx`, `src/components/call/CallPanel.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Unmute / Mute” | 15 | missing | by hand |
-| click | button “Undeafen / Deafen” | 26 | missing | voicesettings.mjs |
+| click | button “Unmute / Mute” | 15 | done | by hand |
+| click | button “Undeafen / Deafen” | 26 | done | voicesettings.mjs |
 
 ### `components/voice/StreamQualityPicker.jsx`
 
@@ -8984,45 +9004,51 @@ Verify: `node e2e/soundboard.mjs`; no test of its own; through `src/components/v
 
 ### `components/voice/PushToTalkButton.jsx`
 
-**missing** · 57 lines · Hold to talk, with push to talk on (voice/pushToTalk.js): in the voice bar and the call views, for phones (no key to hold) and anyone without a key chosen.
+**partial** · 57 lines · Hold to talk, with push to talk on (voice/pushToTalk.js): in the voice bar and the call views, for phones (no key to hold) and anyone without a key chosen.
 
 Needs: `i18n/index.js`, `voice/pushToTalk.js`, `hooks/useVoice.js`, `components/voice/VoiceIcons.jsx`
+
+Native: `app/src/calling/controls.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. That it lets go when it goes away mid-press wasn't tried.
 
 Verify: `npx vitest run src/components/voice/PushToTalkButton.test.jsx`; `node e2e/pushtotalk.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerdown, pointerup, pointercancel, lostpointercapture, keydown, keyup, blur, contextmenu | button “You're muted” | 35 | missing | unit |
+| pointerdown, pointerup, pointercancel, lostpointercapture, keydown, keyup, blur, contextmenu | button “You're muted” | 35 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| PushToTalkButton > only shows in voice with push to talk on | missing | unit |
-| PushToTalkButton > talks while held, by pointer or keyboard | missing | unit |
-| PushToTalkButton > lets go when it goes away mid-press, but leaves the key alone | missing | unit |
-| PushToTalkButton > is greyed out while muted | missing | unit |
-| A long press on a phone would open the system's menu or select text. | missing | line 49 |
+| PushToTalkButton > only shows in voice with push to talk on | done | unit |
+| PushToTalkButton > talks while held, by pointer or keyboard | done | unit |
+| PushToTalkButton > lets go when it goes away mid-press, but leaves the key alone | partial | unit |
+| PushToTalkButton > is greyed out while muted | done | unit |
+| A long press on a phone would open the system's menu or select text. | n/a (phone) | line 49 |
 
 ### `utils/voiceTitle.js`
 
-**missing** · 20 lines · What you're in voice with, as the voice bar shows it and the Android app's ongoing-call notification: "Call with Sam", "Call in Weekend", "General / Our guild".
+**partial** · 20 lines · What you're in voice with, as the voice bar shows it and the Android app's ongoing-call notification: "Call with Sam", "Call in Weekend", "General / Our guild".
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/groupDisplay.js`
+
+Native: `app/src/calling/bar.rs`. Voice channels come with E3.
 
 Verify: no test of its own; through `src/components/voice/VoiceBar.test.jsx`; on screen through `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`
 
 ### `components/voice/VoiceBar.jsx`
 
-**missing** · 137 lines · Above the user panel while you're in voice (like Discord): the connection state, which channel or call (a link to it), the voice channel's chat (opens or closes it; marked while it has unread messages), camera, share screen, the soundboard (voice channels) and the disconnect button, and with push to talk on a button to hold.
+**partial** · 137 lines · Above the user panel while you're in voice (like Discord): the connection state, which channel or call (a link to it), the voice channel's chat (opens or closes it; marked while it has unread messages), camera, share screen, the soundboard (voice channels) and the disconnect button, and with push to talk on a button to hold.
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/ScreenShareButton.jsx`, `components/voice/CameraButton.jsx`, `components/voice/SoundboardButton.jsx` and 2 more
+
+Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. The camera, the screen and what goes wrong with them come later in E2, voice channels with E3.
 
 Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`, `node e2e/rejoin.mjs`, `node e2e/voice.mjs` (and 33 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Dismiss” | 45 | missing | calls.mjs |
-| click | button “Hang up / Disconnect” | 81 | missing | calls.mjs |
-| click | button “Click to turn on sound” | 109 | missing | by hand |
+| click | button “Dismiss” | 45 | done | calls.mjs |
+| click | button “Hang up / Disconnect” | 81 | partial (voice channels come with E3) | calls.mjs |
+| click | button “Click to turn on sound” | 109 | n/a (browser) | by hand |
 | click | button “Dismiss” | 118 | missing | calls.mjs |
 | click | button “Dismiss” | 126 | missing | calls.mjs |
 
@@ -9030,7 +9056,7 @@ Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls
 |---|---|---|
 | VoiceBar > opens and closes the voice channel's chat | missing | unit |
 | VoiceBar > marks the chat while it has unread messages, unless it's open or muted | missing | unit |
-| VoiceBar > has no chat button in a call (the title opens the conversation) | missing | unit |
+| VoiceBar > has no chat button in a call (the title opens the conversation) | done | unit |
 | As the channel list: a muted channel's chat is only marked for mentions. | missing | line 57 |
 
 ### `voice/streamWindow.js`
@@ -9345,16 +9371,18 @@ Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/medias
 
 ### `components/call/IncomingCall.jsx`
 
-**missing** · 48 lines · Someone calling you, over whatever page is open (like a phone's incoming call screen).
+**partial** · 48 lines · Someone calling you, over whatever page is open (like a phone's incoming call screen).
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/callClient.js`, `components/Icon.jsx`, `utils/groupDisplay.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`
+
+Native: `app/src/calling/ringing.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. A group's wasn't tried yet.
 
 Verify: `node e2e/android.mjs`, `node e2e/calllog.mjs`, `node e2e/calls.mjs`, `node e2e/callscreenshare.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/Layout.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Decline” | 35 | missing | calllog.mjs |
-| click | button “Accept” | 38 | missing | android.mjs |
+| click | button “Decline” | 35 | done | calllog.mjs |
+| click | button “Accept” | 38 | done | android.mjs |
 
 ### `utils/overlay.js`
 
@@ -9444,16 +9472,18 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamec
 
 ### `components/call/CallPanel.jsx`
 
-**missing** · 124 lines · At the top of a DM while you're calling that person: both of you (ringed while talking, the mic icon when muted, their camera instead of their picture when it's on, Live while sharing their screen), the state or how long it's been going, a shared screen (CallStream) and the controls.
+**partial** · 124 lines · At the top of a DM while you're calling that person: both of you (ringed while talking, the mic icon when muted, their camera instead of their picture when it's on, Live while sharing their screen), the state or how long it's been going, a shared screen (CallStream) and the controls.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx` and 10 more
+
+Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. Cameras and screens come later in E2.
 
 Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`, `node e2e/camerafocus.mjs`, `node e2e/android.mjs` (and 6 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | doubleclick | div `.call-panel-person` | 80 | missing | unit |
-| click | button “Hang up” | 116 | missing | callscreenshare.mjs |
+| click | button “Hang up” | 116 | done | callscreenshare.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -9649,14 +9679,14 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 Needs: `hooks/useAuth.js`, `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/dateFormat.js`, `services/groupService.js`, `services/dmService.js`, `voice/callClient.js`, `utils/copyId.js`, `utils/channelMutes.js`, `components/ContextMenu.jsx`, `services/botDmService.js` and 3 more
 
-Native: `app/src/conversation_menu.rs`. `node native/compare/menu.mjs`. Calls come with E2, what admins can do with E5; bots' chats weren't tried yet.
+Native: `app/src/conversation_menu.rs`. `node native/compare/menu.mjs`, `compare/calling.mjs`. A group's call comes with the next piece of E2, what admins can do with E5; bots' chats weren't tried yet.
 
 Verify: `npx vitest run src/components/DmMenu.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | menu item | “Mark As Read” |  | done | unit |
-| menu item | “Join Call / Start Call” |  | missing | unit |
+| menu item | “Join Call / Start Call” |  | partial (a group's comes next) | unit |
 | menu item | “Unpin Conversation / Pin Conversation” |  | done | unit |
 | menu item | “Unmute Conversation” |  | done | unit |
 | menu item | “Mute Conversation” |  | done | unit |
@@ -9848,14 +9878,14 @@ Verify: `npx vitest run src/hooks/useConversation.test.jsx src/hooks/loadingRace
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `utils/privacy.js`, `services/encryptionService.js`, `services/dmService.js`, `voice/callClient.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `hooks/useCall.js`, `utils/blocks.js` and 11 more
 
-Native: `app/src/direct.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`. `compare/safety.mjs`. Calls come with E2; what asks about notifications with E.
+Native: `app/src/direct.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`, `compare/safety.mjs`, `compare/calling.mjs`. What asks about notifications comes with E6.
 
 Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`, `node e2e/presence.mjs`, `node e2e/account.mjs` (and 54 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Unblock” | 121 | done | moderation.mjs |
-| click | button “Call {{name}}” | 126 | missing | by hand |
+| click | button “Call {{name}}” | 126 | done | by hand |
 | click | button “Pinned messages” | 138 | done | unit |
 | click | button “Compare safety numbers” | 165 | done | by hand |
 
@@ -12760,6 +12790,8 @@ Verify: `node e2e/copyids.mjs`, `node e2e/statusemoji.mjs`, `node e2e/userprofil
 **partial** · 77 lines · You, at the bottom of the sidebar (like Discord): profile picture, name, and under it your custom status (emoji and text) while connected, otherwise whether this device is connected, with mute, deafen (voice) and the settings button.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/CustomStatus.jsx`, `components/voice/VoiceControls.jsx`, `components/UserMenu.jsx`, `utils/adminAlerts.js`, `hooks/useAdminAlerts.js`
+
+Native: `app/src/user_panel.rs`. `node native/compare/account.mjs`, `compare/calls.mjs`. What waits for an admin comes with E5.
 
 Verify: `npx vitest run src/components/UserPanel.test.jsx`; `node e2e/copyids.mjs`, `node e2e/safearea.mjs`, `node e2e/adminalerts.mjs`, `node e2e/statusemoji.mjs` (and 20 more scripts that touch it)
 

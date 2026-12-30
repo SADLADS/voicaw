@@ -30,6 +30,9 @@ pub struct Config {
     /// It has GIFs to pick from.
     #[serde(rename = "gifsEnabled", deserialize_with = "or_usual")]
     pub has_gifs: bool,
+    /// There can be calls.
+    #[serde(rename = "voiceEnabled", deserialize_with = "or_usual")]
+    pub has_calls: bool,
     #[serde(rename = "signupMode", deserialize_with = "or_usual")]
     pub sign_ups: SignUps,
     /// Somebody who asks to be let in has to say why.
@@ -48,6 +51,7 @@ impl Default for Config {
             longest_message: LONGEST_MESSAGE,
             largest_upload: LARGEST_UPLOAD,
             has_gifs: false,
+            has_calls: false,
             sign_ups: SignUps::default(),
             needs_reason: false,
             terms_version: None,

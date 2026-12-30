@@ -10,8 +10,10 @@ use crate::clock::now;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item, Picked};
+use crate::pages::go;
 use crate::person_menu::copy_id;
 use crate::safety;
+use crate::session::Sessions;
 
 const MINUTE: u32 = 60;
 const HOUR: u32 = 60 * MINUTE;
@@ -41,6 +43,27 @@ fn muted_until(until: Option<i64>, cx: &App) -> SharedString {
     cx.t_with("guildAdmin.mute.until", &[("time", &time)])
 }
 
+/// Calls them, over the chat with them. None if there's a call already, or it can't be.
+fn call_item(home: &Entity<Home>, of: &Route, cx: &mut App) -> Option<Item> {
+    let Route::Direct(id) = *of else { return None };
+    let has_calls = Sessions::of(cx).read(cx).config().has_calls;
+    let home = home.read(cx);
+    let calls = home.calling()?.read(cx).calls().clone();
+    if !has_calls || calls.now().is_some() {
+        return None;
+    }
+    let directory = home.directory();
+    let person = directory.person(id)?.clone();
+    if directory.profile(id).is_some_and(|it| it.deleted_at.is_some()) {
+        return None;
+    }
+    let call = Item::new(cx.t("chat.dmMenu.startCall")).icon(icon::PHONE);
+    Some(call.on_pick(move |_, cx| {
+        go(Route::Direct(id), cx);
+        calls.start(person.clone());
+    }))
+}
+
 /// `at`: where the pointer is.
 pub fn show_menu(
     home: &Entity<Home>,
@@ -67,6 +90,9 @@ pub fn show_menu(
             )
         });
         all.extend([read.into(), Entry::Line]);
+    }
+    if let Some(call) = call_item(home, &of.route, cx) {
+        all.extend([call.into(), Entry::Line]);
     }
     let pin = if of.is_pinned { "chat.dmMenu.unpin" } else { "chat.dmMenu.pin" };
     let pin = Item::new(cx.t(pin)).icon(icon::THUMBTACK);

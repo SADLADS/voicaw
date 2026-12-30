@@ -357,8 +357,10 @@ only processes you started, by PID.
       - [x] The microphone on its way into a call, and the app doing what `Calls` orders: the chain (`voiceChain.js`, `noiseStages.js`), push to talk, the screen kept on.
             `app/src/calling`: `Home::calling` has it, `Calling::calls` is what to press, `Calling::now` what to show (who's there, who's
             talking, why there's no microphone). Muting is a setting (`Settings::muting`), and so is everything about the sound (`Settings::voice`).
-      - [ ] A call with somebody (today's app in Chrome at the other end, heard both ways): being called, the panel over the chat, the bar over the user's panel, how loud each one is
+      - [x] A call with somebody (today's app in Chrome at the other end, heard both ways): being called, the panel over the chat, the bar over the user's panel, how loud each one is
             (`calling/mix.rs` plays everybody together), what goes wrong said (`Trouble`), and the sounds: ringing, joining, muting, the key held to talk.
+            In `app/src/calling`: `panel.rs`, `bar.rs`, `ringing.rs` (a group's call too), `volume.rs`, `controls.rs`. `app/src/sounds.rs` plays the app's
+            sounds: `play` once, `ring` until told otherwise. The message sound comes with E6, choosing sounds with E5.
       - [ ] A group's call. One that went on before the app started is only told of with the group itself (`noteGroupCall`): `Calls` doesn't
             know of it yet.
       - [ ] Others' screens and cameras: on the stage, zoomed, in the corner (with videos: first come, first served), in a window.
@@ -1214,3 +1216,17 @@ only processes you started, by PID.
   doesn't do (as this plan has it). Not tried: a call in the real program, which has nothing to press yet, so neither its key held to talk, nor that a
   missing microphone mutes, nor hanging up on logging out; a real microphone; the screen on Wayland. Not there yet: going back to a
   chosen microphone or speakers when they're plugged in again.
+- 2026-12-30: E2, fourth piece: a call with somebody, to be seen and heard: the button over the chat and in the list's menu, the panel,
+  the bar over the user's panel, somebody calling, how loud they are on this device, muting and deafening, the button to hold to
+  talk, and the app's sounds, which go where a call's voices go. `compare/calling.mjs` has the real program call and be called by today's app in
+  Chrome through a throwaway server, with a pretend microphone and speakers: each hears the other, the server has only encrypted sound,
+  and muted, deafened, as quiet as can be, the key and the button to talk, declined, hung up, logged out, quit, and no microphone all do what they
+  should. `compare/calls.mjs` puts all of it beside today's in the six themes: the same but for letters' edges and where Halloween's
+  glow just is. Found by it: the program ended itself when the volume's menu was closed with Escape. Found before: a microphone that
+  failed twice for the same reason left somebody looking as if they were heard. And why a call couldn't be joined was
+  set a moment after the call was gone: now both at once. Not as today's: a press on their picture opens their
+  volume until there are profile cards (E5), and the right button does as today. Closing the window leaves the call going, as today's
+  desktop app does with its icon in the tray; quitting has 0.2 s to tell the server (GPUI's limit), enough here, not tried over a slow
+  connection. Not tried: a real microphone and speakers, and a group's call on the card for somebody calling. On GitHub the web player's test failed once for Windows
+  (its processes weren't gone after 15 s), in a commit that didn't touch it: the test tells processes apart by name too now, as Windows gives
+  an id to another program soon after, and says which are left.

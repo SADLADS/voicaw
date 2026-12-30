@@ -41,6 +41,32 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
         svgs.insert(name, svg);
     }
+    // Whoever hears nobody (`.headphones-icon.slashed` in voice.css): a line across, 2 px wide at either size, with a gap
+    // beside it.
+    let (width, height, headphones) = icons.get("headphones").ok_or("no headphones")?;
+    for (name, size) in [("headphones-slash", 17.), ("headphones-slash-large", 20.)] {
+        let pixel = f64::from(*height) / size;
+        let (left, middle) = (f64::from(height - width) / 2., f64::from(*height) / 2.);
+        let line = |wide: f64, more: f64, fill: &str| {
+            let (wide, high) = (wide * pixel, f64::from(*height) * 1.1 + more * pixel);
+            format!(
+                "<rect x=\"{}\" y=\"{}\" width=\"{wide}\" height=\"{high}\" rx=\"{}\" fill=\"{fill}\" \
+                 transform=\"rotate(-45 {middle} {middle})\"/>",
+                middle - wide / 2.,
+                middle - high / 2.,
+                wide / 2.,
+            )
+        };
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {height} {height}\"><mask id=\"gap\" \
+             maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"{height}\" height=\"{height}\">\
+             <rect width=\"{height}\" height=\"{height}\" fill=\"#fff\"/>{}</mask>\
+             <g mask=\"url(#gap)\"><path transform=\"translate({left} 0)\" d=\"{headphones}\"/></g>{}</svg>",
+            line(5., 3., "#000"),
+            line(2., 0., "#000"),
+        );
+        svgs.insert(name, svg);
+    }
     // Whether somebody's here (STATUS ICONS in voicaw.css), and what's cut out of their picture round it: a square on its
     // corner, so and so wide, in the middle of as many whole pixels.
     for (name, side, room) in [
