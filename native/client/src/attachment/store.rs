@@ -69,6 +69,11 @@ impl Store {
 
     /// All of it, to be looked at. It stops when nobody waits any more.
     pub async fn whole(&self, stored: Stored) -> Result<Vec<u8>, Failed> {
+        self.whole_told(stored, Progress::new(0.)).await
+    }
+
+    /// Likewise, and tells how far it is.
+    pub async fn whole_told(&self, stored: Stored, told: Progress) -> Result<Vec<u8>, Failed> {
         if let Stored::File(of) | Stored::Small(of) = &stored
             && let Some(here) = &of.here
         {
@@ -79,7 +84,7 @@ impl Store {
             return heavy(move || copied(&file, Vec::new())).await;
         }
         let _place = self.places.acquire().await.map_err(|_| Failed::Network)?;
-        self.read(stored, Vec::new(), None).await
+        self.read(stored, Vec::new(), told).await
     }
 
     /// To be read while it comes, for a player. It waits, so not on the window's thread.
@@ -117,7 +122,7 @@ impl Store {
                 let file = here.file.clone();
                 heavy(move || copied(&file, part)).await?
             }
-            None => self.read(Stored::File(of), part, Some(told)).await?,
+            None => self.read(Stored::File(of), part, told).await?,
         };
         let end = move || part.end(&to).map_err(|_| Failed::Disk);
         network().spawn_blocking(end).await.map_err(|_| Failed::Disk)?
@@ -128,7 +133,7 @@ impl Store {
         &self,
         stored: Stored,
         to: To,
-        told: Option<Progress>,
+        told: Progress,
     ) -> Result<To, Failed> {
         let (url, sort) = match &stored {
             Stored::Plain(url) => (url, Sort::Plain),
@@ -182,7 +187,7 @@ async fn fetch(
     url: Url,
     expected: Option<u64>,
     give: mpsc::Sender<Vec<u8>>,
-    told: Option<Progress>,
+    told: Progress,
 ) -> Result<(), Failed> {
     let answer = client.get(url).send().await.map_err(|_| Failed::Network)?;
     let mut answer = answer
@@ -202,7 +207,7 @@ async fn fetch(
             return Err(Failed::Damaged);
         }
         give.send(bytes.into()).await.map_err(|_| Failed::Damaged)?;
-        if let (Some(told), Some(all)) = (&told, all) {
+        if let Some(all) = all {
             let now = came as f32 / all.max(1) as f32;
             // Only what's seen of it.
             told.send_if_modified(|before| {

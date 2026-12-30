@@ -15,6 +15,7 @@ use gpui::{
     AnyElement, App, Div, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
+use voicaw_client::attachment::is_pdf;
 use voicaw_client::chat::{Chat, Group, Message, Onward};
 use voicaw_client::editor::Names;
 use voicaw_client::pages::Route;
@@ -30,6 +31,7 @@ use crate::message_text::Target;
 use crate::messages::Told;
 use crate::named::Named;
 use crate::pages::{Pages, Wanted, go};
+use crate::pdf;
 use crate::picture_menu;
 use crate::report_dialog::{self, show_report_dialog};
 use crate::session::Sessions;
@@ -200,7 +202,10 @@ impl Does {
             Told::Pressed(message, Target::PictureMenu(shot, at)) => {
                 picture_menu::show(shot, place(message, cx), *at, window, cx);
             }
-            // Cards of people and documents aren't there yet; the chat has done the rest.
+            Told::Pressed(_, Target::Document(of, name)) if is_pdf(&of.kind, name) => {
+                pdf::reader::open(of, name.clone(), window, cx);
+            }
+            // Cards of people and books aren't there yet; the chat has done the rest.
             _ => {}
         }
     }

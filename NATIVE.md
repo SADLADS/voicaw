@@ -334,15 +334,13 @@ only processes you started, by PID.
       - [x] Saving: that it's saved, and what can be done with it (`app/src/saved.rs`).
       - [x] Videos: the controls and full screen (`app/src/film`).
       - [x] Videos: the corner and a window of its own (`app/src/film/away.rs`, `film/window.rs`).
-      - [ ] The PDF reader.
+      - [x] The PDF reader (`app/src/pdf/reader.rs`).
       - [ ] The book reader (EPUB). It needs a real parser for HTML.
       `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. Whatever saves a file asks
       with `file_dialog.rs` and then tells `saved::add`.
       Videos: `app/src/clip.rs` is what a message shows of one, `app/src/film` what plays, with its controls: an entity that's
       shown wherever it is (`is_away`), so the corner and the window of its own only have to show it. The sender's own, before it's sent, comes with sending (D4).
-      PDFs: `app/src/pdf` shows and zooms the pages; still to do there: selecting, copying, finding and links
-      over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
-      all around it (bar, contents, password, the place it was left).
+      Where a book was left goes in `client/src/reading.rs` too (another `Mark`). PDFs: no touch yet (no pinching on a screen).
 - [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
       The screen stays on during a call, and while a voice message is recorded (`keepScreenOn.js`, not there yet); that uses
       the system's microphone until Settings has one to choose (`Recorder::new` in `app/src/recorder.rs`).
@@ -1127,3 +1125,12 @@ only processes you started, by PID.
   corner's controls doesn't move it. Not tried: leaving while it's paused, full screen and keys in the corner, logging out meanwhile, a deleted
   message in a group, a guild or a bot's chat, its window under a real window manager, on Wayland and on Windows. `messages.mjs`
   uses screens 98 and up, so nothing may run beside it.
+- 2026-12-30: E1, the PDF reader (`app/src/pdf`: `reader.rs` the window, `bars.rs` what's round the pages, `over.rs` selecting and
+  links, `finding.rs`): `node native/compare/reading.mjs <folder> all` (after `source env.sh`): open, finding, contents, its password and a
+  wrong one, a damaged file and one the store lost, beside today's in the six themes (`--pictures`: only those; `--does`: only what
+  follows), then pages by number and keys, zooming, finding round the end, contents, links, selecting and copying, the place it was
+  left (after a restart too, and gone after logging out), saving, closing, and a password that's written nowhere. Pages are read, for
+  finding and selecting, by the thread that draws them, whenever nothing has to be drawn. As in today's, the whole file is fetched
+  first. Not as today's: a page that can't be drawn has a sign on it instead of staying white; when a download fails it says so in
+  plain words, where today's shows its own code's English; closing the reader forgets what was typed in the password's box at once. Not tried:
+  touch, a page turned on its side with something selected on it, selecting beyond the window's edge, a mail link, on Windows.

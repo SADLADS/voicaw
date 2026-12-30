@@ -77,15 +77,17 @@ impl Line {
         (along, outside(along, ends.0, ends.1).hypot(beside))
     }
 
+    /// The letter nearest to a point along the line, and where its middle is.
+    fn letter(&self, along: f32) -> Option<(usize, f32)> {
+        let middles = self.places.iter().map(|place| (place.0 + place.1) / 2.).enumerate();
+        middles.min_by(|(_, a), (_, b)| (a - along).abs().total_cmp(&(b - along).abs()))
+    }
+
     /// The gap between letters nearest to a point along the line.
     fn gap(&self, along: f32) -> usize {
-        let middle = |place: &(f32, f32)| (place.0 + place.1) / 2.;
-        let nearest = self.places.iter().enumerate().min_by(|(_, a), (_, b)| {
-            (middle(a) - along).abs().total_cmp(&(middle(b) - along).abs())
-        });
-        let Some((char, place)) = nearest else { return 0 };
+        let Some((char, middle)) = self.letter(along) else { return 0 };
         let backwards = self.text.chars().nth(char).is_some_and(is_right_to_left);
-        char + usize::from((along > middle(place)) != backwards)
+        char + usize::from((along > middle) != backwards)
     }
 
     fn chars(&self, chars: Range<usize>) -> String {
@@ -94,11 +96,28 @@ impl Line {
 }
 
 impl Text {
+    /// The line nearest to a point, how far along it that is, and how far outside it.
+    fn line(&self, point: Point) -> Option<(usize, f32, f32)> {
+        let lines = self.lines.iter().map(|line| line.to(point)).enumerate();
+        let (line, (along, away)) = lines.min_by(|(_, a), (_, b)| a.1.total_cmp(&b.1))?;
+        Some((line, along, away))
+    }
+
     /// The gap between letters nearest to a point. None if there's no text.
     pub fn nearest(&self, point: Point) -> Option<Place> {
-        let lines = self.lines.iter().map(|line| line.to(point)).enumerate();
-        let (line, (along, _)) = lines.min_by(|(_, a), (_, b)| a.1.total_cmp(&b.1))?;
+        let (line, along, _) = self.line(point)?;
         Some(Place { line, char: self.lines[line].gap(along) })
+    }
+
+    /// The letter itself that's nearest to a point.
+    pub fn letter(&self, point: Point) -> Option<Place> {
+        let (line, along, _) = self.line(point)?;
+        Some(Place { line, char: self.lines[line].letter(along)?.0 })
+    }
+
+    /// Whether there's text at a point.
+    pub fn is_at(&self, point: Point) -> bool {
+        self.line(point).is_some_and(|(_, _, away)| away == 0.)
     }
 
     /// The `char`s of each line between two places.

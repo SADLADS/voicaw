@@ -56,6 +56,9 @@ pub struct Settings {
     pub video_loudness: Loudness,
     #[serde(deserialize_with = "or_usual")]
     pub pip: PictureInPicture,
+    /// Of every PDF.
+    #[serde(deserialize_with = "or_usual")]
+    pub pdf_zoom: PdfZoom,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,
@@ -146,6 +149,29 @@ impl Corner {
             (true, false) => Self::BottomLeft,
             (false, false) => Self::BottomRight,
         }
+    }
+}
+
+/// How large a PDF's pages are.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PdfZoom {
+    /// As wide as fits, but no bigger than is good to read; a wide page all of it.
+    #[default]
+    Auto,
+    Width,
+    Page,
+    /// 1 is a page's real size.
+    Scale(f32),
+}
+
+impl PdfZoom {
+    pub const SMALLEST: f32 = 0.25;
+    pub const BIGGEST: f32 = 5.;
+
+    /// As it's kept and shown: no closer than a hundredth.
+    pub fn scale(scale: f32) -> Self {
+        Self::Scale((scale.clamp(Self::SMALLEST, Self::BIGGEST) * 100.).round() / 100.)
     }
 }
 

@@ -5995,7 +5995,9 @@ Files in messages: pictures, videos, sounds, books, PDFs. Needs phases 1, 2, 3, 
 
 ### `utils/readerPosition.js`
 
-**missing** · 8 lines · What names an attachment for remembering where it was left in a reader (the EPUB reader's utils/epubPosition.js, the PDF reader's utils/pdfPosition.js): the file's own name in the store ('&lt;uuid>.bin'), from its address.
+**done** · 8 lines · What names an attachment for remembering where it was left in a reader (the EPUB reader's utils/epubPosition.js, the PDF reader's utils/pdfPosition.js): the file's own name in the store ('&lt;uuid>.bin'), from its address.
+
+Native: `name_of` in `client/src/reading.rs`
 
 Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/components/MessageFiles.test.jsx`; on screen through `node e2e/largeuploads.mjs`, `node e2e/pdfreader.mjs`
 
@@ -6757,93 +6759,97 @@ Verify: `npx vitest run src/components/EpubReader.test.jsx`; `node e2e/epubreade
 
 ### `utils/pdfPosition.js`
 
-**missing** · 57 lines · Where each PDF was left, on this device only (localStorage 'pdfPosition:&lt;key>', the key being the attachment's file name in the store, utils/readerPosition.js): { page (from 1), fraction (how far down that page) }.
+**done** · 57 lines · Where each PDF was left, on this device only (localStorage 'pdfPosition:&lt;key>', the key being the attachment's file name in the store, utils/readerPosition.js): { page (from 1), fraction (how far down that page) }.
+
+Native: `client/src/reading.rs`, sealed with the account's key and gone when they log out; the zoom is `pdf_zoom` in `settings.json`; `compare/reading.mjs`
 
 Verify: `npx vitest run src/utils/pdfPosition.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| pdfPosition > keeps where each PDF was left, on this device | missing | unit |
-| pdfPosition > remembers nothing without a key, and ignores nonsense | missing | unit |
-| pdfPosition > keeps the device's zoom: automatic, fit width, fit page or a scale within bounds | missing | unit |
+| pdfPosition > keeps where each PDF was left, on this device | done | unit |
+| pdfPosition > remembers nothing without a key, and ignores nonsense | done | unit |
+| pdfPosition > keeps the device's zoom: automatic, fit width, fit page or a scale within bounds | done | unit |
 
 ### `components/PdfReader.jsx`
 
-**partial** · 599 lines · What Find's state numbers mean (PDF.js's FindState).
-
-Native: `native/pdf` has the text, selecting, finding, links and contents (`pdf/src/{text,links}.rs`, `compare/pdfText.mjs`); `app/src/pdf` shows, scrolls and zooms the pages (`compare/pdf.mjs`); nothing around them yet.
+**done** · 599 lines · What Find's state numbers mean (PDF.js's FindState).
 
 Needs: `i18n/index.js`, `utils/saveFile.js`, `services/pdf/pdfjs.js`, `components/Icon.jsx`, `components/ErrorState.jsx`, `services/pdf/pdfjsData.js`, `utils/pdfPosition.js`
+
+Native: `app/src/pdf/reader.rs` (with `bars.rs`, `over.rs`, `finding.rs`), on `native/pdf`; `compare/reading.mjs`, `compare/pdf.mjs`. A page that can't be drawn has a sign on it.
 
 Verify: `npx vitest run src/components/PdfReader.test.jsx`; `node e2e/pdfreader.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “—” | 36 | missing | by hand |
-| submit | form `.pdf-reader-password` | 56 | missing | by hand |
-| change | password “Password” | 65 | missing | unit |
-| click | button “Cancel” | 78 | missing | unit |
-| click | button “Close the PDF” | 462 | missing | by hand |
-| submit | form `.pdf-reader-page` | 470 | missing | pdfreader.mjs |
-| change, blur | text “Page number, of {{total}}” | 479 | missing | by hand |
-| click | button “Zoom out” | 491 | missing | pdfreader.mjs |
-| change | select “Zoom” | 494 | missing | pdfreader.mjs |
-| click | button “Zoom in” | 509 | missing | pdfreader.mjs |
-| click | button “Find in PDF” | 513 | missing | unit |
-| click | button “Contents” | 524 | missing | unit |
-| click | button “Download {{name}}” | 535 | missing | by hand |
-| submit | form `.pdf-reader-find` | 542 | missing | pdfreader.mjs |
-| change, keydown | search “Find in PDF” | 550 | missing | unit |
-| click | button “Previous match” | 566 | missing | by hand |
-| click | button “Close find” | 572 | missing | by hand |
-| click | button “Close contents” | 587 | missing | by hand |
-| key | `Escape` |  | missing | by hand |
-| key | `f` |  | missing | by hand |
-| key | `F` |  | missing | by hand |
-| key | `+` |  | missing | by hand |
-| key | `=` |  | missing | by hand |
-| key | `-` |  | missing | by hand |
-| key | `0` |  | missing | by hand |
-| key | `Enter` |  | missing | by hand |
-| listens | `scroll` on container |  | missing | by hand |
-| listens | `click` on container |  | missing | unit |
-| listens | `wheel` on container |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “—” | 36 | done | by hand |
+| submit | form `.pdf-reader-password` | 56 | done | by hand |
+| change | password “Password” | 65 | done | unit |
+| click | button “Cancel” | 78 | done | unit |
+| click | button “Close the PDF” | 462 | done | by hand |
+| submit | form `.pdf-reader-page` | 470 | done | pdfreader.mjs |
+| change, blur | text “Page number, of {{total}}” | 479 | done | by hand |
+| click | button “Zoom out” | 491 | done | pdfreader.mjs |
+| change | select “Zoom” | 494 | done | pdfreader.mjs |
+| click | button “Zoom in” | 509 | done | pdfreader.mjs |
+| click | button “Find in PDF” | 513 | done | unit |
+| click | button “Contents” | 524 | done | unit |
+| click | button “Download {{name}}” | 535 | done | by hand |
+| submit | form `.pdf-reader-find` | 542 | done | pdfreader.mjs |
+| change, keydown | search “Find in PDF” | 550 | done | unit |
+| click | button “Previous match” | 566 | done | by hand |
+| click | button “Close find” | 572 | done | by hand |
+| click | button “Close contents” | 587 | done | by hand |
+| key | `Escape` |  | done | by hand |
+| key | `f` |  | done | by hand |
+| key | `F` |  | done | by hand |
+| key | `+` |  | done | by hand |
+| key | `=` |  | done | by hand |
+| key | `-` |  | done | by hand |
+| key | `0` |  | done | by hand |
+| key | `Enter` |  | done | by hand |
+| listens | `scroll` on container |  | done | by hand |
+| listens | `click` on container |  | done | unit |
+| listens | `wheel` on container |  | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| PdfReader > shows the pages with the page number, zoom, Find and Contents | missing | unit |
-| PdfReader > goes back to where the PDF was left, and remembers the place when closed | missing | unit |
-| PdfReader > asks for a password, says when it was wrong, and never keeps it | missing | unit |
-| PdfReader > closes when the password is cancelled | missing | unit |
-| PdfReader > says when a file isn't a PDF it can open, and when the download failed | missing | unit |
-| PdfReader > lets only another site's http(s) and mailto links out of a PDF | missing | unit |
-| The only addresses a PDF's links may go to, opened in the browser (target \_blank, PDF.js's link service). | missing | line 22 |
-| Asks for a PDF's password (held in this component only while the prompt is up, then handed to PDF.js; never saved). | missing | line 47 |
-| The full-screen reader of a PDF (docs/uploads.md, PDF reader), opened by ReaderProvider. | missing | line 85 |
-| Downloads and opens the PDF (asking for its password if it has one). | missing | line 110 |
-| the rest of PDF.js's data files, for reading offline later | missing | line 139 |
-| No downloadManager (files attached inside a PDF are never opened) and no scripting manager (its JavaScript never runs); forms are drawn but can't be filled in. | missing | line 176 |
-| Remembers the place, a moment after scrolling stops (and on closing): the page at the top and how far down it. | missing | line 227 |
-| Ctrl/⌘ + the wheel (and a trackpad's pinch) zooms the pages, not the whole app. | missing | line 281 |
-| Keys go to the reader only (stopped at the window's capture phase, as the image viewer's): Escape closes Find, the contents or the PDF; ← → Page Up/Down move by a page, Home/End… | missing | line 370 |
-| Focus moves into the reader (so typing doesn't go to the message box) and back after. | missing | line 412 |
+| PdfReader > shows the pages with the page number, zoom, Find and Contents | done | unit |
+| PdfReader > goes back to where the PDF was left, and remembers the place when closed | done | unit |
+| PdfReader > asks for a password, says when it was wrong, and never keeps it | done | unit |
+| PdfReader > closes when the password is cancelled | done | unit |
+| PdfReader > says when a file isn't a PDF it can open, and when the download failed | done | unit |
+| PdfReader > lets only another site's http(s) and mailto links out of a PDF | done | unit |
+| The only addresses a PDF's links may go to, opened in the browser (target \_blank, PDF.js's link service). | done | line 22 |
+| Asks for a PDF's password (held in this component only while the prompt is up, then handed to PDF.js; never saved). | done | line 47 |
+| The full-screen reader of a PDF (docs/uploads.md, PDF reader), opened by ReaderProvider. | done | line 85 |
+| Downloads and opens the PDF (asking for its password if it has one). | done | line 110 |
+| the rest of PDF.js's data files, for reading offline later | n/a (browser) | line 139 |
+| No downloadManager (files attached inside a PDF are never opened) and no scripting manager (its JavaScript never runs); forms are drawn but can't be filled in. | done | line 176 |
+| Remembers the place, a moment after scrolling stops (and on closing): the page at the top and how far down it. | done | line 227 |
+| Ctrl/⌘ + the wheel (and a trackpad's pinch) zooms the pages, not the whole app. | done | line 281 |
+| Keys go to the reader only (stopped at the window's capture phase, as the image viewer's): Escape closes Find, the contents or the PDF; ← → Page Up/Down move by a page, Home/End… | done | line 370 |
+| Focus moves into the reader (so typing doesn't go to the message box) and back after. | done | line 412 |
 
 ### `components/ReaderProvider.jsx`
 
-**missing** · 61 lines · The readers and everything they need (a book's parser and DOMPurify; PDF.js) load only when the first book or PDF is opened.
+**partial** · 61 lines · The readers and everything they need (a book's parser and DOMPurify; PDF.js) load only when the first book or PDF is opened.
 
 Needs: `contexts.js`, `utils/overlayHistory.js`, `components/EpubReader.jsx`, `components/PdfReader.jsx`
+
+Native: `pdf::reader::open`, as an `Over` (`app/src/frame.rs`), which going back closes; books not yet
 
 Verify: no test of its own; through `src/App.test.jsx`; on screen through `node e2e/logoutoffline.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `popstate` on window |  | missing | by hand |
+| listens | `popstate` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Holds the one open book or PDF (EPUB reader and PDF reader in docs/uploads.md): 'openReader({ kind: 'epub' \| 'pdf', name, load, positionKey })'. | missing | line 12 |
+| Holds the one open book or PDF (EPUB reader and PDF reader in docs/uploads.md): 'openReader({ kind: 'epub' \| 'pdf', name, load, positionKey })'. | partial | line 12 |
 
 ## Phase 8: Messages, the editor and the chat pane
 

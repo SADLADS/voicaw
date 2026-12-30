@@ -109,7 +109,8 @@ pub fn save(shot: &Shot, cx: &mut App) -> Picked {
     })
 }
 
-fn write(file: Arc<Vec<u8>>, name: &str, failed: SharedString, cx: &mut App) -> Task<()> {
+/// Asks where to. `failed`: what's said if it can't be.
+pub fn write(file: Arc<Vec<u8>>, name: &str, failed: SharedString, cx: &mut App) -> Task<()> {
     let name = safe_name(name);
     let asked = file_dialog::where_to(&file_dialog::downloads(), &name, cx);
     cx.spawn(async move |cx| {

@@ -7,6 +7,7 @@ pub(crate) mod files;
 mod kept;
 mod lock;
 mod session;
+mod small;
 
 use std::ffi::OsString;
 use std::io;
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 pub use lock::{Keeper, Keyring};
 pub use session::Kept;
+pub(crate) use small::Small;
 
 use crate::encryption::Key;
 use crate::settings;

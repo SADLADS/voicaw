@@ -70,8 +70,8 @@ fn main() -> ExitCode {
     let theme = theme.unwrap_or_default();
     gpui_platform::application().run(move |cx: &mut App| {
         voicaw_app::look::start_with(theme, cx);
-        let pdf = fs::read(file).expect("the PDF");
-        let (drawer, drawn) = Drawer::open(pdf, String::new()).expect("a PDF that opens");
+        let pdf = fs::read(file).expect("the PDF").into();
+        let (drawer, told) = Drawer::open(pdf, Default::default()).expect("a PDF that opens");
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
             ..Default::default()
@@ -79,7 +79,7 @@ fn main() -> ExitCode {
         cx.open_window(options, move |window, cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            let pages = cx.new(|cx| PdfPages::new(drawer, drawn, zoom, cx));
+            let pages = cx.new(|cx| PdfPages::new(drawer, told, zoom, None, cx));
             cx.new(|_| Page { theme, pages, focus })
         })
         .detach_and_log_err(cx);

@@ -402,6 +402,18 @@ pub fn around<S: Scrolled>(
     along(id.into(), Axis::Vertical, source, bar, content, window, cx)
 }
 
+/// Likewise, with the bar under it.
+pub fn across<S: Scrolled>(
+    id: &'static str,
+    source: &S,
+    bar: Bar,
+    content: impl IntoElement + Styled,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    along(id.into(), Axis::Horizontal, source, bar, content, window, cx)
+}
+
 fn along<S: Scrolled>(
     id: ElementId,
     axis: Axis,

@@ -5,9 +5,9 @@ use std::ops::Range;
 
 use voicaw_pdf::{Part, Size};
 
-/// Around and between pages (today's: PDF.js's `--page-margin` and `--page-border`).
-const EDGE: f64 = 10.;
-const BETWEEN: f64 = 11.;
+/// Around and between pages (`--page-margin` in `pdfReader.css`).
+const EDGE: f64 = 12.;
+const BETWEEN: f64 = 12.;
 /// Pages are drawn in parts this big. Each needs the whole page read again, so not too small; and each
 /// goes to the graphics card at once, so not too big.
 const PART_WIDTH: i64 = 2048;
@@ -152,14 +152,14 @@ mod tests {
             1.5,
             2.,
         );
-        assert_eq!(layout.page(0), Some(Area { left: -450, top: 20, width: 900, height: 1200 }));
-        assert_eq!(layout.page(1), Some(Area { left: -225, top: 1242, width: 450, height: 151 }));
-        assert_eq!((layout.width, layout.height), (940, 1413));
+        assert_eq!(layout.page(0), Some(Area { left: -450, top: 24, width: 900, height: 1200 }));
+        assert_eq!(layout.page(1), Some(Area { left: -225, top: 1248, width: 450, height: 151 }));
+        assert_eq!((layout.width, layout.height), (948, 1423));
         assert_eq!(layout.page_at(0), 0);
-        assert_eq!(layout.page_at(1241), 0);
-        assert_eq!(layout.page_at(1242), 1);
-        assert_eq!(layout.pages_in(0..1242), 0..1);
-        assert_eq!(layout.pages_in(1220..1243), 1..2);
+        assert_eq!(layout.page_at(1247), 0);
+        assert_eq!(layout.page_at(1248), 1);
+        assert_eq!(layout.pages_in(0..1248), 0..1);
+        assert_eq!(layout.pages_in(1230..1249), 1..2);
         assert_eq!(layout.pages_in(5000..6000), 2..2);
     }
 
@@ -176,14 +176,14 @@ mod tests {
     #[test]
     fn only_the_parts_seen() {
         let layout = layout(3, 5.);
-        let all = Area { left: -5000, top: 0, width: 10_000, height: 4_100 };
+        let all = Area { left: -5000, top: 0, width: 10_000, height: 4_104 };
         let parts: Vec<_> = layout.parts(0, &all).collect();
         assert_eq!(parts.len(), 8);
         let covered: i64 = parts.iter().map(|(_, at)| at.width * at.height).sum();
         assert_eq!(covered, 3000 * 4000);
         let (last, at) = parts[7];
         assert_eq!((last.left, last.top, last.width, last.height), (2048, 3072, 952, 928));
-        assert_eq!((at.left, at.top), (-1500 + 2048, 10 + 3072));
+        assert_eq!((at.left, at.top), (-1500 + 2048, 12 + 3072));
 
         let seen = Area { left: -1500, top: 1100, width: 100, height: 100 };
         let parts: Vec<_> = layout.parts(0, &seen).map(|(part, _)| (part.left, part.top)).collect();

@@ -1,12 +1,12 @@
 //! Where somebody last was, for the app to start there and for the bird to lead back to (`utils/lastChat.js`). It says who
 //! they talk to, so it's sealed like the rest that's kept, and forgotten when they log out.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::account::Session;
-use crate::device::{Device, Trouble};
+use crate::device::{Device, Small, Trouble};
 use crate::pages::Route;
 use crate::server::Place;
 
@@ -42,60 +42,40 @@ impl Places {
     }
 }
 
-pub struct Last {
-    device: Arc<Device>,
-    file: String,
-    now: Mutex<Places>,
-    /// What's on the disk. None once they've logged out: nothing's kept after that.
-    kept: Mutex<Option<Places>>,
-}
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
+pub struct Last(Small<Places>);
 
 impl Last {
     /// Waits for the disk. What can't be read is as if they'd been nowhere.
     pub fn open(device: &Arc<Device>, place: &Place, session: &Session) -> Self {
-        let file = device.file_of("last", place, session.account.id);
-        let kept: Places = device.kept(&file, PURPOSE).ok().flatten().unwrap_or_default();
-        let (now, kept) = (Mutex::new(kept.clone()), Mutex::new(Some(kept)));
-        Self { device: device.clone(), file, now, kept }
+        Self(Small::open(device, ("last", PURPOSE), place, session))
     }
 
     pub fn chat(&self) -> Option<Route> {
-        locked(&self.now).chat.clone()
+        self.0.now().chat.clone()
     }
 
     pub fn direct(&self) -> Option<Route> {
-        locked(&self.now).direct.clone()
+        self.0.now().direct.clone()
     }
 
     /// They're there now. To be kept by [`Self::keep`].
     pub fn turn(&self, route: &Route) {
-        locked(&self.now).turn(route);
+        self.0.now().turn(route);
     }
 
     /// It's gone.
     pub fn forget(&self, route: &Route) {
-        locked(&self.now).forget(route);
+        self.0.now().forget(route);
     }
 
-    /// Waits for the disk. Whichever of several is the last to come here, it's how it is by then that's kept.
+    /// Waits for the disk.
     pub fn keep(&self) -> Result<(), Trouble> {
-        let mut kept = locked(&self.kept);
-        let now = locked(&self.now).clone();
-        if kept.as_ref().is_some_and(|kept| *kept != now) {
-            self.device.keep(&self.file, PURPOSE, &now)?;
-            *kept = Some(now);
-        }
-        Ok(())
+        self.0.keep()
     }
 
     /// They've logged out. Waits for the disk.
     pub fn end(&self) -> Result<(), Trouble> {
-        *locked(&self.kept) = None;
-        self.device.forget(&self.file)
+        self.0.end()
     }
 }
 

@@ -19,6 +19,7 @@ use voicaw_client::last::Last;
 use voicaw_client::member::Member;
 use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
+use voicaw_client::reading::Reading;
 use voicaw_client::server::{Failure, News, Server};
 use voicaw_client::spelling::OwnWords;
 
@@ -43,6 +44,7 @@ pub struct Opened {
     pub gifs: Gifs,
     words: OwnWords,
     last: Arc<Last>,
+    pub reading: Arc<Reading>,
 }
 
 impl Opened {
@@ -59,6 +61,7 @@ impl Opened {
             gifs: Gifs::new(server),
             words: OwnWords::new(server, &session).map_err(|_| Trouble::NoKeys)?,
             last: Arc::new(Last::open(device, server.place(), &session)),
+            reading: Arc::new(Reading::open(device, server.place(), &session)),
         })
     }
 }
@@ -145,7 +148,7 @@ impl Home {
         write(Box::new(move |member| {
             let opened = opened.map_or_else(|| Opened::open(member, &server, (false, false)), Ok);
             // A broken disk: there's nothing more to be done.
-            let _ = opened.map(|opened| (opened.chats.forget(), opened.last.end()));
+            let _ = opened.map(|it| (it.chats.forget(), it.last.end(), it.reading.end()));
         }));
         Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(None, cx));
         forget_small(cx);

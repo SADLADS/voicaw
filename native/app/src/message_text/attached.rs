@@ -16,6 +16,7 @@ use crate::button::{own_focus, ring};
 use crate::clip::{Clip, Of};
 use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
+use crate::named::Named;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
 use crate::ui::{TEXT, colour, icon, text, tip, under_pointer};
 use crate::voice::Voice;
@@ -297,6 +298,7 @@ pub(super) fn read_button<V: EventEmitter<Pressed>>(
     let target = Target::Document(it.clone(), name.clone());
     div()
         .id("read")
+        .named_as(|| format!("read {name}"))
         .role(Role::Button)
         .aria_label(cx.t_with(called, &[("name", name)]))
         .track_focus(&focus)

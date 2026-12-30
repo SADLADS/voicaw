@@ -67,6 +67,20 @@ pub fn framed(field: &Entity<MessageBox>, window: &mut Window, cx: &mut App) -> 
     within(field, (behind, behind), window, cx)
 }
 
+/// Likewise, with something at the end of it.
+pub fn field_with(
+    field: &Entity<MessageBox>,
+    end: Option<impl IntoElement>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let behind = cx.colours().bg_elevated;
+    around(field, (behind, behind), window, cx)
+        .flex()
+        .child(div().flex_1().min_w_0().child(field.clone()))
+        .children(end)
+}
+
 /// On a dialog, where that one couldn't be seen.
 pub fn framed_on_dialog(field: &Entity<MessageBox>, window: &mut Window, cx: &mut App) -> Div {
     let colours = cx.colours();
@@ -74,6 +88,15 @@ pub fn framed_on_dialog(field: &Entity<MessageBox>, window: &mut Window, cx: &mu
 }
 
 fn within(
+    field: &Entity<MessageBox>,
+    colours: (Colour, Colour),
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    around(field, colours, window, cx).child(field.clone())
+}
+
+fn around(
     field: &Entity<MessageBox>,
     (line, behind): (Colour, Colour),
     window: &mut Window,
@@ -91,7 +114,6 @@ fn within(
         .border_color(line)
         .rounded(px(RADIUS_MD))
         .bg(colour(behind))
-        .child(field.clone())
 }
 
 /// One of several lines in `frame`, `rows` of them, made higher or lower by its corner (`resize: vertical`), but never lower than `lowest`.
