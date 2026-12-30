@@ -47,10 +47,28 @@ pub fn current_platform(headless: bool) -> Rc<dyn gpui::Platform> {
     }
 }
 
+// Voicaw.
+thread_local! {
+    static PLATFORM: std::cell::RefCell<std::rc::Weak<LinuxPlatform>> = const { std::cell::RefCell::new(std::rc::Weak::new()) };
+}
+
+/// Voicaw: GPUI does it itself while somebody types, and has no other way to ask for it.
+pub fn hide_cursor_until_mouse_moves() {
+    use gpui::Platform;
+
+    let platform = PLATFORM.with(|it| it.borrow().upgrade());
+    if let Some(platform) = platform {
+        platform.hide_cursor_until_mouse_moves();
+    }
+}
+
 /// Returns a platform that may switch among `allowed_modes`.
 ///
 /// It starts windowed in the process's own environment, or headless if that names no allowed
 /// display server. Set another initial mode with [`gpui::Application::with_windowing`].
 pub fn linux_platform(allowed_modes: WindowingModes) -> Rc<dyn gpui::Platform> {
-    Rc::new(LinuxPlatform::new(allowed_modes))
+    let platform = Rc::new(LinuxPlatform::new(allowed_modes));
+    // Voicaw.
+    PLATFORM.with(|it| *it.borrow_mut() = Rc::downgrade(&platform));
+    platform
 }

@@ -12,6 +12,9 @@ pub trait Fetch {
 
     /// These are likely next: it can begin with them, but doesn't wait.
     fn soon(&mut self, _: RangeInclusive<u64>) {}
+
+    /// These parts of the file, from 0 to 1, aren't asked for as things are.
+    fn kept(&mut self, _: Vec<(f32, f32)>) {}
 }
 
 impl<F: FnMut(RangeInclusive<u64>) -> io::Result<Vec<u8>>> Fetch for F {
@@ -99,6 +102,7 @@ impl<F: Fetch> Reader<F> {
                 this.expected = piece + 1;
             }
         }
+        this.fetch.kept(this.parts());
         this
     }
 
@@ -140,6 +144,7 @@ impl<F: Fetch> Reader<F> {
         self.kept.drain(..(self.kept.len() + opened.len()).saturating_sub(KEPT));
         let place = self.kept.len();
         self.kept.extend(opened.into_iter().rev());
+        self.fetch.kept(self.parts());
         self.batch = (self.batch * 2).min(MOST);
         self.expected = end;
         // Played, not looked at here and there.
@@ -148,6 +153,19 @@ impl<F: Fetch> Reader<F> {
             self.fetch.soon(next);
         }
         Ok(place)
+    }
+
+    /// What's kept, with what's side by side as one.
+    fn parts(&self) -> Vec<(f32, f32)> {
+        let mut kept: Vec<u64> = self.kept.iter().map(|(piece, _)| *piece).collect();
+        kept.sort_unstable();
+        let all = self.sort.pieces().max(1) as f32;
+        kept.chunk_by(|one, next| one + 1 == *next)
+            .map(|side_by_side| {
+                let from = side_by_side[0];
+                (from as f32 / all, (from + side_by_side.len() as u64) as f32 / all)
+            })
+            .collect()
     }
 
     /// Where the pieces end that are asked for together with this one.

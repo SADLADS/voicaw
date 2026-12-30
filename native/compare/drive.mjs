@@ -123,6 +123,8 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       resize: ({ width, height }) => send(`size ${width} ${height}`),
       type: (text) => send(`type ${JSON.stringify(text)}`),
       key: (name) => send(`key ${name}`),
+      /** Fails unless the mouse's pointer is hidden, or isn't. */
+      hidden: (is = true) => send(`hidden ${Number(is)}`),
     };
   } catch (error) {
     await close();

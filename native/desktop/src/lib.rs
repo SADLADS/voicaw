@@ -9,6 +9,8 @@ pub mod motion;
 pub mod notifications;
 pub mod only;
 pub mod over;
+#[cfg(windows)]
+pub mod pointer;
 pub mod tray;
 
 mod icon;

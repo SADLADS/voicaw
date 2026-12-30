@@ -3,6 +3,7 @@
 use std::future::Future;
 use std::io::{self, Cursor, Read, Seek};
 use std::ops::RangeInclusive;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT_ENCODING, CONTENT_RANGE, RANGE};
@@ -26,24 +27,44 @@ impl<It: Read + Seek + Send> Stream for It {}
 /// For as long as somebody wants a file. Whoever waits for it stops once this is dropped.
 pub struct Wanted {
     _still: watch::Sender<()>,
+    here: Arc<Mutex<Parts>>,
+}
+
+/// Of a file, from 0 to 1.
+type Parts = Vec<(f32, f32)>;
+
+impl Wanted {
+    /// What of it needn't be fetched now, from its start on.
+    pub fn here(&self) -> Parts {
+        self.here.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
 }
 
 /// For who waits.
 #[derive(Clone)]
-pub struct Want(watch::Receiver<()>);
+pub struct Want {
+    still: watch::Receiver<()>,
+    here: Arc<Mutex<Parts>>,
+}
 
 pub fn wanted() -> (Wanted, Want) {
     let (still, wants) = watch::channel(());
-    (Wanted { _still: still }, Want(wants))
+    let here = Arc::default();
+    (Wanted { _still: still, here: Arc::clone(&here) }, Want { still: wants, here })
 }
 
 impl Want {
+    /// Of it, so much needn't be fetched.
+    pub(super) fn has(&self, parts: Parts) {
+        *self.here.lock().unwrap_or_else(PoisonError::into_inner) = parts;
+    }
+
     /// None if it isn't wanted any more.
     pub(super) fn wait<It>(&mut self, work: impl Future<Output = It>) -> Option<It> {
         network().block_on(async {
             tokio::select! {
                 biased;
-                _ = self.0.changed() => None,
+                _ = self.still.changed() => None,
                 done = work => Some(done),
             }
         })
@@ -97,7 +118,10 @@ impl Remote {
         let (size, first) = self.wait(begin)?;
         match size {
             Some(size) => Ok(Box::new(Reader::plain(size, &first, self))),
-            None => Ok(Box::new(Cursor::new(first))),
+            None => {
+                self.want.has(vec![(0., 1.)]);
+                Ok(Box::new(Cursor::new(first)))
+            }
         }
     }
 
@@ -118,6 +142,10 @@ impl Fetch for Remote {
 
     fn soon(&mut self, bytes: RangeInclusive<u64>) {
         self.ahead = Some((bytes.clone(), self.start(bytes)));
+    }
+
+    fn kept(&mut self, parts: Vec<(f32, f32)>) {
+        self.want.has(parts);
     }
 }
 
@@ -211,7 +239,7 @@ mod tests {
     fn it_is_read_in_parts_with_the_next_ahead() {
         let whole = file(PIECE * 30 + 5);
         let (there, asks) = site(gives(whole.clone()));
-        let (_wanted, want) = wanted();
+        let (wanted, want) = wanted();
         let mut stream = remote(&there, &want).open().unwrap();
         // The index at its end, then from the start on.
         let mut end = Vec::new();
@@ -219,6 +247,7 @@ mod tests {
         stream.read_to_end(&mut end).unwrap();
         assert_eq!(end, whole[whole.len() - 9..]);
         assert_eq!(asked(&asks), [(0, 1), (29, 30)]);
+        assert_eq!(wanted.here(), [(0., 2. / 31.), (29. / 31., 1.)]);
         let mut all = Vec::new();
         stream.seek(SeekFrom::Start(0)).unwrap();
         stream.read_to_end(&mut all).unwrap();
@@ -233,8 +262,10 @@ mod tests {
         let answer = found(&whole);
         let (there, _asks) = site(move |_| answer.clone());
         let mut all = Vec::new();
-        remote(&there, &wanted().1).open().unwrap().read_to_end(&mut all).unwrap();
+        let (wanted, want) = wanted();
+        remote(&there, &want).open().unwrap().read_to_end(&mut all).unwrap();
         assert!(all == *whole);
+        assert_eq!(wanted.here(), [(0., 1.)]);
     }
 
     #[test]

@@ -332,14 +332,14 @@ only processes you started, by PID.
       Piece by piece:
       - [x] Pictures by themselves, and their menu (`app/src/viewer`, `picture_menu.rs`).
       - [x] Saving: that it's saved, and what can be done with it (`app/src/saved.rs`).
-      - [ ] Videos: the controls, full screen, the corner and a window of its own.
+      - [x] Videos: the controls and full screen (`app/src/film`).
+      - [ ] Videos: the corner and a window of its own.
       - [ ] The PDF reader.
       - [ ] The book reader (EPUB). It needs a real parser for HTML.
       `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. Whatever saves a file asks
       with `file_dialog.rs` and then tells `saved::add`.
-      Videos: `app/src/clip.rs` plays them in messages; still to do there: the controls (`VideoControls.jsx`: the bar, the
-      time, the volume that's kept, hiding them and the pointer), full screen (also by double click), and the corner and
-      window of its own. The sender's own, before it's sent, comes with sending (D4).
+      Videos: `app/src/clip.rs` is what a message shows of one, `app/src/film` what plays, with its controls: an entity that's
+      shown wherever it is (`is_away`), so the corner and the window of its own only have to show it. The sender's own, before it's sent, comes with sending (D4).
       PDFs: `app/src/pdf` shows and zooms the pages; still to do there: selecting, copying, finding and links
       over them (`native/pdf` has all four), touch, saying so when a page can't be drawn (it stays white), and
       all around it (bar, contents, password, the place it was left).
@@ -1107,3 +1107,10 @@ only processes you started, by PID.
   dialogs on Linux have the app's words instead of GPUI's English ones (`patched/README.md`); Windows has its own. No library for the
   bin: `trash` calls itself unmaintained, and it's one call to the desktop's portal or the Windows shell. Not tried: any of it on Windows but the
   bin, which has a test there; a real desktop's portal.
+- 2026-12-30: E1, a video's controls and full screen (`app/src/film`): `node native/compare/film.mjs <folder> all` (after `source
+  env.sh`): beside today's in the six themes, at the same place (`--pictures`: only those; `--does`: only what follows), then hiding them
+  and the pointer, the bar by mouse and keyboard, how loud it is and that it's kept, and full screen by its button, f, two clicks,
+  Escape and going back, with a stand-in window manager (`compare/manager.py`). GPUI can't hide the pointer when asked:
+  `patched/README.md`, and one call on Windows. What's loaded is drawn as Chrome does, by how far into the file it is; it's less, as only
+  6 MB are kept. How loud it is counts for every video at once; in today's, those already on the page keep theirs. Not tried: that it's
+  heard as loud as it says, a file with only a sound in it, full screen under a real window manager, on Wayland and on Windows.

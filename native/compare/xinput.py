@@ -5,6 +5,7 @@ a line and answers "ok", with what it asks for, or "error ...":
   size W H          the app's window at the top left corner, this big, with the keyboard
   move X Y | click X Y [BUTTON [ctrl|shift|alt]] | double X Y | triple X Y | wheel X Y NOTCHES [ctrl|shift|alt] (down is positive)
   time X Y W H N    the ms from pressing a letter to that part of the screen changing, N times
+  hidden 1|0        fails unless the pointer is, or isn't
   drag X1 Y1 X2 Y2 [MS it stays there [a held key]] | type "JSON TEXT" | key [ctrl+][shift+][alt+]NAME (X's names: Return, Left, a)"""
 import ctypes
 import json
@@ -120,6 +121,25 @@ def size(width, height):
     x.XSync(display, 0)
 
 
+class Pointer(ctypes.Structure):
+    """XFixesCursorImage."""
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort),
+                ("xhot", ctypes.c_ushort), ("yhot", ctypes.c_ushort), ("serial", ctypes.c_ulong),
+                ("pixels", ctypes.POINTER(ctypes.c_ulong))]
+
+
+def hidden(wanted):
+    fixes = ctypes.CDLL("libXfixes.so.3")
+    fixes.XFixesGetCursorImage.restype = ctypes.POINTER(Pointer)
+    # It's the window that says so, a moment later.
+    for _ in range(50):
+        image = fixes.XFixesGetCursorImage(display).contents
+        if any(image.pixels[at] for at in range(image.width * image.height)) != bool(int(wanted)):
+            return
+        time.sleep(STEP)
+    raise ValueError("the pointer is " + ("seen" if int(wanted) else "hidden"))
+
+
 class Image(ctypes.Structure):
     """The start of Xlib's XImage."""
     _fields_ = [("width", ctypes.c_int), ("height", ctypes.c_int), ("xoffset", ctypes.c_int),
@@ -156,7 +176,7 @@ def time_typing(a, b, width, height, times):
     return json.dumps(took)
 
 
-COMMANDS = {"find": find, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
+COMMANDS = {"find": find, "hidden": hidden, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
             "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")

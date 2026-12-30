@@ -23,6 +23,7 @@ pub mod downloads;
 pub mod emoji_picker;
 pub mod failed;
 mod file_dialog;
+mod film;
 pub mod form;
 mod form_dialog;
 pub mod forward;

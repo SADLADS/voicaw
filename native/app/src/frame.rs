@@ -30,6 +30,11 @@ pub trait Over: Render + Focusable + EventEmitter<DismissEvent> {
     fn is_page(&self) -> bool {
         false
     }
+
+    /// It's over the title bar too.
+    fn is_all(&self) -> bool {
+        false
+    }
 }
 
 /// How near an edge the pointer has to be.
@@ -76,6 +81,7 @@ struct OpenOver {
     view: AnyView,
     focus: FocusHandle,
     is_page: bool,
+    is_all: bool,
     /// Who has the keyboard again afterwards.
     before: Option<FocusHandle>,
     _closed: Subscription,
@@ -186,12 +192,19 @@ impl Frame {
         let closed = cx.subscribe_in(&view, window, |frame, view, _: &DismissEvent, window, cx| {
             frame.close_over(view.entity_id(), window, cx);
         });
-        let (focus, is_page) = {
+        let (focus, is_page, is_all) = {
             let it = view.read(cx);
-            (it.own_focus().clone(), it.is_page())
+            (it.own_focus().clone(), it.is_page(), it.is_all())
         };
         self.covered_at = window.mouse_position();
-        self.over.push(OpenOver { view: view.into(), focus, is_page, before, _closed: closed });
+        self.over.push(OpenOver {
+            view: view.into(),
+            focus,
+            is_page,
+            is_all,
+            before,
+            _closed: closed,
+        });
         self.covers(cx);
     }
 
@@ -350,6 +363,8 @@ fn edges(window: &Window) -> Vec<AnyElement> {
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = cx.colours();
+        let is_all = self.over.iter().any(|open| open.is_all);
+        let edges = if is_all { Vec::new() } else { edges(window) };
         div()
             .size_full()
             .relative()
@@ -373,7 +388,7 @@ impl Render for Frame {
                 }
                 if held.shift { window.focus_prev(cx) } else { window.focus_next(cx) }
             })
-            .child(self.bar.clone())
+            .when(!is_all, |it| it.child(self.bar.clone()))
             .child(
                 div()
                     .relative()
@@ -391,6 +406,6 @@ impl Render for Frame {
             .when(!self.toasts.read(cx).is_empty(), |it| {
                 it.child(deferred(self.toasts.clone()).with_priority(2))
             })
-            .children(edges(window).into_iter().map(|edge| deferred(edge).with_priority(3)))
+            .children(edges.into_iter().map(|edge| deferred(edge).with_priority(3)))
     }
 }

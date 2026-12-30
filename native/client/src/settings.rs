@@ -51,6 +51,9 @@ pub struct Settings {
     /// Who's in a group isn't shown beside its chat.
     #[serde(deserialize_with = "or_usual")]
     pub hides_members: bool,
+    /// Of every video in a message.
+    #[serde(deserialize_with = "or_usual")]
+    pub video_loudness: Loudness,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,
@@ -70,6 +73,36 @@ pub struct Place {
     pub width: f32,
     pub height: f32,
     pub is_maximised: bool,
+}
+
+/// How loud something's played.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Loudness {
+    /// From 0 to 1. It's kept while it's silent.
+    volume: f32,
+    pub is_muted: bool,
+}
+
+impl Default for Loudness {
+    fn default() -> Self {
+        Self::of(1.)
+    }
+}
+
+impl Loudness {
+    pub fn of(volume: f32) -> Self {
+        Self { volume: volume.clamp(0., 1.), is_muted: volume <= 0. }
+    }
+
+    pub fn heard(self) -> f32 {
+        if self.is_muted { 0. } else { self.volume.clamp(0., 1.) }
+    }
+
+    /// Silent, or as loud as it was before, which is never nothing.
+    pub fn toggled(self) -> Self {
+        let volume = if self.volume > 0. { self.volume } else { 1. };
+        Self { volume, is_muted: !self.is_muted }
+    }
 }
 
 /// Settings -> Privacy. Each is as convenient as it can be until somebody chooses otherwise
@@ -308,6 +341,18 @@ mod tests {
         let mut settings = Settings::default();
         settings.set_theme(ThemeChoice::System);
         assert_eq!(json!(settings)["theme"], "system");
+    }
+
+    #[test]
+    fn it_is_as_loud_again_as_it_was() {
+        let quiet = Loudness::of(0.4);
+        assert_eq!((quiet.heard(), quiet.toggled().heard()), (0.4, 0.));
+        assert_eq!(quiet.toggled().toggled(), quiet);
+        let silent = Loudness::of(0.);
+        assert!(silent.is_muted && silent.toggled().heard() == 1.);
+        let read = |json: Value| read(json!({ "video_loudness": json })).video_loudness.heard();
+        assert_eq!(read(json!({ "volume": 7, "is_muted": false })), 1.);
+        assert_eq!(read(json!("loud")), 1.);
     }
 
     #[test]

@@ -85,6 +85,7 @@ impl Store {
     /// To be read while it comes, for a player. It waits, so not on the window's thread.
     pub fn stream(&self, of: &Arc<Address>, want: &Want) -> Result<Box<dyn Stream>, Failed> {
         if let Some(here) = &of.here {
+            want.has(vec![(0., 1.)]);
             return here.file.open().map_err(|_| Failed::Disk);
         }
         let url =
@@ -97,6 +98,7 @@ impl Store {
             // The older kind can only be opened whole.
             let whole =
                 want.clone().wait(self.clone().whole_of(of.clone())).ok_or(Failed::Network)??;
+            want.has(vec![(0., 1.)]);
             return Ok(Box::new(Cursor::new(whole)));
         };
         let opener = Opener::new(&of.key, nonce, size).map_err(|_| Failed::Damaged)?;

@@ -3421,16 +3421,18 @@ Verify: `npx vitest run src/services/cornerSlot.test.js`
 
 ### `utils/videoPlayer.js`
 
-**missing** · 101 lines · Small pieces of the video player (components/VideoPlayer.jsx).
+**partial** · 101 lines · Small pieces of the video player (components/VideoPlayer.jsx).
+
+Native: `voice::clock`, `Reader::parts` (what is loaded), `settings::Loudness`; the corner comes later
 
 Verify: `npx vitest run src/utils/videoPlayer.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| videoPlayer > formats durations like players do | missing | unit |
-| videoPlayer > turns a media element's buffered ranges into fractions | missing | unit |
-| Private mode or storage blocked: just not remembered. | missing | line 43 |
-| Only one video plays at a time: starting one pauses the one before (and closes one playing on in the corner or its own window, services/floatingVideo.js). | missing | line 47 |
+| videoPlayer > formats durations like players do | done | unit |
+| videoPlayer > turns a media element's buffered ranges into fractions | done | unit |
+| Private mode or storage blocked: just not remembered. | done | line 43 |
+| Only one video plays at a time: starting one pauses the one before (and closes one playing on in the corner or its own window, services/floatingVideo.js). | partial | line 47 |
 
 ### `services/floatingVideo.js`
 
@@ -6001,34 +6003,38 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 ### `components/VideoControls.jsx`
 
-**missing** · 208 lines · While dragging the seek bar, how often the video itself jumps along.
+**partial** · 208 lines · While dragging the seek bar, how often the video itself jumps along.
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `components/Icon.jsx`
+
+Native: `native/app/src/film/controls.rs`, `film/save.rs`; Pop out comes with the window of its own
 
 Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`; no test of its own; through `src/components/FloatingVideo.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerdown, pointermove, pointerup, pointercancel, pointerleave, keydown | span “Seek” | 66 | missing | videocorner.mjs |
-| click | button “Downloading {{name}} / Download {{name}}” | 115 | missing | by hand |
-| click | span `.video-controls` | 143 | missing | video.mjs |
-| click | button “Play / Pause” | 146 | missing | video.mjs |
-| click | button “Unmute / Mute” | 156 | missing | by hand |
-| change | range “Volume” | 165 | missing | by hand |
+| pointerdown, pointermove, pointerup, pointercancel, pointerleave, keydown | span “Seek” | 66 | done | `compare/film.mjs` |
+| click | button “Downloading {{name}} / Download {{name}}” | 115 | partial | the same button before it is played: `compare/attachments.mjs` |
+| click | span `.video-controls` | 143 | done | `compare/film.mjs` |
+| click | button “Play / Pause” | 146 | done | `compare/film.mjs` |
+| click | button “Unmute / Mute” | 156 | done | `compare/film.mjs` |
+| change | range “Volume” | 165 | done | `compare/film.mjs` |
 | click | button “Pop out” | 183 | missing | videocorner.mjs |
-| click | button “Exit full screen / Full screen” | 194 | missing | by hand |
-| key | `Home` |  | missing | by hand |
-| key | `End` |  | missing | by hand |
+| click | button “Exit full screen / Full screen” | 194 | done | `compare/film.mjs` |
+| key | `Home` |  | done | `compare/film.mjs` |
+| key | `End` |  | done | `compare/film.mjs` |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The controls under a playing video (the message's player, the corner's, a window's), all on one &lt;video> element: seek bar, play/pause, volume (kept per device,… | missing | line 134 |
+| The controls under a playing video (the message's player, the corner's, a window's), all on one &lt;video> element: seek bar, play/pause, volume (kept per device,… | partial | line 134 |
 
 ### `hooks/useMediaState.js`
 
-**missing** · 46 lines · HAVE\_FUTURE\_DATA: enough to carry on playing.
+**done** · 46 lines · HAVE\_FUTURE\_DATA: enough to carry on playing.
 
 Needs: `utils/videoPlayer.js`
+
+Native: `voicaw_video::Status`, which the player says itself
 
 Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on screen through `node e2e/videocorner.mjs`, `node e2e/video.mjs`
 
@@ -6074,12 +6080,12 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| keydown, pointerdown, pointermove, pointerleave | span `.video-player` | 395 | partial | space, k and arrows: `compare/clip.mjs` |
-| click, doubleclick | span `.video-surface` | 420 | partial | click: `compare/clip.mjs` |
+| keydown, pointerdown, pointermove, pointerleave | span `.video-player` | 395 | done | `compare/clip.mjs`, `compare/film.mjs` |
+| click, doubleclick | span `.video-surface` | 420 | done | `compare/clip.mjs`, `compare/film.mjs` |
 | click | button “Play {{name}}” | 424 | done | `compare/clip.mjs` |
 | click | button “Retry” | 450 | done | `compare/clip.mjs` |
 | click | button “Bring back” | 464 | missing | by hand |
-| listens | `fullscreenchange` on document |  | missing | by hand |
+| listens | `fullscreenchange` on document |  | done | `compare/film.mjs` |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|

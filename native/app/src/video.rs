@@ -15,7 +15,11 @@ use voicaw_client::attachment::{Stream, Want, Wanted, wanted};
 use voicaw_sound::{Playing, Sound, Speakers};
 use voicaw_video::{Error, Failed, Player, Size, Status, Video};
 
+use crate::look::Looks;
 use crate::{bench, ui};
+
+/// How far on it's drawn again, whatever there is to see.
+const TIME: Duration = Duration::from_millis(250);
 
 /// Decodes them, in a process of its own. It's beside this program.
 pub fn decoder() -> io::Result<PathBuf> {
@@ -78,6 +82,10 @@ pub struct VideoView {
     /// The window where it looks for the next picture at the next frame.
     looking: Option<WindowId>,
     radius: Pixels,
+    /// From 0 to 1.
+    loud: f32,
+    /// Where it was when it was drawn.
+    drawn: Duration,
 }
 
 impl EventEmitter<Changed> for VideoView {}
@@ -99,14 +107,27 @@ impl VideoView {
             ended: false,
             failed: None,
         };
-        let radius = px(0.);
-        Self { opens, player: None, last, picture: None, is_peeking: false, looking: None, radius }
+        Self {
+            opens,
+            player: None,
+            last,
+            picture: None,
+            is_peeking: false,
+            looking: None,
+            radius: px(0.),
+            loud: cx.settings().video_loudness.heard(),
+            drawn: Duration::ZERO,
+        }
     }
 
-    /// With round corners.
-    pub fn rounded(mut self, radius: Pixels) -> Self {
+    /// Of its corners.
+    pub fn set_radius(&mut self, radius: Pixels) {
         self.radius = radius;
-        self
+    }
+
+    /// The parts of it that needn't be fetched, from 0 to 1.
+    pub fn here(&self) -> Vec<(f32, f32)> {
+        self.player.as_ref().map(|(_, wanted)| wanted.here()).unwrap_or_default()
     }
 
     pub fn status(&self) -> Status {
@@ -179,6 +200,7 @@ impl VideoView {
             self.last.failed = Some(Failed::Stopped);
             return;
         };
+        player.set_volume(self.loud);
         if !self.last.at.is_zero() && !self.last.ended {
             player.seek(self.last.at);
         }
@@ -212,7 +234,12 @@ impl VideoView {
     /// Takes the picture that's due, if there's a new one. While it plays it looks again at every frame, and
     /// the window's only drawn when there was one.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let loud = cx.settings().video_loudness.heard();
+        let has_changed = std::mem::replace(&mut self.loud, loud) != loud;
         let Some((player, _)) = &self.player else { return };
+        if has_changed {
+            player.set_volume(loud);
+        }
         if let Some(picture) = player.picture(Instant::now()) {
             let (at, size) = (picture.at, picture.size);
             if let Some(image) = ui::image(picture.pixels, size.width, size.height) {
@@ -227,6 +254,11 @@ impl VideoView {
             }
         }
         let status = player.status();
+        // Its time goes on without a new picture too: there may be none.
+        if status.at.abs_diff(self.drawn) >= TIME {
+            self.drawn = status.at;
+            cx.notify();
+        }
         let window_id = window.window_handle().window_id();
         if self.is_peeking && (self.picture.is_some() || status.failed.is_some()) {
             self.is_peeking = false;
