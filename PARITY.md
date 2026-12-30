@@ -344,7 +344,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/terms/accept` | `accept` | `components/TermsGate.jsx`:20 | missing | `components/TermsGate.test.jsx`, server `terms.test.js` |
 | `GET` | `/profile` | `fetchProfile` | `AuthProvider.jsx`:43 | missing | `AuthProvider.test.jsx`, server `account.test.js` |
 | `GET` | `/profile` | `lookForServer` | `AuthProvider.jsx`:83 | missing | `AuthProvider.test.jsx`, server `account.test.js` |
-| `GET` | `/link-rules` | `refreshLinkRules` | `services/linkRules.js`:52 | missing | `services/linkRules.test.js`, server `linkRules.test.js` |
+| `GET` | `/link-rules` | `refreshLinkRules` | `services/linkRules.js`:52 | done | `services/linkRules.test.js`, server `linkRules.test.js` |
 | `GET` | `/recent-chats` | `fetchRecentChats` | `services/shareService.js`:32 | missing | `components/ShareDialog.test.jsx`, server `recentChats.test.js` |
 | `GET` | `/channels/:channelId/commands` | `fetchCommands` | `services/interactionService.js`:11 | missing | `components/CommandComposer.test.jsx`, server `interactions.test.js` |
 | `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:20 | missing | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
@@ -571,7 +571,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `lastChat` | The chat reopened at `/` | no | `utils/lastChat.js` | missing | `utils/lastChat.test.js` |
 | localStorage | `lastDm` | Where the Direct Messages button goes | no | `utils/lastChat.js` | missing | `utils/lastChat.test.js` |
 | localStorage | `privacy` | Settings → Privacy on this device | yes | `utils/privacy.js` | missing | by hand: change it, reload |
-| localStorage | `linkRules` | The downloaded tracking rules (cleaning itself is in Rust) | yes | `services/linkRules.js` | missing | `services/linkRules.test.js` |
+| localStorage | `linkRules` | The downloaded tracking rules (cleaning itself is in Rust) | yes | `services/linkRules.js` | done | `services/linkRules.test.js` |
 | localStorage | `theme` | Theme | yes | `utils/theme.js` | missing | `utils/theme.test.js` |
 | localStorage | `seasonalTheme` | The seasonal theme on show | yes | `utils/theme.js` | missing | `utils/theme.test.js` |
 | localStorage | `seasonalThemesOff` | Seasonal themes turned off | yes | `utils/theme.js` | missing | `utils/theme.test.js` |
@@ -6298,7 +6298,7 @@ Verify: `npx vitest run src/components/MessageFiles.test.jsx`; `node e2e/botimag
 
 ### `utils/linkCleaner.js`
 
-**partial** · 23 lines · Taking tracking parameters out of links (Settings → Privacy → Remove tracking from pasted links; services/linkRules.js decides which rules and when).
+**done** · 23 lines · Taking tracking parameters out of links (Settings → Privacy → Remove tracking from pasted links; services/linkRules.js decides which rules and when).
 
 Rust: `client/core/src/link_cleaner.rs`. The JS file only passes calls on. The page's own `RegExp` and `URL` are used on purpose, so the list's rules mean what they mean in JavaScript.
 
@@ -6306,39 +6306,43 @@ Verify: `cargo test -p voicaw-core link_cleaner`; `npx vitest run src/utils/link
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| cleanLink > takes out tracking and keeps what the link needs | partial | unit |
-| cleanLink > leaves alone what it has nothing to take out of, exactly as written | partial | unit |
-| cleanLink > follows hosts, exclusions, address patterns, regexes, 'every parameter' and exceptions | partial | unit |
-| cleanLink > runs the list's regexes as JavaScript does, and reads hosts as the browser does | partial | unit |
-| cleanLink > skips rules that make no sense | partial | unit |
-| cleanLinksInText > cleans every link but those in code, keeping punctuation after them | partial | unit |
-| cleanLinksInText > gives back text without links as it was | partial | unit |
-| Lists of rules as one ruleset ('cleanLink' and 'cleanLinksInText' take it). | partial | line 7 |
-| The link without its tracking parameters (unchanged if it has none, or isn't a link). | partial | line 13 |
+| cleanLink > takes out tracking and keeps what the link needs | done | unit |
+| cleanLink > leaves alone what it has nothing to take out of, exactly as written | done | unit |
+| cleanLink > follows hosts, exclusions, address patterns, regexes, 'every parameter' and exceptions | done | unit |
+| cleanLink > runs the list's regexes as JavaScript does, and reads hosts as the browser does | done | unit |
+| cleanLink > skips rules that make no sense | done | unit |
+| cleanLinksInText > cleans every link but those in code, keeping punctuation after them | done | unit |
+| cleanLinksInText > gives back text without links as it was | done | unit |
+| Lists of rules as one ruleset ('cleanLink' and 'cleanLinksInText' take it). | done | line 7 |
+| The link without its tracking parameters (unchanged if it has none, or isn't a link). | done | line 13 |
 
 ### `utils/linkRulesBuiltIn.js`
 
-**missing** · 32 lines · Our own tracking parameters, in utils/linkCleaner.js's rule format: always used with the server's downloaded list (server/linkRules.js), and alone when there's none (offline, a server that doesn't have it, an admin turned it off).
+**done** · 32 lines · Our own tracking parameters, in utils/linkCleaner.js's rule format: always used with the server's downloaded list (server/linkRules.js), and alone when there's none (offline, a server that doesn't have it, an admin turned it off).
+
+Native: `client/src/links.rs`; a test compares them with this file.
 
 Verify: no test of its own; through `src/services/linkRules.test.js`; on screen through `node e2e/share.mjs`, `node e2e/forward.mjs`
 
 ### `services/linkRules.js`
 
-**missing** · 83 lines · Remove tracking from pasted links (Settings → Privacy 'cleanLinks', off by default): which rules, and keeping them up to date.
+**partial** · 83 lines · Remove tracking from pasted links (Settings → Privacy 'cleanLinks', off by default): which rules, and keeping them up to date.
 
 Needs: `utils/privacy.js`, `utils/api.js`, `utils/linkCleaner.js`, `utils/linkRulesBuiltIn.js`
+
+Native: `client/src/links.rs`, `app/src/links.rs`. `node native/compare/direct.mjs`. Asking at once when it is turned on comes with its setting (E5).
 
 Verify: `npx vitest run src/services/linkRules.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| services/linkRules > does nothing while the setting is off | missing | unit |
-| services/linkRules > uses the built-in rules, then adds the server's list, kept on the device | missing | unit |
-| services/linkRules > drops the list when an admin turned it off, and keeps it when the server fails | missing | unit |
-| Asks the server for its list when the last check is over 12 hours old (or 'force'). | missing | line 43 |
-| Imported here so the editor doesn't load the API client until it's needed. | missing | line 50 |
-| The server hasn't downloaded it yet: ask again next time. | missing | line 60 |
-| Older servers don't have it; offline, the copy we have does. | missing | line 63 |
+| services/linkRules > does nothing while the setting is off | done | unit |
+| services/linkRules > uses the built-in rules, then adds the server's list, kept on the device | done | unit |
+| services/linkRules > drops the list when an admin turned it off, and keeps it when the server fails | done | unit |
+| Asks the server for its list when the last check is over 12 hours old (or 'force'). | partial | line 43 |
+| Imported here so the editor doesn't load the API client until it's needed. | n/a | line 50 |
+| The server hasn't downloaded it yet: ask again next time. | done | line 60 |
+| Older servers don't have it; offline, the copy we have does. | done | line 63 |
 | Pasted text with its links cleaned, when the setting is on (and a check for newer rules). | missing | line 71 |
 
 ### `components/FloatingVideo.jsx`

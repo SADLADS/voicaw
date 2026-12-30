@@ -49,9 +49,6 @@ impl Around for Someone {
     fn label(&self) -> SharedString {
         "Message".into()
     }
-    fn clean_links(&self, text: &str) -> String {
-        text.to_owned()
-    }
 }
 
 struct Texts {

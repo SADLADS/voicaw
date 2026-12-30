@@ -83,7 +83,7 @@ function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere' })
   const home = mkdtempSync(join(tmpdir(), 'voicaw-front-home-'));
   mkdirSync(join(home, 'voicaw'), { mode: 0o700 });
   const server = [`http://127.0.0.1:${port}/api/`, `ws://127.0.0.1:${port}/`];
-  const wear = (theme) => writeFileSync(join(home, 'voicaw/settings.json'), JSON.stringify({ theme, seasons_are_off: true, language: 'en-GB', server }));
+  const wear = (theme, others = {}) => writeFileSync(join(home, 'voicaw/settings.json'), JSON.stringify({ theme, seasons_are_off: true, language: 'en-GB', server, ...others }));
   wear(theme);
   return {
     home,

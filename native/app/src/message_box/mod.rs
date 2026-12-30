@@ -26,6 +26,7 @@ use voicaw_client::{
 
 use dragging::Dragging;
 
+use crate::links;
 use crate::{
     clock::when_changed,
     known::Known,
@@ -57,8 +58,6 @@ const CHECK_AFTER: Duration = Duration::from_millis(250);
 pub trait Around: Known {
     /// What a screen reader calls the box.
     fn label(&self) -> SharedString;
-    /// Pasted text, without tracking in its links if that's wanted.
-    fn clean_links(&self, text: &str) -> String;
 }
 
 /// A form's field: nobody's mentioned in it.
@@ -85,9 +84,6 @@ impl Known for Label {
 impl Around for Label {
     fn label(&self) -> SharedString {
         self.0.clone()
-    }
-    fn clean_links(&self, text: &str) -> String {
-        text.into()
     }
 }
 
@@ -766,7 +762,11 @@ impl MessageBox {
         if item.entries().iter().any(is_file) {
             cx.emit(BoxEvent::Files(item.clone()));
         } else if let Some(text) = item.text() {
-            self.editor.paste(&text, &self.around.clean_links(&text), &*self.around);
+            let cleaned = match self.field {
+                Some(_) => text.clone(),
+                None => links::cleaned(&text, cx),
+            };
+            self.editor.paste(&text, &cleaned, &*self.around);
             self.name_to_emoji();
             self.changed(true, window, cx);
         }

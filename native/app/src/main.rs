@@ -3,6 +3,7 @@
 use std::{env, process::ExitCode};
 
 use gpui::{App, prelude::*};
+use voicaw_app::links;
 use voicaw_app::{
     assets::{self, Assets},
     frame::Page,
@@ -36,6 +37,9 @@ fn main() -> ExitCode {
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         look::start(settings, cx);
+        if let Some(folder) = shell::folder() {
+            links::start(&folder, cx);
+        }
         Sessions::start(shell::folder(), cx);
         let front = cx.new(Front::new);
         Shell::start(Page::new(front), only, hidden, cx);

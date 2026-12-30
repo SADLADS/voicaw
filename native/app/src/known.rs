@@ -115,9 +115,6 @@ impl Around for Mine {
     fn label(&self) -> SharedString {
         SharedString::default()
     }
-    fn clean_links(&self, text: &str) -> String {
-        text.to_owned()
-    }
 }
 
 /// What they react with most, which can be used here.

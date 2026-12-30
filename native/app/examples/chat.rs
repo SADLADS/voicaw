@@ -89,9 +89,6 @@ impl Around for Someone {
     fn label(&self) -> SharedString {
         "Message ben".into()
     }
-    fn clean_links(&self, text: &str) -> String {
-        text.into()
-    }
 }
 
 /// The GIFs of a server that has some, with their pictures here already.

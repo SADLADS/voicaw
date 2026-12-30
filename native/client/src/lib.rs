@@ -15,6 +15,7 @@ pub mod formatted;
 pub mod gifs;
 pub mod highlight;
 pub mod i18n;
+pub mod links;
 pub mod member;
 pub mod outside;
 mod page;

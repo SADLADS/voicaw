@@ -27,6 +27,7 @@ mod gif_picker;
 pub mod home;
 pub mod known;
 pub mod layout;
+pub mod links;
 pub mod look;
 pub mod menu;
 pub mod message_box;

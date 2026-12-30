@@ -110,7 +110,4 @@ impl Around for Between {
     fn label(&self) -> SharedString {
         self.label.borrow().clone()
     }
-    fn clean_links(&self, text: &str) -> String {
-        text.to_owned()
-    }
 }

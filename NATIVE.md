@@ -317,8 +317,8 @@ only processes you started, by PID.
         Edit Profile, which their picture and names open too, comes with the full profile (E5, `user_menu.rs`).
   - [x] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes. Its call button comes with E2,
         pins, searching and safety numbers with their lines below, cards of people with E5, the question about notifications with E6.
-  - [ ] Pasted links without their tracking (`services/linkRules.js`, `linkRulesBuiltIn.js`, `GET /link-rules`;
-        `voicaw_client::link_cleaner` cleans, its rules are JavaScript's regexes). `clean_links` in `app/src/direct/around.rs`.
+  - [x] Pasted links without their tracking (`client/src/links.rs`), once `privacy.clean_links` is on. Its setting is E5's, which
+        also has to ask for the newest list at once when it's turned on.
   - [ ] A conversation's menu: read, pin, mute, block, report, copying the id. The rail's unread chats.
   - [ ] Friends: the four lists, asking, answering, taking away.
   - [ ] Groups: their page, making one, who's in it, its name and picture, leaving.
@@ -1019,3 +1019,7 @@ only processes you started, by PID.
   (`webview2/pictures.rs`), so it wasn't the tool window, or not only. Now the page is in a composition visual, pictured with
   `GraphicsCaptureItem::CreateFromVisual`, which needs no window that can be seen, and each step of it is named when it fails.
   Compiled, not run: GitHub is to try it.
+- 2026-12-30: D5, pasted links without their tracking (`client/src/links.rs`, `app/src/links.rs`). The list's regexes run in `regress`,
+  which has JavaScript's. The server's list is kept in `link-rules.json` with the server it's from (today's has one per site), read when
+  it's first needed. 4,000 made-up rules: 45 ms the first time, 5 ms a link after that, without optimising. `Around::clean_links` is
+  gone: the message box asks the setting itself, and forms' fields never clean. Checked in `direct.mjs`.

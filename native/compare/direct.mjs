@@ -55,6 +55,7 @@ try {
   /** What the server says of eve's keys from now on, to today's app and to this one. And dan's gone. */
   const keys = { today: 'own', native: 'own' };
   const change = (whose) => (path, said) => {
+    if (path.includes('/link-rules')) Object.assign(said, { enabled: true, etag: 'one', list: { v: 1, rules: [{ p: 'spy', h: ['a.test'] }] } });
     if (!path.endsWith('/dms-list')) return;
     const [of, from] = [eve, cat].map(({ id }) => said.find((one) => one.id === Number(id)));
     if (keys[whose] === 'another') for (const key of ['identity_key', 'encryption_key', 'encryption_key_signature']) of[key] = from[key];
@@ -235,6 +236,24 @@ try {
     await heard(eve.page, 'Tell eve');
     await heard(eve.page, 'From ben');
     ok("a link to one's notes opens them, and a message is sent on to somebody else");
+
+    // Pasted links lose their tracking once that's chosen: at first by our own rules, then by the server's list too.
+    const pastes = async (link, becomes) => {
+      await app.click(row(ben));
+      await app.click('message-box');
+      await app.type(link);
+      for (const key of ['ctrl+a', 'ctrl+x', 'ctrl+v']) await app.key(key);
+      await app.key('Return');
+      await heard(ben.page, becomes);
+    };
+    await pastes('https://a.test/one?id=1&utm_source=x&spy=2', 'https://a.test/one?id=1&utm_source=x&spy=2');
+    mine.wear(themes[0], { privacy: { clean_links: true } });
+    app = await start();
+    await pastes('https://a.test/two?id=1&utm_source=x&spy=2', 'https://a.test/two?id=1&spy=2');
+    await rest(500);
+    await pastes('https://a.test/three?id=1&utm_source=x&spy=2', 'https://a.test/three?id=1');
+    mine.wear(themes[0]);
+    ok("pasted links lose their tracking, by our own rules and the server's");
 
     // The server gives another key.
     keys.native = 'unsigned';
