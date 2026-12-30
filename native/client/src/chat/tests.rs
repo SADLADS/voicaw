@@ -611,6 +611,34 @@ fn chats_without_a_connection() {
 }
 
 #[test]
+fn a_groups_name_is_forgotten_with_the_login() {
+    let mut throwaway = Throwaway::start();
+    for username in ["ann", "ben", "cat"] {
+        throwaway.register(username, PASSWORD);
+    }
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let mut cat = throwaway.todays_app("cat", PASSWORD);
+    let mut ann = Native::new(&throwaway, "ann");
+    ann.befriend(&mut ben);
+    ann.befriend(&mut cat);
+    ben.does(json!(["befriend", cat.id]));
+    cat.does(json!(["befriend", ben.id]));
+    let others = vec![ann.person(ben.id), ann.person(cat.id)];
+    let id = wait_for(ann.chats.new_group(others, "Us")).unwrap();
+    let row = ann.row(&id);
+    assert!(ann.look(&id).is_some());
+    throwaway.stop();
+
+    // It's known without the server, until they log out.
+    ann.start_again();
+    let look = |ann: &Native| wait_for(ann.chats.group_look(&row));
+    assert_eq!(look(&ann).unwrap().unwrap().0, "Us");
+    ann.chats.forget().unwrap();
+    ann.start_again();
+    assert!(look(&ann).is_err());
+}
+
+#[test]
 fn searches_a_chat() {
     let throwaway = Throwaway::start();
     throwaway.register("ann", PASSWORD);

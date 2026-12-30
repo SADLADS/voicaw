@@ -95,7 +95,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/group-dms/:groupId` | `fetchGroup` | `services/groupService.js`:12 | missing | `services/groupKeys.test.js`, server `account.test.js` |
 | `POST` | `/group-dms` | `createGroupRequest` | `services/groupService.js`:16 | missing | `services/groupKeys.test.js`, server `account.test.js` |
 | `PATCH` | `/group-dms/:groupId` | `patchGroupName` | `services/groupService.js`:22 | missing | `services/groupKeys.test.js`, server `account.test.js` |
-| `GET` | `/group-dms/:groupId/pictures/:pictureId` | `fetchGroupPicture` | `services/groupService.js`:27 | missing | server `groupDms.test.js` |
+| `GET` | `/group-dms/:groupId/pictures/:pictureId` | `fetchGroupPicture` | `services/groupService.js`:27 | partial | server `groupDms.test.js` |
 | `POST` | `/group-dms/:groupId/log` | `postLogEntry` | `services/groupService.js`:31 | missing | `services/groupKeys.test.js`, server `account.test.js` |
 | `POST` | `/group-dms/:groupId/epochs` | `postEpoch` | `services/groupService.js`:35 | missing | `services/groupKeys.test.js`, server `groupDms.test.js` |
 | `GET` | `/group-dms/:groupId/messages` | `fetchGroupMessages` | `services/groupService.js`:39 | missing | `hooks/loadingRace.test.jsx`, server `groupDms.test.js` |
@@ -4608,7 +4608,7 @@ Verify: `npx vitest run src/utils/personMenu.test.js`
 
 ### `components/StatusIcon.jsx`
 
-**missing** · 18 lines · Someone's online status on the corner of their picture: a diamond coloured by the status (online, idle, offline), or a phone when they're only active on a phone.
+**done** · 18 lines · Someone's online status on the corner of their picture: a diamond coloured by the status (online, idle, offline), or a phone when they're only active on a phone.
 
 Needs: `utils/presence.js`, `components/Icon.jsx`
 
@@ -4616,7 +4616,7 @@ Verify: `node e2e/dmheader.mjs`, `node e2e/presence.mjs`; no test of its own; th
 
 ### `components/CustomStatus.jsx`
 
-**missing** · 18 lines · Someone's custom status: its emoji (Unicode or a guild's custom one, server/profiles.js) then its text, either of which may be missing; nothing without both.
+**done** · 18 lines · Someone's custom status: its emoji (Unicode or a guild's custom one, server/profiles.js) then its text, either of which may be missing; nothing without both.
 
 Needs: `components/MessageReactions.jsx`
 
@@ -4632,7 +4632,7 @@ Verify: no test of its own; through `src/components/Activities.test.jsx`; on scr
 
 ### `components/ActivityLine.jsx`
 
-**missing** · 42 lines · One line about what someone's doing ("🎮 Playing \*\*Hades\*\*", its kind's icon first), from their latest activity (Rich Presence, utils/activities.js); a bot's custom status is just its text, and so is the artist or song a music player chose to show instead (activityStatusText).
+**partial** · 42 lines · One line about what someone's doing ("🎮 Playing \*\*Hades\*\*", its kind's icon first), from their latest activity (Rich Presence, utils/activities.js); a bot's custom status is just its text, and so is the artist or song a music player chose to show instead (activityStatusText).
 
 Needs: `i18n/index.js`, `utils/activities.js`, `components/Icon.jsx`, `hooks/useActivities.js`, `hooks/useVoiceStreams.js`
 
@@ -6784,7 +6784,7 @@ Verify: no test of its own; through `src/components/ShareDialog.test.jsx`, `src/
 
 ### `hooks/useGroupPicture.js`
 
-**missing** · 20 lines · The blob URL of a group's picture ('picture': { id, key } from its name record), or null while it loads, when it has none or when it can't be read.
+**partial** · 20 lines · The blob URL of a group's picture ('picture': { id, key } from its name record), or null while it loads, when it has none or when it can't be read.
 
 Needs: `services/groupPictures.js`
 
@@ -6792,7 +6792,7 @@ Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`
 
 ### `components/group/GroupPicture.jsx`
 
-**missing** · 10 lines · A group DM's picture ('picture' from its name record, see useGroupList), or 'children' (the members' pictures, say) when it has none or it hasn't loaded.
+**partial** · 10 lines · A group DM's picture ('picture' from its name record, see useGroupList), or 'children' (the members' pictures, say) when it has none or it hasn't loaded.
 
 Needs: `hooks/useGroupPicture.js`
 
@@ -9562,7 +9562,7 @@ Verify: no test of its own; through `src/components/DmSidebar.test.jsx`; on scre
 
 ### `components/DmSidebar.jsx`
 
-**missing** · 233 lines · The conversation list: people, group DMs and conversations with bots ('botDms', tagged BOT; not end-to-end encrypted, see BotDm), most recent first.
+**partial** · 233 lines · The conversation list: people, group DMs and conversations with bots ('botDms', tagged BOT; not end-to-end encrypted, see BotDm), most recent first.
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `utils/groupDisplay.js`, `hooks/useLongPress.js`, `utils/friends.js`, `components/DmMenu.jsx` and 6 more
 
@@ -9575,14 +9575,14 @@ Verify: `npx vitest run src/components/DmSidebar.test.jsx`; `node e2e/notes.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| DmSidebar > renders one link per user with their username | missing | unit |
-| DmSidebar > lists friends and people you have a conversation with, not everyone | missing | unit |
-| DmSidebar > links to Friends, with how many requests are waiting | missing | unit |
-| DmSidebar > marks the conversation matching the current route as active | missing | unit |
-| DmSidebar > shows the status the API gave until the live one arrives | missing | unit |
-| DmSidebar > follows the live snapshot and status changes, with last seen for offline people | missing | unit |
-| DmSidebar > falls back to the letter picture when the profile pic fails to load | missing | unit |
-| DmSidebar > marks conversations with unread messages, except the open one | missing | unit |
+| DmSidebar > renders one link per user with their username | done | unit |
+| DmSidebar > lists friends and people you have a conversation with, not everyone | done | unit |
+| DmSidebar > links to Friends, with how many requests are waiting | done | unit |
+| DmSidebar > marks the conversation matching the current route as active | done | unit |
+| DmSidebar > shows the status the API gave until the live one arrives | done | unit |
+| DmSidebar > follows the live snapshot and status changes, with last seen for offline people | partial | unit |
+| DmSidebar > falls back to the letter picture when the profile pic fails to load | done | unit |
+| DmSidebar > marks conversations with unread messages, except the open one | partial | unit |
 | The menu: right-click on a computer, touch and hold on a phone (on whichever row the touch started on). | missing | line 71 |
 
 ### `hooks/useAdminAlerts.js`
@@ -12601,7 +12601,7 @@ Verify: `node e2e/copyids.mjs`, `node e2e/statusemoji.mjs`, `node e2e/userprofil
 
 ### `components/UserPanel.jsx`
 
-**missing** · 77 lines · You, at the bottom of the sidebar (like Discord): profile picture, name, and under it your custom status (emoji and text) while connected, otherwise whether this device is connected, with mute, deafen (voice) and the settings button.
+**partial** · 77 lines · You, at the bottom of the sidebar (like Discord): profile picture, name, and under it your custom status (emoji and text) while connected, otherwise whether this device is connected, with mute, deafen (voice) and the settings button.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/CustomStatus.jsx`, `components/voice/VoiceControls.jsx`, `components/UserMenu.jsx`, `utils/adminAlerts.js`, `hooks/useAdminAlerts.js`
 
@@ -12613,11 +12613,11 @@ Verify: `npx vitest run src/components/UserPanel.test.jsx`; `node e2e/copyids.mj
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| UserPanel > shows your picture, name and connection, with the settings button | missing | unit |
+| UserPanel > shows your picture, name and connection, with the settings button | done | unit |
 | UserPanel > counts what's waiting for an admin on the gear, until it's dealt with | missing | unit |
-| UserPanel > follows the connection state | missing | unit |
-| UserPanel > shows your custom status under your name while connected, the connection otherwise | missing | unit |
-| UserPanel > shows the default picture without one (or if it fails), and a new one as soon as it changes | missing | unit |
+| UserPanel > follows the connection state | done | unit |
+| UserPanel > shows your custom status under your name while connected, the connection otherwise | done | unit |
+| UserPanel > shows the default picture without one (or if it fails), and a new one as soon as it changes | partial | unit |
 | menu > opens from your picture and name, and closes on a second click, Escape or outside | missing | unit |
 | menu > opens your full profile (Edit Profile, your picture, your name) and logs out | missing | unit |
 | menu > copies your user id and closes | missing | unit |

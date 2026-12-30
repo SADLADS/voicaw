@@ -8815,6 +8815,7 @@ dependencies = [
  "voicaw-call",
  "voicaw-client",
  "voicaw-desktop",
+ "voicaw-helper",
  "voicaw-pdf",
  "voicaw-sound",
  "voicaw-video",

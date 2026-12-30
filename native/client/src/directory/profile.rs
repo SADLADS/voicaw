@@ -4,6 +4,8 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::i18n::{Language, Piece};
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Profile {
     pub username: String,
@@ -93,4 +95,34 @@ pub struct Activity {
     pub image_text: Option<String>,
     /// Which of `name`, `details` and `state` says it all in one line.
     pub status_shows: Option<String>,
+}
+
+impl Activity {
+    /// "Playing <b>Hades</b>", or what they chose to say instead.
+    pub fn line(&self, language: Language) -> Vec<Piece> {
+        let bold = |text: &str| vec![Piece { tag: Some("b"), text: text.to_owned() }];
+        let chosen = match self.status_shows.as_deref() {
+            Some("name") => &self.name,
+            Some("details") => &self.details,
+            Some("state") => &self.state,
+            _ => &None,
+        };
+        if let Some(chosen) = chosen.as_deref().filter(|chosen| !chosen.is_empty()) {
+            return bold(chosen);
+        }
+        let key = match self.kind {
+            1 => "activities.streaming",
+            2 => "activities.listening",
+            3 => "activities.watching",
+            4 => {
+                let text = self.state.clone().unwrap_or_default();
+                return vec![Piece { tag: None, text }];
+            }
+            5 => "activities.competing",
+            _ => "activities.playing",
+        };
+        let unnamed = || language.plain("activities.unknownGame").unwrap_or_default();
+        let name = self.name.as_deref().filter(|name| !name.is_empty()).unwrap_or_else(unnamed);
+        language.pieces(key, None, &[("name", &name)])
+    }
 }

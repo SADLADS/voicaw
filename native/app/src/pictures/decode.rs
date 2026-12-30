@@ -13,7 +13,8 @@ use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
 use image::imageops::{FilterType, blur, crop_imm, replace, resize};
 use image::metadata::{LoopCount, Orientation};
 use image::{
-    AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage,
+    AnimationDecoder, Delay, DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, Limits,
+    RgbaImage,
 };
 
 use voicaw_video::{Drawing, Size};
@@ -68,11 +69,8 @@ fn drawn_of(natural: Extent, image: RgbaImage, room: Extent, slack: f32) -> Opti
     let (width, height) = fit(natural, (room.0 as f32, room.1 as f32));
     let (width, height) = (width.round().max(1.) as u32, height.round().max(1.) as u32);
     let is_near = image.width() as f32 <= width as f32 * slack;
-    let mut image =
-        if is_near { image } else { resize(&image, width, height, FilterType::Triangle) };
-    for pixel in image.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
+    let image = if is_near { image } else { resize(&image, width, height, FilterType::Triangle) };
+    let image = ui::turned(image);
     let (width, height) = image.dimensions();
     Some(Drawn { image: ui::image(image.into_raw(), width, height)?, natural })
 }
@@ -93,6 +91,43 @@ pub fn open(file: &[u8], room: Extent) -> Option<Opened> {
         return Some(Opened::Moves);
     }
     drawn(still(file)?, room, 1.).map(Opened::Still)
+}
+
+/// One that's drawn small, with all its frames if it moves: they're kept for as long as it is.
+pub fn small(file: &[u8], room: Extent) -> Option<Arc<RenderImage>> {
+    /// Nobody needs more of one that small.
+    const MOST: usize = 200;
+    if let Opened::Still(it) = open(file, room)? {
+        return Some(it.image);
+    }
+    let mut all = Vec::new();
+    let mut take = |image: RgbaImage, lasts| {
+        let (width, height) = fit(image.dimensions(), (room.0 as f32, room.1 as f32));
+        let size = (width.round().max(1.) as u32, height.round().max(1.) as u32);
+        let image = if image.dimensions() == size {
+            image
+        } else {
+            resize(&image, size.0, size.1, FilterType::Triangle)
+        };
+        let delay = Delay::from_saturating_duration(stays(lasts));
+        all.push(Frame::from_parts(ui::turned(image), 0, 0, delay));
+    };
+    if is_avif(file) {
+        let mut avif = avif(file)?;
+        avif.fit(Size { width: room.0, height: room.1 }).ok()?;
+        for _ in 0..MOST {
+            let Some(frame) = avif.frame().ok()? else { break };
+            let (_, image, lasts) = image_of(frame)?;
+            take(image, lasts);
+        }
+    } else {
+        let (frames, _) = frames(Cursor::new(file), image::guess_format(file).ok()?)?;
+        for frame in frames.take(MOST).map_while(Result::ok) {
+            let lasts = frame.delay().into();
+            take(frame.into_buffer(), lasts);
+        }
+    }
+    (!all.is_empty()).then(|| Arc::new(RenderImage::new(all)))
 }
 
 /// Only `voicaw-decoder` reads those.
@@ -301,8 +336,8 @@ fn play_other(
 #[cfg(test)]
 mod tests {
     use futures::StreamExt;
+    use image::Rgba;
     use image::codecs::gif::{GifEncoder, Repeat};
-    use image::{Delay, Frame, Rgba};
 
     use super::*;
 
@@ -353,6 +388,17 @@ mod tests {
         huge[18..22].copy_from_slice(&1_000_000_i32.to_le_bytes());
         huge[22..26].copy_from_slice(&1_000_000_i32.to_le_bytes());
         assert!(open(&huge, (100, 100)).is_none());
+    }
+
+    #[test]
+    fn a_small_one_has_all_its_frames() {
+        let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+        let moving = small(&gif(&[red, blue, red], 50, Repeat::Infinite), (10, 10)).unwrap();
+        assert_eq!((moving.frame_count(), moving.size(1).width.0), (3, 10));
+        assert_eq!(moving.as_bytes(1).unwrap()[..4], [255, 0, 0, 255]);
+        let still = small(&file(&one(40, 20, red), ImageFormat::Png), (10, 10)).unwrap();
+        assert_eq!((still.frame_count(), still.size(0).height.0), (1, 5));
+        assert!(small(b"<html>", (10, 10)).is_none());
     }
 
     #[test]

@@ -5,14 +5,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import http from 'node:http';
-import net from 'node:net';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sideBySide, startNative, until, SIZE } from './drive.mjs';
+import { used } from './computer.mjs';
+import { sideBySide, until, SIZE } from './drive.mjs';
 import { API, WEB, startToday } from './today.mjs';
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'voicaw-front-'));
@@ -25,84 +24,6 @@ const ok = (what) => console.log(`  ok   ${what}`);
 const check = (is, what) => { if (!is) throw new Error(`Not so: ${what}`); ok(what); };
 const today = await startToday();
 const { signUp } = await import('../../e2e/helpers.mjs');
-
-/** Between the app and the server: can be out of reach, and `change(path, answer)` can change an answer. */
-async function relay(change = () => {}) {
-  const { port: to, hostname: host } = new URL(API);
-  const sockets = new Set();
-  const asked = [];
-  const server = http.createServer((request, response) => {
-    asked.push(`${request.method} ${request.url}`);
-    const on = http.request({ host, port: to, path: request.url, method: request.method, headers: request.headers }, (answer) => {
-      const parts = [];
-      answer.on('data', (part) => parts.push(part));
-      answer.on('end', () => {
-        let body = Buffer.concat(parts);
-        const headers = { ...answer.headers };
-        if (headers['content-type']?.includes('json')) {
-          const said = JSON.parse(body);
-          change(request.url, said);
-          body = Buffer.from(JSON.stringify(said));
-        }
-        delete headers['transfer-encoding'];
-        delete headers['content-encoding'];
-        response.writeHead(answer.statusCode, { ...headers, 'content-length': body.length }).end(body);
-      });
-    });
-    on.on('error', () => response.destroy());
-    delete request.headers['accept-encoding'];
-    on.removeHeader('accept-encoding');
-    request.pipe(on);
-  });
-  server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
-  server.on('upgrade', (request, socket, head) => {
-    const on = net.connect(Number(to), host, () => {
-      const lines = [];
-      for (let at = 0; at < request.rawHeaders.length; at += 2) lines.push(`${request.rawHeaders[at]}: ${request.rawHeaders[at + 1]}`);
-      on.write(`GET ${request.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`);
-      on.write(head);
-      on.pipe(socket).pipe(on);
-    });
-    for (const [one, other] of [[on, socket], [socket, on]]) { one.on('error', () => other.destroy()); one.on('close', () => other.destroy()); }
-  });
-  const listen = async (port) => { server.listen(port, '127.0.0.1'); await once(server, 'listening'); };
-  await listen(0);
-  const { port } = server.address();
-  const close = async () => { const closed = once(server, 'close'); server.close(); for (const socket of sockets) socket.destroy(); await closed; };
-  return { port, asked, close, open: () => listen(port) };
-}
-
-/** A computer of somebody's: what the app keeps stays from one start to the next. */
-function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere' }) {
-  const home = mkdtempSync(join(tmpdir(), 'voicaw-front-home-'));
-  mkdirSync(join(home, 'voicaw'), { mode: 0o700 });
-  const server = [`http://127.0.0.1:${port}/api/`, `ws://127.0.0.1:${port}/`];
-  writeFileSync(join(home, 'voicaw/settings.json'), JSON.stringify({ theme, seasons_are_off: true, language: 'en-GB', server }));
-  return {
-    home,
-    // Never this computer's own keyring.
-    start: () => startNative({ display, title: ['Voicaw', 'Friends'], env: { XDG_DATA_HOME: home, DBUS_SESSION_BUS_ADDRESS: bus } }),
-    done: () => rmSync(home, { recursive: true, force: true }),
-  };
-}
-
-/** Uses the app on a computer of its own, and closes all of it. */
-async function used(options, use) {
-  const between = await relay(options.change);
-  const mine = computer({ port: between.port, ...options });
-  let app;
-  const start = async () => { await app?.close(); app = null; app = await mine.start(); return app; };
-  try {
-    await use(await start(), { between, mine, start });
-  } catch (error) {
-    try { await app?.picture(join(out, `failed-${options.display.slice(1)}.png`)); } catch { /* It's gone. */ }
-    throw error;
-  } finally {
-    await app?.close();
-    await between.close().catch(() => {});
-    mine.done();
-  }
-}
 
 /** Scrolls until all of it is in the window, as a person would, and says where it is. */
 async function seen(app, name) {
@@ -169,7 +90,7 @@ const admin = await signUp(today.browser, 'admin');
 
 async function signingUp() {
   const name = nameFor('nadia');
-  await used({ display: ':85' }, async (app, { between, start }) => {
+  await used(out, { display: ':85' }, async (app, { between, start }) => {
     await app.place('log-in');
     await app.key('Return');
     await app.place('wrong');
@@ -246,7 +167,7 @@ async function twoFactor() {
   await user.page.click('button:has-text("Turn on")');
   await user.page.waitForSelector('[aria-label="Backup codes"] li', { timeout: 20000 });
   const [first] = await user.page.$$eval('[aria-label="Backup codes"] li', (items) => items.map((item) => item.textContent));
-  await used({ display: ':86' }, async (app, { start, mine }) => {
+  await used(out, { display: ':86' }, async (app, { start, mine }) => {
     await fill(app, { name: user.name, password: user.password });
     await app.key('Return');
     await app.place('two-factor-code');
@@ -301,7 +222,7 @@ async function gates() {
     if ('termsAccepted' in said) said.termsAccepted = accepted;
     if ('hasRecoveryCode' in said) said.hasRecoveryCode = stores;
   };
-  await used({ display: ':87', change }, async (app, { between, start }) => {
+  await used(out, { display: ':87', change }, async (app, { between, start }) => {
     await fill(app, { name: user.name, password: user.password });
     await app.key('Return');
     await app.place('code');
@@ -369,7 +290,7 @@ async function gates() {
 }
 
 async function servers() {
-  await used({ display: ':88' }, async (app, { mine }) => {
+  await used(out, { display: ':88' }, async (app, { mine }) => {
     await press(app, 'change-server');
     await press(app, 'cancel');
     await press(app, 'change-server');
@@ -428,7 +349,7 @@ async function keyring() {
   const theirs = await desktop();
   try {
     await theirs.open();
-    await used({ display: ':89', bus: theirs.address }, async (app, { start, mine }) => {
+    await used(out, { display: ':89', bus: theirs.address }, async (app, { start, mine }) => {
       await fill(app, { name: user.name, password: user.password });
       await app.key('Return');
       await app.place('bird');
@@ -461,7 +382,7 @@ async function modes() {
   const set = (key, value) => asked(admin.page, 'PUT', `admin/settings/${key}`, { value });
   await set('signupMode', 'request');
   await set('signupReason', 'required');
-  await used({ display: ':85' }, async (app, { between, start }) => {
+  await used(out, { display: ':85' }, async (app, { between, start }) => {
     await app.place('reason');
     const page = await today.open('dark');
     await page.goto(WEB);
@@ -488,7 +409,7 @@ async function modes() {
     await app.place('bird');
     ok('let in, the app opens by itself');
   });
-  await used({ display: ':85' }, async (app) => {
+  await used(out, { display: ':85' }, async (app) => {
     const name = nameFor('quinn');
     await signsUp(app, name, { reason: 'I climb too' });
     await keepsCode(app);
@@ -507,7 +428,7 @@ async function modes() {
     check(!requests.some((it) => it.username === name), 'or they withdraw, and the account is gone');
   });
   await set('signupMode', 'invite');
-  await used({ display: ':85' }, async (app) => {
+  await used(out, { display: ':85' }, async (app) => {
     const name = nameFor('rosa');
     await signsUp(app, name);
     await app.place('wrong');
@@ -546,7 +467,7 @@ async function look() {
     await page.mouse.move(5, 5);
     await shoot('forgotten');
     await page.close();
-    await used({ display: `:${90 + at}`, theme }, async (app) => {
+    await used(out, { display: `:${90 + at}`, theme }, async (app) => {
       await app.place('log-in');
       await app.move([5, 60]);
       await rest(300);

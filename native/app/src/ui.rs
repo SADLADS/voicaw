@@ -73,6 +73,14 @@ pub fn colour(colour: Colour) -> Hsla {
     rgba(colour.0).into()
 }
 
+/// As [`image`] wants it: blue first instead of red.
+pub fn turned(mut image: RgbaImage) -> RgbaImage {
+    for pixel in image.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    image
+}
+
 /// Pixels for the screen: rows from the top, each blue, green, red and how solid it is. None if they aren't
 /// as many as that.
 pub fn image(pixels: Vec<u8>, width: u32, height: u32) -> Option<Arc<RenderImage>> {

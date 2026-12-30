@@ -275,6 +275,13 @@ impl Memory {
         }
         Ok(())
     }
+
+    /// They've logged out: their groups' names are theirs.
+    pub fn forget_all(&self) -> Result<()> {
+        let mut all = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        all.clear();
+        Ok(self.device.keep(&self.file, PURPOSE, &*all)?)
+    }
 }
 
 /// Everybody's copy of a new key.

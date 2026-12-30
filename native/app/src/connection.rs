@@ -49,6 +49,11 @@ impl Connection {
         self.reach.is_trouble()
     }
 
+    /// How whoever's logged in is connected.
+    pub fn socket(&self) -> Socket {
+        self.reach.socket
+    }
+
     /// Which server it's about from now on.
     pub fn follow(&mut self, server: &Server, cx: &mut Context<Self>) {
         let mut reach = server.reach();

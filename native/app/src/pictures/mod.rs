@@ -4,6 +4,7 @@
 
 pub(crate) mod decode;
 mod files;
+mod small;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -24,6 +25,7 @@ use crate::spaced::spaced;
 use crate::ui::{colour, ease, falls, icon, text, tip, under_pointer};
 use decode::{Drawn, Extent, Opened, fit};
 pub use files::{Source, file, keep, keep_sent, want};
+pub use small::{Small, forget_small, small};
 
 /// How it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

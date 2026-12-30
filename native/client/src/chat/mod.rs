@@ -294,8 +294,13 @@ impl Chats {
     /// Somebody's logged out: nothing of their chats stays but whose keys are whose, which warns them later. Waits for
     /// the disk.
     pub fn forget(&self) -> Result<()> {
-        self.0.offline.set_on(false).map_err(device::Trouble::from)?;
-        Ok(self.0.search.set_on(false).map_err(device::Trouble::from)?)
+        // Each on its own: one that fails leaves none of the others behind.
+        let groups = self.0.memory.forget_all();
+        let offline = self.0.offline.set_on(false).map_err(device::Trouble::from);
+        let search = self.0.search.set_on(false).map_err(device::Trouble::from);
+        groups?;
+        offline?;
+        Ok(search?)
     }
 
     fn keep_open(&self, group: Group) -> Arc<Group> {

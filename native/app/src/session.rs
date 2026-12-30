@@ -17,6 +17,7 @@ use voicaw_client::pages::Route;
 use voicaw_client::server::{Config, Ended, Live, News, Place, Presence, Server};
 
 use crate::connection::Connection;
+use crate::home::Home;
 use crate::look::Looks;
 use crate::pages::Pages;
 use crate::toast::Toasts;
@@ -265,16 +266,30 @@ impl Sessions {
     fn open_pages(&self, cx: &mut Context<Self>) {
         let State::LoggedIn(account) = &self.state else { return };
         let pages = Pages::of(cx);
-        if account.has_accepted_terms && !account.is_pending && pages.read(cx).now().is_none() {
+        let is_in = account.has_accepted_terms && !account.is_pending;
+        if is_in && let Some(server) = self.server.as_ref().filter(|_| Home::of(cx).is_none()) {
+            let write = |open: Box<dyn FnOnce(&Member) + Send>| {
+                self.write(move |member| {
+                    open(member);
+                    Ok(())
+                });
+            };
+            Home::start(account, server, write, cx);
             pages.update(cx, |pages, cx| pages.start(Route::Friends, cx));
         }
     }
 
     fn heard(&mut self, news: News, cx: &mut Context<Self>) {
-        match news {
+        let news = Rc::new(news);
+        if let Some(home) = Home::of(cx) {
+            home.update(cx, |home, cx| home.hear(&news, cx));
+        }
+        match &*news {
             News::LoggedOut(ended) => self.left(
                 match ended {
-                    Ended::Suspended { reason } => Some(Trouble::Suspended { reason }),
+                    Ended::Suspended { reason } => {
+                        Some(Trouble::Suspended { reason: reason.clone() })
+                    }
                     Ended::LoggedOut | Ended::Deleted => None,
                 },
                 cx,
@@ -324,6 +339,13 @@ impl Sessions {
         self.of_login.clear();
         Connection::of(cx).update(cx, |connection, _| connection.set_live(None));
         if let Some(server) = &self.server {
+            let write = |forget: Box<dyn FnOnce(&Member) + Send>| {
+                self.write(move |member| {
+                    forget(member);
+                    Ok(())
+                });
+            };
+            Home::end(server, write, cx);
             if let Some(login) = server.login() {
                 self.write(move |member| member.leave(&login.session));
             }

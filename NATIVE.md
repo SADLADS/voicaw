@@ -309,9 +309,12 @@ only processes you started, by PID.
       (FFmpeg's own scaling there also takes in rows below the picture), which can't be measured here.
   - [x] Who there is and what's going on with them (`voicaw_client::directory`): people, friends, blocks, who's here, groups with
         their names, bots' chats, pins and mutes, what's unread. `Directory::take` has the server's lists, `hear` the news.
-  - [ ] It in the app: made on logging in with `Chats`, `Used` and `OwnWords`, following the news, gone on logging out.
-        "Last seen 5 minutes ago" says "yesterday" as well, which `Dates::relative` can't yet.
-  - [ ] The list of conversations beside the rail, with Friends and Notes above it, and who's logged in under it.
+  - [x] It in the app: made on logging in with `Chats`, `Used` and `OwnWords`, following the news, gone on logging out.
+        "Last seen 5 minutes ago" says "yesterday" as well (`Dates::last_seen`).
+  - [x] The list of conversations beside the rail, with Friends and Notes above it, and who's logged in under it.
+        Its "New group" button comes with Groups below; muting and deafening with E2, what waits for an admin on the gear with E5.
+  - [ ] The menu of whoever's logged in, from their picture under the list (`UserMenu.jsx`): custom status, Edit Profile (needs E5's
+        profile), Copy User ID, Log out. There's no other way to log out yet.
   - [ ] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes.
   - [ ] A conversation's menu: read, pin, mute, block, report, copying the id. The rail's unread chats.
   - [ ] Friends: the four lists, asking, answering, taking away.
@@ -362,6 +365,9 @@ only processes you started, by PID.
 - Found in today's app: with "Show pictures and videos from links straight away" off, a card's small picture waits behind a
   button that's meant to be 80 px square, but is 43 px wide (`.embed .embed-thumbnail` wins over `.link-media-show` in `dms.css`).
   The native app looks the same until then. Fix both?
+
+- Found in today's app: under a group in the list of conversations, "4 members" is written straight in English
+  (`DmSidebar.jsx`), whatever the language. The native app has it translated. Fix it in today's too?
 
 - Found in today's app: a poll's "End poll" is larger than the links beside it, with wide gaps round it, because the
   notice of a poll that ended has the same class name (`.poll-end` in `dms.css`). Is that meant? The native app looks the same
@@ -984,3 +990,13 @@ only processes you started, by PID.
   person (friends, pins, mutes, blocks, unread, all of it again without the server). Unlike today's, every new connection asks for
   all of it again (today's leaves the people and what's unread as they were), and a message from somebody who signed up since shows
   them at once. Client: 174 passed. The Windows trial of the web player is at GitHub (`903bd512`).
+- 2026-12-30: D5, the list of conversations: `home.rs` (`Home`: whoever's logged in, their `Directory`, `Chats`, `Used` and words; it says
+  the news on), `directs.rs` (the list), `presence.rs` (statuses on pictures), `user_panel.rs`. `node native/compare/home.mjs <folder> all`
+  has it beside today's in the six themes, then a new message, a new name, a new group, a start without the server, and logging out.
+  `Chats::forget` now also forgets groups' names, as today's does (it kept them; a test has it). Pictures aren't kept between starts, so
+  without the server there are letters, and pictures of groups' own weren't tried on screen. `compare/computer.mjs` is the part of
+  `front.mjs` that others can use. `pictures.mjs` had failed since videos play in the message: its program is now a computer
+  without a web view, where they open in the browser, which nothing had tried.
+- 2026-12-30: D4, YouTube on Windows: the first run there (`903bd512`) ended with "The parameter is incorrect" before any picture, without
+  saying from what. Now it says which part it was. A guess at the cause: Windows takes no pictures of tool windows
+  (`WS_EX_TOOLWINDOW`), so the window isn't one any more. GitHub is to try it again.

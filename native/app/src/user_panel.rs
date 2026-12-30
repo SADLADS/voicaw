@@ -1,0 +1,172 @@
+//! Whoever's logged in, under the list (`UserPanel.jsx`): their picture, name and what they say of themselves, or how
+//! they're connected, and the way to Settings.
+
+use std::time::Duration;
+
+use gpui::{
+    Context, Entity, FontWeight, Render, Role, Transformation, Window, div, prelude::*, px,
+    radians, relative,
+};
+use voicaw_client::pages::Route;
+use voicaw_client::server::Socket;
+use voicaw_client::theme::{DOCK_HEIGHT, DOCK_INSET, RADIUS_LG, TEXT_MD, TEXT_SM};
+
+use crate::assets::icon;
+use crate::avatar::avatar;
+use crate::button::{own_focus, ring};
+use crate::connection::Connection;
+use crate::home::Home;
+use crate::look::Looks;
+use crate::named::Named;
+use crate::pages::{Pages, go};
+use crate::presence::{Behind, Mark, Sign, Signed, own_status, with_sign};
+use crate::session::Sessions;
+use crate::ui::{Moves, colour, icon, moving, text, tip};
+
+const PICTURE: f32 = 36.;
+/// The gear, under the pointer.
+const TURNS: Moves = Moves { lasts: Duration::from_millis(300), ease: [0.25, 0.1, 0.25, 1.] };
+
+pub struct UserPanel {
+    home: Entity<Home>,
+    pages: Entity<Pages>,
+    sessions: Entity<Sessions>,
+    connection: Entity<Connection>,
+    /// The pointer's on the gear.
+    is_on_gear: bool,
+}
+
+impl UserPanel {
+    pub fn new(home: Entity<Home>, cx: &mut Context<Self>) -> Self {
+        let (pages, sessions, connection) = (Pages::of(cx), Sessions::of(cx), Connection::of(cx));
+        cx.observe(&home, |_, _, cx| cx.notify()).detach();
+        cx.observe(&pages, |_, _, cx| cx.notify()).detach();
+        cx.observe(&sessions, |_, _, cx| cx.notify()).detach();
+        cx.observe(&connection, |_, _, cx| cx.notify()).detach();
+        Self { home, pages, sessions, connection, is_on_gear: false }
+    }
+
+    fn me(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colours = cx.side_colours();
+        let store = self.sessions.read(cx).config().s3_endpoint.clone();
+        let home = self.home.read(cx);
+        let me = home.directory().me();
+        let profile = home.directory().profile(me).cloned().unwrap_or_default();
+        let (shade, says) = match self.connection.read(cx).socket() {
+            Socket::Online => (colours.online, cx.t("app.connection.online")),
+            Socket::Connecting | Socket::Waiting { .. } => {
+                (colours.warning, cx.t("app.connection.connecting"))
+            }
+            Socket::Off => (colours.border_light, cx.t("app.connection.offline")),
+        };
+        let is_online = matches!(self.connection.read(cx).socket(), Socket::Online);
+        let own = own_status(&profile, TEXT_SM, &store).filter(|_| is_online);
+        let state = own.unwrap_or_else(|| {
+            div().text_size(px(TEXT_SM)).child(div().truncate().child(text(says.clone())))
+        });
+        let face = home.picture(me, px(PICTURE), &store);
+        let name = profile.name().to_owned();
+        let face = avatar(me, profile.username, face, px(PICTURE));
+        let behind = Behind { shade: colour(colours.bg_subtle), under: None };
+        let how = Signed {
+            side: PICTURE,
+            mark: Mark::Large,
+            sign: Sign::Shape(shade),
+            opacity: 1.,
+            behind,
+        };
+        let face = with_sign(face, how, move |_| says.clone(), cx);
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .line_height(relative(1.25))
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(TEXT_MD))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text(name)),
+            )
+            .child(state.text_color(colour(colours.fg_muted)));
+        div()
+            .named("me")
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(face)
+            .child(words)
+    }
+
+    fn gear(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colours = cx.side_colours();
+        let is_open = self.pages.read(cx).now() == Some(&Route::Settings);
+        let turned = if self.is_on_gear { 1. } else { 0. };
+        let turned = moving("gear-turns", turned, TURNS, window, cx);
+        let turned = Transformation::rotate(radians(turned * std::f32::consts::FRAC_PI_4));
+        let focus = own_focus("settings".into(), window, cx).tab_stop(true);
+        let is_lit = is_open || self.is_on_gear;
+        let label = cx.t("common.settings");
+        div()
+            .id("settings")
+            .named("settings")
+            .role(Role::Link)
+            .aria_label(label.clone())
+            .aria_selected(is_open)
+            .tooltip(tip(label))
+            .track_focus(&focus)
+            .relative()
+            .flex_none()
+            .size(px(32.))
+            .rounded(px(6.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .when(self.is_on_gear, |it| it.bg(colour(colours.bg_elevated_hover)))
+            .when(is_open, |it| it.bg(colour(colours.accent_soft)))
+            .on_hover(cx.listener(|this, is_on, _, cx| {
+                this.is_on_gear = *is_on;
+                cx.notify();
+            }))
+            .on_click(|_, _, cx| go(Route::Settings, cx))
+            .child(
+                icon(icon::GEAR)
+                    .size(px(17.))
+                    .text_color(colour(if is_lit { colours.fg } else { colours.fg_muted }))
+                    .with_transformation(turned),
+            )
+            .children(ring(&focus, 6., 0., window, cx))
+    }
+}
+
+impl Render for UserPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colours = cx.side_colours();
+        let card = div()
+            .id("user-panel")
+            .named("user-panel")
+            .role(Role::Group)
+            .aria_label(cx.t("app.userPanel.you"))
+            .min_h(px(DOCK_HEIGHT))
+            .mx(px(DOCK_INSET))
+            .mb(px(DOCK_INSET))
+            .py(px(6.))
+            .pl(px(10.))
+            .pr(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .border_1()
+            .border_color(colour(colours.border_dark))
+            .rounded(px(RADIUS_LG))
+            .bg(colour(colours.bg_subtle))
+            .text_color(colour(colours.fg))
+            .child(self.me(cx))
+            .child(self.gear(window, cx));
+        div().w_full().child(card)
+    }
+}

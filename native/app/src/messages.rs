@@ -19,7 +19,7 @@ pub use edit::{Edit, Edited};
 pub use list::{Event, MessageList};
 pub use open::{OpenChat, Told};
 pub use reacted::show_reactions;
-pub use reactions::picture;
+pub use reactions::{kept_picture, picture};
 pub use row::MessageRow;
 pub use tools::Allowed;
 pub use versions::show_versions;

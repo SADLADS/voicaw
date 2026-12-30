@@ -112,9 +112,11 @@ enum Piece {
     Large = 25,
     /// For each unit, before now and after.
     Relative = 26,
+    /// Yesterday, and the day before.
+    PastDays = 36,
 }
 
-const PIECES: usize = 36;
+const PIECES: usize = 37;
 
 struct Written {
     tag: &'static str,
@@ -343,12 +345,37 @@ impl Dates {
             let text = self.language.plain(&format!("common.relativeTime.{key}"));
             return text.unwrap_or_default().to_string();
         };
+        self.counted(unit, count, seconds > 0.)
+    }
+
+    /// `unit`: which of [`UNITS`].
+    fn counted(&self, unit: usize, count: u64, is_coming: bool) -> String {
         // The kinds of numbers go round each hundred.
         let known = if count < 200 { count } else { 100 + count % 100 };
         let kind = self.piece(Piece::Kinds, 0).as_bytes().get(known as usize);
         let kind = usize::from(kind.map_or(5, |kind| kind.saturating_sub(b'0')));
-        let form = self.one(Piece::Relative, 2 * unit + usize::from(seconds > 0.), kind);
+        let form = self.one(Piece::Relative, 2 * unit + usize::from(is_coming), kind);
         fill(form, |_| self.number(self.grouped(count)))
+    }
+
+    /// When somebody was last here, both in seconds: "Last seen yesterday".
+    pub fn last_seen(&self, at: i64, now: i64) -> String {
+        let seconds = u64::try_from(now.saturating_sub(at)).unwrap_or(0);
+        let (minutes, hours, days) = (seconds / 60, seconds / 3600, seconds / 86_400);
+        let when = match (minutes, hours, days) {
+            (0, ..) => return self.language.text("app.presence.lastSeenJustNow", &[]),
+            (_, 0, _) => self.counted(0, minutes, false),
+            (_, _, 0) => self.counted(1, hours, false),
+            (.., 1..7) => match self.one(Piece::PastDays, 0, days as usize - 1) {
+                "" => self.counted(2, days, false),
+                word => word.to_owned(),
+            },
+            _ => {
+                let date = self.date(Moment::here(at.saturating_mul(1000)));
+                return self.language.text("app.presence.lastSeenOn", &[("date", &date)]);
+            }
+        };
+        self.language.text("app.presence.lastSeen", &[("when", &when)])
     }
 
     /// 1,234, where it's written so.

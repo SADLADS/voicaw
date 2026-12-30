@@ -45,7 +45,7 @@ async function moving() {
     if (app.count('#00ff00') < 100_000) throw new Error('The video has no picture');
     await app.click([200, 480]);
     await until('the video to be opened', () => app.log().includes('pressed Link(Link { address: "https://youtu.be/dQw4w9WgXcQ"'));
-    ok('a video has its picture, and opens');
+    ok('a video has its picture, and opens in the browser where there is no web view');
     await app.click([200, 200]);
     await until('the picture to be opened', () => app.log().includes('pressed Picture("https://pictures.test/moving.gif")'));
     ok('a picture opens');

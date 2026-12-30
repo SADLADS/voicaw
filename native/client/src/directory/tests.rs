@@ -390,3 +390,19 @@ fn a_server_tells_the_same() {
     assert_eq!(away.status(ben_id), Status::Offline);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn says_what_somebody_is_doing_in_a_line() {
+    let line = |activity: Value| {
+        let activity: Activity = serde_json::from_value(activity).unwrap();
+        let pieces = activity.line(Language::English);
+        pieces.iter().map(|it| format!("{}{}", it.tag.unwrap_or(""), it.text)).collect::<String>()
+    };
+    assert_eq!(line(json!({ "name": "Hades" })), "Playing bHades");
+    assert_eq!(line(json!({ "name": null, "type": 5 })), "Competing in ba game");
+    assert_eq!(line(json!({ "name": "x", "type": 4, "state": "Hello" })), "Hello");
+    let music = json!({ "name": "Feishin", "type": 2, "details": "", "state": "Somebody", "statusShows": "state" });
+    assert_eq!(line(music), "bSomebody");
+    let without = json!({ "name": "Feishin", "type": 2, "statusShows": "details" });
+    assert_eq!(line(without), "Listening to bFeishin");
+}

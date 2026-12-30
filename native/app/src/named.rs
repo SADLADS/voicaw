@@ -19,6 +19,9 @@ pub trait Named: Sized {
     fn named(self, _: &'static str) -> Self {
         self
     }
+    fn named_as(self, _: impl FnOnce() -> String) -> Self {
+        self
+    }
 }
 
 #[cfg(feature = "drive")]
@@ -27,13 +30,23 @@ pub trait Named: ParentElement + Styled + Sized {
     fn named(self, name: &'static str) -> Self {
         self.relative().child(places::Place(name))
     }
+
+    /// One of several, with a name that's made for it.
+    fn named_as(self, name: impl FnOnce() -> String) -> Self {
+        self.named(places::kept(name()))
+    }
 }
 
 impl<E: ParentElement + Styled> Named for E {}
 
 #[cfg(feature = "drive")]
 mod places {
-    use std::{cell::RefCell, collections::HashMap, io::Write, rc::Rc};
+    use std::{
+        cell::RefCell,
+        collections::{HashMap, HashSet},
+        io::Write,
+        rc::Rc,
+    };
 
     use gpui::{App, Bounds, Global, IntoElement, Pixels, RenderOnce, Window, canvas, prelude::*};
 
@@ -45,6 +58,18 @@ mod places {
     struct Places {
         told: HashMap<&'static str, Bounds<Pixels>>,
         drawn: HashMap<&'static str, Bounds<Pixels>>,
+    }
+
+    /// Each once, however often it's drawn.
+    pub fn kept(name: String) -> &'static str {
+        thread_local!(static NAMES: RefCell<HashSet<&'static str>> = RefCell::default());
+        NAMES.with_borrow_mut(|names| {
+            names.get(name.as_str()).copied().unwrap_or_else(|| {
+                let name: &'static str = name.leak();
+                names.insert(name);
+                name
+            })
+        })
     }
 
     #[derive(Default)]

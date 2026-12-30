@@ -196,6 +196,12 @@ fn message(id: usize, of: &Value) -> Message {
 
 fn main() {
     let given: Vec<String> = std::env::args().skip(1).collect();
+    if given.first().is_some_and(|first| first == voicaw_web::ARGUMENT) {
+        // As a computer without a web view does: what's pressed opens in the browser. `chat` has a player.
+        let why = voicaw_web::News::Unavailable("none in this example".into());
+        voicaw_helper::say(&mut std::io::stdout().lock(), &why, &[]).expect("the app hears it");
+        return;
+    }
     let is_given = |name: &str| given.iter().any(|one| one == name);
     let theme = Theme::ALL.into_iter().find(|theme| is_given(theme.name())).unwrap_or_default();
     let display = if is_given("compact") { Display::Compact } else { Display::Cozy };

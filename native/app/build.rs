@@ -41,6 +41,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
         svgs.insert(name, svg);
     }
+    // Whether somebody's here (STATUS ICONS in voicaw.css), and what's cut out of their picture round it: a square on its
+    // corner, so and so wide, in the middle of as many whole pixels.
+    for (name, side, room) in [
+        ("status-small", 8., 12),
+        ("status-small-hole", 12., 18),
+        ("status-large", 9., 13),
+        ("status-large-hole", 13., 19),
+    ] {
+        let (middle, half) = (f64::from(room) / 2., side * std::f64::consts::FRAC_1_SQRT_2);
+        let (from, to) = (middle - half, middle + half);
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {room} {room}\">\
+             <path d=\"M{middle} {from}L{to} {middle}L{middle} {to}L{from} {middle}Z\"/></svg>"
+        );
+        svgs.insert(name, svg);
+    }
     // The bird, square, in the middle of it, as `contain` has it. Its colour's the theme's.
     let bird = picture("logo-no-border")?;
     let bird = bird.replace("-5.5 -5.5 269.204 253.767", "-5.5 -13.2185 269.204 269.204");
@@ -73,6 +89,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     let garland = garland.replace("%3C", "<").replace("%3E", ">").replace("%23", "#");
     let garland = garland.replacen("width='176' height='30'", "width='352' height='60'", 1);
     svgs.insert("garland", garland);
+    // A count at Christmas: a ball, its cap above it.
+    let of = |name: &str| {
+        let rest = css.split_once(&format!("{name}: ")).ok_or("no such colour")?.1;
+        Ok::<_, Box<dyn Error>>(rest.split_once(';').ok_or("no end")?.0)
+    };
+    let [ruby, deep] = [of("--xmas-ruby")?, of("--xmas-ruby-deep")?];
+    let [dark, light] = [of("--xmas-cap-dark")?, of("--xmas-cap-light")?];
+    let shine =
+        format!("rgb({})", [1, 3, 5].map(|at| mixed(&ruby[at..at + 2], 0.8).to_string()).join(","));
+    let bauble = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72\" height=\"88\" viewBox=\"0 0 18 22\"><defs>\
+         <radialGradient id=\"ball\" gradientUnits=\"userSpaceOnUse\" cx=\"6.12\" cy=\"9.04\" r=\"17.57\">\
+         <stop offset=\"0.08\" stop-color=\"{shine}\"/><stop offset=\"0.44\" stop-color=\"{ruby}\"/>\
+         <stop offset=\"1\" stop-color=\"{deep}\"/></radialGradient><linearGradient id=\"cap\">\
+         <stop stop-color=\"{dark}\"/><stop offset=\"0.5\" stop-color=\"{light}\"/>\
+         <stop offset=\"1\" stop-color=\"{dark}\"/></linearGradient></defs>\
+         <rect x=\"5.5\" width=\"7\" height=\"4.5\" rx=\"1\" fill=\"url(#cap)\"/>\
+         <circle cx=\"9\" cy=\"13\" r=\"9\" fill=\"url(#ball)\"/></svg>"
+    );
+    svgs.insert("bauble", bauble);
     let mut names = String::from("pub mod icon {\n");
     // Sorted by name, as the lookup expects.
     let mut files = String::from("static ICONS: &[(&str, &str)] = &[\n");
@@ -85,6 +121,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     files.push_str("];\n");
     fs::write(Path::new(&env::var("OUT_DIR")?).join("icons.rs"), names + &files)?;
     Ok(())
+}
+
+/// A part of a colour with white over it, `white` of it.
+fn mixed(part: &str, white: f64) -> u8 {
+    let part = f64::from(u8::from_str_radix(part, 16).unwrap_or_default());
+    (part + (255. - part) * white).round() as u8
 }
 
 fn picture(name: &str) -> Result<String, Box<dyn Error>> {

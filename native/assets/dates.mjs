@@ -101,6 +101,12 @@ function relative(locale, unit, sign) {
   }).join('|');
 }
 
+// Yesterday, and the day before: empty where that's as any other day.
+function pastDays(locale) {
+  const [words, numbers] = ['auto', 'always'].map((numeric) => new Intl.RelativeTimeFormat(locale, { numeric }));
+  return [1, 2].map((day) => words.format(-day, 'day')).map((word, index) => (word === numbers.format(-1 - index, 'day') ? '' : clean(word))).join('|');
+}
+
 const PIECES = [
   digitsOf,
   (locale) => new Intl.DateTimeFormat(locale).resolvedOptions().calendar,
@@ -116,6 +122,7 @@ const PIECES = [
   (locale) => [1234, 123456].map((n) => new Intl.RelativeTimeFormat(locale).formatToParts(n, 'year').filter((it) => it.unit)
     .map((it) => (it.type === 'group' ? it.value : '0'.repeat([...it.value].length))).join('')).join('|'),
   ...UNITS.flatMap((unit) => [-1, 1].map((sign) => (locale) => relative(locale, unit, sign))),
+  pastDays,
 ];
 
 const letters = [...'abcdefghijklmnopqrstuvwxyz'];

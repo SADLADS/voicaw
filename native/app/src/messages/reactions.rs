@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Anchor, AnyElement, Bounds, Context, Div, FontWeight, MouseButton, ObjectFit, Pixels, Role,
-    SharedString, Task, Toggled, Window, anchored, canvas, deferred, div, img, point, prelude::*,
-    px,
+    Anchor, AnyElement, Bounds, Context, Div, FontWeight, ImageSource, MouseButton, ObjectFit,
+    Pixels, Role, SharedString, Task, Toggled, Window, anchored, canvas, deferred, div, img, point,
+    prelude::*, px,
 };
 use voicaw_client::chat::{Reacted, reacted};
 use voicaw_client::emoji::code_of;
@@ -324,20 +324,25 @@ impl MessageRow {
 
 /// An emoji by itself, one of those there are or one that somebody added.
 pub fn picture(one: &str, side: Pixels, known: &dyn Known) -> Div {
-    kept_picture(one, side, known)()
+    kept_picture(one, side, &|id| known.emoji(id))()
 }
 
-/// The same, to be drawn again and again.
-pub(super) fn kept_picture(one: &str, side: Pixels, known: &dyn Known) -> impl Fn() -> Div + use<> {
+/// The same, to be drawn again and again. `added`: the picture of one that somebody added, by its id.
+pub fn kept_picture(
+    one: &str,
+    side: Pixels,
+    added: &dyn Fn(&str) -> ImageSource,
+) -> impl Fn() -> Div + use<> {
     let what = as_emoji(one);
     let added = match &what {
-        What::CustomEmoji { id, .. } => Some(known.emoji(id)),
+        What::CustomEmoji { id, .. } => Some(added(id)),
         _ => None,
     };
     let one = one.to_owned();
     move || match (&added, &what) {
         (Some(added), _) => {
-            div().child(img(added.clone()).size(side).object_fit(ObjectFit::Contain))
+            // It has an id to move by.
+            div().child(img(added.clone()).id("emoji").size(side).object_fit(ObjectFit::Contain))
         }
         (_, What::Emoji { text: one, .. }) => {
             div().size(side).text_size(side).line_height(side).child(text(one.clone()))

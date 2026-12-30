@@ -54,6 +54,12 @@ fn every_language_writes_them_as_todays_app_does() {
                 wrong.push(format!("{tag}: {ours}, not {pair}"));
             }
         }
+        for pair in expected["seen"].as_array().unwrap() {
+            let ours = auto.last_seen(now / 1000 - pair[0].as_i64().unwrap(), now / 1000);
+            if ours != pair[1].as_str().unwrap() {
+                wrong.push(format!("{tag}: {ours}, not {pair}"));
+            }
+        }
         let order = serde_json::to_value(auto.order()).unwrap();
         if order != expected["order"] {
             wrong.push(format!("{tag}: {order}, not {}", expected["order"]));

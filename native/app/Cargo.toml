@@ -50,6 +50,7 @@ zeroize.workspace = true
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread"] }
 voicaw-call = { path = "../call" }
+voicaw-helper.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]

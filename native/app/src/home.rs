@@ -1,0 +1,312 @@
+//! Whoever's logged in and what the app knows for them: who there is, their chats, the emoji they use and the words
+//! they taught it (`Layout.jsx`). It follows the news, and is gone when they log out.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures::channel::oneshot;
+use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, ImageSource, Pixels, Task};
+use voicaw_client::account::Account;
+use voicaw_client::chat::{Chats, Trouble};
+use voicaw_client::device;
+use voicaw_client::directory::{After, Directory, List};
+use voicaw_client::emoji::Used;
+use voicaw_client::member::Member;
+use voicaw_client::pages::Route;
+use voicaw_client::server::{News, Server};
+use voicaw_client::spelling::OwnWords;
+
+use crate::clock::now;
+use crate::look::Looks;
+use crate::pages::Pages;
+use crate::pictures::{Small, forget_small, small};
+use crate::spelling::Spelling;
+
+/// The longest it's slept until somebody's to be heard again: the computer may have been asleep meanwhile.
+const LONGEST: Duration = Duration::from_secs(60);
+
+/// What needs what's kept on this device.
+#[derive(Clone)]
+pub struct Opened {
+    pub chats: Chats,
+    pub used: Used,
+    words: OwnWords,
+}
+
+impl Opened {
+    /// Waits for the disk. `copies`: whether what's said is kept, and can be searched.
+    fn open(member: &Member, server: &Server, copies: (bool, bool)) -> Result<Self, Trouble> {
+        // Nothing can be kept, or they've logged out already.
+        let nowhere =
+            || Trouble::Device(device::Trouble::Files(std::io::ErrorKind::NotFound.into()));
+        let device = member.device().ok_or_else(nowhere)?;
+        let session = member.who().ok_or_else(nowhere)?.session;
+        Ok(Self {
+            chats: Chats::new(server, &session, device, copies)?,
+            used: Used::new(server, &session).map_err(|_| Trouble::NoKeys)?,
+            words: OwnWords::new(server, &session).map_err(|_| Trouble::NoKeys)?,
+        })
+    }
+}
+
+/// To be observed. It also gives the news on, once it's taken them itself.
+pub struct Home {
+    directory: Directory,
+    opened: Option<Opened>,
+    /// Why there's no list of people.
+    trouble: Option<Trouble>,
+    /// The lists that are asked for just now, and whether they have to be again after that.
+    asking: HashMap<List, bool>,
+    looks: Option<Task<()>>,
+    /// Groups whose names couldn't be had, until they're asked for again.
+    unnamed: HashSet<String>,
+    /// Until the next mute runs out.
+    unmuting: Option<(i64, Task<()>)>,
+}
+
+impl EventEmitter<Rc<News>> for Home {}
+
+struct Shared(Option<Entity<Home>>);
+impl Global for Shared {}
+
+impl Home {
+    /// Nobody's while nobody's logged in.
+    pub fn of(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<Shared>()?.0.clone()
+    }
+
+    /// Somebody's in. `write` is given what has to wait for the disk, in the order it's to be done.
+    pub fn start(
+        account: &Account,
+        server: &Server,
+        write: impl FnOnce(Box<dyn FnOnce(&Member) + Send>),
+        cx: &mut App,
+    ) {
+        let (tell, told) = oneshot::channel();
+        let (server, privacy) = (server.clone(), &cx.settings().privacy);
+        let copies = (privacy.offline_copy, privacy.search_copy);
+        write(Box::new(move |member| {
+            // Nobody waits for it any more if they've logged out.
+            let _ = tell.send(Opened::open(member, &server, copies));
+        }));
+        let pages = Pages::of(cx);
+        let home = cx.new(|cx| {
+            cx.observe(&pages, |this: &mut Self, pages, cx| {
+                let now = pages.read(cx).now().cloned();
+                this.directory.open(now);
+                cx.notify();
+            })
+            .detach();
+            cx.spawn(async move |this, cx| {
+                if let Ok(opened) = told.await {
+                    let _ = this.update(cx, |this, cx| this.opened(opened, cx));
+                }
+            })
+            .detach();
+            Self {
+                directory: Directory::new(account.id),
+                opened: None,
+                trouble: None,
+                asking: HashMap::new(),
+                looks: None,
+                unnamed: HashSet::new(),
+                unmuting: None,
+            }
+        });
+        cx.set_global(Shared(Some(home)));
+    }
+
+    /// They've logged out. What's kept of their chats on this device is forgotten by `write`.
+    pub fn end(server: &Server, write: impl FnOnce(Box<dyn FnOnce(&Member) + Send>), cx: &mut App) {
+        let Some(home) = Self::of(cx) else { return };
+        cx.set_global(Shared(None));
+        let (opened, server) = (home.read(cx).opened.clone(), server.clone());
+        write(Box::new(move |member| {
+            let opened = opened.map_or_else(|| Opened::open(member, &server, (false, false)), Ok);
+            // A broken disk: there's nothing more to be done.
+            let _ = opened.map(|opened| opened.chats.forget());
+        }));
+        Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(None, cx));
+        forget_small(cx);
+    }
+
+    fn opened(&mut self, opened: Result<Opened, Trouble>, cx: &mut Context<Self>) {
+        match opened {
+            Ok(opened) => {
+                let words = Some(opened.words.clone());
+                Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(words, cx));
+                self.opened = Some(opened);
+                List::ALL.into_iter().for_each(|list| self.ask(list, cx));
+            }
+            Err(trouble) => self.trouble = Some(trouble),
+        }
+        cx.notify();
+    }
+
+    pub fn directory(&self) -> &Directory {
+        &self.directory
+    }
+
+    /// None for a moment after logging in, or if there's [`Self::trouble`].
+    pub fn chats(&self) -> Option<&Opened> {
+        self.opened.as_ref()
+    }
+
+    /// Why nobody's there.
+    pub fn trouble(&self) -> Option<&Trouble> {
+        self.trouble.as_ref()
+    }
+
+    /// Somebody wants the people again.
+    pub fn try_again(&mut self, cx: &mut Context<Self>) {
+        self.ask(List::People, cx);
+    }
+
+    /// What the server answered to a change, say.
+    pub fn change(&mut self, change: impl FnOnce(&mut Directory), cx: &mut Context<Self>) {
+        change(&mut self.directory);
+        self.changed(cx);
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.read_looks(cx);
+        self.wait_for_unmuted(cx);
+        cx.notify();
+    }
+
+    fn ask(&mut self, list: List, cx: &mut Context<Self>) {
+        // All of them are once they can be.
+        let Some(Opened { chats, .. }) = self.opened.clone() else { return };
+        if let Some(is_again) = self.asking.get_mut(&list) {
+            *is_again = true;
+            return;
+        }
+        self.asking.insert(list, false);
+        cx.spawn(async move |this, cx| {
+            let answer = list.ask(&chats).await;
+            let _ = this.update(cx, |this, cx| {
+                let is_again = this.asking.remove(&list) == Some(true);
+                match answer {
+                    Ok((answer, kept)) => {
+                        this.directory.take(list, &answer, kept);
+                        match list {
+                            List::People => this.trouble = None,
+                            List::Groups => this.unnamed.clear(),
+                            _ => {}
+                        }
+                    }
+                    // The rest are asked for again with the next connection.
+                    Err(trouble) if list == List::People => this.trouble = Some(trouble),
+                    Err(_) => {}
+                }
+                this.changed(cx);
+                if is_again {
+                    this.ask(list, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn hear(&mut self, news: &Rc<News>, cx: &mut Context<Self>) {
+        for after in self.directory.hear(news) {
+            match after {
+                After::Ask(list) => self.ask(list, cx),
+                After::OpenGroup(group) => self.open_group(group, cx),
+                After::Gone(route) => self.gone(route, cx),
+            }
+        }
+        if let Some(opened) = &self.opened {
+            opened.used.hear(news);
+            opened.words.hear(news);
+        }
+        cx.emit(news.clone());
+        self.changed(cx);
+    }
+
+    fn open_group(&mut self, group: String, cx: &mut Context<Self>) {
+        let Some(Opened { chats, .. }) = self.opened.clone() else { return };
+        self.unnamed.remove(&group);
+        cx.spawn(async move |this, cx| {
+            // It's tried again when it's looked at.
+            let _ = chats.open_group(&group).await;
+            let _ = this.update(cx, |this, cx| this.changed(cx));
+        })
+        .detach();
+    }
+
+    fn gone(&mut self, route: Route, cx: &mut Context<Self>) {
+        if let (Route::Group(group), Some(Opened { chats, .. })) = (&route, self.opened.clone()) {
+            let group = group.clone();
+            let forget = async move { drop(chats.forget_group(&group).await) };
+            cx.background_spawn(forget).detach();
+        }
+        let first = self.directory.first();
+        Pages::of(cx).update(cx, |pages, cx| {
+            if pages.now() == Some(&route) {
+                pages.replace(first, cx);
+            }
+        });
+    }
+
+    /// The groups' names and pictures, one group after the other.
+    fn read_looks(&mut self, cx: &mut Context<Self>) {
+        let Some(Opened { chats, .. }) = self.opened.clone() else { return };
+        if self.looks.is_some() {
+            return;
+        }
+        let next = self.directory.unread_looks();
+        let Some(group) = next.into_iter().find(|group| !self.unnamed.contains(&group.id)) else {
+            return;
+        };
+        self.looks = Some(cx.spawn(async move |this, cx| {
+            let look = chats.group_look(&group).await;
+            let _ = this.update(cx, |this, cx| {
+                this.looks = None;
+                match look {
+                    Ok(look) => this.directory.set_look(&group, look),
+                    Err(_) => drop(this.unnamed.insert(group.id)),
+                }
+                this.changed(cx);
+            });
+        }));
+    }
+
+    fn wait_for_unmuted(&mut self, cx: &mut Context<Self>) {
+        let next = self.directory.next_unmuted(now() / 1000);
+        if next == self.unmuting.as_ref().map(|(at, _)| *at) {
+            return;
+        }
+        self.unmuting = next.map(|at| {
+            let waiting = cx.spawn(async move |this, cx| {
+                loop {
+                    let left = at.saturating_mul(1000).saturating_sub(now());
+                    let Ok(left) = u64::try_from(left) else { break };
+                    // A little after, to be past it.
+                    let left = Duration::from_millis(left.saturating_add(10));
+                    cx.background_executor().timer(left.min(LONGEST)).await;
+                }
+                let _ = this.update(cx, |this, cx| this.changed(cx));
+            });
+            (at, waiting)
+        });
+    }
+
+    /// Somebody's own picture, `side` across. None if they have none, or it isn't known yet where they are.
+    pub fn picture(&self, person: i64, side: Pixels, store: &str) -> Option<ImageSource> {
+        let profile = self.directory.profile(person)?;
+        if profile.deleted_at.is_some() {
+            return Some(small(Small::Nobody, side));
+        }
+        let picture = profile.avatar.as_ref().filter(|_| !store.is_empty())?;
+        let address = format!("{store}/profile-pics/{person}/{picture}.webp");
+        Some(small(Small::Stored(address), side))
+    }
+
+    pub fn group_picture(&self, group: &str, side: Pixels) -> Option<ImageSource> {
+        let picture = self.directory.group_picture(group)?.clone();
+        let chats = self.opened.as_ref()?.chats.clone();
+        Some(small(Small::Group(chats, group.to_owned(), picture), side))
+    }
+}
