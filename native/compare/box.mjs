@@ -70,6 +70,16 @@ const cases = [
   ['clicking three times', mixed, [{ triple: [40, 65] }]],
   ['dragging', plain, [{ drag: [60, 20, 200, 42] }]],
   ['dragging back', plain, [{ drag: [200, 42, 60, 20] }]],
+  // `dragText`: what's selected already, with Ctrl if there's a third part.
+  ['dragging a word on', plain, [{ double: [60, 20] }, { dragText: [60, 20, 200, 42] }]],
+  ['dragging a word back', plain, [{ double: [200, 42] }, { dragText: [200, 42, 60, 20] }]],
+  ['dragging a word, undone', plain, [{ double: [60, 20] }, { dragText: [60, 20, 200, 42] }, 'ctrl+z']],
+  ['dragging a copy', plain, [{ double: [60, 20] }, { dragText: [60, 20, 200, 42], copies: true }]],
+  ['dragging a word onto itself', plain, [{ double: [130, 20] }, { dragText: [125, 20, 135, 20] }]],
+  ['dragging lines over a line', mixed, [...start, 'shift+Down', 'shift+Down', { dragText: [20, 20, 500, 65] }]],
+  ['dragging a pill', '<:cat:12> and more words here', [{ click: [14, 20] }, { dragText: [14, 20, 120, 20] }]],
+  ['dragging text to outside the box', plain, [{ double: [60, 20] }, { dragText: [60, 20, 200, -200] }]],
+  ['clicking what is selected', plain, ['ctrl+a', { click: [130, 20] }]],
   ['shift and a click', plain, [{ click: [60, 20] }, { shiftClick: [200, 42] }]],
   // Some of these letters are as wide in every font, or far from where the cursor changes places.
   ...['Left', 'Right', 'shift+Left', 'shift+Right', 'ctrl+Left', 'ctrl+Right', 'Home', 'End', 'shift+Home', 'shift+End', 'BackSpace', 'Delete'].flatMap((key) => [
@@ -138,10 +148,15 @@ async function todayAnswers(tellWidth) {
           await page.mouse.click(...await at(step.shiftClick));
           await page.keyboard.up('Shift');
         } else {
-          await page.mouse.move(...await at(step.drag.slice(0, 2)));
+          // Else it's another click of the one that selected it.
+          if (step.dragText) await new Promise((resolve) => { setTimeout(resolve, 600); });
+          const way = step.drag ?? step.dragText;
+          await page.mouse.move(...await at(way.slice(0, 2)));
           await page.mouse.down();
-          await page.mouse.move(...await at(step.drag.slice(2)), { steps: 10 });
+          if (step.copies) await page.keyboard.down('Control');
+          await page.mouse.move(...await at(way.slice(2)), { steps: 10 });
           await page.mouse.up();
+          if (step.copies) await page.keyboard.up('Control');
         }
       }
       await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); }));
@@ -179,7 +194,12 @@ async function nativeAnswers(width) {
         else if (step.double) await app.doubleClick(await at(step.double));
         else if (step.triple) await app.tripleClick(await at(step.triple));
         else if (step.shiftClick) await app.click(await at(step.shiftClick), 1, 'shift');
-        else await app.drag(await at(step.drag.slice(0, 2)), await at(step.drag.slice(2)));
+        else {
+          // Else it's another click of the one that selected it.
+          if (step.dragText) await new Promise((resolve) => { setTimeout(resolve, 600); });
+          const way = step.drag ?? step.dragText;
+          await app.drag(await at(way.slice(0, 2)), await at(way.slice(2)), 0, step.copies ? 'ctrl' : '');
+        }
       }
       await app.type('|');
       await app.key('F6');

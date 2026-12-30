@@ -538,6 +538,31 @@ impl Editor {
         copies.then(|| self.content.slice(self.selection.range()).message())
     }
 
+    /// What's selected goes to `place`, or a copy of it, and is selected there: one step to undo.
+    pub fn drag_to(&mut self, place: usize, copies: bool) {
+        let range = self.selection.range();
+        let stays = !copies && (range.start..=range.end).contains(&place);
+        if range.is_empty() || stays || self.field == Some(Field::Secret) {
+            return;
+        }
+        self.stop_composing();
+        self.end_step();
+        let dragged = self.content.slice(range.clone());
+        let mut at = place;
+        // As long as it was, a too long message can still be put in order.
+        let mut limit = Limit::Kept;
+        if !copies {
+            limit = Limit::Ignored;
+            at -= if place > range.start { range.len() } else { 0 };
+            self.change(range, &Content::default(), limit, Joined::IfSoon);
+        }
+        if self.change(at..at, &dragged, limit, Joined::Always) {
+            self.selection = Selection { anchor: at, head: at + dragged.text().len() };
+            self.finish_times();
+        }
+        self.end_step();
+    }
+
     pub fn cut(&mut self) -> Option<String> {
         let text = self.copy()?;
         self.end_step();

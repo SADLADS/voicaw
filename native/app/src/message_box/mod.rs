@@ -24,6 +24,8 @@ use voicaw_client::{
     theme::{Colour, Theme},
 };
 
+use dragging::Dragging;
+
 use crate::{
     clock::when_changed,
     known::Known,
@@ -35,6 +37,7 @@ use crate::{
 };
 
 mod area;
+mod dragging;
 pub mod look;
 mod right_click;
 mod spoken;
@@ -151,6 +154,8 @@ pub struct MessageBox {
     /// The cursor should be scrolled to.
     reveal: bool,
     selecting: Option<Selecting>,
+    /// What's selected, while the mouse is held on it.
+    dragging: Option<Dragging>,
     cursor_shows: bool,
     blinking: Option<Task<()>>,
     /// Until a time in it that goes on counting reads differently.
@@ -240,6 +245,7 @@ impl MessageBox {
             across: px(0.),
             reveal: true,
             selecting: None,
+            dragging: None,
             cursor_shows: false,
             blinking: None,
             counting: None,
@@ -371,6 +377,8 @@ impl MessageBox {
 
     /// Works out what the lines look like, keeping the ones that are as they were.
     fn show_lines(&mut self) {
+        // Where it would have gone may not be there any more.
+        self.dragging = None;
         let composing = self.editor.composing().map(|range| self.seen_range(&range));
         if self.checks_spelling() {
             self.misspelled.follow(self.editor.text());
@@ -617,6 +625,10 @@ impl MessageBox {
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
+        if key.key == "escape" && self.dragging.take().is_some() {
+            cx.stop_propagation();
+            return cx.notify();
+        }
         let held = key.modifiers;
         if held.alt || held.platform || held.function {
             return;
@@ -791,6 +803,10 @@ impl MessageBox {
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         window.prevent_default();
+        if event.click_count == 1 && !event.modifiers.shift && self.is_selected(event.position) {
+            self.dragging = Some(Dragging::new(event.position));
+            return;
+        }
         let (at, at_row_end) = self.place_at(event.position);
         let by = match event.click_count {
             2 => Unit::Word,
@@ -885,7 +901,8 @@ impl Render for MessageBox {
         self.counting = when_changed(counting, cx, |_, cx| cx.notify());
         let colours = self.theme.colours();
         let selection = self.seen_range(&self.editor.selection().range());
-        let (cursor_line, spot) = self.cursor_spot();
+        let dropping = self.dropping_at();
+        let (cursor_line, spot) = dropping.unwrap_or_else(|| self.cursor_spot());
         let is_active = self.focus.is_focused(window) && window.is_window_active();
         let lines = self.lines.iter().enumerate().map(|(index, shown)| {
             let ShownLine { range, line, paragraph, .. } = shown;
@@ -909,7 +926,8 @@ impl Render for MessageBox {
             let misspelled = self.misspelled.ranges().filter(inside);
             let misspelled = misspelled.map(|one| one.start - range.start..one.end - range.start);
             let misspelled = (misspelled.collect(), colour(colours.danger));
-            let shows = is_active && self.cursor_shows && selection.is_empty();
+            let shows =
+                dropping.is_some() || (is_active && self.cursor_shows && selection.is_empty());
             let cursor = (index == cursor_line)
                 .then(|| Cursor { spot, colour: shows.then(|| colour(colours.accent_text)) });
             let text = RichText::new(paragraph.clone(), objects.collect());

@@ -278,7 +278,7 @@ only processes you started, by PID.
   - [x] Making and editing a poll (`PollDialog.jsx`).
   - [x] The timestamps dialog (`TimestampDialog.jsx`).
   - [x] Right click in a text box: corrections, your own dictionary, the clipboard, spellcheck on or off (`PageMenus.jsx`'s text part).
-  - [ ] The rest of the box: dragging selected text to move it.
+  - [x] The rest of the box: dragging selected text to move it, or copy it with Ctrl.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
         only a picture that opens the browser. A small trial first, on both systems: does the player scroll with the list, get
         cut off at its edges and stay under menus and dialogs, and what does it cost in memory? WebView2 on Windows, WebKitGTK
@@ -939,3 +939,6 @@ only processes you started, by PID.
   second today's app logged in as ann (`pair.mjs` `today`). The spelling language is the system's until Settings has its page.
 - 2026-12-30: GitHub's Windows run 52686347958 (`b20d5230`) failed: the call test timed out connecting to its own LiveKit ("wait_pc_connection
   timed out"). Nothing of calls had changed and the run before passed; the cause isn't known. If it comes back, look into it.
+- 2026-12-30: D4, dragging selected text (`message_box/dragging.rs`, `Editor::drag_to`), as ProseMirror does it: what's dropped stays
+  selected, one step to undo. `compare/box.mjs` has it (`dragText`): 345 of 345 the same. Only within one box: a browser also lets text be
+  dragged to another box or program, and near a long text's edge it scrolls; ours doesn't.

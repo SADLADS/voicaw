@@ -350,6 +350,29 @@ fn a_field_takes_as_much_as_fits() {
 }
 
 #[test]
+fn dragging_moves_or_copies() {
+    let mut editor = Editor::with("one <:cat:12> two", Some(20), &NoNames);
+    let whole = editor.text().len();
+    editor.select(Selection { anchor: 4, head: whole - 3 });
+    editor.drag_to(5, false);
+    assert_eq!(editor.message(), "one <:cat:12> two");
+    editor.drag_to(whole, false);
+    assert_eq!(editor.message(), "one two<:cat:12> ");
+    assert_eq!(editor.selection().range(), 7..whole);
+    editor.undo();
+    assert_eq!(editor.message(), "one <:cat:12> two");
+    assert_eq!(editor.selection().range(), 4..whole - 3);
+    // Too long with another of it.
+    editor.drag_to(0, true);
+    assert_eq!(editor.message(), "one <:cat:12> two");
+    editor.select(Selection { anchor: 3, head: 0 });
+    editor.drag_to(whole, true);
+    assert_eq!(editor.message(), "one <:cat:12> twoone");
+    editor.drag_to(0, false);
+    assert_eq!(editor.message(), "oneone <:cat:12> two");
+}
+
+#[test]
 fn a_secret_stays_one() {
     let mut secret = Editor::field(Field::Secret, "two words", None);
     secret.move_by(Direction::Back, By::Word, true);

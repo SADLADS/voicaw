@@ -1,10 +1,10 @@
 //! What the message box's lines are in: it draws them as far down as they're scrolled, and takes the mouse and typed text.
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Display, Edges, Element,
-    ElementId, ElementInputHandler, Entity, GlobalElementId, Hitbox, HitboxBehavior,
-    InspectorElementId, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Overflow, Pixels, Style, Window, point, px,
+    AnyElement, App, Bounds, ContentMask, DispatchPhase, Display, Edges, Element, ElementId,
+    ElementInputHandler, Entity, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Overflow, Pixels, Style,
+    Window, point, px,
 };
 
 use super::{MAX_HEIGHT, MessageBox};
@@ -139,7 +139,7 @@ impl Element for Area {
         let focus = self.message_box.read(cx).focus.clone();
         let input = ElementInputHandler::new(bounds, self.message_box.clone());
         window.handle_input(&focus, input, cx);
-        window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        window.set_cursor_style(self.message_box.read(cx).mouse_style(), hitbox);
         let this = self.message_box.read(cx);
         // One line ends where its room does.
         let room = if this.is_one_line() { this.padding.width } else { px(0.) };
@@ -167,14 +167,22 @@ impl Element for Area {
         // the next frame.
         let this = self.message_box.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-            if phase == DispatchPhase::Capture && this.read(cx).selecting.is_some() {
+            if phase != DispatchPhase::Capture {
+                return;
+            }
+            if this.read(cx).selecting.is_some() {
                 this.update(cx, |this, cx| this.mouse_dragged(event.position, window, cx));
+            } else if this.read(cx).dragging.is_some() {
+                this.update(cx, |this, cx| this.text_dragged(event, bounds, cx));
             }
         });
         let this = self.message_box.clone();
-        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                this.update(cx, |this, _| this.selecting = None);
+                this.update(cx, |this, cx| {
+                    this.selecting = None;
+                    this.text_dropped(event, window, cx);
+                });
             }
         });
     }
