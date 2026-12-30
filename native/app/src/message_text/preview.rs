@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AnyView, Context, Div, Entity, EventEmitter, FontWeight, Render, Role, Window, div,
-    prelude::*, px,
+    AnyElement, AnyView, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Global, Render,
+    Role, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::Preview;
 use voicaw_client::encryption::{Embed, Media};
@@ -18,9 +18,11 @@ use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clip::Clip;
 use crate::look::Looks;
+use crate::named::Named;
 use crate::pictures::{Chosen, Picture, PictureView, Shape};
 use crate::rich_text::Look;
 use crate::ui::{colour, icon, text, tip, under_pointer};
+use crate::web_player::{Told, WebPlayer};
 
 pub(super) enum Shown {
     Card(Box<Card>),
@@ -137,6 +139,8 @@ impl MessageText {
                 videos.push(view.clone());
                 view
             };
+        let players_before = std::mem::take(&mut self.players);
+        let mut players = Vec::new();
         let mut shown = Vec::with_capacity(previews.len());
         for preview in previews {
             shown.push(match preview {
@@ -161,6 +165,13 @@ impl MessageText {
                     Shown::Alone(picture(file, &link, Shape::Alone, cx).into(), Kind::Picture)
                 }
                 Preview::YouTube { id, link } => {
+                    // One that plays goes on.
+                    let is_it = |one: &&Entity<YouTube>| one.read(cx).id == id;
+                    if let Some(view) = players_before.iter().find(is_it).cloned() {
+                        players.push(view.clone());
+                        shown.push(Shown::Alone(view.into(), Kind::YouTube));
+                        continue;
+                    }
                     let file = Media {
                         url: format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"),
                         width: None,
@@ -168,11 +179,12 @@ impl MessageText {
                     };
                     let picture = picture(file, &link, Shape::Over, cx);
                     let link = Arc::new(Link { address: link, title: None });
-                    let view = cx.new(|_| YouTube { link, picture });
+                    let view = cx.new(|_| YouTube { id, link, picture, player: None });
                     cx.subscribe(&view, |this, _, Pressed(target), cx| {
                         this.press(target.clone(), true, cx);
                     })
                     .detach();
+                    players.push(view.clone());
                     Shown::Alone(view.into(), Kind::YouTube)
                 }
                 Preview::Video { link, file } => {
@@ -183,6 +195,7 @@ impl MessageText {
             });
         }
         (self.previews, self.pictures, self.videos) = (shown, pictures, videos);
+        self.players = players;
         self.changed(cx);
     }
 
@@ -220,15 +233,53 @@ impl MessageText {
     }
 }
 
-/// A video there. There's no browser in this app to play it in: it opens in theirs.
-struct YouTube {
+/// There's no web view on this computer: what it would play opens in the browser.
+struct NoPlayer;
+
+impl Global for NoPlayer {}
+
+/// A video there. It's a picture until Play's pressed: each player costs as much as a browser's page.
+pub(super) struct YouTube {
+    id: String,
     link: Arc<Link>,
     picture: Entity<PictureView>,
+    player: Option<Entity<WebPlayer>>,
 }
 
 impl EventEmitter<Pressed> for YouTube {}
 
 impl YouTube {
+    fn play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if cx.has_global::<NoPlayer>() {
+            return cx.emit(Pressed(Target::Link(self.link.clone())));
+        }
+        // No cookies, and what was pressed is what plays.
+        let site = site();
+        let address = format!("{site}/embed/{}?autoplay=1", self.id);
+        let label = cx.t("media.youtube.video");
+        let player = cx.new(|cx| WebPlayer::new(address, label, window, cx));
+        cx.subscribe(&player, |this, _, told, cx| match told {
+            Told::Link(address) => {
+                let link = Link { address: address.clone(), title: None };
+                cx.emit(Pressed(Target::Link(Arc::new(link))));
+            }
+            Told::Unavailable => {
+                cx.set_global(NoPlayer);
+                this.player = None;
+                cx.emit(Pressed(Target::Link(this.link.clone())));
+                cx.notify();
+            }
+            Told::Over => {
+                this.player = None;
+                cx.notify();
+            }
+        })
+        .detach();
+        window.focus(&player.focus_handle(cx), cx);
+        self.player = Some(player);
+        cx.notify();
+    }
+
     fn mark(colours: &Colours) -> Div {
         div()
             .flex_none()
@@ -245,18 +296,33 @@ impl YouTube {
     fn words(&self, cx: &Context<Self>) -> AnyElement {
         let colours = cx.colours();
         let link = self.link.address.clone();
+        let hint = if cx.has_global::<NoPlayer>() {
+            cx.t("media.youtube.openOnYouTube")
+        } else {
+            cx.t("media.youtube.hint")
+        };
+        let address = div()
+            .id("address")
+            .truncate()
+            .text_color(colour(colours.link))
+            .hover(|it| it.underline())
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(Pressed(Target::Link(this.link.clone())));
+            }))
+            .child(text(link));
         let words = div()
             .min_w_0()
             .flex_1()
             .line_height(px(24.))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(text(cx.t("media.youtube.video"))))
-            .child(div().truncate().text_color(colour(colours.link)).child(text(link)))
+            .child(address)
             .child(
                 div()
                     .text_size(px(13.))
                     .line_height(px(20.8))
                     .text_color(colour(colours.fg_muted))
-                    .child(text(cx.t("media.youtube.openOnYouTube"))),
+                    .child(text(hint)),
             );
         div()
             .size_full()
@@ -270,12 +336,26 @@ impl YouTube {
     }
 }
 
+/// Where the players are. `compare/playing.mjs` has one of its own.
+fn site() -> String {
+    #[cfg(feature = "drive")]
+    if let Ok(site) = std::env::var("PLAYERS") {
+        return site;
+    }
+    "https://www.youtube-nocookie.com".into()
+}
+
 impl Render for YouTube {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = cx.colours();
+        let around = div().relative().w_full().max_w(px(500.)).aspect_ratio(16. / 9.);
+        if let Some(player) = &self.player {
+            return around.named("player").child(player.clone()).into_any_element();
+        }
         let is_quiet = !cx.settings().privacy.youtube;
         let focus = own_focus("youtube".into(), window, cx).tab_stop(true);
-        let open = cx.t("media.youtube.openOnYouTube");
+        let is_link = cx.has_global::<NoPlayer>();
+        let does = if is_link { "media.youtube.openOnYouTube" } else { "media.youtube.play" };
         let inside = if is_quiet {
             self.words(cx)
         } else {
@@ -284,25 +364,21 @@ impl Render for YouTube {
             div().size_full().relative().child(self.picture.clone()).child(mark).into_any_element()
         };
         let ring = ring(&focus, RADIUS_LG, 1., window, cx);
-        div()
+        around
             .id("youtube")
-            .role(Role::Link)
-            .aria_label(cx.t("media.youtube.video"))
+            .named("youtube")
+            .role(if is_link { Role::Link } else { Role::Button })
+            .aria_label(cx.t(does))
             .track_focus(&focus)
-            .relative()
-            .w_full()
-            .max_w(px(500.))
-            .aspect_ratio(16. / 9.)
             .rounded(px(RADIUS_LG))
             .bg(colour(colours.bg_subtle))
             .when(is_quiet, |it| it.border_1().border_color(colour(colours.border_dark)))
             .cursor_pointer()
-            .tooltip(tip(open))
-            .on_click(cx.listener(|this, _, _, cx| {
-                cx.emit(Pressed(Target::Link(this.link.clone())));
-            }))
+            .tooltip(tip(cx.t(does)))
+            .on_click(cx.listener(|this, _, window, cx| this.play(window, cx)))
             .child(under_pointer())
             .child(inside)
             .children(ring)
+            .into_any_element()
     }
 }

@@ -101,6 +101,7 @@ impl gpui::Global for Theirs {}
 
 fn start_gifs(server: &Server, cx: &mut App) {
     cx.change_settings(|it| it.privacy.link_previews = std::env::var("NO_PREVIEWS").is_err());
+    cx.change_settings(|it| it.privacy.youtube = std::env::var("NO_YOUTUBE").is_err());
     let Ok(at) = std::env::var("GIFS") else { return };
     let server = Server::new(place(&at), server.login()).expect("certificates");
     cx.set_global(Theirs(Gifs::new(&server)));
@@ -263,6 +264,9 @@ fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
     if given.first().is_some_and(|first| first == voicaw_pdf::ARGUMENT) {
         return voicaw_pdf::serve();
+    }
+    if given.first().is_some_and(|first| first == voicaw_web::ARGUMENT) {
+        return voicaw_web::serve();
     }
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");

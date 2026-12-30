@@ -289,8 +289,8 @@ only processes you started, by PID.
           page of the test's own with a video in it, not YouTube.
     - [ ] The trial on Windows, by GitHub: WebView2 in a window out of sight, its picture taken as `screen` takes a window's. Does it
           go on drawing there, and how many frames come? Then the same helper on it.
-    - [ ] In the message: `YouTubeEmbed`, its placeholder, full screen, keys, sound going on while it's scrolled away as today, one
-          that's gone ending its process; without a web view, the picture that opens the browser, as now.
+    - [x] In the message, on Linux: `YouTubeEmbed`, its placeholder, full screen (a window of its own), keys, sound going on while it's
+          scrolled away as today, one that's gone ending its process; without a web view, the picture that opens the browser, as before.
 
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
       Polls: `Target::Vote`, `EndPoll` (after asking) and `Voters` (who chose what, `PollVoters`) are only told so far; adding an
@@ -961,3 +961,7 @@ only processes you started, by PID.
   page keeps nothing (no cookies after it closes), and what's pressed that leads to another site comes back as a link. `cargo test -p
   voicaw-web` starts its own Xvfb. Not done: WebKit's sandbox (it needs `bwrap` and `xdg-dbus-proxy` installed, and WebKit ends the
   program without them), the mouse pointer's shape, Wayland tried for real.
+- 2026-12-30: D4, YouTube in the message (`web_player.rs`, `message_text/preview.rs`), `node native/compare/playing.mjs` with a site of its
+  own in YouTube's place (`PLAYERS`, only in the driven build). Different on purpose: today a player loads for every link at once, here the
+  thumbnail stays until it's pressed and then plays, as each costs some 375 MB. Several can play, as today. Full screen it's drawn in a
+  second window; whatever window has the keyboard, Escape leaves it. On Windows it still opens the browser (`News::Unavailable`).

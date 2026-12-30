@@ -172,6 +172,7 @@ pub struct MessageText {
     made: Option<(Theme, Dates, bool, Rc<Whole>)>,
     /// For the links in it, and all their pictures.
     previews: Vec<preview::Shown>,
+    players: Vec<Entity<preview::YouTube>>,
     pictures: Vec<Entity<PictureView>>,
     /// Of links.
     videos: Vec<Entity<Clip>>,
@@ -251,6 +252,7 @@ impl MessageText {
             texts,
             made,
             previews: Vec::new(),
+            players: Vec::new(),
             pictures: Vec::new(),
             videos: Vec::new(),
             codes,

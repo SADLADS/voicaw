@@ -8,8 +8,11 @@ pub type Object = *mut c_void;
 pub type Text = *const c_char;
 
 macro_rules! functions {
-    ($($name:ident($($argument:ty),*) $(-> $answer:ty)?;)*) => {
-        pub struct Library { $(pub $name: unsafe extern "C" fn($($argument),*) $(-> $answer)?,)* }
+    ({ $($name:ident($($argument:ty),*) $(-> $answer:ty)?;)* } { $($more:ident($($first:ty),*) $(-> $made:ty)?;)* }) => {
+        pub struct Library {
+            $(pub $name: unsafe extern "C" fn($($argument),*) $(-> $answer)?,)*
+            $(pub $more: unsafe extern "C" fn($($first),*, ...) $(-> $made)?,)*
+        }
 
         impl Library {
             pub fn load() -> Result<Self, libloading::Error> {
@@ -17,7 +20,10 @@ macro_rules! functions {
                 // Those of the libraries it's made with are found through it.
                 unsafe {
                     let library = libloading::Library::new("libwebkit2gtk-4.1.so.0")?;
-                    let loaded = Self { $($name: *library.get(stringify!($name).as_bytes())?,)* };
+                    let loaded = Self {
+                        $($name: *library.get(stringify!($name).as_bytes())?,)*
+                        $($more: *library.get(stringify!($more).as_bytes())?,)*
+                    };
                     std::mem::forget(library);
                     Ok(loaded)
                 }
@@ -27,10 +33,10 @@ macro_rules! functions {
 }
 
 functions! {
+    {
     g_free(Object);
     g_idle_add_full(c_int, unsafe extern "C" fn(Object) -> c_int, Object, Object) -> c_uint;
     g_object_ref(Object) -> Object;
-    g_object_set(Object, Text, c_int, Object);
     g_signal_connect_data(Object, Text, Object, Object, Object, c_int) -> u64;
 
     gdk_display_get_default() -> Object;
@@ -85,8 +91,16 @@ functions! {
     webkit_web_view_evaluate_javascript(Object, Text, isize, Text, Text, Object, Object, Object);
     webkit_web_view_get_settings(Object) -> Object;
     webkit_web_view_load_request(Object, Object);
-    webkit_web_view_new_with_context(Object) -> Object;
+    webkit_web_view_get_type() -> usize;
     webkit_web_view_set_zoom_level(Object, c_double);
+
+    }
+    // With as many more as one likes, and a null at the end.
+    {
+    g_object_new(usize, Text) -> Object;
+    g_object_set(Object, Text);
+    webkit_website_policies_new_with_policies(Text) -> Object;
+    }
 }
 
 /// `GdkKeymapKey`.

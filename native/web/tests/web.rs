@@ -14,7 +14,7 @@ use voicaw_web::{Held, Mouse, News, Player, Size};
 
 /// The left half goes from red to what was done with it, the right half is a video.
 const PAGE: &str = r#"<!doctype html><body style="margin:0;background:#f00"><style>:fullscreen{background:#ff0}</style>
-<video muted autoplay loop src="video.webm" style="position:absolute;left:100px;width:100px;height:100px;object-fit:fill"></video>
+<video autoplay loop src="video.webm" style="position:absolute;left:100px;width:100px;height:100px;object-fit:fill"></video>
 <a href="https://elsewhere.example/a" target="_blank" style="position:absolute;top:80px;left:0;width:50px;height:20px"></a>
 <script>
 const turn = (colour) => { document.body.style.background = colour; };
@@ -142,6 +142,8 @@ fn a_page_is_drawn_and_used() {
     #[allow(unsafe_code)]
     unsafe {
         std::env::set_var("DISPLAY", format!(":{number}"));
+        // Not out loud.
+        std::env::set_var("GST_PLUGIN_FEATURE_RANK", "fakeaudiosink:MAX");
     }
 
     let (port, referer) = site();

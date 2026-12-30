@@ -8818,6 +8818,7 @@ dependencies = [
  "voicaw-pdf",
  "voicaw-sound",
  "voicaw-video",
+ "voicaw-web",
  "webp",
  "windows 0.62.2",
  "zeroize",

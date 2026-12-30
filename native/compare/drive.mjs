@@ -83,14 +83,15 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       const [x, y, width, height] = await place(target);
       return `${x + width / 2} ${y + height / 2}`;
     };
-    const picture = async (path) => {
+    // `moves`: something in it does, so no two are the same.
+    const picture = async (path, { moves = false } = {}) => {
       // Drawn (the screen behind is black, which no theme is) right to the far corner, and settled:
       // two pictures the same.
       let last;
       await until('the window to settle', () => {
         alive();
         const now = execFileSync('import', ['-window', 'root', '-crop', `${size.width}x${size.height}+0+0`, '+repage', '-depth', '8', 'rgb:-'], { env: own, maxBuffer: 1 << 28 });
-        const same = last?.equals(now) && now.subarray(0, 3).some(Boolean) && now.subarray(-3).some(Boolean);
+        const same = (moves ? last : last?.equals(now)) && now.subarray(0, 3).some(Boolean) && now.subarray(-3).some(Boolean);
         last = now;
         return same;
       });

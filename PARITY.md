@@ -6228,18 +6228,20 @@ Uses, from later phases: `components/guild/InviteEmbed.jsx` (8), `components/eve
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `components/Icon.jsx`, `hooks/useBackCloses.js`, `utils/inviteLinks.js`, `hooks/useMediaCover.js`, `components/MediaCover.jsx`, `utils/youtube.js`, `utils/linkPreviews.js`, `components/YouTubeViewer.jsx`, `components/LinkMedia.jsx` and 1 more
 
+Native: YouTube: `app/src/web_player.rs`, `node native/compare/playing.mjs`; a thumbnail until it's pressed, and on Windows it opens the browser so far.
+
 Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedprivacy.mjs`, `node e2e/youtubeviewer.mjs`, `node e2e/linkpreviews.mjs`, `node e2e/previewprivacy.mjs` (and 1 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Play YouTube video” | 39 | missing | unit |
-| click | button “Play YouTube video” | 77 | missing | unit |
+| click | button “Play YouTube video” | 39 | done | unit |
+| click | button “Play YouTube video” | 77 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| UrlPreviews > finds YouTube video ids in watch, share and shorts links | partial | unit |
-| UrlPreviews > embeds each video once | partial | unit |
-| UrlPreviews > waits for Play before loading anything from YouTube when Settings → Privacy says so | partial | unit |
+| UrlPreviews > finds YouTube video ids in watch, share and shorts links | done | unit |
+| UrlPreviews > embeds each video once | done | unit |
+| UrlPreviews > waits for Play before loading anything from YouTube when Settings → Privacy says so | done | unit |
 | UrlPreviews > shows no YouTube player or other site's media when Settings → Privacy turns link previews off | partial | unit |
 | UrlPreviews > covers a video in an NSFW channel, loading nothing from YouTube until uncovered | missing | unit |
 | UrlPreviews > leaves links in code, spoilers and &lt;…> alone | partial | unit |
@@ -6250,7 +6252,7 @@ Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedpri
 | on a phone > shows the thumbnail in the message and plays the video full screen when tapped | n/a (phone) | unit |
 | on a phone > closes with X, Escape or the back button | n/a (phone) | unit |
 | on a phone > keeps to the placeholder when Settings → Privacy says so, and plays full screen from it | n/a (phone) | unit |
-| A YouTube player, from youtube-nocookie.com (no cookies until the video is played). | missing | line 22 |
+| A YouTube player, from youtube-nocookie.com (no cookies until the video is played). | done | line 22 |
 | Embeds the app makes itself for links in a message (those utils/linkPreviews 'linksIn' finds): Voicaw guild invites and YouTube videos and, in an end-to-end encrypted chat… | missing | line 92 |
 
 ### `components/MessageEmbeds.jsx`

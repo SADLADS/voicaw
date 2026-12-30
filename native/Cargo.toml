@@ -20,6 +20,7 @@ voicaw-helper = { path = "helper" }
 voicaw-pdf = { path = "pdf" }
 voicaw-sound = { path = "sound" }
 voicaw-video = { path = "video" }
+voicaw-web = { path = "web" }
 voicaw-core = { path = "../client/core" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }

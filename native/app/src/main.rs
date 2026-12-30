@@ -20,6 +20,9 @@ fn main() -> ExitCode {
     if arguments.first().is_some_and(|first| first == voicaw_pdf::ARGUMENT) {
         return voicaw_pdf::serve();
     }
+    if arguments.first().is_some_and(|first| first == voicaw_web::ARGUMENT) {
+        return voicaw_web::serve();
+    }
     let only = match shell::folder().map(|folder| Only::claim(&folder)) {
         // The one that runs comes forward.
         Some(Ok(None)) => return ExitCode::SUCCESS,

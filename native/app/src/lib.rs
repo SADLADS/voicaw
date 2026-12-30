@@ -54,4 +54,5 @@ pub mod typing;
 pub mod ui;
 pub mod video;
 pub mod voice;
+mod web_player;
 pub mod when;

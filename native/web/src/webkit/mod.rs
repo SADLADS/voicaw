@@ -60,11 +60,23 @@ pub fn serve() -> io::Result<()> {
         // How large things are is the app's to say.
         (web.gdk_x11_display_set_window_scale)((web.gdk_display_get_default)(), 1);
         let settings = (web.gtk_settings_get_default)();
-        (web.g_object_set)(settings, c"gtk-xft-dpi".as_ptr(), 96 * 1024, null_mut());
+        (web.g_object_set)(settings, c"gtk-xft-dpi".as_ptr(), 96 * 1024 as c_int, null_mut::<u8>());
 
         // Nothing of it is kept.
-        let view = (web.webkit_web_view_new_with_context)((web.webkit_web_context_new_ephemeral)());
-        // The app starts one when Play is pressed.
+        let context = (web.webkit_web_context_new_ephemeral)();
+        // What the app starts was pressed there, so it may play with its sound at once.
+        let nothing: Object = null_mut();
+        const ALLOWED: c_int = 0;
+        let policies =
+            (web.webkit_website_policies_new_with_policies)(c"autoplay".as_ptr(), ALLOWED, nothing);
+        let view = (web.g_object_new)(
+            (web.webkit_web_view_get_type)(),
+            c"web-context".as_ptr(),
+            context,
+            c"website-policies".as_ptr(),
+            policies,
+            nothing,
+        );
         (web.webkit_settings_set_media_playback_requires_user_gesture)(
             (web.webkit_web_view_get_settings)(view),
             0,
