@@ -98,21 +98,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         let rest = css.split_once(&format!("{name}: ")).ok_or("no such colour")?.1;
         Ok::<_, Box<dyn Error>>(rest.split_once(';').ok_or("no end")?.0)
     };
-    let [ruby, deep] = [of("--xmas-ruby")?, of("--xmas-ruby-deep")?];
     let [dark, light] = [of("--xmas-cap-dark")?, of("--xmas-cap-light")?];
-    let shine =
-        format!("rgb({})", [1, 3, 5].map(|at| mixed(&ruby[at..at + 2], 0.8).to_string()).join(","));
-    let bauble = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72\" height=\"88\" viewBox=\"0 0 18 22\"><defs>\
-         <radialGradient id=\"ball\" gradientUnits=\"userSpaceOnUse\" cx=\"6.12\" cy=\"9.04\" r=\"17.57\">\
-         <stop offset=\"0.08\" stop-color=\"{shine}\"/><stop offset=\"0.44\" stop-color=\"{ruby}\"/>\
-         <stop offset=\"1\" stop-color=\"{deep}\"/></radialGradient><linearGradient id=\"cap\">\
-         <stop stop-color=\"{dark}\"/><stop offset=\"0.5\" stop-color=\"{light}\"/>\
-         <stop offset=\"1\" stop-color=\"{dark}\"/></linearGradient></defs>\
-         <rect x=\"5.5\" width=\"7\" height=\"4.5\" rx=\"1\" fill=\"url(#cap)\"/>\
-         <circle cx=\"9\" cy=\"13\" r=\"9\" fill=\"url(#ball)\"/></svg>"
-    );
-    svgs.insert("bauble", bauble);
+    for (name, ball) in [("bauble", "--xmas-ruby"), ("bauble-gold", "--xmas-bauble-gold")] {
+        let [ball, deep] = [of(ball)?, of(&format!("{ball}-deep"))?];
+        let shine = [1, 3, 5].map(|at| mixed(&ball[at..at + 2], 0.8).to_string()).join(",");
+        let bauble = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72\" height=\"88\" viewBox=\"0 0 18 22\"><defs>\
+             <radialGradient id=\"ball\" gradientUnits=\"userSpaceOnUse\" cx=\"6.12\" cy=\"9.04\" r=\"17.57\">\
+             <stop offset=\"0.08\" stop-color=\"rgb({shine})\"/><stop offset=\"0.44\" stop-color=\"{ball}\"/>\
+             <stop offset=\"1\" stop-color=\"{deep}\"/></radialGradient><linearGradient id=\"cap\">\
+             <stop stop-color=\"{dark}\"/><stop offset=\"0.5\" stop-color=\"{light}\"/>\
+             <stop offset=\"1\" stop-color=\"{dark}\"/></linearGradient></defs>\
+             <rect x=\"5.5\" width=\"7\" height=\"4.5\" rx=\"1\" fill=\"url(#cap)\"/>\
+             <circle cx=\"9\" cy=\"13\" r=\"9\" fill=\"url(#ball)\"/></svg>"
+        );
+        svgs.insert(name, bauble);
+    }
     let mut names = String::from("pub mod icon {\n");
     // Sorted by name, as the lookup expects.
     let mut files = String::from("static ICONS: &[(&str, &str)] = &[\n");

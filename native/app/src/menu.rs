@@ -431,9 +431,11 @@ impl Menu {
         let is_under = panel.under == Some(row) && !item.is_disabled;
         let is_at = panel.at == Some(row);
         let (behind, front) = match () {
+            // Under the pointer too.
+            () if is_open => (Some(colours.bg_elevated_hover), colours.fg),
             () if is_under && item.is_danger => (Some(colours.danger), colours.on_accent),
             () if is_under => (Some(colours.accent), colours.on_accent),
-            () if is_at || is_open => (Some(colours.bg_elevated_hover), colours.fg),
+            () if is_at => (Some(colours.bg_elevated_hover), colours.fg),
             () if item.is_danger => (None, colours.danger_text),
             () => (None, colours.fg_muted),
         };
@@ -467,6 +469,7 @@ impl Menu {
         let hint = item.hint.clone().map(|hint| {
             let front = if is_under { front } else { colour(colours.fg_muted) };
             div()
+                .ml(px(5.))
                 .text_size(px(TEXT_SM))
                 .font_weight(gpui::FontWeight::NORMAL)
                 .text_color(front)
@@ -482,6 +485,7 @@ impl Menu {
             .id((if is_sub { "sub-row" } else { "row" }, row))
             .role(if item.chosen.is_some() { Role::MenuItemRadio } else { Role::MenuItem })
             .aria_label(item.label.clone())
+            .named_as(|| item.label.to_string())
             .when_some(item.hint.clone(), |it, hint| it.aria_description(hint))
             .when_some(item.chosen, |it, is_chosen| it.aria_toggled(if is_chosen { Toggled::True } else { Toggled::False }))
             .when(has_submenu, |it| it.aria_expanded(is_open))

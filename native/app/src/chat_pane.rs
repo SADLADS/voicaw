@@ -194,6 +194,7 @@ impl ChatPane {
                 return cx.emit(Told::Pressed(message.clone(), target.clone()));
             }
             Told::Forward(what) => return cx.emit(Told::Forward(what.clone())),
+            Told::Report(message) => return cx.emit(Told::Report(message.clone())),
             Told::Read => return cx.emit(Told::Read),
         };
         self.composer.update(cx, |composer, cx| composer.say(said, cx));
@@ -276,6 +277,7 @@ impl ChatPane {
                     cx.emit(Told::Forward(what));
                 }
             }
+            Act::Report => cx.emit(Told::Report(message)),
             Act::Edit => self.edit(&message, window, cx),
             Act::Pin => self.pin(&message, cx),
             Act::Copy => {

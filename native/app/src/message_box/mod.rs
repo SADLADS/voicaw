@@ -314,6 +314,10 @@ impl MessageBox {
         self.placeholder = placeholder;
     }
 
+    pub fn padding(&self) -> Size<Pixels> {
+        self.padding
+    }
+
     pub fn set_padding(&mut self, padding: Size<Pixels>) {
         self.padding = padding;
     }

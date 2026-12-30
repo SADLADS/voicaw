@@ -183,8 +183,9 @@ fn a_page_is_drawn_and_used() {
     let size = Size { width: 200, height: 100, scale: 1. };
     let address = format!("http://127.0.0.1:{port}/embed/x");
     let program = Path::new(env!("CARGO_BIN_EXE_voicaw-web"));
-    let (player, mut hearing) =
-        Player::open_with(program, &address, "https://ours.example/", size).unwrap();
+    // As the page is http: browsers don't tell such a one that somebody came from https.
+    let from = "http://ours.example/";
+    let (player, mut hearing) = Player::open_with(program, &address, from, size).unwrap();
     let (tell, news) = channel();
     let over = thread::spawn(move || {
         while let Ok(one) = hearing.hear() {
@@ -193,7 +194,7 @@ fn a_page_is_drawn_and_used() {
     });
     let mut shown = Shown { player, news };
     shown.turns("page", [255, 0, 0]);
-    assert_eq!(referer.recv().unwrap(), "https://ours.example/");
+    assert_eq!(referer.recv().unwrap(), from);
 
     // The middle of the video, which moves.
     let mut seen = Vec::new();

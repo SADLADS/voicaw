@@ -428,7 +428,11 @@ impl Render for Forms {
             .items_start()
             .child(form::framed(line, window, cx).mb(px(8.)).named("line"))
             .child(form::framed(secret, window, cx).mb(px(8.)).named("secret"))
-            .child(form::framed_lines(lines, 3., 72., window, cx).mb(px(8.)).named("lines"))
+            .child(
+                form::framed_lines(form::framed(lines, window, cx), lines, 3., 72., window, cx)
+                    .mb(px(8.))
+                    .named("lines"),
+            )
             .child(form::framed(last, window, cx).mb(px(8.)).named("last"))
             .child(div().mb(px(12.)).child(agree).named("agree"))
             .child(forgot)

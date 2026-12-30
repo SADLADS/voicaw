@@ -319,7 +319,9 @@ only processes you started, by PID.
         pins, searching and safety numbers with their lines below, cards of people with E5, the question about notifications with E6.
   - [x] Pasted links without their tracking (`client/src/links.rs`), once `privacy.clean_links` is on. Its setting is E5's, which
         also has to ask for the newest list at once when it's turned on.
-  - [ ] A conversation's menu: read, pin, mute, block, report, copying the id. The rail's unread chats.
+  - [x] A conversation's menu (`DmMenu.jsx`): read, pin, mute, block, report, copying the id; a direct message can be reported too.
+        The rail's unread chats. Its call comes with E2, what admins can do to somebody (`adminItems`) with E5, reporting in
+        groups with those (`Reported`).
   - [ ] Friends: the four lists, asking, answering, taking away.
   - [ ] Groups: their page, making one, who's in it, its name and picture, leaving.
   - [ ] Pinned messages, and searching a chat.
@@ -1023,3 +1025,12 @@ only processes you started, by PID.
   which has JavaScript's. The server's list is kept in `link-rules.json` with the server it's from (today's has one per site), read when
   it's first needed. 4,000 made-up rules: 45 ms the first time, 5 ms a link after that, without optimising. `Around::clean_links` is
   gone: the message box asks the setting itself, and forms' fields never clean. Checked in `direct.mjs`.
+- 2026-12-30: D5, a conversation's menu (`conversation_menu.rs`), blocking and reporting (`safety.rs`, `report_dialog.rs`,
+  `client/src/reports.rs`), the rail's unread chats (`rail.rs`). `node native/compare/menu.mjs <folder> [themes]`: beside today's in
+  the six themes (`--pictures`: only those), then each item against the server, and what an admin gets of a report: what a message
+  says only if that's ticked. `Home::change_there` asks the server for a change and takes the answer. Fixed on the way: a menu's row
+  whose submenu is open looked as if the pointer were on it. Every other count on the rail is a golden bauble at Christmas. Not
+  tried: the menu of a bot's chat (bots come later in D5).
+- 2026-12-30: D4, YouTube on Windows: the third run (`9ff060c5`) draws the page without a window. It then failed on something else:
+  the page wasn't told where it's opened from. A guess: browsers leave out a `Referer` with https for a page with http, as the test's
+  is and YouTube's isn't. The test says http now; GitHub is to try it.

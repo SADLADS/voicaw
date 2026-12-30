@@ -41,6 +41,8 @@ pub struct Allowed {
     pub copy: bool,
     pub versions: bool,
     pub delete: bool,
+    /// Whoever runs the server is told.
+    pub report: bool,
 }
 
 impl Allowed {
@@ -69,6 +71,7 @@ impl Allowed {
             copy,
             versions: has_versions(message),
             delete: is_mine && !is_notice && !matches!(message.id, Id::Sending(_)),
+            report: is_stored && !is_mine && !is_notice,
         }
     }
 
@@ -146,6 +149,10 @@ impl Allowed {
                 gpui::Task::ready(Ok(()))
             });
             all.extend([Entry::Line, delete.into()]);
+        }
+        if self.report {
+            let report = one("chat.report.menuMessage", icon::FLAG, Act::Report).danger();
+            all.extend([Entry::Line, report.into()]);
         }
         all
     }

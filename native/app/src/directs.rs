@@ -2,20 +2,22 @@
 //! every group and bot there's a conversation with.
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, ImageSource, ObjectFit, Render,
-    Role, ScrollHandle, SharedString, Stateful, StyledImage, Window, div, img, prelude::*, px,
-    relative,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, MouseButton, ObjectFit,
+    Render, Role, ScrollHandle, SharedString, Stateful, StyledImage, Window, div, img, prelude::*,
+    px, relative,
 };
+use voicaw_client::chat::GroupRow;
 use voicaw_client::chat::Trouble;
 use voicaw_client::directory::Conversation;
 use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
-use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG, TEXT_SM, TEXT_XS, Theme};
+use voicaw_client::theme::{Colour, HEADER_HEIGHT, TEXT_LG, TEXT_SM, TEXT_XS, Theme};
 
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
+use crate::conversation_menu::show_menu;
 use crate::failed::Failed;
 use crate::home::Home;
 use crate::look::Looks;
@@ -30,8 +32,6 @@ use crate::ui::{TEXT, colour, icon, text, tip, under_pointer};
 
 const PICTURE: f32 = 32.;
 const GROUP: f32 = 40.;
-/// Each of the two that a group without one of its own has, with the line round it.
-const MEMBER: f32 = 28.;
 /// What a conversation that's muted fades to.
 const FADED: f32 = 0.5;
 
@@ -80,11 +80,12 @@ impl Directs {
         let now = self.pages.read(cx).now().cloned();
         let waiting = self.home.read(cx).directory().friends().incoming.len();
         let badge = (waiting > 0).then(|| {
-            div()
-                .id("waiting")
-                .ml_auto()
-                .tooltip(tip(cx.t("friends.tabs.pending")))
-                .child(badge(waiting, cx))
+            div().id("waiting").ml_auto().tooltip(tip(cx.t("friends.tabs.pending"))).child(badge(
+                waiting.to_string(),
+                12.,
+                false,
+                cx,
+            ))
         });
         let sign = |path, size, is_open| {
             let shade = if is_open { colours.fg } else { colours.fg_muted };
@@ -200,18 +201,9 @@ impl Directs {
                 let directory = there.directory();
                 let group = directory.group(id)?;
                 let name: SharedString = directory.group_title(group, cx.language()).into();
-                let picture = there.group_picture(id, px(GROUP));
-                let others = group.members.iter().filter(|member| member.id != directory.me());
-                let two = others.take(2).map(|member| {
-                    let side = px(MEMBER - 4.);
-                    let profile = directory.profile(member.id);
-                    let username = profile.map(|it| it.username.clone()).unwrap_or_default();
-                    avatar(member.id, username, there.picture(member.id, side, store), side)
-                });
-                let two: Vec<_> = two.collect();
                 let count = group.members.len() as u64;
                 let count = cx.t_count("guilds.invite.memberCount", count, &[]);
-                let face = group_face(picture, two, base).opacity(seen);
+                let face = group_face(there, group, GROUP, base, store).opacity(seen);
                 let count = text(count).into_any_element();
                 (name.clone(), face, div().child(title(&name)).child(line(count)), 8.)
             }
@@ -253,7 +245,11 @@ impl Directs {
                 .items_center()
                 .child(div().size(px(8.)).rounded(px(4.)).bg(colour(colours.unread)))
         });
-        let row = row(of.route.clone(), name, of.is_open, window, cx);
+        let (this, what) = (self.home.clone(), of.clone());
+        let row = row(of.route.clone(), name.clone(), of.is_open, window, cx);
+        let row = row.on_mouse_down(MouseButton::Right, move |press, window, cx| {
+            show_menu(&this, &what, name.clone(), press.position, window, cx);
+        });
         Some(row.child(inside).children(dot))
     }
 
@@ -324,23 +320,32 @@ fn row(
         .children(ring(&focus, 8., 1., window, cx))
 }
 
-/// Its own picture, or those of two that are in it.
-fn group_face(picture: Option<ImageSource>, two: Vec<AnyElement>, base: gpui::Hsla) -> Div {
-    let place = div().relative().flex_none().size(px(GROUP));
-    if let Some(picture) = picture {
+/// Its own picture, or those of two others who are in it, each with a line of `base` round it.
+pub fn group_face(home: &Home, group: &GroupRow, side: f32, base: Hsla, store: &str) -> Div {
+    let place = div().relative().flex_none().size(px(side));
+    if let Some(picture) = home.group_picture(&group.id, px(side)) {
         return place
-            .child(img(picture).size(px(GROUP)).rounded_full().object_fit(ObjectFit::Cover));
+            .child(img(picture).size(px(side)).rounded_full().object_fit(ObjectFit::Cover));
     }
-    place.children(two.into_iter().enumerate().map(|(at, face)| {
-        let ring = div().absolute().size(px(MEMBER)).p(px(2.)).rounded_full().bg(base);
+    let directory = home.directory();
+    let others = group.members.iter().filter(|member| member.id != directory.me());
+    let round = (side * 0.7).round();
+    place.children(others.take(2).enumerate().map(|(at, member)| {
+        let side = px(round - 4.);
+        let username = directory.profile(member.id).map(|it| it.username.clone());
+        let face = home.picture(member.id, side, store);
+        let face = avatar(member.id, username.unwrap_or_default(), face, side);
+        let ring = div().absolute().size(px(round)).p(px(2.)).rounded_full().bg(base);
         let ring = if at == 0 { ring.left_0().top_0() } else { ring.right_0().bottom_0() };
         ring.child(face)
     }))
 }
 
-/// How many of something want attention (`.friends-badge`).
-pub fn badge(count: usize, cx: &App) -> Div {
+/// How many of something want attention (`.friends-badge`, `.mention-badge`). `is_gold`: every other one is, at Christmas.
+pub fn badge(count: impl Into<SharedString>, size: f32, is_gold: bool, cx: &App) -> Div {
     let colours = cx.side_colours();
+    let is_gold = is_gold && cx.theme() == Theme::Christmas;
+    let shade = if is_gold { Colour(0x2a1c_02ff) } else { colours.on_mention_badge };
     let place = div()
         .relative()
         .min_w(px(18.))
@@ -350,15 +355,17 @@ pub fn badge(count: usize, cx: &App) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .text_color(colour(colours.on_mention_badge))
-        .text_size(px(12.))
+        .text_color(colour(shade))
+        .text_size(px(size))
         .font_weight(FontWeight::BOLD);
-    let words = text(count.to_string());
+    let words = text(count);
     match cx.theme() {
         // A ball, and its cap over it.
         Theme::Christmas => {
-            let ball = img(icon::BAUBLE).size_full().object_fit(ObjectFit::Fill);
-            let ball = div().absolute().left_0().right_0().top(px(-4.)).bottom_0().child(ball);
+            let ball = if is_gold { icon::BAUBLE_GOLD } else { icon::BAUBLE };
+            // As wide as what it says, so not always round.
+            let ball = img(ball).absolute().left_0().top(px(-4.)).w_full().h(px(22.));
+            let ball = ball.object_fit(ObjectFit::Fill);
             place.child(ball).child(div().relative().child(words))
         }
         _ => place.bg(colour(colours.mention_badge)).child(words),

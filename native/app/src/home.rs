@@ -16,14 +16,17 @@ use voicaw_client::emoji::Used;
 use voicaw_client::gifs::Gifs;
 use voicaw_client::member::Member;
 use voicaw_client::pages::Route;
-use voicaw_client::server::{News, Server};
+use voicaw_client::problem::Problem;
+use voicaw_client::server::{Failure, News, Server};
 use voicaw_client::spelling::OwnWords;
 
 use crate::clock::now;
 use crate::connection::Connection;
 use crate::look::Looks;
+use crate::menu::Picked;
 use crate::pages::Pages;
 use crate::pictures::{Small, forget_small, small};
+use crate::session::Sessions;
 use crate::spelling::Spelling;
 
 /// The longest it's slept until somebody's to be heard again: the computer may have been asleep meanwhile.
@@ -199,6 +202,29 @@ impl Home {
     pub fn change(&mut self, change: impl FnOnce(&mut Directory), cx: &mut Context<Self>) {
         change(&mut self.directory.borrow_mut());
         self.changed(cx);
+    }
+
+    /// Asks the server for a change, and then takes what it answered.
+    pub fn change_there<T: 'static, F: Future<Output = Result<T, Failure>> + 'static>(
+        ask: impl FnOnce(Server) -> F,
+        take: impl FnOnce(&mut Directory, T) + 'static,
+        cx: &mut App,
+    ) -> Picked {
+        let server = Sessions::of(cx).read(cx).server().cloned();
+        let (Some(home), Some(server)) = (Self::of(cx), server) else {
+            return Task::ready(Ok(()));
+        };
+        let asking = ask(server);
+        cx.spawn(async move |cx| {
+            let answer = asking.await;
+            cx.update(|cx| match answer {
+                Ok(answer) => {
+                    home.update(cx, |home, cx| home.change(|it| take(it, answer), cx));
+                    Ok(())
+                }
+                Err(failure) => Err(Problem::server(&failure, cx.language()).text.into()),
+            })
+        })
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {

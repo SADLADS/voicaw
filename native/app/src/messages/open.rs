@@ -48,6 +48,8 @@ pub enum Told {
     Pressed(Arc<Message>, Target),
     /// It's to be sent on: where to?
     Forward(Onward),
+    /// Whoever runs the server is to be told about it.
+    Report(Arc<Message>),
     /// Something's on its way.
     Sending,
     /// Something couldn't be sent. It's kept at the end of the chat.

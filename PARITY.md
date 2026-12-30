@@ -108,7 +108,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/group-dm-messages/:messageId/reactions` | `addGroupReaction` | `services/groupService.js`:72 | missing | server `groupDms.test.js` |
 | `DELETE` | `/group-dm-reactions/:reactionId` | `removeGroupReaction` | `services/groupService.js`:76 | missing | server `groupDms.test.js` |
 | `POST` | `/group-dms/:groupId/read` | `markGroupRead` | `services/groupService.js`:81 | missing | `hooks/loadingRace.test.jsx`, server `groupDms.test.js` |
-| `POST` | `/group-dms/:groupId/read` | `markGroupReadToLatest` | `services/groupService.js`:86 | missing | `components/DmMenu.test.jsx`, server `groupDms.test.js` |
+| `POST` | `/group-dms/:groupId/read` | `markGroupReadToLatest` | `services/groupService.js`:86 | done | `components/DmMenu.test.jsx`, server `groupDms.test.js` |
 | `GET` | `/group-dms/:groupId/pins` | `fetchGroupPins` | `services/groupService.js`:90 | missing | server `groupDms.test.js` |
 | `POST` | `/initiatelogin` | `logIn` | `services/authService.js`:67 | missing | `components/Login.test.jsx`, server `account.test.js` |
 | `POST` | `/initiateregister` | `registerPassword` | `services/authService.js`:129 | missing | `components/Login.test.jsx`, server `auth.test.js` |
@@ -129,9 +129,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/dm-messages/:userId` | `fetchMessagesForUser` | `services/dmService.js`:9 | missing | `services/dmService.test.js`, server `account.test.js` |
 | `POST` | `/dm-messages/:userId/ranges` | `fetchMessageRanges` | `services/dmService.js`:16 | missing | `hooks/useConversation.test.jsx`, server `dm.test.js` |
 | `POST` | `/dm-send` | `sendMessageToUser` | `services/dmService.js`:23 | missing | `services/dmService.test.js`, server `account.test.js` |
-| `POST` | `/dm-mark-read/:userId` | `markMessagesRead` | `services/dmService.js`:35 | missing | `services/dmService.test.js`, server `dm.test.js` |
+| `POST` | `/dm-mark-read/:userId` | `markMessagesRead` | `services/dmService.js`:35 | done | `services/dmService.test.js`, server `dm.test.js` |
 | `GET` | `/conversation-settings` | `fetchConversationSettings` | `services/dmService.js`:41 | missing | `components/Layout.test.jsx`, server `conversationSettings.test.js` |
-| `PUT` | `/conversation-settings/:kind/:target` | `setConversationSetting` | `services/dmService.js`:46 | missing | `components/DmMenu.test.jsx`, server `botDms.test.js` |
+| `PUT` | `/conversation-settings/:kind/:target` | `setConversationSetting` | `services/dmService.js`:46 | done | `components/DmMenu.test.jsx`, server `botDms.test.js` |
 | `POST` | `/dm-reactions` | `addReaction` | `services/dmService.js`:50 | missing | `components/Dm.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/dm-reactions/:reactionId` | `removeReaction` | `services/dmService.js`:55 | missing | `components/Dm.test.jsx`, server `reactions.test.js` |
 | `PUT` | `/update-message/:messageId` | `editMessage` | `services/dmService.js`:60 | missing | `components/Dm.test.jsx`, server `blocks.test.js` |
@@ -294,7 +294,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/guild-imports/me` | `linkedToMe` | `services/historyImport/importService.js`:34 | missing | server `guildImports.test.js` |
 | `POST` | `/guild-imports/me/unlink-all` | `unlinkAll` | `services/historyImport/importService.js`:35 | missing | server `guildImports.test.js` |
 | `POST` | `/guild-imports/authors/:authorId/unlink` | `unlinkImportedAuthor` | `services/historyImport/importService.js`:36 | missing | server `guildImports.test.js` |
-| `POST` | `/reports` | `sendReport` | `services/reportService.js`:10 | missing | `components/ReportDialog.test.jsx`, server `adminAlerts.test.js` |
+| `POST` | `/reports` | `sendReport` | `services/reportService.js`:10 | partial | `components/ReportDialog.test.jsx`, server `adminAlerts.test.js` |
 | `GET` | `/admin/reports` | `fetchReports` | `services/reportService.js`:14 | missing | server `reports.test.js` |
 | `POST` | `/admin/reports/:id/dismiss` | `dismissReport` | `services/reportService.js`:18 | missing | server `adminAlerts.test.js` |
 | `POST` | `/admin/reports/:id/delete-message` | `deleteReportedMessage` | `services/reportService.js`:22 | missing | server `reports.test.js` |
@@ -1240,9 +1240,11 @@ Verify: no test of its own; through `src/services/epub/epubBook.test.js`, `src/s
 
 ### `utils/copyId.js`
 
-**missing** · 36 lines · Copy … ID items for right-click menus (users, webhooks, channels, threads, categories, guilds), as in Discord, giving the ids bots see in the bot API (see Ids in docs/bots.md): ours as they are, except categories, a table of their own, offset by CATEGORY\_ID\_BASE (server/discord.js).
+**partial** · 36 lines · Copy … ID items for right-click menus (users, webhooks, channels, threads, categories, guilds), as in Discord, giving the ids bots see in the bot API (see Ids in docs/bots.md): ours as they are, except categories, a table of their own, offset by CATEGORY\_ID\_BASE (server/discord.js).
 
 Needs: `i18n/index.js`
+
+Native: people's only, in `conversation_menu.rs` and `user_menu.rs`; the rest with E3.
 
 Verify: no test of its own; through `src/components/DmMenu.test.jsx`, `src/components/PageMenus.test.jsx`; on screen through `node e2e/copyids.mjs`, `node e2e/statusemoji.mjs`
 
@@ -2251,7 +2253,7 @@ Verify: `npx vitest run src/services/dmService.test.js`
 | fetchMessagesForUser > defaults params to an empty object | missing | unit |
 | sendMessageToUser > POSTs recipient, content, replyTo and the uploads it shows to /dm-send | missing | unit |
 | sendMessageToUser > defaults replyTo to null | missing | unit |
-| markMessagesRead > POSTs to /dm-mark-read/:userId | missing | unit |
+| markMessagesRead > POSTs to /dm-mark-read/:userId | done | unit |
 | Returns the oldest message that was unread until now (null if none: where the "New" divider goes). | missing | line 33 |
 | A message's earlier versions, still encrypted (server/editHistory.js): { versions: [{ content, written\_at, edited }] (oldest first), edited\_at }. | missing | line 63 |
 
@@ -2740,15 +2742,17 @@ Verify: `npx vitest run src/services/guildService.test.js`
 
 ### `utils/channelMutes.js`
 
-**missing** · 28 lines · How long a channel can be muted for (Discord's choices): [label, seconds or null (until unmuted)].
+**partial** · 28 lines · How long a channel can be muted for (Discord's choices): [label, seconds or null (until unmuted)].
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`
+
+Native: `app/src/conversation_menu.rs`. `node native/compare/menu.mjs`. How much a guild tells comes with E3.
 
 Verify: no test of its own; through `src/components/DmMenu.test.jsx`; on screen through `node e2e/mutes.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| When a mute ends, in words: "Muted until 16:37" (another day: with the date). | missing | line 15 |
+| When a mute ends, in words: "Muted until 16:37" (another day: with the date). | done | line 15 |
 
 ### `emoji/customEmoji.js`
 
@@ -2821,9 +2825,11 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 ### `services/reportService.js`
 
-**missing** · 32 lines · Reporting (server/routes/reports.js) and the admins' side of it (Settings → Admin → Reports).
+**partial** · 32 lines · Reporting (server/routes/reports.js) and the admins' side of it (Settings → Admin → Reports).
 
 Needs: `utils/api.js`
+
+Native: `client/src/reports.rs`. `node native/compare/menu.mjs`. Groups' and guilds' messages come with those, what admins do with E5.
 
 Verify: no test of its own; through `src/components/ReportDialog.test.jsx`; on screen through `node e2e/moderation.mjs`
 
@@ -3167,14 +3173,16 @@ Verify: `npx vitest run src/services/linkPreviewService.test.js`
 
 **partial** · 27 lines · Every chat with unread messages, newest first: { key, userId, path, count, group }, who sent its newest unread message (the rail shows their picture under the bird), the chat it's in (clicking the picture opens it), how many are unread (its badge) and, for a group DM, the group (the rail shows its picture instead).
 
+Native: `Directory::unread_chats`, `app/src/rail.rs`. `node native/compare/menu.mjs`. The window's own sign of what's unread comes with E6.
+
 Verify: `npx vitest run src/utils/latestUnread.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| unreadChats > lists every chat with unread messages, newest first, with its count | partial | unit |
+| unreadChats > lists every chat with unread messages, newest first, with its count | done | unit |
 | latestUnread > is null when nothing is unread | partial | unit |
 | latestUnread > picks whoever sent the newest unread message, and the chat it is in | partial | unit |
-| latestUnread > skips a group without a known sender | partial | unit |
+| latestUnread > skips a group without a known sender | done | unit |
 | The newest of those: { userId, path }, or null if nothing's unread. | partial | line 22 |
 
 ### `services/safetyNumber.js`
@@ -4555,17 +4563,19 @@ Verify: `node e2e/history-import.mjs`, `node e2e/userprofile.mjs`, `node e2e/doc
 
 ### `utils/safetyDialogs.js`
 
-**missing** · 54 lines · Block / Unblock and Report in right-click menus (a person, a webhook), like Discord's.
+**partial** · 54 lines · Block / Unblock and Report in right-click menus (a person, a webhook), like Discord's.
 
 Needs: `i18n/index.js`, `utils/blocks.js`
+
+Native: `app/src/safety.rs`. `node native/compare/menu.mjs`. Webhooks come with E3.
 
 Verify: no test of its own; through `src/components/DmMenu.test.jsx`, `src/components/PageMenus.test.jsx`; on screen through `node e2e/moderation.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Unblock” |  | missing | by hand |
-| menu item | “Block” |  | missing | by hand |
-| menu item | “Report” |  | missing | by hand |
+| menu item | “Unblock” |  | done | by hand |
+| menu item | “Block” |  | done | by hand |
+| menu item | “Report” |  | done | by hand |
 | menu item | “Unblock Webhook” |  | missing | by hand |
 | menu item | “Block Webhook” |  | missing | by hand |
 
@@ -5336,29 +5346,31 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 ### `components/ReportDialog.jsx`
 
-**missing** · 109 lines · Reporting a message or a person to Voicaw's admins (server/reports.js).
+**partial** · 109 lines · Reporting a message or a person to Voicaw's admins (server/reports.js).
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `utils/blocks.js`, `services/reportService.js`
+
+Native: `app/src/report_dialog.rs`. `node native/compare/menu.mjs`. Groups' messages come later in D5, guilds' and webhooks' with E3.
 
 Verify: `npx vitest run src/components/ReportDialog.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Done” | 57 | missing | by hand |
-| click | button “Cancel” | 69 | missing | by hand |
-| submit | form | 74 | missing | by hand |
-| change | radio | 80 | missing | by hand |
-| change | textarea `.form-control` | 87 | missing | by hand |
-| change | checkbox | 92 | missing | by hand |
-| change | checkbox | 100 | missing | by hand |
+| click | button “Done” | 57 | done | by hand |
+| click | button “Cancel” | 69 | done | by hand |
+| submit | form | 74 | done | by hand |
+| change | radio | 80 | done | by hand |
+| change | textarea `.form-control` | 87 | done | by hand |
+| change | checkbox | 92 | done | by hand |
+| change | checkbox | 100 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| reporting > never sends an encrypted message's text unless the reporter ticks to share it | missing | unit |
-| reporting > shares the text when ticked, and can block them too | missing | unit |
+| reporting > never sends an encrypted message's text unless the reporter ticks to share it | done | unit |
+| reporting > shares the text when ticked, and can block them too | done | unit |
 | reporting > has nothing to share for a guild message (the server has it) | missing | unit |
 | reporting > a webhook's message: Also block blocks the webhook | missing | unit |
-| reporting > reports a person | missing | unit |
+| reporting > reports a person | done | unit |
 | a blocked person’s message > stays collapsed until shown | missing | unit |
 
 ### `hooks/useFloatingCard.js`
@@ -5562,9 +5574,11 @@ Verify: `npx vitest run src/components/PageMenus.test.jsx`
 
 ### `components/SafetyDialogs.jsx`
 
-**missing** · 99 lines · What a right-click menu's item opened when it asks first (utils/safetyDialogs.js): Block, Report, and a person's menu's Remove Friend, Make Owner, Kick and Ban, and for global admins Make Admin, Remove Admin and Suspend Account (with a reason) (utils/personMenu.js).
+**partial** · 99 lines · What a right-click menu's item opened when it asks first (utils/safetyDialogs.js): Block, Report, and a person's menu's Remove Friend, Make Owner, Kick and Ban, and for global admins Make Admin, Remove Admin and Suspend Account (with a reason) (utils/personMenu.js).
 
 Needs: `i18n/index.js`, `services/guildService.js`, `components/guild/ConfirmDialog.jsx`, `utils/blocks.js`, `utils/safetyDialogs.js`, `utils/friends.js`, `utils/adminUsers.js`, `components/ReportDialog.jsx`
+
+Native: `app/src/safety.rs`: blocking and reporting. `node native/compare/menu.mjs`. Friends come later in D5, guilds' with E3, admins' with E5.
 
 Verify: `node e2e/moderation.mjs`; no test of its own; through `src/App.test.jsx`
 
@@ -9519,27 +9533,29 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 ### `components/DmMenu.jsx`
 
-**missing** · 102 lines · A conversation's menu in the DM list (right-click, or touch and hold on a phone): Mark As Read, Start Call (or Join Call, for a group whose call is on), Pin / Unpin (to the top of the list), Mute Conversation (for how long) / Unmute and (not for a group) global admins' items (Suspend Account...: utils/personMenu.js), Block / Unblock, Report and Copy User ID, like Discord's.
+**partial** · 102 lines · A conversation's menu in the DM list (right-click, or touch and hold on a phone): Mark As Read, Start Call (or Join Call, for a group whose call is on), Pin / Unpin (to the top of the list), Mute Conversation (for how long) / Unmute and (not for a group) global admins' items (Suspend Account...: utils/personMenu.js), Block / Unblock, Report and Copy User ID, like Discord's.
 
 Needs: `hooks/useAuth.js`, `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/dateFormat.js`, `services/groupService.js`, `services/dmService.js`, `voice/callClient.js`, `utils/copyId.js`, `utils/channelMutes.js`, `components/ContextMenu.jsx`, `services/botDmService.js` and 3 more
+
+Native: `app/src/conversation_menu.rs`. `node native/compare/menu.mjs`. Calls come with E2, what admins can do with E5; bots' chats weren't tried yet.
 
 Verify: `npx vitest run src/components/DmMenu.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Mark As Read” |  | missing | unit |
+| menu item | “Mark As Read” |  | done | unit |
 | menu item | “Join Call / Start Call” |  | missing | unit |
-| menu item | “Unpin Conversation / Pin Conversation” |  | missing | unit |
-| menu item | “Unmute Conversation” |  | missing | unit |
-| menu item | “Mute Conversation” |  | missing | unit |
+| menu item | “Unpin Conversation / Pin Conversation” |  | done | unit |
+| menu item | “Unmute Conversation” |  | done | unit |
+| menu item | “Mute Conversation” |  | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the DM list menu > puts pinned conversations first, in the order pinned, and dims muted ones without a dot | missing | unit |
-| the DM list menu > right-clicking a person: Mark As Read, Start Call, Pin, Mute | missing | unit |
+| the DM list menu > puts pinned conversations first, in the order pinned, and dims muted ones without a dot | done | unit |
+| the DM list menu > right-clicking a person: Mark As Read, Start Call, Pin, Mute | partial | unit |
 | the DM list menu > a global admin's menu has Suspend Account and Make Admin | missing | unit |
 | the DM list menu > starts a call from the menu, opening the chat | missing | unit |
-| the DM list menu > a group's menu joins its call, marks it read and unmutes it; no call while in one | missing | unit |
+| the DM list menu > a group's menu joins its call, marks it read and unmutes it; no call while in one | partial | unit |
 
 ### `components/group/UserPicker.jsx`
 
@@ -11136,8 +11152,8 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | the rail\'s DM button > is the bird while nothing is unread | done | unit |
-| the rail\'s DM button > keeps the bird, with each chat with unread messages under it (its sender, its count), opening that chat | missing | unit |
-| the rail\'s DM button > shows a group's members' pictures, not its sender's, when it has no picture of its own | missing | unit |
+| the rail\'s DM button > keeps the bird, with each chat with unread messages under it (its sender, its count), opening that chat | done | unit |
+| the rail\'s DM button > shows a group's members' pictures, not its sender's, when it has no picture of its own | done | unit |
 | the rail\'s DM button > faces left in encrypted chats and Friends, and turns round everywhere else | done | unit |
 | the rail\'s DM button > turns round as you go between a guild and DMs | done | unit |
 | the rail\'s DM button > pops on every click, and goes nowhere once on the DM side | done | unit |

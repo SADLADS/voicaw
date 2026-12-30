@@ -755,6 +755,15 @@ impl Directory {
         all
     }
 
+    /// Whether anything waits for them: something unread that isn't muted, or somebody who asked to be friends.
+    pub fn has_news(&self, now: i64) -> bool {
+        let is_new = |route: Route, count: u64| count > 0 && !self.is_muted(&route, now);
+        !self.friends.incoming.is_empty()
+            || self.unread.iter().any(|it| is_new(Route::Direct(it.from_user_id), it.count))
+            || self.groups.iter().any(|it| is_new(Route::Group(it.id.clone()), it.unread))
+            || self.bots.iter().any(|it| is_new(Route::Bot(it.id), it.unread))
+    }
+
     /// Where somebody starts who was nowhere before: their latest conversation, if they have one.
     pub fn first(&self) -> Route {
         let latest = self.people.first().filter(|person| person.last_timestamp.is_some());

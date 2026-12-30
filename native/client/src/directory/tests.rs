@@ -282,6 +282,7 @@ fn a_server_tells_the_same() {
 
     use crate::chat::Chats;
     use crate::device::{Device, Keyring};
+    use crate::reports::{Reported, report};
     use crate::server::{Live, Presence, wait_for};
     use crate::throwaway::Throwaway;
 
@@ -340,6 +341,8 @@ fn a_server_tells_the_same() {
     assert_eq!(wait_for(add_friend(&server, ben_id)).unwrap().0, Asked::Friends);
     let nobody = wait_for(add_friend_by_name(&server, "nobody")).unwrap_err();
     assert_eq!(nobody.code(), Some("not_found"));
+    wait_for(report(&server, &Reported::Person(ben_id), "spam", " Too much ")).unwrap();
+    assert!(wait_for(report(&server, &Reported::Person(ben_id), "dull", "")).is_err());
 
     let route = Route::Direct(ben_id);
     for (change, is_pinned, is_muted) in [

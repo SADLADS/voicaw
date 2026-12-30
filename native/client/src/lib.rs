@@ -22,6 +22,7 @@ mod page;
 pub mod pages;
 pub mod permissions;
 pub mod problem;
+pub mod reports;
 pub mod segment;
 pub mod server;
 pub mod settings;

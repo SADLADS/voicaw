@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, CursorStyle, DispatchPhase, Div, ElementId, Entity, FocusHandle,
-    Focusable, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder,
-    Pixels, Role, SharedString, Window, accesskit::Toggled, canvas, div, point, prelude::*, px,
-    size,
+    Focusable, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    PathBuilder, Pixels, Role, SharedString, Window, accesskit::Toggled, canvas, div, point,
+    prelude::*, px, size,
 };
 use voicaw_client::{
     editor::{Field, OBJECT},
@@ -94,8 +94,9 @@ fn within(
         .child(field.clone())
 }
 
-/// One of several lines, `rows` of them, made higher or lower by its corner (`resize: vertical`), but never lower than `lowest`.
+/// One of several lines in `frame`, `rows` of them, made higher or lower by its corner (`resize: vertical`), but never lower than `lowest`.
 pub fn framed_lines(
+    frame: Div,
     field: &Entity<MessageBox>,
     rows: f32,
     lowest: f32,
@@ -103,14 +104,14 @@ pub fn framed_lines(
     cx: &mut App,
 ) -> Div {
     const BORDERS: f32 = 2.;
-    let first = rows * TEXT * 1.5 + 2. * PADDING.1;
+    let first = rows * TEXT * 1.5 + 2. * f32::from(field.read(cx).padding().height);
     let id = ("resized", field.entity_id());
     let height = window.use_keyed_state(id, cx, |_, cx| {
         field.update(cx, |field, cx| field.set_height(px(first), cx));
         Resized { height: first, held: None }
     });
     let shade = colour(cx.colours().fg_muted);
-    let (whose, field) = (field.clone(), field.clone());
+    let field = field.clone();
     let corner = canvas(
         |bounds, window, _| {
             window.insert_hitbox(bounds, gpui::HitboxBehavior::BlockMouseExceptScroll)
@@ -154,7 +155,7 @@ pub fn framed_lines(
             });
         },
     );
-    framed(&whose, window, cx).child(corner.size(px(14.)).absolute().right_0().bottom_0())
+    frame.child(corner.size(px(14.)).absolute().right_0().bottom_0())
 }
 
 struct Resized {
@@ -173,6 +174,7 @@ pub struct Check {
     text: String,
     links: Vec<(Range<usize>, SharedString)>,
     size: f32,
+    is_bold: bool,
     is_disabled: bool,
     focus: Option<FocusHandle>,
     change: Option<Change>,
@@ -186,6 +188,7 @@ impl Check {
             text: format!("{OBJECT} "),
             links: Vec::new(),
             size: TEXT,
+            is_bold: false,
             is_disabled: false,
             focus: None,
             change: None,
@@ -218,6 +221,11 @@ impl Check {
         self
     }
 
+    pub fn bold(mut self) -> Self {
+        self.is_bold = true;
+        self
+    }
+
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
         self
@@ -242,19 +250,22 @@ fn unticked(cx: &App) -> (u32, u32) {
 }
 
 /// Chrome's dot, for one of some of which only one can be chosen.
-pub(crate) fn dot(is_on: bool, focus: &FocusHandle, window: &Window, cx: &App) -> Div {
+/// `focus`: if the keyboard's at it, when it's at them.
+pub(crate) fn dot(is_on: bool, focus: Option<&FocusHandle>, window: &Window, cx: &App) -> Div {
     let colours = cx.colours();
     let round = |side: f32| {
         div().flex().flex_none().items_center().justify_center().size(px(side)).rounded_full()
     };
+    let border = if is_on { 0. } else { 1. };
     let it = round(13.).relative();
+    let it = it.children(focus.and_then(|focus| ring(focus, 6.5, border, window, cx)));
     if !is_on {
         let (line, inside) = unticked(cx);
         return it.border_1().border_color(gpui::rgb(line)).bg(gpui::rgb(inside));
     }
     let accent = colour(colours.accent);
     let inside = round(11.).bg(colour(colours.on_accent)).child(round(8.).bg(accent));
-    it.bg(accent).child(inside).children(ring(focus, 6.5, 0., window, cx))
+    it.bg(accent).child(inside)
 }
 
 /// Chrome's box, `side` across, without the room it has around it (Bootstrap takes that away).
@@ -303,7 +314,10 @@ impl RenderOnce for Check {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let focus = self.focus.unwrap_or_else(|| own_focus(self.id.clone(), window, cx));
         let focus = focus.tab_stop(!self.is_disabled);
-        let plain = Look::plain(px(self.size), colour(cx.colours().fg));
+        let mut plain = Look::plain(px(self.size), colour(cx.colours().fg));
+        if self.is_bold {
+            plain.weight = FontWeight::SEMIBOLD;
+        }
         let mut looks = Vec::new();
         for (range, _) in &self.links {
             let linked = Look { colour: colour(cx.colours().link), underline: true, ..plain };

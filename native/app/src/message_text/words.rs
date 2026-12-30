@@ -72,6 +72,8 @@ pub enum Act {
     Delete {
         asks: bool,
     },
+    /// To whoever runs the server.
+    Report,
 }
 
 /// What's under the pointer.

@@ -34,11 +34,11 @@ fn own_colour(person: i64) -> Colour {
     Colour(COLOURS[hash as usize % COLOURS.len()])
 }
 
-fn letter(person: i64, username: &str, side: Pixels) -> AnyElement {
+fn letter(person: i64, username: &str, side: Pixels, radius: Pixels) -> AnyElement {
     let letter: String = username.chars().next().into_iter().flat_map(char::to_uppercase).collect();
     div()
         .size(side)
-        .rounded_full()
+        .rounded(radius)
         .flex()
         .items_center()
         .justify_center()
@@ -58,13 +58,24 @@ pub fn avatar(
     picture: Option<ImageSource>,
     side: Pixels,
 ) -> AnyElement {
+    cornered(person, username, picture, side, side / 2.)
+}
+
+/// With corners of `radius`.
+pub fn cornered(
+    person: i64,
+    username: String,
+    picture: Option<ImageSource>,
+    side: Pixels,
+    radius: Pixels,
+) -> AnyElement {
     match picture {
-        None => letter(person, &username, side),
+        None => letter(person, &username, side, radius),
         Some(picture) => img(picture)
             .size(side)
-            .rounded_full()
+            .rounded(radius)
             .object_fit(ObjectFit::Cover)
-            .with_fallback(move || letter(person, &username, side))
+            .with_fallback(move || letter(person, &username, side, radius))
             .into_any_element(),
     }
 }

@@ -528,7 +528,8 @@ impl Login {
                 cx.t("auth.register.reasonOptionalPlaceholder")
             };
             self.new.reason.update(cx, |field, _| field.set_placeholder(inside));
-            let reason = form::framed_lines(&self.new.reason, 3., 72., window, cx);
+            let frame = form::framed(&self.new.reason, window, cx);
+            let reason = form::framed_lines(frame, &self.new.reason, 3., 72., window, cx);
             parts.push(reason.mb(px(8.)).named("reason").into_any_element());
         }
         let this = cx.weak_entity();

@@ -127,7 +127,7 @@ impl TimestampDialog {
                 window.focus(&this.styles, cx);
                 cx.notify();
             }))
-            .child(dot(is_chosen, &self.styles, window, cx))
+            .child(dot(is_chosen, is_chosen.then_some(&self.styles), window, cx))
             .child(words);
         div().child(row)
     }

@@ -1,0 +1,110 @@
+//! What can be done with a conversation, by a right click on it in the list (`DmMenu.jsx`).
+
+use gpui::{App, ClipboardItem, Entity, Pixels, Point, SharedString, Window};
+use voicaw_client::dates::Moment;
+use voicaw_client::directory::{Change, Conversation, change_setting, mark_read};
+use voicaw_client::pages::Route;
+
+use crate::assets::icon;
+use crate::clock::now;
+use crate::home::Home;
+use crate::look::Looks;
+use crate::menu::{self, Entry, Item, Picked};
+use crate::safety;
+
+const MINUTE: u32 = 60;
+const HOUR: u32 = 60 * MINUTE;
+/// How long one can be muted for, in how many of what.
+const MUTES: [(u32, &str, u64); 5] = [
+    (15 * MINUTE, "guildAdmin.mute.forMinutes", 15),
+    (HOUR, "guildAdmin.mute.forHours", 1),
+    (3 * HOUR, "guildAdmin.mute.forHours", 3),
+    (8 * HOUR, "guildAdmin.mute.forHours", 8),
+    (24 * HOUR, "guildAdmin.mute.forHours", 24),
+];
+
+fn change(route: Route, change: Change, cx: &mut App) -> Picked {
+    Home::change_there(
+        async move |server| change_setting(&server, &route, change).await,
+        |directory, setting| directory.take_setting(&setting),
+        cx,
+    )
+}
+
+/// When a mute ends: today by its time.
+fn muted_until(until: Option<i64>, cx: &App) -> SharedString {
+    let Some(until) = until else { return cx.t("guildAdmin.mute.untilUnmuted") };
+    let (end, today) = (Moment::here(until * 1000), Moment::here(now()));
+    let is_today = (end.year, end.month, end.day) == (today.year, today.month, today.day);
+    let time = if is_today { cx.dates().time(end) } else { cx.dates().date_and_time(end) };
+    cx.t_with("guildAdmin.mute.until", &[("time", &time)])
+}
+
+/// `at`: where the pointer is.
+pub fn show_menu(
+    home: &Entity<Home>,
+    of: &Conversation,
+    name: SharedString,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let changes = |item: Item, to: Change| {
+        let route = of.route.clone();
+        item.on_pick_waiting(move |_, _, cx| change(route.clone(), to, cx))
+    };
+    let mut all: Vec<Entry> = Vec::new();
+    if of.unread > 0 {
+        let route = of.route.clone();
+        let read = Item::new(cx.t("chat.dmMenu.markRead")).icon(icon::CHECK_DOUBLE);
+        let read = read.on_pick_waiting(move |_, _, cx| {
+            let (there, here) = (route.clone(), route.clone());
+            Home::change_there(
+                async move |server| mark_read(&server, &there).await,
+                move |directory, ()| directory.read(&here),
+                cx,
+            )
+        });
+        all.extend([read.into(), Entry::Line]);
+    }
+    let pin = if of.is_pinned { "chat.dmMenu.unpin" } else { "chat.dmMenu.pin" };
+    let pin = Item::new(cx.t(pin)).icon(icon::THUMBTACK);
+    all.push(changes(pin, Change::Pin(!of.is_pinned)).into());
+    all.push(if of.is_muted {
+        let until = home.read(cx).directory().muted_until(&of.route);
+        let unmute = Item::new(cx.t("chat.dmMenu.unmute")).icon(icon::BELL);
+        changes(unmute.hint(muted_until(until, cx)), Change::Unmute).into()
+    } else {
+        let lasting = MUTES.iter().map(|(seconds, key, count)| {
+            let item = Item::new(cx.t_count(key, *count, &[]));
+            changes(item, Change::Mute(Some(*seconds))).into()
+        });
+        let always = Item::new(cx.t("guildAdmin.mute.untilTurnedOn"));
+        let always = changes(always, Change::Mute(None)).into();
+        let mute = Item::new(cx.t("chat.dmMenu.mute")).icon(icon::BELL_SLASH);
+        mute.submenu(lasting.chain([always])).into()
+    });
+
+    let directory = home.read(cx).directory();
+    let person = match &of.route {
+        Route::Direct(person) => Some(*person),
+        Route::Bot(id) => directory.bot(*id).map(|bot| bot.bot_id),
+        _ => None,
+    };
+    if let Some(person) = person {
+        let is_gone = directory.profile(person).is_some_and(|it| it.deleted_at.is_some());
+        all.push(Entry::Line);
+        if !is_gone && person != directory.me() {
+            let safety = safety::items(person, &name, directory.is_blocked(person), cx);
+            all.extend(safety.map(Entry::from));
+            all.push(Entry::Line);
+        }
+        let copy = Item::new(cx.t("common.copyId.user")).icon(icon::ID_CARD);
+        let copy = copy.on_pick(move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(person.to_string()));
+        });
+        all.push(copy.into());
+    }
+    drop(directory);
+    menu::open(name, menu::at(at), all, window, cx);
+}

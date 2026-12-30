@@ -10,8 +10,8 @@ use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
     SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
 };
-use voicaw_client::chat::{Chat, Onward, Person, Trouble, Trust};
-use voicaw_client::directory::{Kept, List, Status, set_blocked};
+use voicaw_client::chat::{Chat, Message, Onward, Person, Trouble, Trust};
+use voicaw_client::directory::Status;
 use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
@@ -32,6 +32,8 @@ use crate::named::Named;
 use crate::notices::NoRecoveryCode;
 use crate::pages::go;
 use crate::presence::{Behind, Mark, Signed, sign_of, status_words, with_sign};
+use crate::report_dialog::{self, show_report_dialog};
+use crate::safety::set_blocked;
 use crate::session::Sessions;
 use crate::ui::{TEXT, colour, icon, text};
 
@@ -256,6 +258,7 @@ impl Direct {
                 }
             }
             Told::Forward(what) => self.forward(what, window, cx),
+            Told::Report(message) => self.report(message, window, cx),
             Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
             Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
             // Cards of people, pictures, documents and what's pinned aren't there yet; the chat has done the rest.
@@ -318,17 +321,13 @@ impl Direct {
         forward(what.clone(), true, &**around, places, pick, window, cx);
     }
 
-    fn unblock(&self, person: i64, cx: &mut Context<Self>) {
-        let Some(server) = self.sessions.read(cx).server().cloned() else { return };
-        let home = self.home.clone();
-        cx.spawn(async move |_, cx| {
-            // Without an answer they stay blocked, which can be seen.
-            let Ok(lists) = set_blocked(&server, person, false).await else { return };
-            home.update(cx, |home, cx| {
-                home.change(|directory| directory.take(List::Blocks, &lists, Kept(false)), cx);
-            });
-        })
-        .detach();
+    /// To whoever runs the server.
+    fn report(&self, message: &Message, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = message.id.stored() else { return };
+        let text = message.body.text().cloned().unwrap_or_default();
+        let target = report_dialog::Target::Direct { message: id, by: message.by, text };
+        let name = self.home.read(cx).directory().name(message.by).to_owned();
+        show_report_dialog(target, name, window, cx);
     }
 
     /// The key they have now is used from here on.
@@ -433,7 +432,7 @@ impl Direct {
         let unblock = is_blocked.then(|| {
             let unblock = Button::new("unblock", cx.t("chat.blocked.unblock"));
             let unblock = unblock.kind(Kind::Secondary).size(Size::Small).called("unblock");
-            let press = cx.listener(move |this, _, _, cx| this.unblock(person, cx));
+            let press = cx.listener(move |_, _, _, cx| set_blocked(person, false, cx).detach());
             let place = div().flex_none().ml_auto().line_height(relative(1.5));
             place.child(unblock.on_press(press))
         });
