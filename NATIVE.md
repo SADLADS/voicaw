@@ -349,6 +349,17 @@ only processes you started, by PID.
       call is to be left then, as `onUnencrypted` does in `voiceClient.js`. Once the app itself uses it,
       `check-windows.sh` can't compile the app any more (LiveKit's library is only for Microsoft's compiler): it needs
       another way by then. Still to do in it: cameras, muting, who's speaking, which size of a picture to receive.
+      Piece by piece:
+      - [ ] `native/call`: muting, who's speaking (`speaking.js`), cameras, which size of a picture to receive, one lost and joined again
+            (`rejoin.js`). And a way for `check-windows.sh` to compile the app without LiveKit's library.
+      - [ ] What a call is, without a window (`callClient.js`, `voiceClient.js`), in `native/client`: ringing, answering, hanging up, muted and
+            deafened, keys, and leaving when somebody sends without theirs. Against today's server and today's app.
+      - [ ] The microphone on its way into a call: the chain (`voiceChain.js`, `noiseStages.js`), push to talk, the screen kept on.
+      - [ ] A call with somebody: being called, the panel over the chat, the bar over the user's panel, how loud each one is.
+      - [ ] A group's call.
+      - [ ] Others' screens and cameras: on the stage, zoomed, in the corner (with videos: first come, first served), in a window.
+      - [ ] One's own screen and camera, with a program's sound, and games on Windows.
+      Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
       The rail's guilds and folders, + to add one, and the guild's name and picture in the title bar (`Pages::title`).
 - [ ] E4 Guilds: events, lists, documents (phase 11).
