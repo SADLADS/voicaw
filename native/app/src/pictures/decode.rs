@@ -50,7 +50,7 @@ pub fn fit(natural: Extent, room: (f32, f32)) -> (f32, f32) {
     (width * scale, height * scale)
 }
 
-fn limits() -> Limits {
+pub fn limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MOST_ACROSS);
     limits.max_image_height = Some(MOST_ACROSS);
@@ -96,7 +96,7 @@ pub fn open(file: &[u8], room: Extent) -> Option<Opened> {
 }
 
 /// Only `voicaw-decoder` reads those.
-fn is_avif(file: &[u8]) -> bool {
+pub fn is_avif(file: &[u8]) -> bool {
     let Some((head, rest)) = file.split_first_chunk::<8>() else { return false };
     let [a, b, c, d, kind @ ..] = *head;
     let kinds = (u32::from_be_bytes([a, b, c, d]) as usize).saturating_sub(8).min(rest.len());
@@ -105,7 +105,7 @@ fn is_avif(file: &[u8]) -> bool {
         && rest[..kinds].as_chunks().0.iter().any(|kind| [*b"avif", *b"avis"].contains(kind))
 }
 
-fn avif<File: AsRef<[u8]>>(file: File) -> Option<Drawing<Cursor<File>>> {
+pub fn avif<File: AsRef<[u8]>>(file: File) -> Option<Drawing<Cursor<File>>> {
     Drawing::open(&video::decoder().ok()?, Cursor::new(file)).ok()
 }
 
@@ -169,7 +169,7 @@ pub fn covered(file: &[u8], size: impl Fn(Extent) -> (f32, f32)) -> Option<Drawn
 }
 
 /// None if it can't be read, or is of a kind that isn't shown.
-fn moves(file: &[u8], format: ImageFormat) -> Option<bool> {
+pub fn moves(file: &[u8], format: ImageFormat) -> Option<bool> {
     let file = Cursor::new(file);
     match format {
         ImageFormat::Gif => {

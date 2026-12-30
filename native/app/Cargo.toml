@@ -33,6 +33,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff.workspace = true
+jpeg-encoder.workspace = true
 sys-locale.workspace = true
 tokio.workspace = true
 unicode-segmentation.workspace = true
@@ -42,6 +43,7 @@ voicaw-desktop.workspace = true
 voicaw-pdf.workspace = true
 voicaw-sound.workspace = true
 voicaw-video.workspace = true
+webp.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

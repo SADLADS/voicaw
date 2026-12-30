@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use url::form_urlencoded;
 
-use super::Address;
+use super::{Address, is_book, is_pdf};
 use crate::encryption::Media;
 
 /// Larger pictures are files, unless there's a smaller one of it to show.
@@ -28,10 +28,6 @@ pub enum Shown {
     Waiting,
     /// One that isn't sent yet.
     Draft,
-}
-
-fn is_kind(name: &str, ending: &str) -> bool {
-    name.rsplit_once('.').is_some_and(|(_, it)| it.eq_ignore_ascii_case(ending))
 }
 
 /// `store`: where the server's files are. Only those are opened: any other site would learn who looks at it.
@@ -72,10 +68,8 @@ fn of_kind(it: Arc<Address>, name: &str) -> Shown {
     let is_large = it.size.is_some_and(|size| size > MOST_SHOWN) && it.poster.is_none();
     match &*it.kind {
         _ if it.voice.is_some() => Shown::Voice(it),
-        "application/epub+zip" => Shown::Book(it),
-        _ if is_kind(name, "epub") => Shown::Book(it),
-        "application/pdf" => Shown::Pdf(it),
-        _ if is_kind(name, "pdf") => Shown::Pdf(it),
+        kind if is_book(kind, name) => Shown::Book(it),
+        kind if is_pdf(kind, name) => Shown::Pdf(it),
         kind if kind.starts_with("video/") => Shown::Video(it),
         kind if kind.starts_with("image/") && !is_large => Shown::Picture(it),
         _ => Shown::File(it),

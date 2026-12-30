@@ -3,7 +3,7 @@
 
 use std::convert::Infallible;
 use std::fs::File;
-use std::io::{self, Cursor, Read, Seek, SeekFrom};
+use std::io::{self, Cursor, SeekFrom};
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,7 +22,7 @@ use tokio::sync::watch;
 use tokio::time::sleep;
 use url::Url;
 
-use super::{Address, PIECE, Sealer, TAG};
+use super::{Address, PIECE, Sealer, Stream, TAG};
 use crate::server::{Failure, Server, Stops, heavy, is_safe, network};
 
 const CONNECT: Duration = Duration::from_secs(10);
@@ -74,10 +74,6 @@ impl std::fmt::Debug for Place {
     }
 }
 
-trait Seeks: Read + Seek {}
-
-impl<It: Read + Seek> Seeks for It {}
-
 impl Source {
     /// It has to stay as it is until it's sent.
     pub fn file(path: PathBuf) -> io::Result<Self> {
@@ -98,7 +94,8 @@ impl Source {
         self.size
     }
 
-    fn open(&self) -> io::Result<Box<dyn Seeks + '_>> {
+    /// To be read. An error if it isn't what it was.
+    pub fn open(&self) -> io::Result<Box<dyn Stream + '_>> {
         match &self.place {
             Place::Memory(bytes) => Ok(Box::new(Cursor::new(bytes))),
             Place::Disk { path, changed } => {

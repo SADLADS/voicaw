@@ -2,7 +2,7 @@
 //! They're fetched once they're seen, but another site's waits until somebody asks for it if Settings → Privacy says
 //! so, as the site learns who does. Spoilers are covered (`MediaCover.jsx`).
 
-mod decode;
+pub(crate) mod decode;
 mod files;
 
 use std::sync::Arc;

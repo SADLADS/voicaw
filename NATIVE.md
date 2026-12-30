@@ -260,8 +260,10 @@ only processes you started, by PID.
   - [x] Suggestions while typing (`EditorSuggestions`, `useEditorSuggestions.js`, `timePhrase.js`), in the edit box too; a
         typed `:name:` becoming its emoji.
   - [x] Attachments to send, 1: encrypting and uploading them (`attachmentUpload.js`), no window yet.
-  - [ ] Attachments to send, 2: what's read from a file when it's attached (`mediaDimensions.js`, `epubCover.js`, `pdfPreview.js`, `fileTypeFromName.js`):
-        its type, size, length, a smaller picture, a video's still, a PDF's first page and a book's cover.
+  - [x] Attachments to send, 2: what's read from a file when it's attached (`mediaDimensions.js`, `pdfPreview.js`, `fileTypeFromName.js`):
+        its type, size, length, a smaller picture, a video's still, a PDF's first page.
+  - [ ] A book's cover (`epubCover.js`): a `.zip` read in place (`utils/zip.js`) and a book's package (`epubPackage.js`), which its
+        reader (E1) needs too. `attaching.rs` `look` is where it goes.
   - [ ] Attachments to send, 3: in the box: picked, pasted or dropped, their tray (`AttachmentTray.jsx`), spoilers, how far they
         are, kept with the draft (`draftStore.js`), the message shown while they go; the + menu.
   - [ ] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
@@ -862,3 +864,10 @@ only processes you started, by PID.
   hasn't moved for two minutes fails instead of waiting for ever, and an upload that nobody waits for any more is stopped and
   forgotten on the server. It has a client of its own: `reqwest`'s time without an answer runs while a file's still going. Tested
   against a stand-in that fails parts, and against a real server of today's (17 MB in parts), where today's app opens what was sent.
+- 2026-12-30: D4, what's known of a file before it's sent: `app/src/attaching.rs` (`look`), `attachment/kind.rs`. `compare/attaching.mjs`
+  has today's code do the same in Chrome with the same files: sizes, lengths and pages are the same, the smaller pictures look the same
+  (1% off, 5% more or fewer bytes) and are made in the same cases. Two new libraries, both for what we've drawn ourselves:
+  `jpeg-encoder` (`image`'s own makes them 60% larger) and `webp` (Google's libwebp, for those with holes: `image`'s only writes them
+  without loss, eight times larger). A picture's profile of colours goes along, as its colours aren't turned into the usual ones here as a
+  browser does; with holes that one's without loss. A video whose pixels aren't square is given in our decoder's size: the same
+  proportions as Chrome's, smaller. One too large to decode here still says its size.

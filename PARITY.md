@@ -1159,29 +1159,35 @@ Verify: `npx vitest run src/utils/keepScreenOn.test.js`
 
 ### `utils/pdf.js`
 
-**missing** · 14 lines · PDFs sent as attachments (docs/uploads.md, PDF reader).
+**done** · 14 lines · PDFs sent as attachments (docs/uploads.md, PDF reader).
+
+Native: `native/client/src/attachment/kind.rs` (`compare/attaching.mjs`)
 
 Verify: `npx vitest run src/utils/pdf.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| isPdf > knows a PDF by its type or its name | missing | unit |
-| isPdf > types files the system gave no type by their names | missing | unit |
-| Whether a file is a PDF: by its type, or by its name (some systems give files no type, and older apps may have sent one as application/octet-stream). | missing | line 5 |
+| isPdf > knows a PDF by its type or its name | done | unit |
+| isPdf > types files the system gave no type by their names | done | unit |
+| Whether a file is a PDF: by its type, or by its name (some systems give files no type, and older apps may have sent one as application/octet-stream). | done | line 5 |
 
 ### `utils/epub.js`
 
-**missing** · 10 lines · EPUB books sent as attachments (docs/uploads.md, EPUB reader).
+**done** · 10 lines · EPUB books sent as attachments (docs/uploads.md, EPUB reader).
+
+Native: `native/client/src/attachment/kind.rs` (`compare/attaching.mjs`)
 
 Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/components/MessageFiles.test.jsx`; on screen through `node e2e/largeuploads.mjs`, `node e2e/pdfreader.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Whether a file is an EPUB: by its type, or by its name (some systems give .epub files no type, and older apps sent them as application/octet-stream). | missing | line 5 |
+| Whether a file is an EPUB: by its type, or by its name (some systems give .epub files no type, and older apps sent them as application/octet-stream). | done | line 5 |
 
 ### `utils/fileTypeFromName.js`
 
-**missing** · 11 lines · The type of a file the system gave none: books and PDFs by their names (their readers need it), anything else a plain file.
+**done** · 11 lines · The type of a file the system gave none: books and PDFs by their names (their readers need it), anything else a plain file.
+
+Native: `native/client/src/attachment/kind.rs` (`compare/attaching.mjs`)
 
 Needs: `utils/pdf.js`, `utils/epub.js`
 
@@ -2540,9 +2546,9 @@ Verify: no test of its own; through `src/components/PdfReader.test.jsx`, `src/se
 
 ### `services/pdf/pdfPreview.js`
 
-**partial** · 53 lines · A PDF's first page and its number of pages, worked out on the sender's device when the PDF is attached (useAttachmentDrafts -> readMediaDimensions) and sent beside it: the page as the attachment's thumbnail ('p=', encrypted with the file's key), the count as 'pg=' in its URL.
+**done** · 53 lines · A PDF's first page and its number of pages, worked out on the sender's device when the PDF is attached (useAttachmentDrafts -> readMediaDimensions) and sent beside it: the page as the attachment's thumbnail ('p=', encrypted with the file's key), the count as 'pg=' in its URL.
 
-Native: `native/pdf` opens and draws; the preview itself comes with attaching files.
+Native: `native/pdf` opens and draws; `native/app/src/attaching.rs` (`compare/attaching.mjs`)
 
 Needs: `services/pdf/pdfjs.js`
 
@@ -2550,9 +2556,9 @@ Verify: `npx vitest run src/services/pdf/pdfPreview.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| readPdfPreview > gives a PDF's number of pages and its first page, at most 280×400 | missing | unit |
-| readPdfPreview > still counts the pages when the first one cannot be drawn | missing | unit |
-| readPdfPreview > says nothing about a locked, broken or fake PDF | missing | unit |
+| readPdfPreview > gives a PDF's number of pages and its first page, at most 280×400 | done | unit |
+| readPdfPreview > still counts the pages when the first one cannot be drawn | done | unit |
+| readPdfPreview > says nothing about a locked, broken or fake PDF | done | unit |
 | readPdfPreview > opens a hostile PDF like any other, without running anything in it | done | unit |
 | openPdf > asks for the password, says when it was wrong, and opens with the right one | done | unit |
 | openPdf > gives up when no password is given | done | unit |
@@ -2565,7 +2571,9 @@ Verify: `node e2e/videoerrors.mjs`; through `src/components/VideoPlayer.test.jsx
 
 ### `utils/mediaDimensions.js`
 
-**missing** · 198 lines · Images bigger than this aren't decoded when attached, and without a thumbnail are shown as a file to download rather than in the chat (Attachment.jsx).
+**partial** · 198 lines · Images bigger than this aren't decoded when attached, and without a thumbnail are shown as a file to download rather than in the chat (Attachment.jsx).
+
+Native: `native/app/src/attaching.rs` (`compare/attaching.mjs`); a book's cover is still to come
 
 Needs: `utils/pdf.js`, `utils/epub.js`, `utils/mediaBox.js`, `services/epub/epubCover.js`, `services/pdf/pdfPreview.js`
 
@@ -2573,26 +2581,26 @@ Verify: `npx vitest run src/utils/mediaDimensions.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `error` on el |  | missing | by hand |
+| listens | `error` on el |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| mayBeAnimated > tells a still PNG from an animated one (acTL before the image data) | missing | unit |
-| mayBeAnimated > says a PNG might be when its image data starts past what's read | missing | unit |
-| mayBeAnimated > reads a WebP's animation flag | missing | unit |
-| mayBeAnimated > never reads JPEGs | missing | unit |
-| makeThumbnail > leaves small images, GIFs and SVGs as they are | missing | unit |
-| stillType > tells JPEG, PNG and WebP thumbnails apart by their first bytes | missing | unit |
+| mayBeAnimated > tells a still PNG from an animated one (acTL before the image data) | done | unit |
+| mayBeAnimated > says a PNG might be when its image data starts past what's read | done | unit |
+| mayBeAnimated > reads a WebP's animation flag | done | unit |
+| mayBeAnimated > never reads JPEGs | done | unit |
+| makeThumbnail > leaves small images, GIFs and SVGs as they are | done | unit |
+| stillType > tells JPEG, PNG and WebP thumbnails apart by their first bytes | done | unit |
 | readMediaDimensions > gives a book its cover as the thumbnail, found by type or name, or nothing | missing | unit |
-| Reads an image or video file's pixel size so its space in the chat can be reserved before it has downloaded. | missing | line 9 |
-| PDF.js reads the whole file into memory: too much for a phone past this. | missing | line 24 |
-| Decoding it would take more memory than a phone has; it's sent as a plain file. | missing | line 30 |
-| Unsupported or corrupt media: the attachment just won't have a reserved size. | missing | line 65 |
-| The first frame of a loaded &lt;video>, as a JPEG. | missing | line 73 |
-| Below this share of the file's size, a thumbnail isn't worth a second download. | missing | line 116 |
-| Still formats a canvas draws faithfully. GIFs, animated PNGs and WebPs would lose their animation (a canvas has only the first frame), SVGs their sharpness; anything else is left… | missing | line 118 |
-| A smaller copy of a decoded image ('bitmap', already turned the way its EXIF says) for the chat: a JPEG, or a WebP (PNG where the browser can't make WebPs) when it has… | missing | line 123 |
-| Whether a PNG or WebP might be animated: an APNG has an acTL chunk before its first IDAT, an animated WebP the animation flag in its VP8X header. | missing | line 159 |
+| Reads an image or video file's pixel size so its space in the chat can be reserved before it has downloaded. | done | line 9 |
+| PDF.js reads the whole file into memory: too much for a phone past this. | done | line 24 |
+| Decoding it would take more memory than a phone has; it's sent as a plain file. | done | line 30 |
+| Unsupported or corrupt media: the attachment just won't have a reserved size. | done | line 65 |
+| The first frame of a loaded &lt;video>, as a JPEG. | done | line 73 |
+| Below this share of the file's size, a thumbnail isn't worth a second download. | done | line 116 |
+| Still formats a canvas draws faithfully. GIFs, animated PNGs and WebPs would lose their animation (a canvas has only the first frame), SVGs their sharpness; anything else is left… | done | line 118 |
+| A smaller copy of a decoded image ('bitmap', already turned the way its EXIF says) for the chat: a JPEG, or a WebP (PNG where the browser can't make WebPs) when it has… | done | line 123 |
+| Whether a PNG or WebP might be animated: an APNG has an acTL chunk before its first IDAT, an animated WebP the animation flag in its VP8X header. | done | line 159 |
 
 ### `utils/messageSearch.js`
 
