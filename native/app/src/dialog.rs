@@ -23,6 +23,7 @@ use crate::ui::{colour, ease_out, lifted, text, trouble};
 const MARGIN: f32 = 16.;
 const WIDTH: f32 = 460.;
 const RADIUS: f32 = 16.;
+const PLAIN_RADIUS: f32 = 10.;
 
 type Instead = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 
@@ -30,6 +31,8 @@ pub struct Dialog {
     title: SharedString,
     content: AnyView,
     width: f32,
+    /// Only its content, which has a title and a way to close it.
+    is_plain: bool,
     /// Its own: it has the keyboard when nothing in it does.
     pub(crate) focus: FocusHandle,
     /// What has the keyboard first.
@@ -62,6 +65,7 @@ impl Dialog {
             first: content.focus_handle(cx),
             content: content.into(),
             width: WIDTH,
+            is_plain: false,
             focus: cx.focus_handle(),
             instead: None,
             _closes: closes,
@@ -71,6 +75,12 @@ impl Dialog {
     /// At the most.
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
+        self
+    }
+
+    /// Without the title and the × over what's in it, which has its own.
+    pub fn plain(mut self) -> Self {
+        self.is_plain = true;
         self
     }
 
@@ -187,13 +197,13 @@ impl Render for Dialog {
             .max_h_full()
             .flex()
             .flex_col()
-            .rounded(px(RADIUS))
-            .border_1()
-            .border_color(colour(colours.border_dark))
+            .rounded(px(if self.is_plain { PLAIN_RADIUS } else { RADIUS }))
+            .when(!self.is_plain, |it| {
+                it.border_1().border_color(colour(colours.border_dark)).shadow(lifted(colours))
+            })
             .bg(colour(colours.bg_elevated))
             .text_color(colour(colours.fg))
-            .shadow(lifted(colours))
-            .child(header)
+            .children((!self.is_plain).then_some(header))
             .child(self.content.clone())
             .with_animation("dialog-comes", comes(DURATION_SLOW), |it, done| it.opacity(done));
         div()

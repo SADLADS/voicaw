@@ -33,8 +33,8 @@ app are listed only where the page uses them: also read `electron/` and
 
 | Path | What | React source | Status | Verify |
 |---|---|---|---|---|
-| `/` | Logged in: the last chat open (`lastChat`), else `/dm`. Logged out: the login page | `App.jsx` | missing | `node e2e/lastchat.mjs`, `node e2e/smoke.mjs` |
-| `/dm` | The DM list; on a computer the newest conversation, else Friends | `components/Dm.jsx` | missing | `node e2e/friends.mjs`, `node e2e/panes.mjs` |
+| `/` | Logged in: the last chat open (`lastChat`), else `/dm`. Logged out: the login page | `App.jsx` | done | `node e2e/lastchat.mjs`, `node e2e/smoke.mjs` |
+| `/dm` | The DM list; on a computer the newest conversation, else Friends | `components/Dm.jsx` | done | `node e2e/friends.mjs`, `node e2e/panes.mjs` |
 | `/dm/:id` | A DM with a person | `components/Dm.jsx` | partial | `node e2e/smoke.mjs`, `Dm.test.jsx` |
 | `/dm/notes` | Your notes | `components/Notes.jsx` | partial | `node e2e/notes.mjs` |
 | `/dm/friends` | Friends | `components/Friends.jsx` | done | `node e2e/friends.mjs` |
@@ -79,7 +79,7 @@ app are listed only where the page uses them: also read `electron/` and
 | `?kbdebug` | Keyboard numbers on screen, for debugging | `components/EmojiPicker.jsx` | missing | by hand |
 | `#<subsection>` on `/settings` | Scrolls to a subsection | `components/Settings.jsx` | missing | `Settings.test.jsx` |
 | History state `jumpToMessage` | Scrolls to a message once loaded, once | `hooks/useLocationJump.js` | missing | `node e2e/videocorner.mjs` |
-| History state `restoredChat` | The last chat, reopened at start | `components/Layout.jsx` | missing | `node e2e/lastchat.mjs` |
+| History state `restoredChat` | The last chat, reopened at start | `components/Layout.jsx` | partial | `node e2e/lastchat.mjs` |
 | History state `token` | A new application's token, shown once | `components/developers/ApplicationPage.jsx` | missing | `node e2e/bots.mjs` |
 
 ## API calls
@@ -568,8 +568,8 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `login, token` | The saved login (`token` only where there is no cookie) | no | `utils/loginToken.js` | missing | `utils/loginToken.test.js` |
 | cookie | `(HttpOnly login cookie)` | The login itself on the built-in server; the page can't read it | no | `services/loginCookie.js` | missing | by hand: change it, reload |
 | localStorage | `server` | Which server to use | yes | `utils/server.js` | missing | `utils/server.test.js` |
-| localStorage | `lastChat` | The chat reopened at `/` | no | `utils/lastChat.js` | missing | `utils/lastChat.test.js` |
-| localStorage | `lastDm` | Where the Direct Messages button goes | no | `utils/lastChat.js` | missing | `utils/lastChat.test.js` |
+| localStorage | `lastChat` | The chat reopened at `/` | no | `utils/lastChat.js` | done | `utils/lastChat.test.js` |
+| localStorage | `lastDm` | Where the Direct Messages button goes | no | `utils/lastChat.js` | done | `utils/lastChat.test.js` |
 | localStorage | `privacy` | Settings → Privacy on this device | yes | `utils/privacy.js` | missing | by hand: change it, reload |
 | localStorage | `linkRules` | The downloaded tracking rules (cleaning itself is in Rust) | yes | `services/linkRules.js` | done | `services/linkRules.test.js` |
 | localStorage | `theme` | Theme | yes | `utils/theme.js` | missing | `utils/theme.test.js` |
@@ -761,21 +761,23 @@ Verify: `npx vitest run src/utils/phoneHistory.test.js`
 
 ### `utils/lastChat.js`
 
-**missing** · 63 lines · The chat the app reopens on (on this device): the last DM, group DM, conversation with a bot, Notes or guild viewed.
+**done** · 63 lines · The chat the app reopens on (on this device): the last DM, group DM, conversation with a bot, Notes or guild viewed.
+
+Native: `client/src/last.rs`, `app/src/home.rs`; sealed on the disk. `node native/compare/starting.mjs`. A guild that's gone comes with E3.
 
 Verify: `npx vitest run src/utils/lastChat.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| last chat > knows which pages are chats | missing | unit |
-| last chat > keeps a guild without its channel | missing | unit |
-| last chat > remembers the last chat, not the pages after it | missing | unit |
-| last chat > remembers the last DM page apart, Friends included | missing | unit |
-| last chat > forgets a gone chat only where it is remembered | missing | unit |
-| last chat > ignores a stored value that is not a chat | missing | unit |
-| The page a path is a chat on, or null if it isn't one. | missing | line 14 |
-| The DM-side page a path is, or null if it isn't one. | missing | line 21 |
-| Forgets a chat that's gone: wherever it's remembered, or everything without one. | missing | line 53 |
+| last chat > knows which pages are chats | done | unit |
+| last chat > keeps a guild without its channel | done | unit |
+| last chat > remembers the last chat, not the pages after it | done | unit |
+| last chat > remembers the last DM page apart, Friends included | done | unit |
+| last chat > forgets a gone chat only where it is remembered | done | unit |
+| last chat > ignores a stored value that is not a chat | done | unit |
+| The page a path is a chat on, or null if it isn't one. | done | line 14 |
+| The DM-side page a path is, or null if it isn't one. | done | line 21 |
+| Forgets a chat that's gone: wherever it's remembered, or everything without one. | done | line 53 |
 
 ### `utils/locale.js`
 
@@ -3189,16 +3191,18 @@ Verify: `npx vitest run src/utils/latestUnread.test.js`
 
 ### `services/safetyNumber.js`
 
-**missing** · 47 lines · Safety numbers, in the style of Signal's: two people compare them (in person or on a call) to confirm neither of them is talking to a key the server swapped in.
+**done** · 47 lines · Safety numbers, in the style of Signal's: two people compare them (in person or on a call) to confirm neither of them is talking to a key the server swapped in.
 
 Needs: `services/encryptionService.js`
+
+Native: `client/src/encryption/account.rs`. `node native/compare/safety.mjs` compares it with what the other one sees in today's app.
 
 Verify: `npx vitest run src/services/safetyNumber.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| safety numbers > are 60 digits in 12 groups, identical for both people | missing | unit |
-| safety numbers > change if either key is swapped | missing | unit |
+| safety numbers > are 60 digits in 12 groups, identical for both people | done | unit |
+| safety numbers > change if either key is swapped | done | unit |
 
 ### `services/typingService.js`
 
@@ -7607,22 +7611,24 @@ Verify: no test of its own; through `src/components/Dm.test.jsx`; on screen thro
 
 ### `components/SafetyNumberDialog.jsx`
 
-**missing** · 66 lines · Compare this number with the other person (in person or on a call).
+**done** · 66 lines · Compare this number with the other person (in person or on a call).
 
 Needs: `i18n/index.js`, `utils/errors.js`, `services/keyStore.js`, `services/contactKeys.js`, `services/safetyNumber.js`
+
+Native: `app/src/safety_number.rs`. `node native/compare/safety.mjs <folder> all`.
 
 Verify: `node e2e/safetynumbers.mjs`; no test of its own; through `src/components/Dm.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | div `.safety-number-backdrop` | 35 | missing | by hand |
-| click | div “Safety number with {{name}}” | 36 | missing | by hand |
-| click | button “Mark as not verified / Mark as verified” | 54 | missing | safetynumbers.mjs |
-| click | button “Close” | 58 | missing | by hand |
+| click | div `.safety-number-backdrop` | 35 | done | by hand |
+| click | div “Safety number with {{name}}” | 36 | done | by hand |
+| click | button “Mark as not verified / Mark as verified” | 54 | done | safetynumbers.mjs |
+| click | button “Close” | 58 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| My own identity key comes from my own key backup, not from the server. | missing | line 17 |
+| My own identity key comes from my own key backup, not from the server. | done | line 17 |
 
 ### `components/CommandSuggestions.jsx`
 
@@ -9756,7 +9762,7 @@ Verify: `npx vitest run src/hooks/useConversation.test.jsx src/hooks/loadingRace
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `utils/privacy.js`, `services/encryptionService.js`, `services/dmService.js`, `voice/callClient.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `hooks/useCall.js`, `utils/blocks.js` and 11 more
 
-Native: `app/src/direct.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`. Calls come with E2; pinned messages, searching and safety numbers later in D5; what asks about notifications with E.
+Native: `app/src/direct.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`. `compare/safety.mjs`. Calls come with E2; what asks about notifications with E.
 
 Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`, `node e2e/presence.mjs`, `node e2e/account.mjs` (and 54 more scripts that touch it)
 
@@ -9765,7 +9771,7 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | click | button “Unblock” | 121 | done | moderation.mjs |
 | click | button “Call {{name}}” | 126 | missing | by hand |
 | click | button “Pinned messages” | 138 | done | unit |
-| click | button “Compare safety numbers” | 165 | missing | by hand |
+| click | button “Compare safety numbers” | 165 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -9807,8 +9813,8 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | Dm history loading > stops asking for older messages once the start of the conversation is reached | missing | unit |
 | Dm contact keys > derives the conversation key from the checked key, not straight from the server | missing | unit |
 | Dm contact keys > binds sender and recipient when sending and when receiving | missing | unit |
-| Dm contact keys > doesn't show the safety number badge unless Settings → Privacy turns it on | missing | unit |
-| Dm contact keys > with Show safety numbers on, the badge opens the safety number | missing | unit |
+| Dm contact keys > doesn't show the safety number badge unless Settings → Privacy turns it on | done | unit |
+| Dm contact keys > with Show safety numbers on, the badge opens the safety number | done | unit |
 | Dm contact keys > blocks the chat when the key changed, until the user accepts it | done | unit |
 | Dm emoji > the emoji button opens the picker and does not send the message | missing | unit |
 | Dm emoji > inserts a picked emoji at the cursor | missing | unit |
@@ -9849,7 +9855,7 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | A changed or invalid contact key blocks the conversation until resolved. | done | line 90 |
 | Banners go under the header (when there is one), so it lines up with the list's. | partial | line 97 |
 | Shrinks (the name cut with …) so a long name never pushes the buttons away. | done | line 111 |
-| The "Verified / Not verified" badge, opening the safety number: only with Settings → Privacy's Show safety numbers (off by default; the keys are pinned either way). | missing | line 162 |
+| The "Verified / Not verified" badge, opening the safety number: only with Settings → Privacy's Show safety numbers (off by default; the keys are pinned either way). | done | line 162 |
 
 ### `components/Friends.jsx`
 

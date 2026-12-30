@@ -1,7 +1,9 @@
 //! Which page is open and the ones before it, to go back to (today's app has the browser's addresses for it).
 
+use serde::{Deserialize, Serialize};
+
 /// Everything that can be open once somebody's logged in.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub enum Route {
     Friends,
     Notes,
@@ -120,11 +122,6 @@ impl History {
         self.at += usize::from(can);
         can
     }
-
-    /// The last one open of the direct messages.
-    pub fn last_direct(&self) -> Option<&Route> {
-        self.routes[..=self.at].iter().rev().find(|route| route.is_direct())
-    }
 }
 
 #[cfg(test)]
@@ -139,7 +136,6 @@ mod tests {
         assert!(!history.can_go_back() && !history.back() && !history.forward());
         assert!(history.go(Route::Direct(2)) && !history.go(Route::Direct(2)));
         assert!(history.go(GUILD));
-        assert_eq!(history.last_direct(), Some(&Route::Direct(2)));
         assert!(history.back() && history.back() && !history.back());
         assert_eq!(history.now(), &Route::Friends);
         assert!(history.forward());

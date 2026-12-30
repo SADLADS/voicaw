@@ -85,8 +85,10 @@ impl Rail {
             .cursor_pointer()
             .on_click(cx.listener(|rail, _, _, cx| {
                 rail.popped = Some(Instant::now());
-                if !rail.pages.read(cx).now().is_some_and(Route::is_direct) {
-                    rail.pages.update(cx, Pages::go_to_direct);
+                if !rail.pages.read(cx).now().is_some_and(Route::is_direct)
+                    && let Some(home) = &rail.home
+                {
+                    home.update(cx, Home::go_to_direct);
                 }
                 cx.notify();
             }))

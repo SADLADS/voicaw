@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
-    SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, MouseButton, Render,
+    Role, SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::chat::{Chat, Person, Trouble, Trust};
 use voicaw_client::directory::Status;
@@ -16,7 +16,7 @@ use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG};
 
 use crate::assets::icon;
 use crate::avatar::avatar;
-use crate::button::{Button, Kind, Size};
+use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::failed::Failed;
 use crate::home::Home;
 use crate::look::Looks;
@@ -24,9 +24,10 @@ use crate::named::Named;
 use crate::notices::NoRecoveryCode;
 use crate::presence::{Behind, Mark, Signed, sign_of, status_words, with_sign};
 use crate::safety::set_blocked;
+use crate::safety_number::show_safety_number;
 use crate::session::Sessions;
 use crate::talk::{Talk, key_warning};
-use crate::ui::{TEXT, colour, icon, text};
+use crate::ui::{TEXT, colour, icon, text, tip};
 
 const PICTURE: f32 = 24.;
 
@@ -39,6 +40,8 @@ pub struct Direct {
     /// What it's opened with, or being opened.
     with: Option<With>,
     opening: Option<Task<()>>,
+    /// They've compared their safety number.
+    is_verified: bool,
     /// How everybody looked when it was last drawn (`Directory::faces`).
     faces: u64,
     no_code: Entity<NoRecoveryCode>,
@@ -96,6 +99,7 @@ impl Direct {
             now: Now::Nothing,
             with: None,
             opening: None,
+            is_verified: false,
             faces: 0,
             no_code: cx.new(NoRecoveryCode::new),
             focus: cx.focus_handle(),
@@ -193,6 +197,7 @@ impl Direct {
                 return self.failed(Problem::chat(&trouble, cx.language()), window, cx);
             }
         };
+        self.is_verified = chat.trust() == Some(Trust::Verified);
         let of = self.person.map_or(Route::Notes, Route::Direct);
         let empty = if self.person.is_some() { "chat.pane.empty" } else { "chat.notes.empty" };
         let talk = Talk::new(&self.home, of, chat, self.name(cx), empty, window, cx);
@@ -235,7 +240,7 @@ impl Direct {
         cx.notify();
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
+    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
         let (colours, name) = (cx.colours(), self.name(cx));
         let small = |words: SharedString| {
             div()
@@ -329,7 +334,68 @@ impl Direct {
             let place = div().flex_none().ml_auto().line_height(relative(1.5));
             place.child(unblock.on_press(press))
         });
-        header.child(face).child(title).children(unblock).children(pins)
+        let badge = self.badge(person, window, cx);
+        header.child(face).child(title).children(badge).children(unblock).children(pins)
+    }
+
+    /// Whether the keys were compared, which leads to what's compared. Only for those who want to see it.
+    fn badge(
+        &self,
+        person: i64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let is_wanted = cx.settings().privacy.safety_numbers;
+        if !is_wanted || !matches!(self.now, Now::Open(_)) {
+            return None;
+        }
+        let (colours, is_verified) = (cx.colours(), self.is_verified);
+        let (words, front, line) = match is_verified {
+            true => ("chat.safetyNumber.verified", colours.online, colours.online),
+            false => ("chat.safetyNumber.notVerified", colours.fg_muted, colours.border_light),
+        };
+        let focus = own_focus("safety-badge".into(), window, cx).tab_stop(true);
+        let show = cx.listener(move |this, _, window, cx| this.show_number(person, window, cx));
+        let badge = div()
+            .id("safety-badge")
+            .named_as(move || if is_verified { "verified" } else { "not-verified" }.into())
+            .role(Role::Button)
+            .aria_label(cx.t(words))
+            .tooltip(tip(cx.t("chat.safetyNumber.compare")))
+            .track_focus(&focus)
+            .relative()
+            .flex_none()
+            .ml(px(10.))
+            .px(px(8.))
+            .py(px(1.))
+            .border_1()
+            .border_color(colour(line))
+            .rounded(px(10.))
+            .text_size(px(12.))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(colour(front))
+            .cursor_pointer()
+            // The keyboard stays where it is.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(show)
+            .child(text(cx.t(words)))
+            .children(ring(&focus, 10., 1., window, cx));
+        Some(badge.into_any_element())
+    }
+
+    fn show_number(&self, person: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let directory = self.home.read(cx).directory();
+        let Some(name) = directory.profile(person).map(|it| it.username.clone()) else { return };
+        drop(directory);
+        let this = cx.weak_entity();
+        let changed = move |is_verified, _: &mut Window, cx: &mut App| {
+            // It may be another page meanwhile.
+            let _ = this.update(cx, |this, cx| {
+                this.is_verified = is_verified;
+                cx.notify();
+            });
+        };
+        show_safety_number(person, name.into(), self.is_verified, changed, window, cx);
     }
 
     /// In the place of a chat that can't be trusted.
@@ -363,7 +429,7 @@ impl Focusable for Direct {
 }
 
 impl Render for Direct {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let inside = match &self.now {
             Now::Nothing => div().into_any_element(),
             Now::Open(talk) => talk.pane().clone().into_any_element(),
@@ -379,7 +445,7 @@ impl Render for Direct {
             .bg(colour(cx.colours().bg_subtle))
             .text_size(px(TEXT))
             .line_height(relative(1.5))
-            .child(self.header(cx))
+            .child(self.header(window, cx))
             .child(self.no_code.clone())
             .child(div().flex_1().min_h_0().child(inside))
     }

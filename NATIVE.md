@@ -301,10 +301,6 @@ only processes you started, by PID.
       On logging in: `Used::new`, and `OwnWords::new` given to `Spelling::set_words`; both hear all news. On logging out: `set_words(None)`.
       `notices::NoRecoveryCode` goes under a direct message's header, on top of the page without one; its button, and the wrong
       codes' one, go to their part of Settings once there is one (E).
-      The rail's chats with something unread, the last chat and the last direct message kept between starts
-      (`utils/lastChat.js`; `History::last_direct` only knows since the start), and leaving a chat that's gone (`Pages::replace`).
-      Searching: `Chat::search` finds; still to do is the box's language (people's names, dates as they're shown and
-      suggestions, `searchQuery.js`; `voicaw_client::search::split_query` reads it). Logging out: `Chats::forget`.
       Ask them to try a 1080p60 and a 4K video at full size too: on Windows the picture is copied from the graphics card whole
       (FFmpeg's own scaling there also takes in rows below the picture), which can't be measured here.
   - [x] Who there is and what's going on with them (`voicaw_client::directory`): people, friends, blocks, who's here, groups with
@@ -327,7 +323,9 @@ only processes you started, by PID.
         the call comes with E2. `cropper.rs`, `form_dialog.rs`, `people_picker.rs` and `slider.rs` are for the rest of the app too.
   - [x] Pinned messages.
   - [x] Searching a chat.
-  - [ ] Bots' chats. Safety numbers. Where the app starts, and a chat that's gone.
+  - [x] Safety numbers (whether they're shown is E5's setting). Where the app starts, and a chat that's gone; a guild that's gone
+        comes with E3.
+  - [ ] Bots' chats.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
@@ -1068,3 +1066,9 @@ only processes you started, by PID.
   picking with the keyboard and the mouse, days, each way of closing it, a deleted message, a group, how far a slow server is, and
   without the server. Fixed on the way: when nothing had the keyboard any more, the frame gave it to the page, but what changed by
   that wasn't drawn until something else was. `in:`, `has:embed` and a result's channel are guilds' (E3).
+- 2026-12-30: D5, safety numbers (`app/src/safety_number.rs`): `node native/compare/safety.mjs <folder> all`, beside today's in the six
+  themes, then the same number as the other one sees in today's app, and comparing it kept and taken back over a start. And where the
+  app starts (`client/src/last.rs`, `Home::settle`): `node native/compare/starting.mjs <folder>`: the latest conversation at first, then the
+  last chat; the bird; a group that's gone meanwhile, while it's open and while another page is; without the server; after logging out.
+  The app doesn't start on Friends any more, so the scripts for the list, the menus and Friends go there themselves. A press on the
+  chat that's open already leaves the keyboard on its row, as today: scripts press the message box before they write.

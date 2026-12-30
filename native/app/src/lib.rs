@@ -54,6 +54,7 @@ mod recorder;
 mod report_dialog;
 pub mod rich_text;
 mod safety;
+mod safety_number;
 pub mod scroll;
 pub mod selecting;
 pub mod session;

@@ -149,6 +149,7 @@ try {
     };
     for (const theme of themes) {
       if (theme !== themes[0]) { mine.wear(theme); app = await start(); }
+      await app.click('row Friends');
       await app.place('tab-everyone');
       // Both at once: neither changes anything.
       await Promise.all([drawn(theme), seen(theme)]);

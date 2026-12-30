@@ -118,6 +118,7 @@ try {
     for (const theme of themes) {
       if (theme !== themes[0]) { mine.wear(theme); app = await start(); }
       await app.place(row('Climbers'));
+      await app.click('row Friends');
       await app.move([SIZE.width - 5, 60]);
       // Who's here, and their pictures.
       await rest(1500);

@@ -257,6 +257,21 @@ impl Chats {
         &self.0.contacts
     }
 
+    /// What we and somebody compare, to know that nobody's given us keys of their own. It takes a while.
+    pub async fn safety_number(&self, person: i64) -> Result<String> {
+        let number = self.heavy(move |inner| {
+            // Our own key's the one in our backup, not the one the server says is ours.
+            let mine = (inner.me.id, inner.me.public.identity.as_str());
+            inner.contacts.safety_number(mine, person)
+        });
+        number.await
+    }
+
+    /// They've compared it, or take that back.
+    pub async fn set_verified(&self, person: i64, is_verified: bool) -> Result<()> {
+        self.heavy(move |inner| inner.contacts.set_verified(person, is_verified)).await
+    }
+
     pub fn offline(&self) -> &Arc<Offline> {
         &self.0.offline
     }

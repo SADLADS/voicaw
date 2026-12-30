@@ -21,6 +21,8 @@ pub enum Kind {
     Danger,
     /// The same, but less of it: a line round its words.
     DangerLine,
+    /// Something's right.
+    Success,
     /// What's better thought about first.
     Warning,
     /// Only its words, until the pointer's on it.
@@ -96,6 +98,10 @@ impl Kind {
             }
             Self::Danger => {
                 full(colours.on_accent, colours.danger, colours.danger_hover, colours.danger_hover)
+            }
+            Self::Success => {
+                let under = colours.success_hover;
+                full(colours.on_accent, colours.success, under, under)
             }
             Self::DangerLine => Shades {
                 front: colour(colours.danger_text),

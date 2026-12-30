@@ -49,17 +49,21 @@ async function newGroup(page, name, others) {
 try {
   const [ann, ben, cat, dan, admin] = await Promise.all(['ann', 'ben', 'cat', 'dan', 'admin'].map((name) => signUp(today.browser, name)));
   const { page } = ann;
-  await makeFriends(ann, ben, cat, dan);
+  await makeFriends(ann, ben, cat, dan, admin);
   await makeFriends(ben, dan);
-  await openChat(dan.page, ann.id);
-  await send(dan.page, 'Hello');
   await newGroup(ben.page, 'Climbers', [ann, dan]);
   await send(ben.page, 'Up we go');
+  // Not the last in the list: today's menu wouldn't fit under it with its call.
+  await openChat(dan.page, ann.id);
+  await send(dan.page, 'Hello');
   await openChat(cat.page, ann.id);
   for (let at = 1; at <= 11; at += 1) await send(cat.page, `Buy this ${at}`);
   await openChat(ben.page, ann.id);
   await send(ben.page, 'One');
   await send(ben.page, 'Two');
+  // The app opens the latest one, which reads it: that's not to be one of those.
+  await openChat(page, admin.id);
+  await send(page, 'Good morning');
   await page.goto(`${WEB}/dm/friends`);
   await asked(page, 'PUT', `conversation-settings/dm/${dan.id}`, { mute: { duration: null } });
   ok('some people, and what they said');
@@ -123,6 +127,7 @@ try {
     const seen = async (theme) => {
       const shot = (what) => app.picture(join(out, `${what}-${theme}-native.png`));
       await app.place(unread(cat));
+      await app.click('row Friends');
       await app.move([900, 40]);
       await rest(1200);
       await shot('rail');

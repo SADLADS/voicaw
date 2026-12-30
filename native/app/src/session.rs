@@ -13,7 +13,6 @@ use gpui::{App, AppContext, AsyncApp, Context, Entity, Global, Task, WeakEntity}
 use voicaw_client::account::{self, Account, Session, Trouble};
 use voicaw_client::device::{self, Kept, Keyring};
 use voicaw_client::member::Member;
-use voicaw_client::pages::Route;
 use voicaw_client::server::{Config, Ended, Live, News, Place, Server};
 
 use crate::connection::Connection;
@@ -271,7 +270,6 @@ impl Sessions {
     /// Once nothing comes before the app any more.
     fn open_pages(&self, cx: &mut Context<Self>) {
         let State::LoggedIn(account) = &self.state else { return };
-        let pages = Pages::of(cx);
         let is_in = account.has_accepted_terms && !account.is_pending;
         if is_in && let Some(server) = self.server.as_ref().filter(|_| Home::of(cx).is_none()) {
             let write = |open: Box<dyn FnOnce(&Member) + Send>| {
@@ -281,7 +279,6 @@ impl Sessions {
                 });
             };
             Home::start(account, server, write, cx);
-            pages.update(cx, |pages, cx| pages.start(Route::Friends, cx));
         }
     }
 

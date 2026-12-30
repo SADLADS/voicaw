@@ -39,6 +39,10 @@ impl Device {
         Ok(Some(serde_json::from_slice(&opened).map_err(std::io::Error::from)?))
     }
 
+    pub(crate) fn forget(&self, file: &str) -> Result<(), Trouble> {
+        Ok(files::remove(&self.folder.join(file))?)
+    }
+
     pub(crate) fn keep(
         &self,
         file: &str,

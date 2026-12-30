@@ -4,6 +4,7 @@
 use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::channel::oneshot;
@@ -14,6 +15,7 @@ use voicaw_client::device;
 use voicaw_client::directory::{After, Directory, List};
 use voicaw_client::emoji::Used;
 use voicaw_client::gifs::Gifs;
+use voicaw_client::last::Last;
 use voicaw_client::member::Member;
 use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
@@ -39,6 +41,7 @@ pub struct Opened {
     pub used: Used,
     pub gifs: Gifs,
     words: OwnWords,
+    last: Arc<Last>,
 }
 
 impl Opened {
@@ -54,6 +57,7 @@ impl Opened {
             used: Used::new(server, &session).map_err(|_| Trouble::NoKeys)?,
             gifs: Gifs::new(server),
             words: OwnWords::new(server, &session).map_err(|_| Trouble::NoKeys)?,
+            last: Arc::new(Last::open(device, server.place(), &session)),
         })
     }
 }
@@ -70,6 +74,9 @@ pub struct Home {
     looks: Option<Task<()>>,
     /// Groups whose names couldn't be had, until they're asked for again.
     unnamed: HashSet<String>,
+    /// The page that's open, if it may have to give way once there are the lists: it's where they last were, which may be
+    /// gone, or they were nowhere yet.
+    unsure: Option<Route>,
     /// Until the next mute runs out.
     unmuting: Option<(i64, Task<()>)>,
 }
@@ -106,8 +113,7 @@ impl Home {
                 Connection::of(cx).update(cx, |connection, _| {
                     connection.set_chat(now.as_ref().and_then(|route| this.chat_of(route)));
                 });
-                this.directory.borrow_mut().open(now);
-                cx.notify();
+                this.turned(now, cx);
             })
             .detach();
             cx.spawn(async move |this, cx| {
@@ -123,6 +129,7 @@ impl Home {
                 asking: HashMap::new(),
                 looks: None,
                 unnamed: HashSet::new(),
+                unsure: None,
                 unmuting: None,
             }
         });
@@ -137,13 +144,20 @@ impl Home {
         write(Box::new(move |member| {
             let opened = opened.map_or_else(|| Opened::open(member, &server, (false, false)), Ok);
             // A broken disk: there's nothing more to be done.
-            let _ = opened.map(|opened| opened.chats.forget());
+            let _ = opened.map(|opened| (opened.chats.forget(), opened.last.end()));
         }));
         Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(None, cx));
         forget_small(cx);
     }
 
     fn opened(&mut self, opened: Result<Opened, Trouble>, cx: &mut Context<Self>) {
+        // They've logged out meanwhile.
+        if Self::of(cx).is_none_or(|home| home != cx.entity()) {
+            return;
+        }
+        let last = opened.as_ref().ok().and_then(|opened| opened.last.chat());
+        let first = last.unwrap_or(Route::Friends);
+        self.unsure = Some(first.clone());
         match opened {
             Ok(opened) => {
                 let words = Some(opened.words.clone());
@@ -153,7 +167,53 @@ impl Home {
             }
             Err(trouble) => self.trouble = Some(trouble),
         }
+        Pages::of(cx).update(cx, |pages, cx| pages.start(first, cx));
         cx.notify();
+    }
+
+    /// Another page is open.
+    fn turned(&mut self, now: Option<Route>, cx: &mut Context<Self>) {
+        if self.unsure != now {
+            self.unsure = None;
+        }
+        if let (Some(now), Some(opened)) = (&now, &self.opened) {
+            opened.last.turn(now);
+            Self::keep_last(opened, cx);
+        }
+        self.directory.borrow_mut().open(now);
+        cx.notify();
+    }
+
+    fn keep_last(Opened { last, .. }: &Opened, cx: &mut Context<Self>) {
+        let last = last.clone();
+        // Without room on the disk, the app starts where it did before.
+        cx.background_spawn(async move { drop(last.keep()) }).detach();
+    }
+
+    /// To the direct messages, where they were left.
+    pub fn go_to_direct(&mut self, cx: &mut Context<Self>) {
+        let last = self.opened.as_ref().and_then(|opened| opened.last.direct());
+        let route = last.unwrap_or_else(|| self.directory().first());
+        self.unsure = Some(route.clone()).filter(|route| *route != Route::Friends);
+        Pages::of(cx).update(cx, |pages, cx| pages.go(route, cx));
+        self.settle(cx);
+    }
+
+    /// Leaves the page that's open if it turns out that it isn't there any more, or that there's a better one to start on.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        let directory = self.directory();
+        let is_gone = match &self.unsure {
+            Some(Route::Friends) => true,
+            Some(Route::Group(id)) => directory.has(List::Groups) && directory.group(id).is_none(),
+            Some(Route::Bot(id)) => directory.has(List::Bots) && directory.bot(*id).is_none(),
+            _ => false,
+        };
+        // Where to go instead is only known once there are people.
+        let is_known = is_gone && directory.has(List::People);
+        drop(directory);
+        if is_known && let Some(route) = self.unsure.take() {
+            self.leave(&route, cx);
+        }
     }
 
     /// Not to be held on to.
@@ -286,6 +346,7 @@ impl Home {
                     Err(trouble) if list == List::People => this.trouble = Some(trouble),
                     Err(_) => {}
                 }
+                this.settle(cx);
                 this.changed(cx);
                 if is_again {
                     this.ask(list, cx);
@@ -329,9 +390,18 @@ impl Home {
             let forget = async move { drop(chats.forget_group(&group).await) };
             cx.background_spawn(forget).detach();
         }
+        self.leave(&route, cx);
+    }
+
+    /// Nobody's to be there any more, or to come back to it.
+    fn leave(&self, route: &Route, cx: &mut Context<Self>) {
+        if let Some(opened) = &self.opened {
+            opened.last.forget(route);
+            Self::keep_last(opened, cx);
+        }
         let first = self.directory().first();
         Pages::of(cx).update(cx, |pages, cx| {
-            if pages.now() == Some(&route) {
+            if pages.now() == Some(route) {
                 pages.replace(first, cx);
             }
         });

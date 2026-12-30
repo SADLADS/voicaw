@@ -286,7 +286,8 @@ try {
     if (app.has('message-box')) throw new Error("Not so: nothing can be written without the server");
     await app.picture(join(out, 'kept.png'));
     await between.open();
-    await app.place('message-box');
+    // It was open already, so the row has the keyboard.
+    await app.click('message-box');
     await rest(500);
     await app.type('Back again');
     await app.key('Return');

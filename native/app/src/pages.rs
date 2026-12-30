@@ -85,12 +85,6 @@ impl Pages {
         self.change(History::forward, cx);
     }
 
-    /// To the direct messages, where they were left.
-    pub fn go_to_direct(&mut self, cx: &mut Context<Self>) {
-        let last = self.history.as_ref().and_then(History::last_direct).cloned();
-        self.go(last.unwrap_or(Route::Friends), cx);
-    }
-
     /// Never who a chat's with: it's also what the system calls the window, which is seen in the taskbar and by whoever a
     /// screen's shared with.
     pub fn title(&self, cx: &App) -> SharedString {
