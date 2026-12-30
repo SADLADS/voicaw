@@ -33,7 +33,8 @@ const quits = () => {
   const items = menu('GetLayout', '--', '0', '-1', '[]');
   const [, id] = items.match(/\((\d+), \{[^}]*Quit Voicaw/) ?? [];
   if (!id) throw new Error(`No Quit in ${items}`);
-  menu('Event', id, 'clicked', '<0>', '0');
+  // It may be gone before it has answered.
+  try { menu('Event', id, 'clicked', '<0>', '0'); } catch (error) { if (!`${error.stderr}`.includes('recipient disconnected')) throw error; }
 };
 
 try {

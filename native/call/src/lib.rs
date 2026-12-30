@@ -4,6 +4,7 @@
 //!
 //! All of it needs a Tokio runtime.
 
+mod drawn;
 pub mod rejoin;
 mod room;
 mod speaking;
@@ -36,6 +37,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
+pub use drawn::{Drawn, Space};
 /// For the size of a picture that comes.
 pub use livekit::webrtc::prelude::VideoBuffer;
 pub use room::{Allowed, Camera, Person, Size, What};
@@ -173,6 +175,11 @@ impl Call {
     /// Who we are in it.
     pub fn own_id(&self) -> String {
         self.0.room.local_participant().identity().to_string()
+    }
+
+    /// Another one once it was lost and had to be joined anew: the server doesn't know what it knew then.
+    pub fn session(&self) -> String {
+        self.0.room.local_participant().sid().to_string()
     }
 
     pub fn allowed(&self) -> Allowed {

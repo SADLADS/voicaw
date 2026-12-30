@@ -263,6 +263,14 @@ impl Calls {
         network().spawn(async move { drop(asked.await) })
     }
 
+    /// Everybody in the call is told whose screen we watch. It says who that is by their id.
+    pub fn watches(&self, whom: Option<&str>) {
+        let body = json!({ "watching": whom.and_then(|id| id.parse::<i64>().ok()) });
+        let told = self.0.server.ask(Method::PUT, "voice/watching").with(&body).done();
+        // Nothing else depends on it.
+        network().spawn(async move { drop(told.await) });
+    }
+
     fn catch_up(&self) {
         let this = self.clone();
         // Without an answer it's asked for again once there's a connection.

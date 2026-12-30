@@ -73,6 +73,11 @@ pub struct Settings {
     /// Of each person's voice.
     #[serde(deserialize_with = "or_usual")]
     pub volumes: Volumes,
+    /// And of each one's screen.
+    #[serde(deserialize_with = "or_usual")]
+    pub stream_volumes: Volumes,
+    #[serde(deserialize_with = "or_usual")]
+    pub view_quality: ViewQuality,
     #[serde(deserialize_with = "or_usual")]
     pub sounds: sounds::Choice,
     /// Whose missing recovery code isn't to be spoken of any more here.
@@ -166,6 +171,17 @@ impl Corner {
             (false, false) => Self::BottomRight,
         }
     }
+}
+
+/// Which of the sizes others send their screens and cameras in comes to this device (`streamViewSettings.js`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ViewQuality {
+    /// As large as it's shown, while there's room for that.
+    #[default]
+    Auto,
+    /// To save data.
+    Low,
 }
 
 /// How large a PDF's pages are.
@@ -466,6 +482,13 @@ mod tests {
         let read = |json: Value| read(json!({ "video_loudness": json })).video_loudness.heard();
         assert_eq!(read(json!({ "volume": 7, "is_muted": false })), 1.);
         assert_eq!(read(json!("loud")), 1.);
+    }
+
+    #[test]
+    fn screens_come_as_they_are_unless_data_is_saved() {
+        let read = |json: Value| read(json!({ "view_quality": json })).view_quality;
+        assert_eq!(read(json!("low")), ViewQuality::Low);
+        assert_eq!([read(json!("huge")), read(json!(null))], [ViewQuality::Auto; 2]);
     }
 
     #[test]

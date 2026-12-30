@@ -1,4 +1,4 @@
-//! How loud each person's voice is on this device, on top of how loud everything is (`client/src/voice/userVolumes.js`).
+//! How loud each person's voice, or the sound of their screen, is on this device, on top of how loud everything is (`client/src/voice/userVolumes.js`).
 
 use std::collections::BTreeMap;
 

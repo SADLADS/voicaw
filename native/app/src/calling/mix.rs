@@ -1,11 +1,18 @@
-//! Everybody's voices, played together.
+//! Everybody's voices, and the sound of their screens, played together.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rtrb::{Consumer, Producer, RingBuffer};
+use voicaw_call::What;
 use voicaw_sound::FRAME;
+
+/// Whose sound it is, and which: their voice or their screen's.
+pub type Whose = (String, What);
+
+/// How loud each of them is, 1 being as they come: of those who aren't that.
+pub type Volumes = HashMap<Whose, f32>;
 
 /// Left and right.
 type Sample = [f32; 2];
@@ -27,16 +34,14 @@ pub(super) struct Mix {
 #[derive(Default)]
 struct People {
     voices: Vec<Voice>,
-    /// Of those who aren't as loud as they come.
-    volumes: BTreeMap<String, f32>,
+    volumes: Volumes,
 }
 
 /// Where one voice comes in, until it's dropped.
 pub(super) struct Comes(Producer<Sample>);
 
 struct Voice {
-    /// None if nobody's volume counts for it.
-    who: Option<String>,
+    who: Whose,
     waiting: Consumer<Sample>,
     is_playing: bool,
     /// How loud the last of it was.
@@ -60,7 +65,7 @@ impl Mix {
         self.people.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn add(&self, who: Option<String>) -> Comes {
+    pub(super) fn add(&self, who: Whose) -> Comes {
         let (comes, waiting) = RingBuffer::new(ROOM);
         let mut people = self.people();
         people.voices.retain(|voice| !voice.waiting.is_abandoned());
@@ -68,8 +73,7 @@ impl Mix {
         Comes(comes)
     }
 
-    /// How loud somebody's to be, 1 being as they come: of everybody who isn't that.
-    pub(super) fn set_volumes(&self, volumes: BTreeMap<String, f32>) {
+    pub(super) fn set_volumes(&self, volumes: Volumes) {
         // What there was is dropped once the speakers can go on.
         let _before = std::mem::replace(&mut self.people().volumes, volumes);
     }
@@ -86,7 +90,7 @@ impl Mix {
         let mut people = self.people();
         let People { voices, volumes } = &mut *people;
         for voice in voices {
-            let loudness = voice.who.as_ref().and_then(|who| volumes.get(who)).copied();
+            let loudness = volumes.get(&voice.who).copied();
             voice.add_to(out, loudness.unwrap_or(1.));
         }
         drop(people);
@@ -147,6 +151,10 @@ impl Voice {
 mod tests {
     use super::*;
 
+    fn voice(who: &str) -> Whose {
+        (who.to_owned(), What::Voice)
+    }
+
     const QUARTER: [i16; 2 * FRAME] = [8192; 2 * FRAME];
 
     fn mix() -> (Mix, impl Fn(&Mix) -> [Sample; FRAME]) {
@@ -164,7 +172,7 @@ mod tests {
     fn voices_are_heard_together_once_there_is_enough() {
         let (mix, next) = mix();
         assert_eq!(next(&mix), [[0.; 2]; FRAME]);
-        let (mut one, mut other) = (mix.add(None), mix.add(None));
+        let (mut one, mut other) = (mix.add(voice("")), mix.add(voice("")));
         (0..2).for_each(|_| one.play(&QUARTER));
         assert_eq!(next(&mix), [[0.; 2]; FRAME]);
         (0..2).for_each(|_| one.play(&QUARTER));
@@ -186,15 +194,22 @@ mod tests {
     #[test]
     fn each_is_as_loud_as_somebody_wants_them() {
         let (mix, next) = mix();
-        mix.set_volumes([("quiet".into(), 0.5), ("loud".into(), 2.)].into());
-        let mut quiet = mix.add(Some("quiet".into()));
+        mix.set_volumes(
+            [
+                (voice("quiet"), 0.5),
+                (voice("loud"), 0.),
+                ((voice("loud").0, What::ScreenSound), 2.),
+            ]
+            .into(),
+        );
+        let mut quiet = mix.add(voice("quiet"));
         (0..5).for_each(|_| quiet.play(&QUARTER));
         assert!(next(&mix) == [[0.125; 2]; FRAME]);
-        let mut loud = mix.add(Some("loud".into()));
+        let mut loud = mix.add((voice("loud").0, What::ScreenSound));
         (0..5).for_each(|_| loud.play(&QUARTER));
         assert!(next(&mix) == [[0.625; 2]; FRAME]);
         // It changes bit by bit.
-        mix.set_volumes([("loud".into(), 0.)].into());
+        mix.set_volumes([((voice("loud").0, What::ScreenSound), 0.)].into());
         let changing = next(&mix);
         assert!((changing[0][0] - 0.625).abs() < 0.01, "{:?}", changing[0]);
         assert!((changing[FRAME - 1][0] - 0.25).abs() < 1e-6, "{:?}", changing[FRAME - 1]);
@@ -203,7 +218,7 @@ mod tests {
     #[test]
     fn a_change_of_loudness_doesnt_click() {
         let (mix, _) = mix();
-        let mut voice = mix.add(None);
+        let mut voice = mix.add(voice(""));
         (0..4).for_each(|_| voice.play(&QUARTER));
         let (mut out, mut was) = ([[0.; 2]; FRAME], 0.);
         mix.fill(&mut out, &mut was);
@@ -216,7 +231,7 @@ mod tests {
     fn speakers_that_count_otherwise_are_followed() {
         for sent in [FRAME - 1, FRAME + 1] {
             let (mix, next) = mix();
-            let mut voice = mix.add(None);
+            let mut voice = mix.add(voice(""));
             let mut at = 0_f32;
             let mut comes = || {
                 let sound: Vec<i16> = (0..sent)
@@ -246,7 +261,7 @@ mod tests {
     #[test]
     fn what_waited_too_long_is_left_out() {
         let (mix, next) = mix();
-        let mut voice = mix.add(None);
+        let mut voice = mix.add(voice(""));
         (0..40).for_each(|_| voice.play(&QUARTER));
         next(&mix);
         let waiting = mix.people().voices[0].waiting.slots();

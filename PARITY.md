@@ -1084,7 +1084,7 @@ Uses, from later phases: `voice/audioSettings.js` (2). Leave those parts out unt
 
 Needs: `utils/server.js`
 
-Native: `client/src/volumes.rs`, `app/src/calling/mix.rs`; `app/tests/calling.rs`, `node native/compare/calling.mjs`. A stream's own volume comes with others' screens (E2).
+Native: `client/src/volumes.rs`, `app/src/calling/mix.rs`; `app/tests/calling.rs`, `node native/compare/calling.mjs`. A stream's own volume is played, but nothing sets it yet.
 
 Verify: `npx vitest run src/voice/userVolumes.test.js`
 
@@ -1094,7 +1094,7 @@ Verify: `npx vitest run src/voice/userVolumes.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| stream volumes > are kept apart from the person’s own volume | missing | unit |
+| stream volumes > are kept apart from the person’s own volume | partial (nothing shows it yet) | unit |
 | cleanUserVolumes > keeps user ids with volumes, clamped to 0–200%, and drops 100% | done | unit |
 | cleanUserVolumes > takes anything else as nothing saved | done | unit |
 | playbackVolume > multiplies the output volume by the person’s | done | unit |
@@ -1105,7 +1105,7 @@ Verify: `npx vitest run src/voice/userVolumes.test.js`
 | canBoostVolume > plays through Web Audio on iPhones, which ignore a media element’s volume | n/a (browser) | unit |
 | canBoostVolume > stops at 100% where only media elements can choose the speakers (Firefox), or without Web Audio | n/a (browser) | unit |
 | Whether others' voices play through Web Audio here, so a person can be turned up past 100%: not where the browser can choose the speakers for a media element but not for an… | n/a (browser) | line 15 |
-| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | partial (a stream's own volume comes with others' screens) | line 94 |
+| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | partial (nothing shows it yet) | line 94 |
 
 ### `voice/videoSettings.js`
 
@@ -1141,14 +1141,16 @@ Verify: `npx vitest run src/voice/streamSettings.test.js`
 
 ### `voice/streamViewSettings.js`
 
-**missing** · 50 lines · Which copy of others' screen shares this device downloads (the viewer's Stream quality, in the stream bar; localStorage 'streamViewQuality').
+**partial** · 50 lines · Which copy of others' screen shares this device downloads (the viewer's Stream quality, in the stream bar; localStorage 'streamViewQuality').
+
+Native: `ViewQuality` in `client/src/settings.rs`; `app/tests/calling.rs`.
 
 Verify: `npx vitest run src/voice/streamViewSettings.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| streamViewSettings > keeps a known quality and reads anything else as auto | missing | unit |
-| streamViewSettings > tells listeners of a change, once | missing | unit |
+| streamViewSettings > keeps a known quality and reads anything else as auto | partial (nothing shows it yet) | unit |
+| streamViewSettings > tells listeners of a change, once | partial (nothing shows it yet) | unit |
 
 ### `utils/keepScreenOn.js`
 
@@ -8518,7 +8520,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient mute and deafen > the mic test mutes and deafens until it ends, then puts both back | missing | unit |
 | voiceClient mute and deafen > after the mic test, someone already muted stays muted | missing | unit |
 | voiceClient mute and deafen > deafened, a voice stays silent when LiveKit rebuilds its audio | done | unit |
-| voiceClient mute and deafen > a stream’s sound follows the stream’s volume, the microphone the person’s | missing | unit |
+| voiceClient mute and deafen > a stream’s sound follows the stream’s volume, the microphone the person’s | partial (nothing shows it yet) | unit |
 | voiceClient mute and deafen > without Web Audio, a stream at 0 has its element muted | n/a (browser) | unit |
 | voiceClient mute and deafen > starts an interrupted audio context again when the page is back | n/a (browser) | unit |
 | voiceClient channel settings > sends the microphone at the channel's bitrate, and follows a change | missing | unit |
@@ -8532,16 +8534,16 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
 | voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | missing | unit |
 | voiceClient screen share quality > lists who's in the room, you first, as people come and go | partial (known, not shown yet) | unit |
-| voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | missing | unit |
+| voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | partial (nothing shows it yet) | unit |
 | voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | done | unit |
-| voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | partial | unit |
+| voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | partial (nothing shows it yet) | unit |
 | voiceClient camera > switches a phone's camera between front and back, and keeps the choice until leaving | missing | unit |
-| voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | missing | unit |
-| voiceClient camera > does not focus a camera that is not there, and forgets the focus on leaving | missing | unit |
-| voiceClient camera > keeps a watched stream through a focus, and watching one brings it back | missing | unit |
+| voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | partial (nothing shows it yet) | unit |
+| voiceClient camera > does not focus a camera that is not there, and forgets the focus on leaving | partial (nothing shows it yet) | unit |
+| voiceClient camera > keeps a watched stream through a focus, and watching one brings it back | partial (nothing shows it yet) | unit |
 | voiceClient camera > keeps downloading a camera shown in a pop-out window while the page is hidden | missing | unit |
 | voiceClient camera > keeps a camera moving from one place to another subscribed, and lets go of one no longer shown | missing | unit |
-| voiceClient camera > never asks for more of a camera than 360p on Data saver | missing | unit |
+| voiceClient camera > never asks for more of a camera than 360p on Data saver | partial (nothing shows it yet) | unit |
 | voiceClient camera > keeps the screen on while the camera is on and shown | missing | unit |
 | voiceClient camera > pauses a phone's camera while the page is hidden, rather than leaving it frozen | missing | unit |
 | voiceClient camera > turns a phone's camera off when it can't come back | missing | unit |
@@ -8571,17 +8573,17 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | After this sync: the handler leaves the room. | done | line 271 |
 | Asks LiveKit for the copy of the watched stream this device's Stream quality picks (streamViewSettings.js): at most the full size ('auto', LiveKit's server still moving to the… | partial | line 289 |
 | LiveKit only takes it for a publication we've asked for. | partial | line 295 |
-| Data saver (streamViewSettings.js) never asks for more of a camera than its middle layer. | missing | line 315 |
+| Data saver (streamViewSettings.js) never asks for more of a camera than its middle layer. | partial (nothing shows it yet) | line 315 |
 | Plays the camera's track (when there is one) in every element showing it. | missing | line 337 |
 | A camera that stops being shown is let go a moment later: it may only be moving (a tile to the stage, the page to the corner), where it should carry on without a blink. | missing | line 346 |
 | Shows 'identity''s camera (yours too) in 'element', a &lt;video>: it's downloaded while at least one element shows it. | missing | line 356 |
 | Yours is on while it's published, paused (muted while the page is hidden) or not. | missing | line 398 |
-| A focused camera that's gone (turned off, or they left) ends the focus; one that's only paused doesn't: it comes back. | missing | line 400 |
+| A focused camera that's gone (turned off, or they left) ends the focus; one that's only paused doesn't: it comes back. | partial (nothing shows it yet) | line 400 |
 | While your camera is on and the page is shown, the screen is kept on (keepScreenOn), so a phone doesn't time out and go to sleep in the middle of a video, as video calls do. | missing | line 408 |
 | The video track of 'identity''s screen share, once there (yours is local). | missing | line 430 |
 | Who watches each live stream in 'streams', from the others' 'watching' attributes (set by the server, see reportWatching). | partial | line 439 |
-| What we last told the server we watch, for which LiveKit session (a rejoin is a new one, without the attribute). | missing | line 457 |
-| Tells the server whose stream this device watches (not our own preview), once per change. | missing | line 461 |
+| What we last told the server we watch, for which LiveKit session (a rejoin is a new one, without the attribute). | partial (nothing shows it yet) | line 457 |
+| Tells the server whose stream this device watches (not our own preview), once per change. | partial (nothing shows it yet) | line 461 |
 | Everything that changes the microphone runs one at a time, each reading the state when its turn comes. | done | line 539 |
 | Our chain goes on once per track (LiveKit keeps it through mute and mic changes). | done | line 564 |
 | Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | done | line 574 |
@@ -8589,7 +8591,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Push to talk: its key works anywhere in the page, and a sound says when it starts and stops sending (only when that's heard: in voice, allowed to speak and not muted). | partial (without its sounds yet) | line 594 |
 | A device plugged in or out while voices play: the chosen speakers may be back. | missing | line 603 |
 | Voice settings changed (Settings → Voice & video): a new microphone or processing means capturing it again (or, while muted, dropping the track so unmuting captures it afresh). | done | line 615 |
-| Deafen, the output volume and each person's volume (their stream's volume for a screen share's sound), on every voice we receive. | partial (each person's own with the next piece of E2) | line 645 |
+| Deafen, the output volume and each person's volume (their stream's volume for a screen share's sound), on every voice we receive. | partial (nothing shows it yet) | line 645 |
 | Through Web Audio, each voice's volume (deafen's 0 included) is a gain of our own that LiveKit puts in front of its own one (a "plugin"), not LiveKit's: LiveKit only re-applies a… | n/a (browser) | line 658 |
 | Media elements only (Web Audio keeps them muted itself). | n/a (browser) | line 680 |
 | Our own voice as it's sent (LiveKit's track is the processed one, after the gate); with the microphone off, we aren't talking (without waiting for LiveKit to say so). | done | line 704 |
@@ -8628,7 +8630,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Ours, not LiveKit's (true): it won't stop it or try to capture it again itself. | missing | line 1397 |
 | LiveKit set the encodings for the frames' own size: keep the chosen resolution instead. | missing | line 1410 |
 | Can this browser share a screen at all? (Phones' browsers can't; they can still watch.) | missing | line 1452 |
-| Shows 'identity''s stream on this device (null: stop watching). | missing | line 1457 |
+| Shows 'identity''s stream on this device (null: stop watching). | partial (nothing shows it yet) | line 1457 |
 | The name 'identity' joined with (from their token), for places drawn without a member list (the corner, a pop-out window): their profile may not have reached this device. | missing | line 1467 |
 | Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | missing | line 1500 |
 | A phone's other camera (front ↔ back) while yours is on: the same track, restarted on the other one (the old one is let go first, as phones open one camera at a time), so it isn't… | missing | line 1544 |
@@ -9180,13 +9182,15 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 
 ### `voice/stage.js`
 
-**missing** · 17 lines · What a voice page shows big, on this device: the focused camera, else the watched stream.
+**partial** · 17 lines · What a voice page shows big, on this device: the focused camera, else the watched stream.
+
+Native: `app/src/calling/looking.rs`. The corner, and one's own, come with the next pieces of E2.
 
 Verify: `npx vitest run src/voice/stage.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| stageOf > shows the focused camera over a watched stream, else the stream | missing | unit |
+| stageOf > shows the focused camera over a watched stream, else the stream | partial (nothing shows it yet) | unit |
 | cornerOf > never shows your own, falling back to a stream you watch | missing | unit |
 | What goes small in the corner once no page shows the stage: never your own (you know what you look like, and your screen is your screen), so a watched stream if your own camera is… | missing | line 10 |
 

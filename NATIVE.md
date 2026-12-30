@@ -363,7 +363,12 @@ only processes you started, by PID.
             sounds: `play` once, `ring` until told otherwise. The message sound comes with E6, choosing sounds with E5.
       - [x] A group's call: in the same `calling/panel.rs`, from outside (who's in it, and the way in) and inside. One that went on before the
             app started is told of whenever the group is fetched (`Chats::tell_calls`, `State::note`).
-      - [ ] Others' screens and cameras: on the stage, zoomed, in the corner (with videos: first come, first served), in a window.
+      - [x] Others' screens and cameras, without a window: only what's wanted comes (`Wishes::watching` and `cameras`), each picture made as large as
+            it's shown (`calling/sight.rs`, in `Now::sights`), a screen's sound with its own volume (`Settings::stream_volumes`), which
+            size comes (`view_quality`), what's looked at (`calling/looking.rs`), and the others told whose screen that is.
+      - [ ] The same on the page: cameras in place of pictures, the stage with its bar, zoomed, over all of the screen, Watch Stream, who else watches.
+            Somebody's screen opens by itself in a call with them. A camera that isn't shown any more is only let go a moment later.
+      - [ ] And away from it: in the corner (with videos: first come, first served), in a window.
       - [ ] One's own screen and camera, with a program's sound, and games on Windows.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
@@ -1238,3 +1243,8 @@ only processes you started, by PID.
   changed (the button is off then). With two of these scripts at once and much else going on, Chrome was too slow for some
   (`direct`, `menu`), and once a press on "Change picture" in `groups` did nothing, as the dialog before it was just closing;
   each passed when run again.
+- 2026-12-30: E2, sixth piece: others' screens and cameras as far as they go without a window, checked with a LiveKit server of the test's own
+  (`app/tests/calling.rs`): nothing comes unasked, each picture is made as large as it's shown away from the window's thread, and again from
+  the same one when that changes, as a screen on which nothing moves sends no other. What was one piece is three now. Not
+  tried: a screen's sound (only that it's mixed with its own volume), and whether the others are told whose screen it is: both with the next piece,
+  against today's app. The Windows build of `ba4e1341` passed, with the web player's test that failed before; why it did isn't known.

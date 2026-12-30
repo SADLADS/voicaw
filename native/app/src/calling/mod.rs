@@ -4,11 +4,13 @@
 pub mod bar;
 pub(crate) mod controls;
 mod face;
+pub mod looking;
 mod microphone;
 mod mix;
 pub mod panel;
 pub mod ringing;
 pub mod room;
+pub mod sight;
 mod volume;
 pub mod ways;
 
@@ -21,6 +23,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+use voicaw_call::What;
 use voicaw_client::calls::{self, Calls, Order, Somebody, With};
 use voicaw_client::pages::Route;
 use voicaw_client::settings::Settings;
@@ -31,6 +34,7 @@ use voicaw_desktop::awake::Awake;
 use voicaw_desktop::keyboard::{self, Keyboard};
 use voicaw_desktop::keys::Hold;
 
+use self::looking::Looking;
 use self::room::{Now, Stage, Wishes};
 use crate::assets::icon;
 use crate::header_button::{Is, header_button};
@@ -53,6 +57,9 @@ pub struct Calling {
     awake: Option<Awake>,
     /// How it was when it was last looked at.
     before: Option<Now>,
+    looking: Looking,
+    /// In which session the others were last told whose screen we watch, and whose.
+    told: (String, Option<String>),
     _follows: Vec<Task<()>>,
 }
 
@@ -127,6 +134,8 @@ impl Calling {
                 held: None,
                 awake: None,
                 before: None,
+                looking: Looking::default(),
+                told: Default::default(),
                 _follows: follows,
             }
         })
@@ -139,6 +148,50 @@ impl Calling {
     /// The call this device is in, as far as its sound goes.
     pub fn now(&self) -> Option<Now> {
         self.now.borrow().clone()
+    }
+
+    pub fn looking(&self) -> &Looking {
+        &self.looking
+    }
+
+    /// Somebody's screen is to be seen and heard, or none any more.
+    pub fn watch(&mut self, who: Option<&str>, cx: &mut Context<Self>) {
+        self.looks(|looking| looking.watch(who), cx);
+    }
+
+    /// Somebody's camera is to be large, or everybody's as before.
+    pub fn focus(&mut self, who: Option<&str>, cx: &mut Context<Self>) {
+        self.looks(|looking| looking.focus(who), cx);
+    }
+
+    fn looks(&mut self, change: impl FnOnce(&mut Looking), cx: &mut Context<Self>) {
+        let before = self.looking.clone();
+        change(&mut self.looking);
+        self.looking.follow(self.now.borrow().as_ref());
+        self.wishes.send_if_modified(|wishes| {
+            let watching = self.looking.watching().map(str::to_owned);
+            let is_new = wishes.watching != watching;
+            wishes.watching = watching;
+            is_new
+        });
+        self.tell_who_is_watched();
+        if self.looking != before {
+            cx.notify();
+        }
+    }
+
+    /// Once for each change. In a new session nobody's thought to be watched.
+    fn tell_who_is_watched(&mut self) {
+        let now = self.now.borrow();
+        let Some(now) = now.as_ref().filter(|now| now.stage == Stage::Connected) else { return };
+        let watching = self.looking.watching().map(str::to_owned);
+        if self.told.0 != now.session {
+            self.told = (now.session.clone(), None);
+        }
+        if self.told.1 != watching {
+            self.calls.watches(watching.as_deref());
+            self.told.1 = watching;
+        }
     }
 
     /// Before logging out: done once the server knows, which it only learns from whoever's logged in.
@@ -162,6 +215,7 @@ impl Calling {
     fn changed(&mut self, cx: &mut Context<Self>) {
         let now = self.now();
         self.listen();
+        self.looks(|_| {}, cx);
         if now.is_none() {
             self.awake = None;
         } else if self.awake.is_none() {
@@ -236,11 +290,17 @@ fn set_held(wishes: &watch::Sender<Wishes>, which: fn(&mut Wishes) -> &mut bool,
 
 /// What's chosen is what's wished for. Whether any of it is new.
 fn follow(wishes: &mut Wishes, settings: &Settings) -> bool {
+    let server = settings.server();
+    let all = [(What::Voice, &settings.volumes), (What::ScreenSound, &settings.stream_volumes)];
+    let volumes = all.into_iter().flat_map(|(what, volumes)| {
+        volumes.on(&server).into_iter().map(move |(who, volume)| ((who, what), volume))
+    });
     let next = Wishes {
         choice: settings.voice.clone(),
         muting: settings.muting,
-        volumes: settings.volumes.on(&settings.server()),
-        ..*wishes
+        volumes: volumes.collect(),
+        quality: settings.view_quality,
+        ..wishes.clone()
     };
     let is_new = next != *wishes;
     *wishes = next;
@@ -337,18 +397,60 @@ mod tests {
 
     use super::*;
 
-    fn at(stage: Stage, others: &[&str], is_held: bool) -> Now {
-        let person = |id: &&str| Person {
-            id: (*id).into(),
+    fn person(id: &str) -> Person {
+        Person {
+            id: id.into(),
             name: String::new(),
             is_muted: false,
             camera: Camera::Off,
             shares_screen: false,
             watches: None,
-        };
-        let others = others.iter().map(person).collect();
-        let speaking = HashSet::new();
-        Now { call: "one".into(), stage, others, speaking, is_held, trouble: None, failures: 0 }
+        }
+    }
+
+    fn at(stage: Stage, others: &[&str], is_held: bool) -> Now {
+        Now {
+            call: "one".into(),
+            stage,
+            session: String::new(),
+            others: others.iter().map(|id| person(id)).collect(),
+            sights: Vec::new(),
+            speaking: HashSet::new(),
+            is_held,
+            trouble: None,
+            failures: 0,
+        }
+    }
+
+    #[test]
+    fn one_looks_at_what_there_is() {
+        let mut now = at(Stage::Connected, &["2", "3"], false);
+        now.others[0].shares_screen = true;
+        now.others[1].camera = Camera::On;
+        let mut looking = Looking::default();
+        looking.watch(Some("2"));
+        assert_eq!(looking.stage(), Some((What::Screen, "2")));
+        looking.focus(Some("3"));
+        looking.follow(Some(&now));
+        // The screen goes on beside it.
+        assert_eq!((looking.stage(), looking.watching()), (Some((What::Camera, "3")), Some("2")));
+        now.others[1].camera = Camera::Paused;
+        looking.follow(Some(&now));
+        assert_eq!(looking.focused(), Some("3"));
+        now.others[1].camera = Camera::Off;
+        looking.follow(Some(&now));
+        assert_eq!(looking.stage(), Some((What::Screen, "2")));
+        // To another screen from a camera that's large.
+        now.others[1].camera = Camera::On;
+        looking.focus(Some("3"));
+        looking.watch(Some("2"));
+        assert_eq!(looking.focused(), None);
+        now.others[0].shares_screen = false;
+        looking.follow(Some(&now));
+        assert_eq!(looking, Looking::default());
+        looking.focus(Some("3"));
+        looking.follow(None);
+        assert_eq!(looking.stage(), None);
     }
 
     #[test]

@@ -18,8 +18,9 @@ use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 use voicaw_app::calling::room::{Now, Stage, Trouble, Wishes, run};
 use voicaw_app::calling::ways::{Fill, Hears, OnHeard, Ways};
-use voicaw_call::{Call, Event, Events, FRAME, RATE, Voice};
+use voicaw_call::{Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Space, Voice, What};
 use voicaw_client::calls::{Order, Room, Told};
+use voicaw_client::settings::ViewQuality;
 use voicaw_client::voice::Choice;
 use voicaw_sound::{Chain, Error, Heard, Settings};
 
@@ -308,7 +309,10 @@ async fn we_hear_and_are_heard_as_we_wish() {
     // As loud as we want them, and not at all.
     app.wish(|it| it.choice = choice(json!({ "output_volume": 0.5 })));
     app.plays(0.15).await;
-    app.wish(|it| it.volumes = [("other".into(), 1.6), ("nobody".into(), 0.)].into());
+    app.wish(|it| {
+        it.volumes =
+            [(("other".into(), What::Voice), 1.6), (("nobody".into(), What::Voice), 0.)].into()
+    });
     app.plays(0.24).await;
     app.wish(|it| it.volumes.clear());
     app.wish(|it| it.muting.toggle_deafened());
@@ -376,6 +380,90 @@ async fn we_hear_and_are_heard_as_we_wish() {
     until("nothing's on", || app.now.borrow().is_none()).await;
     app.has_microphone(4, false).await;
     assert!(app.told.try_recv().is_err(), "we were told to leave");
+}
+
+/// Green pictures, as cameras and screens are sent, until it's dropped.
+async fn film(shown: Shown, (width, height): (u32, u32)) {
+    let mut every = tokio::time::interval(Duration::from_millis(50));
+    let brightness = vec![145; (width * height) as usize];
+    let colour = [54, 34].repeat((width * height / 4) as usize);
+    let row = width as usize;
+    loop {
+        every.tick().await;
+        shown.send((width, height), (&brightness, row), (&colour, row));
+    }
+}
+
+impl App {
+    /// Waits until somebody's is shown, made as large as this from one that large.
+    async fn shows(&mut self, what: What, natural: (u32, u32), size: (i32, i32)) {
+        self.is("it comes", |now| now.sights.iter().any(|it| it.is_of("other", what))).await;
+        let now = self.now.borrow().clone().unwrap();
+        let sight = now.sights.iter().find(|it| it.is_of("other", what)).unwrap();
+        until("a picture of that size", || {
+            let Some(seen) = sight.seen() else { return false };
+            let made = seen.image.size(0);
+            let pixel: Vec<_> = seen.image.as_bytes(0).unwrap()[..4].to_vec();
+            assert!(pixel[1] > 200 && pixel[0].max(pixel[2]) < 60 && pixel[3] == 255, "{pixel:?}");
+            seen.natural == natural && (made.width.0, made.height.0) == size
+        })
+        .await;
+    }
+
+    fn fit(&self, what: What, width: u32, height: u32) {
+        let now = self.now.borrow().clone().unwrap();
+        let sight = now.sights.iter().find(|it| it.is_of("other", what)).unwrap();
+        sight.fit(Space { width, height, is_filled: false });
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_the_others_show_is_seen_once_its_wanted() {
+    const SCREEN: (u32, u32) = (960, 540);
+    let server = Server::start();
+    let other = Other::join(&server, "other", Some(&KEY)).await;
+    let (width, height) = SCREEN;
+    let about = Showing { width, height, per_second: 20, bits_per_second: 2_000_000 };
+    let screen = tokio::spawn(film(other.call.show_screen(&about).await.unwrap(), SCREEN));
+    let mut app = App::start(enter(server.1, "one", Server::token("us")));
+    app.is("a screen there is", |now| now.others.iter().any(|it| it.shares_screen)).await;
+    assert!(!app.now.borrow().as_ref().unwrap().session.is_empty());
+    sleep(Duration::from_millis(500)).await;
+    let sights = |now: &Now| now.sights.len();
+    app.is("it doesn't come by itself", |now| sights(now) == 0).await;
+
+    app.wish(|it| it.watching = Some("other".into()));
+    app.is("it comes", |now| sights(now) == 1).await;
+    app.fit(What::Screen, 480, 400);
+    app.shows(What::Screen, SCREEN, (480, 270)).await;
+    // Larger than it is isn't any sharper.
+    app.fit(What::Screen, 4000, 4000);
+    app.shows(What::Screen, SCREEN, (960, 540)).await;
+    app.wish(|it| it.quality = ViewQuality::Low);
+    app.shows(What::Screen, (480, 270), (480, 270)).await;
+    app.wish(|it| it.quality = ViewQuality::Auto);
+    app.shows(What::Screen, SCREEN, (960, 540)).await;
+    // Nothing moves on it any more: the last there was is still made to fit.
+    screen.abort();
+    sleep(Duration::from_millis(200)).await;
+    app.fit(What::Screen, 240, 135);
+    app.shows(What::Screen, SCREEN, (240, 135)).await;
+
+    let camera = other.call.show_camera(&Showing::CAMERA).await.unwrap();
+    let size = (Showing::CAMERA.width, Showing::CAMERA.height);
+    let filming = tokio::spawn(film(camera, size));
+    app.is("a camera", |now| now.others[0].camera == Camera::On && sights(now) == 1).await;
+    app.wish(|it| it.cameras = [("other".into(), (320, 180))].into());
+    app.is("it comes too", |now| sights(now) == 2).await;
+    app.fit(What::Camera, 320, 180);
+    app.shows(What::Camera, (320, 180), (320, 180)).await;
+
+    app.wish(|it| it.watching = None);
+    app.is("only the camera", |now| sights(now) == 1 && now.sights[0].is_of("other", What::Camera))
+        .await;
+    filming.abort();
+    other.call.stop(What::Camera).await.unwrap();
+    app.is("nothing any more", |now| sights(now) == 0).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

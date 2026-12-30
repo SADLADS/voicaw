@@ -1,7 +1,7 @@
 //! Being in a call: joining it as `Calls` orders, sending what we say, playing the others, and leaving
 //! (`client/src/voice/voiceClient.js`). Without anything of the window, and all of it on a Tokio runtime.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,15 +10,19 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::sleep;
-use voicaw_call::{Call, Event, Events, Person, Sound, Speaking, What};
+use voicaw_call::{Call, Event, Events, Person, Pictures, Size, Sound, Speaking, What};
 use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::muting::Muting;
+use voicaw_client::settings::ViewQuality;
 use voicaw_client::voice::Choice;
 
 use super::microphone;
-use super::mix::{Comes, Mix};
+use super::mix::{Comes, Mix, Volumes};
+use super::sight::Sight;
 use super::ways::Ways;
 
+/// The most there is of a camera while data's saved.
+const SMALL_CAMERA: (u32, u32) = (640, 360);
 /// Before looking for speakers again when there are none.
 const SPEAKERS_AGAIN: Duration = Duration::from_secs(2);
 
@@ -27,8 +31,12 @@ const SPEAKERS_AGAIN: Duration = Duration::from_secs(2);
 pub struct Wishes {
     pub choice: Choice,
     pub muting: Muting,
-    /// How loud each of the others is, if not as they come.
-    pub volumes: BTreeMap<String, f32>,
+    pub volumes: Volumes,
+    pub quality: ViewQuality,
+    /// Whose screen comes, with its sound.
+    pub watching: Option<String>,
+    /// Whose cameras are seen, and how large in pixels.
+    pub cameras: BTreeMap<String, (u32, u32)>,
     /// Of push to talk.
     pub is_key_held: bool,
     /// And the button for it.
@@ -38,6 +46,23 @@ pub struct Wishes {
 impl Wishes {
     pub(super) fn is_held(&self) -> bool {
         self.is_key_held || self.is_button_held
+    }
+
+    /// All that's to be asked for besides voices.
+    fn sights(&self) -> HashMap<(String, What), Size> {
+        let saves = self.quality == ViewQuality::Low;
+        let screen = self.watching.iter().flat_map(|who| {
+            let size = if saves { Size::Least } else { Size::Full };
+            [((who.clone(), What::Screen), size), ((who.clone(), What::ScreenSound), Size::Full)]
+        });
+        let cameras = self.cameras.iter().map(|(who, &(width, height))| {
+            let size = match saves {
+                true => Size::Fill(width.min(SMALL_CAMERA.0), height.min(SMALL_CAMERA.1)),
+                false => Size::Fill(width, height),
+            };
+            ((who.clone(), What::Camera), size)
+        });
+        screen.chain(cameras).collect()
     }
 }
 
@@ -63,7 +88,11 @@ pub enum Trouble {
 pub struct Now {
     pub call: String,
     pub stage: Stage,
+    /// Another one if it had to be joined anew (`Call::session`).
+    pub session: String,
     pub others: Vec<Person>,
+    /// The screens and cameras that come.
+    pub sights: Vec<Sight>,
     /// Ourselves too.
     pub speaking: HashSet<String>,
     /// It's sent because somebody holds the key to talk, or has only just let it go.
@@ -146,7 +175,9 @@ async fn be_in(
     inside.now.send_replace(Some(Now {
         call: room.call.clone(),
         stage: Stage::Joining,
+        session: String::new(),
         others: Vec::new(),
+        sights: Vec::new(),
         speaking: HashSet::new(),
         is_held: false,
         trouble: None,
@@ -176,6 +207,7 @@ async fn be_in(
         end = follow(&call, &mut events, inside, &may_speak) => Err(end),
         never = microphone::speak(&call, inside, may_speak.subscribe()) => match never {},
         never = play(inside) => match never {},
+        never = look(&call, inside) => match never {},
     };
     // It tells the server, which may not answer. What's next needn't wait for that.
     tokio::spawn(call.leave());
@@ -195,8 +227,8 @@ async fn follow(
     loop {
         // While it's lost nobody seems to be there.
         if stage == Stage::Connected {
-            let others = call.others();
-            inside.change(|now| (now.stage, now.others) = (stage, others));
+            let (others, session) = (call.others(), call.session());
+            inside.change(|now| (now.stage, now.others, now.session) = (stage, others, session));
             let is_allowed = call.allowed().voice;
             may_speak.send_if_modified(|now| std::mem::replace(now, is_allowed) != is_allowed);
         } else {
@@ -205,15 +237,17 @@ async fn follow(
         match events.next().await {
             Event::Sound { from, what, sound } => {
                 while voices.try_join_next().is_some() {}
-                let comes = inside.mix.add((what == What::Voice).then(|| from.clone()));
+                let comes = inside.mix.add((from.clone(), what));
                 voices.spawn(hear(from, what, sound, comes, inside.clone()));
             }
             Event::Reconnecting => stage = Stage::Reconnecting,
             Event::Reconnected => stage = Stage::Connected,
             Event::NotEncrypted { .. } => return Told::Unencrypted,
             Event::Over(_) => return Told::Out,
-            // Pictures only come once they're asked for.
-            Event::Joined | Event::Left | Event::Changed | Event::Pictures { .. } => {}
+            Event::Pictures { from, what, pictures } => {
+                voices.spawn(see(Sight::new(from, what), pictures, inside.clone()));
+            }
+            Event::Joined | Event::Left | Event::Changed => {}
         }
     }
 }
@@ -233,6 +267,33 @@ async fn hear(from: String, what: What, mut sound: Sound, mut comes: Comes, insi
     }
     if was_speaking {
         inside.speaks(&from, false);
+    }
+}
+
+/// Somebody's camera or screen.
+async fn see(sight: Sight, pictures: Pictures, inside: Arc<Inside>) {
+    inside.change(|now| now.sights.push(sight.clone()));
+    sight.follow(pictures).await;
+    inside.change(|now| now.sights.retain(|one| *one != sight));
+}
+
+/// Asks for what's to be seen, and not for anything else.
+async fn look(call: &Call, inside: &Arc<Inside>) -> Infallible {
+    let mut wishes = inside.wishes.clone();
+    let mut asked: HashMap<(String, What), Size> = HashMap::new();
+    loop {
+        let wanted = wishes.borrow_and_update().sights();
+        for (who, what) in asked.keys().filter(|it| !wanted.contains_key(it)) {
+            call.watch(who, *what, None);
+        }
+        for (it, size) in wanted.iter().filter(|(it, size)| asked.get(it) != Some(size)) {
+            call.watch(&it.0, it.1, Some(*size));
+        }
+        asked = wanted;
+        if wishes.changed().await.is_err() {
+            // Whoever's wishes these are has gone, and the call goes with them.
+            std::future::pending::<()>().await;
+        }
     }
 }
 
