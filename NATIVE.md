@@ -259,7 +259,12 @@ only processes you started, by PID.
   - [x] The emoji picker (`EmojiPicker.jsx`), for the box and, by the "+" of reactions and "Add Reaction", for a message.
   - [x] Suggestions while typing (`EditorSuggestions`, `useEditorSuggestions.js`, `timePhrase.js`), in the edit box too; a
         typed `:name:` becoming its emoji.
-  - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
+  - [x] Attachments to send, 1: encrypting and uploading them (`attachmentUpload.js`), no window yet.
+  - [ ] Attachments to send, 2: what's read from a file when it's attached (`mediaDimensions.js`, `epubCover.js`, `pdfPreview.js`, `fileTypeFromName.js`):
+        its type, size, length, a smaller picture, a video's still, a PDF's first page and a book's cover.
+  - [ ] Attachments to send, 3: in the box: picked, pasted or dropped, their tray (`AttachmentTray.jsx`), spoilers, how far they
+        are, kept with the draft (`draftStore.js`), the message shown while they go; the + menu.
+  - [ ] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
   - [ ] The rest of the box, below.
@@ -851,3 +856,9 @@ only processes you started, by PID.
   becomes its emoji only when it's typed or pasted. Better than today: Ctrl+Z gives the name back, where today's turns it into the
   emoji again. Names are put in order without case and accents, not by a language's own rules as a browser does; no library for
   that. Still to come: guilds' own emoji in both (E3). `compare/suggesting.mjs`: within a pixel or two of today's in all six themes.
+- 2026-12-30: D4, uploading: `attachment/upload.rs` (`Source`, a file or what's in memory; `Outgoing::send` gives the address for the
+  message). Up to 16 MB in one request, more in the server's parts, three at a time, each encrypted by itself, so about 25 MB at
+  most is in memory. Better than today: a file that was changed since it was picked is refused by its size and time, one that
+  hasn't moved for two minutes fails instead of waiting for ever, and an upload that nobody waits for any more is stopped and
+  forgotten on the server. It has a client of its own: `reqwest`'s time without an answer runs while a file's still going. Tested
+  against a stand-in that fails parts, and against a real server of today's (17 MB in parts), where today's app opens what was sent.

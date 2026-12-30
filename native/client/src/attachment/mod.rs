@@ -9,6 +9,7 @@ mod remote;
 mod sealing;
 mod shown;
 mod store;
+mod upload;
 mod uploads;
 
 use std::fmt;
@@ -27,6 +28,7 @@ pub use remote::{Stream, Want, Wanted, wanted};
 pub use sealing::Sealer;
 pub use shown::{Shown, shown};
 pub use store::{Failed, Progress, Store, Stored, safe_name};
+pub use upload::{NotSent, Outgoing, Source, largest_file};
 pub use uploads::uploads_in;
 
 /// Bytes of the file in each piece but the last.

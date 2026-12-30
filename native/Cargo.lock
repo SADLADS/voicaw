@@ -8817,10 +8817,12 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "argon2",
+ "bytes",
  "data-encoding",
  "futures",
  "getrandom 0.4.4",
  "hkdf 0.13.0",
+ "http-body",
  "icu_normalizer",
  "icu_properties",
  "icu_provider",

@@ -1,5 +1,6 @@
 // Today's app with somebody logged in, writing and reading in chats: node chats.mjs <API> <username> <password>. Each line
 // it's given is [what, ...], each it answers { ok } or { error }.
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { loginUser } from '../../../../server/test/helpers/authFlow.js';
@@ -14,7 +15,7 @@ globalThis.localStorage = {
 const request = createRequire(new URL('../../../../server/package.json', import.meta.url))('supertest');
 const app = await load([
   'services/encryptionService', 'services/groupCrypto', 'services/keyStore', 'services/contactKeys', 'services/dmService',
-  'services/groupService', 'services/groupKeys', 'services/groupSend', 'utils/loginToken', 'utils/api',
+  'services/groupService', 'services/groupKeys', 'services/groupSend', 'utils/loginToken', 'utils/api', 'services/attachmentCrypto', 'services/chunkedAttachment',
 ]);
 const { response, keys } = await loginUser(api, request, username, password);
 const me = { id: response.body.id, username };
@@ -35,6 +36,14 @@ const signed = (group, row) => app.messageSignatureContext({
 const doings = {
   // Only friends can be put in a group. Both have to ask.
   befriend: async (id) => { await app.default.put(`/friends/${id}`); },
+  // ---- a file, from its address in a message
+  async file(address) {
+    const { fileUrl, posterUrl, key, nonce, type, size, width, height } = app.parseAttachmentUrl(address);
+    const get = async (url) => (await fetch(url)).arrayBuffer();
+    const file = await app.decryptChunkedAttachment(await get(fileUrl), key, nonce, size);
+    const poster = Buffer.from(await app.decryptPoster(await get(posterUrl), key)).toString('base64');
+    return { type, size, width, height, sha256: createHash('sha256').update(file).digest('base64'), poster };
+  },
   // ---- how often each emoji is used
   async emoji(...usage) {
     const key = await app.deriveEmojiUsageKey(await app.loadEncryptionKey(), (await app.loadOwnPublicKeys()).encryptionKey);

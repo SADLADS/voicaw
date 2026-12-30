@@ -9,10 +9,12 @@ build = "build/main.rs"
 [dependencies]
 aes-gcm.workspace = true
 argon2.workspace = true
+bytes.workspace = true
 data-encoding.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 hkdf.workspace = true
+http-body.workspace = true
 icu_normalizer.workspace = true
 icu_properties.workspace = true
 icu_provider.workspace = true

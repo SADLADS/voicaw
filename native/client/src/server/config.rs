@@ -24,6 +24,9 @@ pub struct Config {
     /// How long a message may be, in UTF-16 units.
     #[serde(rename = "maxPlaintextLength", deserialize_with = "or_usual_length")]
     pub longest_message: usize,
+    /// How many bytes an upload may have, encrypted.
+    #[serde(rename = "maxUploadBytes", deserialize_with = "or_usual_upload")]
+    pub largest_upload: u64,
     #[serde(rename = "signupMode", deserialize_with = "or_usual")]
     pub sign_ups: SignUps,
     /// Somebody who asks to be let in has to say why.
@@ -40,6 +43,7 @@ impl Default for Config {
         Self {
             s3_endpoint: String::new(),
             longest_message: LONGEST_MESSAGE,
+            largest_upload: LARGEST_UPLOAD,
             sign_ups: SignUps::default(),
             needs_reason: false,
             terms_version: None,
@@ -57,9 +61,15 @@ fn or_usual<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned + Default>
 
 /// Today's own.
 const LONGEST_MESSAGE: usize = 5000;
+const LARGEST_UPLOAD: u64 = 500 * 1024 * 1024;
 
 fn or_usual_length<'de, D: Deserializer<'de>>(from: D) -> Result<usize, D::Error> {
     Ok(usize::deserialize(Value::deserialize(from)?).unwrap_or(LONGEST_MESSAGE))
+}
+
+fn or_usual_upload<'de, D: Deserializer<'de>>(from: D) -> Result<u64, D::Error> {
+    let said = u64::deserialize(Value::deserialize(from)?).ok();
+    Ok(said.filter(|bytes| *bytes > 0).unwrap_or(LARGEST_UPLOAD))
 }
 
 fn is_required<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
@@ -81,6 +91,11 @@ mod tests {
         assert_eq!((config.sign_ups, config.needs_reason), (SignUps::Request, true));
         assert_eq!(config.longest_message, 9000);
         assert_eq!(read(json!({ "maxPlaintextLength": "long" })).longest_message, 5000);
+        for (says, largest) in
+            [(json!(7), 7), (json!(0), LARGEST_UPLOAD), (json!("much"), LARGEST_UPLOAD)]
+        {
+            assert_eq!(read(json!({ "maxUploadBytes": says })).largest_upload, largest);
+        }
         assert_eq!(config.terms_version.as_deref(), Some("2026-11-01"));
         assert_eq!(read(json!({ "signupMode": "lottery" })).sign_ups, SignUps::Open);
     }

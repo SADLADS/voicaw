@@ -145,11 +145,11 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/dm-calls/:callId/decline` | `declineCallRequest` | `services/callService.js`:21 | missing | `android/notifyPage.test.js`, server `calls.test.js` |
 | `DELETE` | `/dm-calls/:callId` | `hangUpRequest` | `services/callService.js`:25 | missing | `voice/callClient.test.js`, server `calls.test.js` |
 | `POST` | `/group-dms/:groupId/call` | `startGroupCallRequest` | `services/callService.js`:30 | missing | server `groupDms.test.js` |
-| `GET` | `/upload_file` | `putEncrypted` | `services/attachmentUpload.js`:43 | missing | server `groupDms.test.js` |
-| `POST` | `/upload_file/multipart` | `putInParts` | `services/attachmentUpload.js`:54 | missing | `services/attachmentUpload.test.js`, server `misc.test.js` |
-| `POST` | `/upload_file/multipart/:name/parts/:index` | `sendPart` | `services/attachmentUpload.js`:67 | missing | server `misc.test.js` |
-| `POST` | `/upload_file/multipart/:name/complete` | `putInParts` | `services/attachmentUpload.js`:90 | missing | `services/attachmentUpload.test.js`, server `misc.test.js` |
-| `DELETE` | `/upload_file/multipart/:name` | `putInParts` | `services/attachmentUpload.js`:93 | missing | `services/attachmentUpload.test.js`, server `misc.test.js` |
+| `GET` | `/upload_file` | `putEncrypted` | `services/attachmentUpload.js`:43 | done | server `groupDms.test.js` |
+| `POST` | `/upload_file/multipart` | `putInParts` | `services/attachmentUpload.js`:54 | done | `services/attachmentUpload.test.js`, server `misc.test.js` |
+| `POST` | `/upload_file/multipart/:name/parts/:index` | `sendPart` | `services/attachmentUpload.js`:67 | done | server `misc.test.js` |
+| `POST` | `/upload_file/multipart/:name/complete` | `putInParts` | `services/attachmentUpload.js`:90 | done | `services/attachmentUpload.test.js`, server `misc.test.js` |
+| `DELETE` | `/upload_file/multipart/:name` | `putInParts` | `services/attachmentUpload.js`:93 | done | `services/attachmentUpload.test.js`, server `misc.test.js` |
 | `GET` | `/guilds` | `fetchGuilds` | `services/guildService.js`:8 | missing | `components/Layout.test.jsx`, server `account.test.js` |
 | `GET` | `/guilds/:guildId` | `fetchGuild` | `services/guildService.js`:13 | missing | `components/Layout.test.jsx`, server `account.test.js` |
 | `POST` | `/guilds` | `createGuild` | `services/guildService.js`:17 | missing | `utils/api.test.js`, server `account.test.js` |
@@ -431,7 +431,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 
 | Request | React source | Status | Verify |
 |---|---|---|---|
-| Upload straight to the object store, with progress | `services/attachmentUpload.js` | missing | `services/attachmentUpload.test.js`, `node e2e/largeuploads.mjs` |
+| Upload straight to the object store, with progress | `services/attachmentUpload.js` | done | `services/attachmentUpload.test.js`, `node e2e/largeuploads.mjs` |
 | Guild icons, emoji, sounds, profile pictures: the original to the object store | `services/profileService.js` | missing | `node e2e/userprofile.mjs` |
 | Encrypted attachments, whole or by range | `services/attachmentCache.js` | partial | `services/attachmentCache.test.js` |
 | `POST /update-subscription`, from the service worker without a login | `service-worker.js` | missing | by hand: a browser that replaces its push subscription |
@@ -2318,17 +2318,17 @@ Verify: `npx vitest run src/utils/forwardMarkup.test.js`
 
 **partial** · 209 lines · Attachments that can be read in parts (v2: videos since 2026-10-01, every file since 2026-10-08): the file is encrypted in CHUNK\_SIZE pieces, each its own AES-GCM message, so any byte range can be fetched, checked and decrypted without the rest.
 
-Native: `native/client/src/attachment` opens them (`vectors/crypto.mjs`); nothing encrypts yet.
+Native: `native/client/src/attachment` (`vectors/crypto.mjs`; `sealing.rs` encrypts, `upload.rs` sends)
 
 Verify: `npx vitest run src/services/chunkedAttachment.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | chunkedAttachment > sizes: one tag per 256 KiB, at least one chunk | done | unit |
-| chunkedAttachment > round-trips a file, and its poster | partial (opens the file) | unit |
+| chunkedAttachment > round-trips a file, and its poster | done | unit |
 | chunkedAttachment > decrypts any range from just the chunks that cover it | done | unit |
 | chunkedAttachment > refuses tampered, reordered or cut-short data | done | unit |
-| chunkedAttachment > encrypts a part at a time, the same as all at once | missing | unit |
+| chunkedAttachment > encrypts a part at a time, the same as all at once | done | unit |
 | decryptingStream > decrypts a file arriving in pieces of any size | done | unit |
 | decryptingStream > decrypts an empty file | done | unit |
 | decryptingStream > refuses tampered, cut-short or overlong data | done | unit |
@@ -2386,10 +2386,10 @@ Verify: `npx vitest run src/services/attachmentCrypto.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| attachmentCrypto > round-trips a file through encrypt/decrypt with the key from the URL | missing | unit |
-| attachmentCrypto > uses a different key and ciphertext for every upload of the same file | missing | unit |
+| attachmentCrypto > round-trips a file through encrypt/decrypt with the key from the URL | done | unit |
+| attachmentCrypto > uses a different key and ciphertext for every upload of the same file | done | unit |
 | attachmentCrypto > fails to decrypt with the wrong key or tampered data | done | unit |
-| attachmentCrypto > produces URL-safe keys of a fixed length (the composer relies on it for length checks) | missing | unit |
+| attachmentCrypto > produces URL-safe keys of a fixed length (the composer relies on it for length checks) | done | unit |
 | attachmentCrypto > returns null for URLs that are not encrypted attachments | done | unit |
 | attachmentCrypto > keeps only types that cannot hold script; the rest are plain files | done | unit |
 | attachmentCrypto > defaults a missing type and tolerates a missing size | done | unit |
@@ -2476,7 +2476,9 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`, `src/ser
 
 ### `services/attachmentUpload.js`
 
-**missing** · 131 lines · The biggest file anyone may send unless the server says otherwise (/api/config maxUploadBytes, Settings → Admin's File size limit).
+**done** · 131 lines · The biggest file anyone may send unless the server says otherwise (/api/config maxUploadBytes, Settings → Admin's File size limit).
+
+Native: `native/client/src/attachment/upload.rs` (its words for what went wrong come with the box)
 
 Needs: `i18n/index.js`, `utils/api.js`, `services/chunkedAttachment.js`, `services/attachmentCrypto.js`, `utils/fileTypeFromName.js`
 
@@ -2484,15 +2486,15 @@ Verify: `npx vitest run src/services/attachmentUpload.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| uploadAttachment > sends a small file in one request, encrypted in chunks, with its thumbnail | missing | unit |
-| uploadAttachment > sends a big file in parts that put back together decrypt to it, retrying a failed part | missing | unit |
-| uploadAttachment > abandons the upload when a part keeps failing | missing | unit |
-| maxAttachmentBytes > leaves room for the encryption within the limit | missing | unit |
-| Up to this much ciphertext goes in one request; more goes in parts (the server's PART\_BYTES each), a few at a time, so only those parts are ever in memory. | missing | line 10 |
-| PUTs 'body' to 'url'; 'onProgress(bytes)' hears how much of it has gone. | missing | line 22 |
-| Ask for an opaque binary upload so the object's content type doesn't leak what it is. | missing | line 41 |
-| Encrypts and uploads a big file in parts (the server's multipart routes), each part the ciphertext of a run of whole chunks, PARALLEL\_PARTS at a time. | missing | line 49 |
-| the other workers stop after their part | missing | line 92 |
+| uploadAttachment > sends a small file in one request, encrypted in chunks, with its thumbnail | done | unit |
+| uploadAttachment > sends a big file in parts that put back together decrypt to it, retrying a failed part | done | unit |
+| uploadAttachment > abandons the upload when a part keeps failing | done | unit |
+| maxAttachmentBytes > leaves room for the encryption within the limit | done | unit |
+| Up to this much ciphertext goes in one request; more goes in parts (the server's PART\_BYTES each), a few at a time, so only those parts are ever in memory. | done | line 10 |
+| PUTs 'body' to 'url'; 'onProgress(bytes)' hears how much of it has gone. | done | line 22 |
+| Ask for an opaque binary upload so the object's content type doesn't leak what it is. | done | line 41 |
+| Encrypts and uploads a big file in parts (the server's multipart routes), each part the ciphertext of a run of whole chunks, PARALLEL\_PARTS at a time. | done | line 49 |
+| the other workers stop after their part | done | line 92 |
 
 ### `utils/mediaBox.js`
 
