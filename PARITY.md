@@ -8636,7 +8636,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Can this browser share a screen at all? (Phones' browsers can't; they can still watch.) | missing | line 1452 |
 | Shows 'identity''s stream on this device (null: stop watching). | done | line 1457 |
 | The name 'identity' joined with (from their token), for places drawn without a member list (the corner, a pop-out window): their profile may not have reached this device. | done | line 1467 |
-| Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | partial (written, its button comes next) | line 1500 |
+| Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | partial (a rejoin not tried) | line 1500 |
 | A phone's other camera (front ↔ back) while yours is on: the same track, restarted on the other one (the old one is let go first, as phones open one camera at a time), so it isn't… | n/a (phone) | line 1544 |
 | Back to the one we had, so the camera isn't left stopped. | missing | line 1566 |
 | A phone gets no frames from its camera while the page is hidden (the screen off, another app in front: Android's WebView and phone browsers stop it), so others would see your last… | n/a (phone) | line 1573 |
@@ -8956,22 +8956,24 @@ Verify: `node e2e/camerafocus.mjs`; no test of its own; through `src/components/
 
 ### `components/voice/CameraButton.jsx`
 
-**missing** · 41 lines · Turn your camera on or off, once you're in a voice channel with Video, or in a call; on a phone or tablet, while it's on, a second button switches between the front and back camera.
+**partial** · 41 lines · Turn your camera on or off, once you're in a voice channel with Video, or in a call; on a phone or tablet, while it's on, a second button switches between the front and back camera.
 
 Needs: `i18n/index.js`, `utils/presence.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `components/voice/VoiceIcons.jsx`
+
+Native: `app/src/calling/controls.rs` (`camera`), `mod.rs` (`Calling::toggle_camera`). `node native/compare/camera.mjs`. Voice channels come with E3.
 
 Verify: `npx vitest run src/components/voice/CameraButton.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.className` | 17 | missing | by hand |
-| click | button “Switch camera” | 28 | missing | unit |
+| click | button `.className` | 17 | done | by hand |
+| click | button “Switch camera” | 28 | n/a (phone) | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| CameraButton > turns the camera on and off | missing | unit |
-| CameraButton > switches a phone's camera only while it's on | missing | unit |
-| CameraButton > has no switch on a computer | missing | unit |
+| CameraButton > turns the camera on and off | done | unit |
+| CameraButton > switches a phone's camera only while it's on | n/a (phone) | unit |
+| CameraButton > has no switch on a computer | done | unit |
 
 ### `components/voice/SoundboardPanel.jsx`
 
@@ -9046,7 +9048,7 @@ Verify: no test of its own; through `src/components/voice/VoiceBar.test.jsx`; on
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/ScreenShareButton.jsx`, `components/voice/CameraButton.jsx`, `components/voice/SoundboardButton.jsx` and 2 more
 
-Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`. The camera, the screen and what goes wrong with them come later in E2, voice channels with E3.
+Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`. The screen and what goes wrong with it come later in E2, voice channels with E3.
 
 Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`, `node e2e/rejoin.mjs`, `node e2e/voice.mjs` (and 33 more scripts that touch it)
 
@@ -9056,7 +9058,7 @@ Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls
 | click | button “Hang up / Disconnect” | 81 | partial (voice channels come with E3) | calls.mjs |
 | click | button “Click to turn on sound” | 109 | n/a (browser) | by hand |
 | click | button “Dismiss” | 118 | missing | calls.mjs |
-| click | button “Dismiss” | 126 | missing | calls.mjs |
+| click | button “Dismiss” | 126 | done | calls.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -9143,7 +9145,7 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/userVolumes.js`, `voice/streamViewSettings.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `components/voice/UserAvatar.jsx`, `components/voice/VoiceIcons.jsx`, `voice/streamWindow.js`, `hooks/useStreamOnPage.js` and 3 more
 
-Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`. One's own comes with the next piece of E2.
+Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
 
 Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/camerafocus.mjs`, `node e2e/streamzoom.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streamvolume.mjs` (and 9 more scripts that touch it)
 
@@ -9183,7 +9185,7 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 | StreamView with a camera > is called Close where going back to everyone means nothing | done | unit |
 | StreamView with a camera > rings them while they talk, and says when their mic is off | done | unit |
 | StreamView with a camera > says so while the camera is paused | partial (not checked with a real one) | unit |
-| StreamView with a camera > has no volume or quality for your own, mirrored, also while zoomed | missing | unit |
+| StreamView with a camera > has no volume or quality for your own, mirrored, also while zoomed | partial (not looked at zoomed) | unit |
 | StreamView watchers > shows how many others watch, and lists them on a click | done | unit |
 | StreamView watchers > shows nothing when nobody else watches | done | unit |
 | StreamView quality > picks which copy of others’ streams this device downloads, and shows the size arriving | done | unit |
@@ -9216,7 +9218,7 @@ Verify: `npx vitest run src/voice/stage.test.js`
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `services/cornerSlot.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `hooks/useCall.js`, `hooks/useStreamWindow.js`, `hooks/useStreamOnPage.js`, `components/voice/StreamView.jsx`, `voice/stage.js`
 
-Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`. Voice channels' come with guilds (E3), and never one's own with sharing.
+Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`, `compare/camera.mjs`. Voice channels' come with guilds (E3), and never one's own screen with sharing.
 
 Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 
@@ -9224,7 +9226,7 @@ Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 |---|---|---|
 | StreamCorner > shows a stream no page shows, small, and goes back to its voice channel | missing | unit |
 | StreamCorner > goes back to the call it's from | done | unit |
-| StreamCorner > carries a focused camera on, over a stream you watch; never your own | partial (without one's own) | unit |
+| StreamCorner > carries a focused camera on, over a stream you watch; never your own | done | unit |
 | StreamCorner > waits, sound only, while another player has the corner, and comes once it's free | done | unit |
 | StreamCorner > keeps the corner from a video that comes after it | done | unit |
 | StreamCorner > steps aside while a page shows the stream | done | unit |
@@ -9237,7 +9239,7 @@ Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`
 
-Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`. One's own comes with sharing.
+Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
 
 Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
@@ -9443,21 +9445,21 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `components/voice/CameraVideo.jsx`
 
-**partial** · 37 lines · Someone's camera (yours mirrored, as in a mirror, unless it's a phone's back camera), filling its tile, their picture showing through until the first frame arrives.
+**done** · 37 lines · Someone's camera (yours mirrored, as in a mirror, unless it's a phone's back camera), filling its tile, their picture showing through until the first frame arrives.
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `components/voice/UserAvatar.jsx`
 
-Native: `camera` in `app/src/calling/streams.rs`, `show.rs`. `node native/compare/watching.mjs`. One's own comes with the camera.
+Native: `camera` in `app/src/calling/streams.rs`, `show.rs`. `node native/compare/watching.mjs`, `compare/camera.mjs`.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
 ### `hooks/useCameraFocus.js`
 
-**partial** · 46 lines · What clicking someone's camera does (useVolumeMenu's 'action'): focuses it, or goes back to everyone from the one focused.
+**done** · 46 lines · What clicking someone's camera does (useVolumeMenu's 'action'): focuses it, or goes back to everyone from the one focused.
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`
 
-Native: `Panel::key` in `app/src/calling/panel.rs`. `node native/compare/watching.mjs`. One's own comes with the camera.
+Native: `Panel::key` in `app/src/calling/panel.rs`. `node native/compare/watching.mjs`, `compare/camera.mjs`.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
@@ -9492,7 +9494,7 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/camer
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`, `components/voice/StreamTile.jsx`
 
-Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`. One's own comes with the next piece of E2.
+Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamecapture.mjs`, `node e2e/screenshare.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`
 
@@ -9508,7 +9510,7 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamec
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx` and 10 more
 
-Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/watching.mjs`. One's own camera and screen come later in E2.
+Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/watching.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
 
 Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`, `node e2e/camerafocus.mjs`, `node e2e/android.mjs` (and 6 more scripts that touch it)
 
@@ -9522,7 +9524,7 @@ Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/calls
 | Focusing a camera in a call > focuses on a click, opens the volume on a right click or Enter never | done | unit |
 | Focusing a camera in a call > ignores the second click of a double click | done | unit |
 | Focusing a camera in a call > opens the volume on a long press | n/a (phone) | unit |
-| Focusing a camera in a call > lets you focus your own, without a volume | missing | unit |
+| Focusing a camera in a call > lets you focus your own, without a volume | done | unit |
 | Focusing a camera in a call > shows the focused camera big once, with the person’s picture in their place; a click there goes back | done | unit |
 | Focusing a camera in a call > keeps a watched stream playing small under a focused camera, one click from coming back | done | unit |
 | Focusing a camera in a call > doesn’t push a focused camera aside when the other person starts sharing | partial (written, not checked) | unit |
@@ -9539,7 +9541,7 @@ Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/calls
 
 Needs: `contexts.js`, `i18n/index.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx`, `components/voice/UserVolumeMenu.jsx`, `components/voice/VoiceIcons.jsx` and 8 more
 
-Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`, `compare/watching.mjs`. One's own camera and screen come later in E2; a press on somebody's picture opens their volume until there are profile cards (E5).
+Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`, `compare/watching.mjs`, `compare/camera.mjs`. One's own screen comes later in E2; a press on somebody's picture opens their volume until there are profile cards (E5).
 
 Verify: `node e2e/camera.mjs`, `node e2e/callscreenshare.mjs`, `node e2e/camerafocus.mjs`, `node e2e/streamcorner.mjs` (and 32 more scripts that touch it); no test of its own; through `src/App.test.jsx`
 

@@ -56,8 +56,8 @@ try {
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
   await page.evaluate(() => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); });
   await page.goto(url);
-  // Cameras and screens aren't there yet, nor what guilds have on the rail.
-  await page.addStyleTag({ content: '.voice-bar-actions, .voice-view-button:is([aria-label*="amera"], [aria-label*="creen"]), .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
+  // Our own screen isn't there yet, nor what guilds have on the rail.
+  await page.addStyleTag({ content: '.screen-share-toggle, .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
   await page.waitForSelector(START, LONG);
   /** In every theme: changing it doesn't end the call. */
   const drawn = async (what) => {

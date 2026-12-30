@@ -44,8 +44,8 @@ try {
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
   await page.evaluate(() => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); });
   await page.goto(url);
-  // Our own aren't there yet, nor what guilds have on the rail.
-  await page.addStyleTag({ content: '.voice-bar-actions, .voice-view-button:is([aria-label*="amera"], [aria-label*="creen"]), .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
+  // Our own screen isn't there yet, nor what guilds have on the rail.
+  await page.addStyleTag({ content: '.screen-share-toggle, .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
   await joins(ann);
   await page.waitForFunction(() => document.querySelector('.call-panel-video video')?.videoWidth > 0, null, LONG);
   const drawn = async (what, first = async () => {}) => {
@@ -144,6 +144,8 @@ try {
     await cat.page.click('.call-panel button[aria-label="Turn off camera"]', LONG);
     await app.place('stage-screen');
     ok("their camera's off: the screen is large again");
+    // The other cameras move up.
+    await rest(300);
     await app.click(seen);
     await app.place('stage-camera');
     await app.key('Escape');

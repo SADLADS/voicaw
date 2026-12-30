@@ -44,6 +44,6 @@ impl Looking {
     pub(super) fn follow(&mut self, now: Option<&Now>) {
         let there = |who: &String| now?.others.iter().find(|one| one.id == *who);
         self.watching.take_if(|who| !there(who).is_some_and(|one| one.shares_screen));
-        self.focused.take_if(|who| there(who).is_none_or(|one| one.camera == Camera::Off));
+        self.focused.take_if(|who| now.is_none_or(|now| now.camera_of(who) == Camera::Off));
     }
 }

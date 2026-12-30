@@ -190,9 +190,25 @@ impl StageView {
 
     /// Whose it is, as whoever's logged in knows them.
     pub(super) fn name(&self, now: Option<&Now>, cx: &App) -> SharedString {
+        if self.is_ours(now) {
+            let home = self.home.read(cx);
+            return home.directory().name(home.directory().me()).to_owned().into();
+        }
         match now.and_then(|now| self.person(now)) {
             Some(one) => self.name_of(one, cx),
             None => cx.t("calls.group.someone"),
+        }
+    }
+
+    pub(super) fn is_ours(&self, now: Option<&Now>) -> bool {
+        now.is_some_and(|now| now.me == self.who)
+    }
+
+    /// Whoever it is.
+    pub(super) fn is_muted(&self, now: &Now, cx: &App) -> bool {
+        match self.is_ours(Some(now)) {
+            true => cx.settings().muting.is_silent(),
+            false => self.person(now).is_some_and(|one| one.is_muted),
         }
     }
 
@@ -397,8 +413,10 @@ impl Fills for StageView {
 
 impl OwnWindow for StageView {
     fn title(&self, cx: &App) -> SharedString {
-        let name = self.name(self.calling.read(cx).now().as_ref(), cx);
+        let now = self.calling.read(cx).now();
+        let name = self.name(now.as_ref(), cx);
         match self.what {
+            What::Camera if self.is_ours(now.as_ref()) => cx.t("voice.camera.ownWindowTitle"),
             What::Camera => cx.t_with("voice.camera.windowTitle", &[("name", &name)]),
             _ => cx.t_with("voice.stream.windowTitle", &[("name", &name)]),
         }
@@ -433,13 +451,13 @@ impl Render for StageView {
             show.look(seen);
             show.set_corners(Corners::all(round));
         });
-        let person = self.person(&now);
         let is_camera = self.what == What::Camera;
-        let is_paused = is_camera && person.is_none_or(|one| one.camera != Camera::On);
-        let is_muted = person.is_some_and(|one| one.is_muted);
+        let is_paused = is_camera && now.camera_of(&self.who) != Camera::On;
+        let is_muted = self.is_muted(&now, cx);
         let is_speaking = is_camera && !is_muted && now.speaking.contains(&self.who);
         let name = self.name(Some(&now), cx);
         let label = match self.what {
+            What::Camera if self.is_ours(Some(&now)) => cx.t("voice.camera.yourCamera"),
             What::Camera => cx.t_with("voice.camera.cameraOf", &[("name", &name)]),
             _ => cx.t_with("voice.stream.screenOf", &[("name", &name)]),
         };

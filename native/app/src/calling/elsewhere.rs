@@ -43,10 +43,11 @@ impl Elsewhere {
         let is_in_window = calling.is_in_window();
         let is_here = calling.looking().stage().is_some() && !is_in_window;
         let is_on_page = calling.is_on_page();
+        let is_ours = calling.is_ours_large();
         self.slot.update(cx, |slot, cx| {
             // The page's own bar is where the lower corners are.
             slot.raise(is_here && is_on_page, cx);
-            slot.want(Player::Call, is_here && !is_on_page, cx);
+            slot.want(Player::Call, is_here && !is_on_page && !is_ours, cx);
         });
         if !is_in_window {
             self.close_window(cx);

@@ -154,13 +154,14 @@ fn note(cx: &App) -> Div {
 
 /// What's large is in its own window: it can be brought back, or be over.
 pub fn away(
-    (what, name): (What, &SharedString),
+    (what, name, is_ours): (What, &SharedString, bool),
     calling: &Entity<Calling>,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
     let is_camera = what == What::Camera;
     let (says, stops) = match is_camera {
+        true if is_ours => ("voice.camera.ownPoppedOut", "voice.camera.backToEveryone"),
         true => ("voice.camera.poppedOut", "voice.camera.backToEveryone"),
         false => ("calls.stream.poppedOut", "calls.stream.stopWatching"),
     };
@@ -189,8 +190,11 @@ pub fn away(
                 .line_height(relative(1.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    calling.update(cx, |calling, cx| press(calling, is_camera, cx));
+                .on_click(move |_: &ClickEvent, window, cx| {
+                    calling.update(cx, |calling, cx| {
+                        press(calling, is_camera, cx);
+                        calling.keep_keyboard(window, cx);
+                    });
                 })
                 .child(text(label))
                 .children(ring(&focus, 4., 0., window, cx))

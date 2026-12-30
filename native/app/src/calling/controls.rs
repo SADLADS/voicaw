@@ -7,7 +7,7 @@ use gpui::{
 };
 use voicaw_client::theme::{Colours, RADIUS_MD};
 
-use super::room::Stage;
+use super::room::{Stage, Trouble};
 use super::{Calling, toggle_deafened, toggle_silent};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
@@ -20,6 +20,8 @@ use crate::ui::{colour, icon, text, tip};
 pub enum Size {
     /// Under the list.
     Small,
+    /// There too, as wide as it's given.
+    Wide,
     /// Over a chat.
     Round,
 }
@@ -27,7 +29,7 @@ pub enum Size {
 impl Size {
     fn side(self) -> f32 {
         match self {
-            Self::Small => 32.,
+            Self::Small | Self::Wide => 32.,
             Self::Round => 52.,
         }
     }
@@ -35,6 +37,7 @@ impl Size {
     fn sign(self) -> f32 {
         match self {
             Self::Small => 17.,
+            Self::Wide => 15.,
             Self::Round => 20.,
         }
     }
@@ -42,13 +45,14 @@ impl Size {
     fn radius(self) -> f32 {
         match self {
             Self::Small => 6.,
+            Self::Wide => RADIUS_MD,
             Self::Round => 26.,
         }
     }
 
     pub fn colours(self, cx: &App) -> &'static Colours {
         match self {
-            Self::Small => cx.side_colours(),
+            Self::Small | Self::Wide => cx.side_colours(),
             Self::Round => cx.colours(),
         }
     }
@@ -91,6 +95,7 @@ pub fn button(
         .relative()
         .flex_none()
         .size(px(size.side()))
+        .when(size == Size::Wide, |it| it.w_full())
         .rounded(px(size.radius()))
         .flex()
         .items_center()
@@ -127,13 +132,61 @@ pub fn toggles(size: Size, window: &mut Window, cx: &mut App) -> [Stateful<Div>;
     let says = if is_deafened { "voice.controls.undeafen" } else { "voice.controls.deafen" };
     let path = match (is_deafened, size) {
         (false, _) => icon::HEADPHONES,
-        (true, Size::Small) => icon::HEADPHONES_SLASH,
+        (true, Size::Small | Size::Wide) => icon::HEADPHONES_SLASH,
         (true, Size::Round) => icon::HEADPHONES_SLASH_LARGE,
     };
     let id = if size == Size::Small { "deafen" } else { "call-deafen" };
     let press = |_: &ClickEvent, _: &mut Window, cx: &mut App| toggle_deafened(cx);
     let deafen = button((id, path), cx.t(says), size, shades(is_deafened), press, window, cx);
     [mute.aria_toggled(pressed(is_silent)), deafen.aria_toggled(pressed(is_deafened))]
+}
+
+/// Turns our camera on or off, while that can be done.
+pub fn camera(
+    calling: &Entity<Calling>,
+    size: Size,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Stateful<Div>> {
+    let now = calling.read(cx);
+    if !now.has_camera_button() {
+        return None;
+    }
+    let is_on = now.now().is_some_and(|now| now.has_camera);
+    let colours = size.colours(cx);
+    let online = colour(colours.online);
+    let elevated = colour(colours.bg_elevated);
+    let under = colour(colours.bg_elevated_hover);
+    let front = match (is_on, size) {
+        (true, _) => online,
+        (false, Size::Round) => colour(colours.fg),
+        (false, _) => colour(colours.fg_muted),
+    };
+    let is_lit = is_on && size != Size::Round;
+    let shades = Shades {
+        front,
+        behind: Some(if is_lit { online.opacity(0.16) } else { elevated }),
+        front_under: if is_on { online } else { colour(colours.fg) },
+        behind_under: if is_lit { online.opacity(0.16) } else { under },
+    };
+    let says = cx.t(if is_on { "voice.camera.stop" } else { "voice.camera.start" });
+    let path = if is_on { icon::VIDEO } else { icon::VIDEO_SLASH };
+    let id = if size == Size::Round { "call-camera" } else { "camera" };
+    let calling = calling.clone();
+    let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        calling.update(cx, |calling, _| calling.toggle_camera());
+    };
+    let button = button((id, path), says, size, shades, press, window, cx);
+    Some(button.aria_toggled(if is_on { Toggled::True } else { Toggled::False }))
+}
+
+/// Why our camera couldn't be turned on.
+pub fn camera_words(why: Trouble) -> &'static str {
+    match why {
+        Trouble::Blocked => "voice.errors.cameraBlocked",
+        Trouble::Missing => "voice.errors.noCamera",
+        Trouble::Failed => "voice.errors.cameraFailed",
+    }
 }
 
 /// Held to talk, for whoever talks that way: without a key for it, or while another one's easier. It lets go when it's
@@ -218,7 +271,7 @@ impl Render for HoldToTalk {
         };
         let id = if size == Size::Small { "hold-to-talk" } else { "call-hold-to-talk" };
         let (high, radius, letters) = match size {
-            Size::Small => (36., RADIUS_MD, 15.),
+            Size::Small | Size::Wide => (36., RADIUS_MD, 15.),
             Size::Round => (52., 26., 20.),
         };
         let hold = |is_held| {
@@ -248,7 +301,7 @@ impl Render for HoldToTalk {
             .justify_center()
             .gap(px(8.))
             .map(|it| match size {
-                Size::Small => it.w_full().mt(px(6.)),
+                Size::Small | Size::Wide => it.w_full().mt(px(6.)),
                 Size::Round => it.px(px(20.)),
             })
             .bg(behind)

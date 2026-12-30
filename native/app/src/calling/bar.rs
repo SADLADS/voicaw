@@ -8,7 +8,7 @@ use gpui::{
 use voicaw_client::calls::{Call, With};
 use voicaw_client::theme::{DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
 
-use super::controls::{HoldToTalk, Shades, Size, button, sign};
+use super::controls::{HoldToTalk, Shades, Size, button, camera, camera_words, sign};
 use super::room::{Now, Stage, Trouble};
 use super::{Calling, group_title, name_of, route_of};
 use crate::assets::icon;
@@ -137,6 +137,25 @@ impl Bar {
         button(sign, cx.t(says), Size::Small, shades, press, window, cx)
     }
 
+    /// What else can be done in it.
+    fn actions(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        let camera = camera(&self.calling, Size::Wide, window, cx)?;
+        Some(div().flex().gap(px(6.)).mt(px(10.)).child(div().flex_1().child(camera)))
+    }
+
+    /// Why our camera isn't on.
+    fn camera_trouble(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        let words = cx.t(camera_words(self.calling.read(cx).camera_trouble()?));
+        let calling = self.calling.clone();
+        let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            calling.update(cx, |calling, cx| calling.dismiss_camera_trouble(cx));
+        };
+        let sign = ("dismiss-camera-trouble", icon::XMARK);
+        let dismiss = self.small(sign, "voice.bar.dismiss", press, window, cx);
+        let words = trouble("bar-camera-trouble", words, cx).mt_0().flex_1().min_w_0();
+        Some(div().flex().items_center().gap(px(8.)).child(words).child(dismiss))
+    }
+
     /// Why there's no call any more.
     fn notice(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let calls = self.calling.read(cx).calls().clone();
@@ -170,16 +189,19 @@ impl Bar {
     }
 }
 
-/// Why nobody hears us.
-fn trouble(why: Trouble, cx: &App) -> Stateful<Div> {
-    let words = cx.t(match why {
+fn microphone_words(why: Trouble) -> &'static str {
+    match why {
         Trouble::Blocked => "voice.errors.micBlocked",
         Trouble::Missing => "voice.errors.noMic",
         Trouble::Failed => "voice.errors.micFailed",
-    });
+    }
+}
+
+/// What goes wrong.
+fn trouble(id: &'static str, words: SharedString, cx: &App) -> Stateful<Div> {
     div()
-        .id("call-trouble")
-        .named("call-trouble")
+        .id(id)
+        .named(id)
         .role(Role::Status)
         .aria_label(words.clone())
         .mt(px(4.))
@@ -194,8 +216,14 @@ impl Render for Bar {
         let inside = match &now {
             Some(now) => {
                 let head = self.head(now, window, cx);
-                let trouble = now.trouble.map(|why| trouble(why, cx));
-                div().child(head).child(self.hold_to_talk.clone()).children(trouble)
+                let why = now.trouble.map(|why| cx.t(microphone_words(why)));
+                let trouble = why.map(|words| trouble("call-trouble", words, cx));
+                div()
+                    .child(head)
+                    .children(self.actions(window, cx))
+                    .child(self.hold_to_talk.clone())
+                    .children(trouble)
+                    .children(self.camera_trouble(window, cx))
             }
             None => match self.notice(window, cx) {
                 Some(notice) => div().child(notice),

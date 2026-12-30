@@ -10,6 +10,8 @@ pub mod looking;
 mod microphone;
 mod mix;
 pub mod panel;
+#[cfg(feature = "drive")]
+mod pretend;
 pub mod ringing;
 pub mod room;
 mod show;
@@ -25,8 +27,8 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Div, Entity, EntityId, SharedString, Stateful, Task,
-    Window,
+    App, AppContext, ClickEvent, Context, Div, Entity, EntityId, FocusHandle, SharedString,
+    Stateful, Task, Window,
 };
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -44,7 +46,7 @@ use voicaw_desktop::keyboard::{self, Keyboard};
 use voicaw_desktop::keys::Hold;
 
 use self::looking::Looking;
-use self::room::{Now, Stage, Wishes};
+use self::room::{Now, Stage, Trouble, Wished, Wishes};
 use crate::assets::icon;
 use crate::header_button::{Is, header_button};
 use crate::home::Home;
@@ -76,8 +78,14 @@ pub struct Calling {
     is_in_window: bool,
     /// The panels over the chat it's in.
     pages: HashSet<EntityId>,
+    /// The call's panel: it keeps the keyboard for a large camera whose button is gone once it's pressed.
+    rest: FocusHandle,
     /// In which session the others were last told whose screen we watch, and whose.
     told: (String, Option<String>),
+    /// How often our camera was turned on or off.
+    presses: usize,
+    /// The last of them of which it was read why it failed.
+    read: usize,
     _follows: Vec<Task<()>>,
 }
 
@@ -156,7 +164,10 @@ impl Calling {
                 cameras: HashMap::new(),
                 is_in_window: false,
                 pages: HashSet::new(),
+                rest: cx.focus_handle(),
                 told: Default::default(),
+                presses: 0,
+                read: 0,
                 _follows: follows,
             }
         })
@@ -180,6 +191,34 @@ impl Calling {
         self.looks(|looking| looking.watch(who), cx);
     }
 
+    /// Our own camera, on or off.
+    pub fn toggle_camera(&mut self) {
+        let Some(now) = self.now() else { return };
+        self.presses += 1;
+        let wished = Wished { call: now.call, press: self.presses };
+        self.wishes.send_modify(|wishes| wishes.camera = (!now.has_camera).then_some(wished));
+    }
+
+    /// It can be turned on, or off.
+    pub fn has_camera_button(&self) -> bool {
+        let now = self.now.borrow();
+        now.as_ref().is_some_and(|now| {
+            now.has_camera || (now.stage == Stage::Connected && now.allowed.camera)
+        })
+    }
+
+    /// Why it couldn't be turned on, until that's been read.
+    pub fn camera_trouble(&self) -> Option<Trouble> {
+        let now = self.now.borrow();
+        let (press, why) = now.as_ref()?.camera_trouble?;
+        (press > self.read).then_some(why)
+    }
+
+    pub fn dismiss_camera_trouble(&mut self, cx: &mut Context<Self>) {
+        self.read = self.presses;
+        cx.notify();
+    }
+
     /// Somebody's camera is to be large, or everybody's as before.
     pub fn focus(&mut self, who: Option<&str>, cx: &mut Context<Self>) {
         self.looks(|looking| looking.focus(who), cx);
@@ -195,6 +234,19 @@ impl Calling {
         if std::mem::replace(&mut self.is_in_window, is_in_window) != is_in_window {
             cx.notify();
         }
+    }
+
+    /// Escape and the arrows are still for the camera that's large, not for the message box.
+    fn keep_keyboard(&self, window: &mut Window, cx: &mut App) {
+        if self.looking.focused().is_some() {
+            window.focus(&self.rest, cx);
+        }
+    }
+
+    /// What's large is our own.
+    fn is_ours_large(&self) -> bool {
+        let now = self.now.borrow();
+        self.looking.stage().is_some_and(|(_, who)| now.as_ref().is_some_and(|now| now.me == who))
     }
 
     /// The chat that the call's in is open.
@@ -231,10 +283,16 @@ impl Calling {
     /// Each as large as the largest place it's shown in.
     fn wish_for_cameras(&self) {
         let mut cameras = BTreeMap::<String, (u32, u32)>::new();
+        let now = self.now.borrow();
         for ((who, _), size) in &self.cameras {
+            // Our own doesn't come from anywhere.
+            if now.as_ref().is_some_and(|now| now.me == *who) {
+                continue;
+            }
             let most = cameras.entry(who.clone()).or_default();
             *most = (most.0.max(size.0), most.1.max(size.1));
         }
+        drop(now);
         self.wishes.send_if_modified(|wishes| {
             let is_new = wishes.cameras != cameras;
             wishes.cameras = cameras;
@@ -294,6 +352,7 @@ impl Calling {
 
     fn changed(&mut self, cx: &mut Context<Self>) {
         let now = self.now();
+        self.wishes.send_if_modified(|it| it.is_in(now.as_ref().map(|now| now.call.as_str())));
         self.listen();
         self.looks(|_| {}, cx);
         if now.is_none() {
@@ -320,6 +379,8 @@ impl Calling {
     /// There's another call, or none, or it's been answered.
     fn rings(&mut self, cx: &mut Context<Self>) {
         let call = self.calls.now();
+        let id = call.as_ref().map(|call| call.id.as_str());
+        self.wishes.send_if_modified(|wishes| wishes.is_in(id));
         let ringing = call.filter(|call| call.stage == calls::Stage::Ringing);
         let sound = ringing.map(|call| match call.is_ours {
             true => Sound::OutgoingRing,
@@ -492,6 +553,7 @@ mod tests {
         Now {
             call: "one".into(),
             stage,
+            me: "1".into(),
             session: String::new(),
             others: others.iter().map(|id| person(id)).collect(),
             sights: Vec::new(),
@@ -534,6 +596,33 @@ mod tests {
         looking.focus(Some("3"));
         looking.follow(None);
         assert_eq!(looking.stage(), None);
+    }
+
+    #[test]
+    fn our_own_camera_is_one_of_them() {
+        let mut now = at(Stage::Connected, &["2", "3"], false);
+        now.others[1].camera = Camera::On;
+        assert_eq!(now.cameras().collect::<Vec<_>>(), ["3"]);
+        now.has_camera = true;
+        assert_eq!(now.cameras().collect::<Vec<_>>(), ["1", "3"]);
+        let mut looking = Looking::default();
+        looking.focus(Some("1"));
+        looking.follow(Some(&now));
+        assert_eq!(looking.stage(), Some((What::Camera, "1")));
+        now.has_camera = false;
+        looking.follow(Some(&now));
+        assert_eq!(looking.stage(), None);
+    }
+
+    #[test]
+    fn a_camera_is_only_on_in_its_call() {
+        let on = || Some(Wished { call: "one".into(), press: 1 });
+        let mut wishes = Wishes { camera: on(), ..Wishes::default() };
+        assert!(!wishes.is_in(Some("one")) && wishes.camera == on());
+        assert!(wishes.is_in(Some("another")) && wishes.camera.is_none());
+        assert!(!wishes.is_in(None));
+        wishes.camera = on();
+        assert!(wishes.is_in(None) && wishes.camera.is_none());
     }
 
     #[test]

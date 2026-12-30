@@ -375,7 +375,8 @@ only processes you started, by PID.
       - [x] One's own camera, without a window: which there are and their pictures (`native/camera`: V4L2, Media Foundation), sent to the call in
             its three sizes and seen by ourselves as in a mirror (`calling/camera.rs`, `Wishes::camera`, `Now::has_camera`), another one chosen, one
             that's gone, and why there's none (`Now::camera_trouble`).
-      - [ ] The same in the window: its button under the list and in the call, ourselves among the cameras, what went wrong.
+      - [x] The same in the window: its button under the list and in the call (`calling/controls.rs`), ourselves among the cameras, large and in a
+            window too, but never in the corner, and what went wrong.
       - [ ] One's own screen or a window, without a window: which there are and their pictures on Linux too (X11, and Wayland's portal), sent as large
             and as often as chosen and as the server allows.
       - [ ] The same in the window: its button, choosing what and how, ourselves as Live, stopping.
@@ -1292,3 +1293,12 @@ only processes you started, by PID.
   it's turned off or we leave, and not tried again by itself once it has failed. Not as today's: why a camera that was unplugged can't be replaced
   is said. Not tried: a real camera, one that sends JPEGs but for a file of our own, a call that's lost and comes back meanwhile, and on Windows
   anything but a film from a file (`camera/tests/file.rs`), which GitHub has still to run.
+- 2026-12-30: E2, tenth piece: our own camera in the window. `compare/camera.mjs` has the real program in a group's call and in one with somebody,
+  beside today's app in all six themes, with a camera that's only there for the scripts (`calling/pretend.rs`, a picture from a file, built with
+  `drive` alone) as this computer has none: we see ourselves as in a mirror and the others see us as we are; large, in its own window with
+  its name, with the arrows and Escape, without a volume or how much of it comes; it doesn't come along in the corner; turned off, unplugged
+  (it's said, and doesn't come back by itself), and off when the same call is joined again. Found by it: after a camera was put in its own window
+  or brought back, the message box had the keyboard, as the button pressed was gone, and Escape did nothing; now the call's panel keeps it.
+  `watching.mjs`, `elsewhere.mjs`, `calls.mjs` and `groupCalls.mjs` no longer hide today's camera button, and pass one at a time: two of them at once take
+  the chats' service over its memory limit, and then what they wait for comes too late. `call/tests/call.rs` once got a first picture in another
+  colour than was sent, among all the checks, and not in 20 runs since: not explained. Not tried: a real camera, our own zoomed.

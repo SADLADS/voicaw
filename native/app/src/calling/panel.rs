@@ -11,11 +11,11 @@ use gpui::{
     Focusable, FontWeight, KeystrokeEvent, MouseButton, MouseDownEvent, Pixels, Render, Role,
     SharedString, Stateful, Task, Toggled, Window, div, prelude::*, px,
 };
-use voicaw_call::{Camera, What};
+use voicaw_call::What;
 use voicaw_client::calls::{Call, Stage, With};
 use voicaw_client::pages::Route;
 
-use super::controls::{HoldToTalk, Shades, Size, button, sign, toggles};
+use super::controls::{HoldToTalk, Shades, Size, button, camera, camera_words, sign, toggles};
 use super::face::{Face, face};
 use super::room::{self, Now};
 use super::show::Show;
@@ -220,9 +220,9 @@ impl Panel {
         }
         let on: Vec<(i64, String)> = now
             .iter()
-            .flat_map(|now| &now.others)
-            .filter(|one| one.camera == Camera::On && looking.focused() != Some(&one.id))
-            .filter_map(|one| Some((one.id.parse().ok()?, one.id.clone())))
+            .flat_map(Now::cameras)
+            .filter(|who| looking.focused() != Some(who))
+            .filter_map(|who| Some((who.parse().ok()?, who.to_owned())))
             .collect();
         self.cameras.retain(|id, _| on.iter().any(|(one, _)| one == id));
         for (id, who) in on {
@@ -266,8 +266,7 @@ impl Panel {
         let Some(now) = self.there(cx) else { return };
         let looking = self.calling.read(cx).looking().clone();
         let Some(focused) = looking.focused() else { return };
-        let on = now.others.iter().filter(|one| one.camera == Camera::On);
-        let on: Vec<_> = on.map(|one| one.id.as_str()).collect();
+        let on: Vec<_> = now.cameras().collect();
         let at = on.iter().position(|id| *id == focused).unwrap_or(0);
         let next = match key.key.as_str() {
             "escape" => None,
@@ -377,9 +376,9 @@ impl Panel {
             .children(called)
     }
 
-    /// Somebody else. In the call, pressing them is how loud they are; or if their camera's on, it's large from then on, or
-    /// not any more.
-    fn other(
+    /// In the call, pressing somebody else is how loud they are. Whose camera is on, ours too, is large from then on, or not
+    /// any more.
+    fn person(
         &self,
         shown: &Shown,
         is_there: bool,
@@ -389,6 +388,7 @@ impl Panel {
         let (id, name) = (shown.id, shown.name.clone());
         let one = self.one(shown, window, cx).id(("other", id.unsigned_abs()));
         let is_seen = shown.is_large || self.cameras.contains_key(&id);
+        let is_ours = id == self.home.read(cx).directory().me();
         let state = match shown.is_muted {
             _ if shown.is_large => "-large",
             _ if is_seen => "-seen",
@@ -398,15 +398,18 @@ impl Panel {
         };
         // In a group there may be many.
         let one = one.named_as(|| match self.of {
+            _ if is_ours => format!("ourselves{state}"),
             Route::Group(_) => format!("other{state} {name}"),
             _ => format!("other{state}"),
         });
-        let Some(Other { focus, place }) = self.others.get(&id).filter(|_| is_there) else {
+        let can_press = is_there && (is_seen || !is_ours);
+        let Some(Other { focus, place }) = self.others.get(&id).filter(|_| can_press) else {
             return one.when(matches!(self.of, Route::Group(_)), |it| it.tooltip(tip(name)));
         };
         let is_large = shown.is_large;
         let says = match is_seen {
             _ if is_large => cx.t("voice.camera.backToEveryone"),
+            true if is_ours => cx.t("voice.camera.focusOwnHint"),
             true => cx.t_with("voice.camera.focusHint", &[("name", &name)]),
             false => cx.t_with("voice.userVolume.dialogLabel", &[("name", &name)]),
         };
@@ -440,7 +443,8 @@ impl Panel {
                     _ => {}
                 }
             }))
-            .on_mouse_down(MouseButton::Right, at_pointer)
+            // Nobody sets how loud they are for themselves.
+            .when(!is_ours, |it| it.on_mouse_down(MouseButton::Right, at_pointer))
             .child(placed(place))
             .children(ring(focus, 6., 0., window, cx))
     }
@@ -527,6 +531,7 @@ impl Panel {
             .gap(px(12.))
             .children(toggles(Size::Round, window, cx))
             .children(self.hold_to_talk.read(cx).is_shown(cx).then(|| self.hold_to_talk.clone()))
+            .children(camera(&self.calling, Size::Round, window, cx))
             .child(hang_up)
     }
 
@@ -605,10 +610,7 @@ impl Panel {
             .collect();
         let people: Vec<_> = shown
             .iter()
-            .map(|one| match one.id == me {
-                true => self.one(one, window, cx).into_any_element(),
-                false => self.other(one, there.is_some(), window, cx).into_any_element(),
-            })
+            .map(|one| self.person(one, there.is_some(), window, cx).into_any_element())
             .collect();
         let people = div().flex().map(|it| match is_group {
             true => it.flex_wrap().justify_center().gap(px(16.)).children(people),
@@ -627,6 +629,7 @@ impl Panel {
         let colours = cx.colours();
         div()
             .id("call-panel")
+            .track_focus(&self.calling.read(cx).rest)
             .named("call-panel")
             .role(Role::Group)
             .aria_label(label)
@@ -644,10 +647,26 @@ impl Panel {
             .child(people)
             .child(status)
             .children(streams)
+            .children(there.and_then(|_| self.trouble(cx)))
             .when(mine && !call.is_offered(), |it| it.child(self.buttons(window, cx)))
             .when(!mine, |it| it.child(self.join(window, cx)))
             .children(self.menu.as_ref().map(|(_, menu)| menu.clone()))
             .into_any_element()
+    }
+
+    /// Why our camera isn't on.
+    fn trouble(&self, cx: &App) -> Option<Stateful<Div>> {
+        let words = cx.t(camera_words(self.calling.read(cx).camera_trouble()?));
+        let row = div()
+            .id("camera-trouble")
+            .named("camera-trouble")
+            .role(Role::Alert)
+            .aria_label(words.clone())
+            .px(px(16.))
+            .text_center()
+            .text_color(colour(cx.colours().warning))
+            .child(text(words));
+        Some(row)
     }
 
     /// The large one, the small one, and whichever others there are.
@@ -677,7 +696,7 @@ impl Panel {
         let calling = self.calling.read(cx);
         let looking = calling.looking().clone();
         let away = looking.stage().filter(|_| calling.is_in_window()).map(|(what, who)| {
-            let of = (what, &called(who, cx));
+            let of = (what, &called(who, cx), who == now.me);
             streams::away(of, &self.calling, window, cx).into_any_element()
         });
         let watching = looking.watching();

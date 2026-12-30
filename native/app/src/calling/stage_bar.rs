@@ -542,8 +542,14 @@ impl StageView {
                 pages::go(route_of(&call.with), cx);
             }
         };
-        let out: Press = |this, _, cx| {
-            this.calling.update(cx, |calling, cx| calling.set_in_window(true, cx));
+        let out: Press = |this, window, cx| {
+            let is_on_page = this.spot == Spot::Page;
+            this.calling.update(cx, |calling, cx| {
+                calling.set_in_window(true, cx);
+                if is_on_page {
+                    calling.keep_keyboard(window, cx);
+                }
+            });
         };
         let close: Press = |this, _, cx| {
             let is_camera = this.what == What::Camera;
@@ -598,7 +604,8 @@ impl StageView {
         let is_camera = self.what == What::Camera;
         let there = f32::from(u8::from(self.has_bar(window, cx)));
         let seen = moving("stage-bar", there, within(200), window, cx);
-        let is_muted = is_camera && self.person(now).is_some_and(|one| one.is_muted);
+        let is_ours = self.is_ours(Some(now));
+        let is_muted = is_camera && self.is_muted(now, cx);
         let muted = is_muted.then(|| {
             let says = cx.t("voice.camera.micOff");
             div()
@@ -618,7 +625,10 @@ impl StageView {
             linear_color_stop(gpui::black().opacity(0.), 1.),
         );
         let is_small = self.is_small();
-        let name = self.name(Some(now), cx);
+        let name = match is_ours {
+            true => cx.t("voice.camera.yourCamera"),
+            false => self.name(Some(now), cx),
+        };
         let called = div()
             .id("stage-name")
             .when(is_small, |it| it.tooltip(tip(name.clone())).text_size(px(13.6)))
@@ -635,9 +645,10 @@ impl StageView {
             .gap(gap)
             .children(muted)
             .children(self.others(now, window, cx).filter(|_| !is_camera))
-            .child(self.sound(window, cx))
+            // We don't hear ourselves, and it doesn't come from anywhere.
+            .when(!is_ours, |it| it.child(self.sound(window, cx)))
             .when(!is_camera && !is_small, |it| it.child(self.zoom(window, cx)))
-            .when(!is_small, |it| it.child(self.quality(window, cx)))
+            .when(!is_small && !is_ours, |it| it.child(self.quality(window, cx)))
             .children(self.ways(window, cx))
             // The corner isn't dragged by them.
             .when(is_small, |it| {

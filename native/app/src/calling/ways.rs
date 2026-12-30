@@ -65,6 +65,10 @@ impl Ways for video::Heard {
         chosen: Option<&str>,
         on_seen: OnSeen,
     ) -> Result<Box<dyn Send>, voicaw_camera::Error> {
+        #[cfg(feature = "drive")]
+        if let Some(film) = std::env::var_os("VOICAW_DRIVE_CAMERA") {
+            return super::pretend::film(film.into(), on_seen);
+        }
         Ok(Box::new(Filming::start(chosen, on_seen)?))
     }
 }

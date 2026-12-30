@@ -11,7 +11,9 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::sleep;
-use voicaw_call::{Allowed, Call, Event, Events, I420Buffer, Person, Size, Sound, Speaking, What};
+use voicaw_call::{
+    Allowed, Call, Camera, Event, Events, I420Buffer, Person, Size, Sound, Speaking, What,
+};
 use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::muting::Muting;
 use voicaw_client::settings::ViewQuality;
@@ -60,6 +62,11 @@ impl Wishes {
         self.is_key_held || self.is_button_held
     }
 
+    /// Whatever was turned on in another call than this one is over, as the same one may be joined again. Whether anything was.
+    pub(super) fn is_in(&mut self, call: Option<&str>) -> bool {
+        self.camera.take_if(|it| Some(it.call.as_str()) != call).is_some()
+    }
+
     /// All that's to be asked for besides voices.
     fn sights(&self) -> HashMap<(String, What), Size> {
         let saves = self.quality == ViewQuality::Low;
@@ -101,6 +108,8 @@ pub enum Trouble {
 pub struct Now {
     pub call: String,
     pub stage: Stage,
+    /// Who we are in it. Empty before we're there.
+    pub me: String,
     /// Another one if it had to be joined anew (`Call::session`).
     pub session: String,
     pub others: Vec<Person>,
@@ -120,6 +129,22 @@ pub struct Now {
     pub has_camera: bool,
     /// Which time it couldn't be turned on, and why, until it's tried again.
     pub camera_trouble: Option<(usize, Trouble)>,
+}
+
+impl Now {
+    /// How somebody's camera is, or our own.
+    pub fn camera_of(&self, who: &str) -> Camera {
+        if who == self.me {
+            return if self.has_camera { Camera::On } else { Camera::Off };
+        }
+        self.others.iter().find(|one| one.id == who).map_or(Camera::Off, |one| one.camera)
+    }
+
+    /// Whose are seen, ourselves first.
+    pub fn cameras(&self) -> impl Iterator<Item = &str> {
+        let all = [&self.me].into_iter().chain(self.others.iter().map(|one| &one.id));
+        all.map(String::as_str).filter(|who| self.camera_of(who) == Camera::On)
+    }
 }
 
 /// What all of it has to know.
@@ -194,6 +219,7 @@ async fn be_in(
     inside.now.send_replace(Some(Now {
         call: room.call.clone(),
         stage: Stage::Joining,
+        me: String::new(),
         session: String::new(),
         others: Vec::new(),
         allowed: Allowed::default(),
@@ -251,8 +277,9 @@ async fn follow(
         // While it's lost nobody seems to be there.
         if stage == Stage::Connected {
             let (others, session) = (call.others(), call.session());
-            let may = call.allowed();
+            let (may, me) = (call.allowed(), call.own_id());
             inside.change(|now| {
+                now.me = me;
                 (now.stage, now.others, now.session, now.allowed) = (stage, others, session, may);
             });
             allowed.send_if_modified(|now| std::mem::replace(now, may) != may);
