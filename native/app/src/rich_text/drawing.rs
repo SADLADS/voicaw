@@ -147,10 +147,11 @@ impl RichText {
         }
         let (Some(from), Some(to)) = (row.x_at(start), row.x_at(end)) else { return };
         let mut spans = spans(&row.seen, from, to);
-        if let Some((_, right)) = row.stops.last().filter(|_| to_end) {
-            match spans.last_mut().filter(|last| last.1 >= *right - px(0.01)) {
+        if to_end {
+            let (_, right) = row.ends();
+            match spans.last_mut().filter(|last| last.1 >= right - px(0.01)) {
                 Some(last) => last.1 += LINE_END,
-                None => spans.push((*right, *right + LINE_END)),
+                None => spans.push((right, right + LINE_END)),
             }
         }
         for (left, right) in spans {
@@ -225,8 +226,8 @@ impl Element for RichText {
             selection.update(cx, |this, _| this.is_drawn(*place, paragraph, bounds));
             if *shows {
                 let of_row = |row: &Row| {
-                    let right = row.stops.last().map_or(px(0.), |(_, right)| *right);
-                    let at = Bounds::new(point(px(0.), row.top), size(right, row.height));
+                    let (left, right) = row.ends();
+                    let at = Bounds::new(point(left, row.top), size(right - left, row.height));
                     window.insert_hitbox(at + bounds.origin, HitboxBehavior::Normal)
                 };
                 rows = layout.rows.iter().map(of_row).collect();

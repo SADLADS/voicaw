@@ -7,10 +7,10 @@ use gpui::{
     point, px, size,
 };
 
-use voicaw_client::segment::wrap;
+use voicaw_client::segment::{Place, wrap};
 
 use super::{
-    Backdrop, Baseline, Letters, Paragraph, Spot,
+    Align, Backdrop, Baseline, Letters, Paragraph, Spot,
     shape::{Piece, Shape, Stretch, is_space},
 };
 
@@ -42,12 +42,15 @@ pub struct Row {
 }
 
 /// A part of a row that's seen in one piece.
+#[derive(Default)]
 pub struct Run {
     /// In reading order, from the row's start.
     from: Pixels,
     to: Pixels,
     /// Where its left side is seen.
     left: Pixels,
+    /// More than it needs, after it: the row goes from side to side.
+    room: Pixels,
     pub goes_back: bool,
 }
 
@@ -62,14 +65,18 @@ impl Run {
     }
 
     pub fn read(&self, x: Pixels) -> Pixels {
-        self.turn(x, self.left, self.from)
+        self.turn(x, self.left, self.from).min(self.to)
+    }
+
+    fn right(&self) -> Pixels {
+        self.left + self.to - self.from + self.room
     }
 }
 
 impl Paragraph {
     /// Where the parts of `row` are seen. `left`: where it starts on the endless row.
     fn seen(&self, row: &Range<usize>, left: f32, right: f32, shape: &Shape) -> Vec<Run> {
-        let whole = Run { from: px(0.), to: px(right - left), left: px(0.), goes_back: false };
+        let whole = Run { to: px(right - left), ..Run::default() };
         let Some(directions) = &self.directions else { return vec![whole] };
         let words = row.start + self.text[row.clone()].trim_end_matches(is_space).len();
         let pieces = shape.pieces.iter().map(|(range, _)| range);
@@ -83,6 +90,7 @@ impl Paragraph {
                 from: x_at(starts[i]),
                 to: starts.get(i + 1).map_or(whole.to, |next| x_at(*next)),
                 left: px(0.),
+                room: px(0.),
                 goes_back: starts[i] < words && directions.goes_back(starts[i]),
             })
             .collect();
@@ -95,6 +103,47 @@ impl Paragraph {
         runs
     }
 
+    /// Puts what's seen of `row` where it belongs in `width`.
+    fn align(
+        &self,
+        seen: Vec<Run>,
+        row: &Range<usize>,
+        left: f32,
+        width: f32,
+        shape: &Shape,
+    ) -> Vec<Run> {
+        let words = row.start + self.text[row.clone()].trim_end_matches(is_space).len();
+        // Spaces at the end stick out.
+        let free = (width - (shape.x_at(words) - left)).max(0.);
+        let by = match self.align {
+            Align::Start => return seen,
+            Align::Right => free,
+            Align::Center => free / 2.,
+            Align::Justify => {
+                let spaces: Vec<_> =
+                    self.text[row.start..words].match_indices(' ').map(|(at, _)| at).collect();
+                let is_last = row.end == self.text.len();
+                if is_last || spaces.is_empty() || self.directions.is_some() {
+                    return seen;
+                }
+                let room = free / spaces.len() as f32;
+                let starts: Vec<_> = spaces.iter().map(|at| row.start + at + 1).collect();
+                let ends = starts.iter().copied().chain([row.end]);
+                let first = [row.start].into_iter().chain(starts.iter().copied());
+                let x = |at: usize| if at == 0 { px(0.) } else { px(shape.x_at(at) - left) };
+                let run = |(n, (from, to)): (usize, (usize, usize))| Run {
+                    from: x(from),
+                    to: x(to),
+                    left: x(from) + px(room * n as f32),
+                    room: if n < spaces.len() { px(room) } else { px(0.) },
+                    goes_back: false,
+                };
+                return first.zip(ends).enumerate().map(run).collect();
+            }
+        };
+        seen.into_iter().map(|run| Run { left: run.left + px(by), ..run }).collect()
+    }
+
     pub fn lay_out(
         &self,
         shape: &Shape,
@@ -104,14 +153,24 @@ impl Paragraph {
     ) -> Rc<Layout> {
         // Whatever is wider than the text comes to the same.
         let width = width.filter(|_| !self.is_one_row);
-        let width = width.map_or(shape.end, |width| f32::from(width).min(shape.end));
+        let width = width.map_or(shape.end, |width| match self.align {
+            Align::Start => f32::from(width).min(shape.end),
+            _ => width.into(),
+        });
         if let Some(layout) = &self.worked.borrow().layout
             && (layout.width - width).abs() < f32::EPSILON
         {
             return layout.clone();
         }
         let mut starts = vec![0];
-        starts.extend(wrap(&shape.places, shape.end, &self.breaks, width));
+        if self.indent == px(0.) {
+            starts.extend(wrap(&shape.places, shape.end, &self.breaks, width));
+        } else {
+            // The first row starts before its text does.
+            let start = Place { at: 0, x: 0., is_space: false };
+            let places: Vec<_> = [start].into_iter().chain(shape.places.iter().copied()).collect();
+            starts.extend(wrap(&places, shape.end, &self.breaks, width));
+        }
         starts.push(self.text.len());
         let base = Baseline::new(&self.main, self.line_height, cx);
         let mut rows = Vec::with_capacity(starts.len() - 1);
@@ -121,14 +180,20 @@ impl Paragraph {
         let mut top = px(0.);
         for ends in starts.windows(2) {
             let (start, end) = (ends[0], ends[1]);
-            let left = shape.x_at(start) - f32::from(self.padding_at(start, |range| range.start));
+            let left = match start {
+                0 => 0.,
+                _ => shape.x_at(start) - f32::from(self.padding_at(start, |range| range.start)),
+            };
             let right = shape.x_at(end);
             let seen = self.seen(&(start..end), left, right, shape);
+            let seen = self.align(seen, &(start..end), left, width, shape);
             let mut baseline = base;
             let mut texts = Vec::new();
             // Which of them go back, and what they were shaped from.
             let mut backwards = Vec::new();
             let mut objects = Vec::new();
+            // What's more than a word needs has its line under it too.
+            let mut rooms = Vec::new();
             while let Some((range, piece)) = pieces.peek() {
                 if range.start >= end && !range.is_empty() {
                     break;
@@ -138,6 +203,11 @@ impl Paragraph {
                 // The emoji font has its own colours: what isn't to be seen isn't drawn.
                 let is_seen = look.colour.a > 0.;
                 let x = px(shape.x_at(on_row.start) - left);
+                if let (Some(line_height), Piece::Text(_)) = (look.line_height, piece) {
+                    let own = Baseline::new(look, line_height, cx);
+                    baseline.above = baseline.above.max(own.above + look.raised);
+                    baseline.below = baseline.below.max(own.below - look.raised);
+                }
                 match piece {
                     Piece::Object(index) => {
                         if let Some(object) = shape.objects.get(*index) {
@@ -162,15 +232,31 @@ impl Paragraph {
                     }
                     Piece::Text(stretch) => {
                         let cursor = cursor.get_or_insert_with(|| stretch.line.cursor());
-                        let line = cursor.take_until(on_row.end - range.start);
-                        let mut lower = px(0.);
+                        let mut lower = px(0.) - look.raised;
                         if let Some(below) = look.picture_below {
                             lower = below - look.size * EMOJI_DESCENT;
                             baseline.above = baseline.above.max((look.size - below).round());
                             baseline.below = baseline.below.max(below);
                         }
-                        if is_seen {
-                            texts.push((point(left_of(&seen, x, line.width()), lower), line));
+                        if seen.iter().all(|run| run.room == px(0.)) {
+                            let line = cursor.take_until(on_row.end - range.start);
+                            if is_seen {
+                                texts.push((point(left_of(&seen, x, line.width()), lower), line));
+                            }
+                        } else {
+                            // Each word by itself: there's more between them.
+                            let mut from = on_row.start;
+                            while from < on_row.end {
+                                let rest = &self.text[from..on_row.end];
+                                let to = rest.find(' ').map_or(on_row.end, |at| from + at + 1);
+                                let line = cursor.take_until(to - range.start);
+                                let x = px(shape.x_at(from) - left);
+                                if look.underline && rest[..to - from].ends_with(' ') {
+                                    rooms.push((texts.len(), look.colour));
+                                }
+                                texts.push((point(left_of(&seen, x, line.width()), lower), line));
+                                from = to;
+                            }
                         }
                     }
                 }
@@ -190,7 +276,16 @@ impl Paragraph {
                 lines_of(stretch, height)
                     .map(|(down, style)| (point(at.x, at.y + down), line.width(), style))
             });
-            let lines = lines.collect();
+            let mut lines: Vec<_> = lines.collect();
+            lines.extend(rooms.iter().filter_map(|(index, shade)| {
+                let (at, line) = &texts[*index];
+                let right = at.x + line.width();
+                let next = seen.iter().map(|run| run.left).find(|next| *next > right - px(0.01))?;
+                let down = gpui::underline_y_offset(height, line.ascent, line.descent);
+                let color = Some(*shade);
+                let style = UnderlineStyle { thickness: px(1.), color, wavy: false };
+                Some((point(right, at.y + down), next - right, style))
+            }));
             for (_, at) in &mut objects {
                 at.y += top + baseline.above;
             }
@@ -288,14 +383,20 @@ impl Row {
 
     /// How far along the row in reading order what's seen at `x` is.
     pub fn read(&self, x: Pixels) -> Pixels {
-        let right = |run: &Run| run.left + run.to - run.from;
-        let on = self.seen.iter().find(|run| run.left <= x && x < right(run));
+        let on = self.seen.iter().find(|run| run.left <= x && x < run.right());
         match on {
             Some(run) => run.read(x),
-            None if x < px(0.) => px(0.),
+            None if x < self.ends().0 => px(0.),
             // Past everything is the row's end.
             None => self.stops.last().map_or(x, |(_, end)| x.max(*end)),
         }
+    }
+
+    /// Where its left and right sides are.
+    pub fn ends(&self) -> (Pixels, Pixels) {
+        let left = self.seen.iter().map(|run| run.left).reduce(Pixels::min).unwrap_or_default();
+        let right = self.seen.iter().map(Run::right).reduce(Pixels::max).unwrap_or_default();
+        (left, right)
     }
 
     /// In reading order.
@@ -341,7 +442,10 @@ fn left_of(seen: &[Run], x: Pixels, width: Pixels) -> Pixels {
 pub fn spans(seen: &[Run], from: Pixels, to: Pixels) -> Vec<(Pixels, Pixels)> {
     const SLACK: Pixels = px(0.01);
     let parts = seen.iter().filter(|run| from.max(run.from) < to.min(run.to));
-    let ends = parts.map(|run| (run.seen(from.max(run.from)), run.seen(to.min(run.to))));
+    let ends = parts.map(|run| {
+        let room = if to >= run.to { run.room } else { px(0.) };
+        (run.seen(from.max(run.from)), run.seen(to.min(run.to)) + room)
+    });
     let mut spans: Vec<_> = ends.map(|(a, b)| (a.min(b), a.max(b))).collect();
     spans.sort_by(|a, b| f32::from(a.0).total_cmp(&b.0.into()));
     spans.dedup_by(|next, last| {

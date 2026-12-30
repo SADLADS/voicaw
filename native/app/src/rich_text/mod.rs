@@ -15,7 +15,7 @@ use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Font, FontFeatures, FontStyle, FontWeight, Hsla, Pixels, Point,
-    SharedString, Size, font, point, px, size,
+    SharedString, Size, Window, font, point, px, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 use voicaw_client::segment::{Directions, line_breaks};
@@ -24,6 +24,7 @@ use crate::assets::{FONT, code_font};
 pub use drawing::{Cursor, Over, RichText, Selectable, Selected};
 use rows::Layout;
 use shape::{ObjectSize, Shape};
+pub use voicaw_client::book::Align;
 
 /// How a stretch of text looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +36,12 @@ pub struct Look {
     pub underline: bool,
     pub strike: bool,
     pub code: bool,
+    /// Another font than the app's.
+    pub family: Option<&'static str>,
+    /// How far it's above the line it's on.
+    pub raised: Pixels,
+    /// It makes its row at least this high. None: only what's most of the text does.
+    pub line_height: Option<Pixels>,
     /// Its numbers are all as wide as each other.
     pub tabular: bool,
     /// Emoji that stand as pictures would, of the look's size: how far below the baseline.
@@ -52,6 +59,9 @@ impl Look {
             underline: false,
             strike: false,
             code: false,
+            family: None,
+            raised: px(0.),
+            line_height: None,
             tabular: false,
             picture_below: None,
         }
@@ -59,7 +69,11 @@ impl Look {
 
     fn font(&self, cx: &App) -> Font {
         let style = if self.italic { FontStyle::Italic } else { FontStyle::Normal };
-        let family = if self.code { code_font(cx) } else { FONT.into() };
+        let family = match self.family {
+            Some(family) => family.into(),
+            None if self.code => code_font(cx),
+            None => FONT.into(),
+        };
         let mut font = Font { weight: self.weight, style, ..font(family) };
         if self.tabular {
             font.features = FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
@@ -157,6 +171,9 @@ pub struct Paragraph {
     line_height: Pixels,
     /// However wide that is.
     is_one_row: bool,
+    align: Align,
+    /// Of the first row.
+    indent: Pixels,
     worked: RefCell<Worked>,
 }
 
@@ -172,8 +189,19 @@ impl Paragraph {
         let breaks = line_breaks(&text);
         let directions = Directions::new(&text);
         let worked = RefCell::default();
-        let is_one_row = false;
-        Self { text, main, looks, backdrops, breaks, directions, line_height, is_one_row, worked }
+        Self {
+            text,
+            main,
+            looks,
+            backdrops,
+            breaks,
+            directions,
+            line_height,
+            is_one_row: false,
+            align: Align::Start,
+            indent: px(0.),
+            worked,
+        }
     }
 
     /// None of these goes on on another row, if it fits on one.
@@ -181,6 +209,11 @@ impl Paragraph {
         let is_inside = |at: usize| ranges.iter().any(|range| range.start < at && at < range.end);
         self.breaks.retain(|at| !is_inside(*at));
         self
+    }
+
+    /// `indent`: how much further in the first row starts, or further out.
+    pub fn aligned(self, align: Align, indent: Pixels) -> Self {
+        Self { align, indent, ..self }
     }
 
     pub fn in_one_row(self) -> Self {
@@ -212,6 +245,45 @@ impl Paragraph {
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    fn shape_with(
+        &self,
+        objects: &[(Size<Pixels>, Pixels)],
+        window: &Window,
+        cx: &App,
+    ) -> Rc<Shape> {
+        let objects = objects.iter().map(|(size, below)| ObjectSize { size: *size, below: *below });
+        self.shape(&objects.collect::<Vec<_>>(), window, cx)
+    }
+
+    /// How large it is in `width`, before it's drawn. `objects`: how large each is, and how far below the baseline.
+    pub fn size_in(
+        &self,
+        width: Pixels,
+        objects: &[(Size<Pixels>, Pixels)],
+        window: &Window,
+        cx: &App,
+    ) -> Size<Pixels> {
+        let shape = self.shape_with(objects, window, cx);
+        self.lay_out(&shape, Some(width), window, cx).size
+    }
+
+    /// As narrow as its longest word lets it be, and on one row.
+    pub fn widths(
+        &self,
+        objects: &[(Size<Pixels>, Pixels)],
+        window: &Window,
+        cx: &App,
+    ) -> (Pixels, Pixels) {
+        let shape = self.shape_with(objects, window, cx);
+        let (mut start, mut widest) = (0, 0_f32);
+        for end in self.breaks.iter().copied().chain([self.text.len()]) {
+            let word = self.text[start..end].trim_end_matches(shape::is_space).len();
+            widest = widest.max(shape.x_at(start + word) - shape.x_at(start));
+            start = end;
+        }
+        (px(widest), px(shape.end))
     }
 
     /// Where it was drawn last.
@@ -247,11 +319,11 @@ impl Paragraph {
     pub fn row_places(&self) -> Vec<RowPlace> {
         let places = self.drawn(|layout, bounds| {
             let rows = layout.rows.iter().map(|row| {
-                let right = row.stops.last().map_or(px(0.), |(_, right)| *right);
+                let (left, right) = row.ends();
                 let in_order = !row.seen.iter().any(|run| run.goes_back);
                 RowPlace {
                     range: row.range.clone(),
-                    bounds: Bounds::new(point(px(0.), row.top), size(right, row.height))
+                    bounds: Bounds::new(point(left, row.top), size(right - left, row.height))
                         + bounds.origin,
                     stops: in_order.then(|| row.stops.iter().map(|(_, x)| *x).collect()),
                 }

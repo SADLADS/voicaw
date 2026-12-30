@@ -46,7 +46,7 @@ small { font-size: smaller }
 sub { vertical-align: sub; font-size: smaller }
 sup { vertical-align: super; font-size: smaller }
 rt { vertical-align: super; font-size: 50% }
-tt, code, kbd, samp, pre { font-family: monospace; font-size: 0.8125em }
+tt, code, kbd, samp, pre { font-family: monospace }
 :is(pre, code, kbd, samp, tt) :is(pre, code, kbd, samp, tt) { font-size: 1em }
 pre { margin: 1em 0; white-space: pre }
 center { text-align: center }

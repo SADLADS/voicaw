@@ -14,6 +14,10 @@ use super::style::{
 pub const OBJECT: char = '\u{fffc}';
 /// How wide a page is at most, by its text's size (`.epub-reader-page`): what's a part of that, but goes down.
 const WIDTH: f32 = 42.;
+/// More pieces, or cells, than this of a chapter aren't shown: there's no such book.
+const MOST: usize = 100_000;
+/// Longer text than this goes on in a piece of its own.
+const LONGEST: usize = 100_000;
 /// How deep something can be that has its own place.
 const DEEPEST: usize = 200;
 
@@ -77,6 +81,7 @@ pub struct Look {
     /// How far it's above the line it's on.
     pub raised: f32,
     pub is_link: bool,
+    pub line_height: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -90,7 +95,8 @@ pub struct Text {
     pub pictures: Vec<(usize, Picture)>,
     pub align: Align,
     pub indent: Inset,
-    pub line_height: f32,
+    /// Of the block it is, whatever's in it. None before it's known.
+    pub main: Option<Look>,
     /// 1 to 6.
     pub heading: Option<u8>,
 }
@@ -141,11 +147,20 @@ pub struct Cell {
     pub rows: usize,
     pub padding: Sides<f32>,
     pub lines: Sides<f32>,
+    /// What it asks for.
+    pub width: Length,
+    /// Where what's in it is, if it's higher: 0 at its top, 1 at its bottom.
+    pub down: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Table {
     pub rows: Vec<Vec<Cell>>,
+    /// As wide as there's room, whatever's in it.
+    pub is_wide: bool,
+    pub is_centred: bool,
+    /// Its cells share the lines between them.
+    pub is_joined: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -189,6 +204,11 @@ fn plain() -> &'static Sheet {
     &PLAIN
 }
 
+fn readers() -> &'static Sheet {
+    static READERS: LazyLock<Sheet> = LazyLock::new(|| Sheet::read(include_str!("reader.css")));
+    &READERS
+}
+
 pub struct Made<'a> {
     pub page: &'a Page,
     pub sheets: &'a [Arc<Sheet>],
@@ -205,12 +225,14 @@ pub struct Made<'a> {
 pub fn chapter(of: &Made<'_>) -> Chapter {
     let root = of.page.named("body").next().unwrap_or(0);
     let seen = Seen::new(of.page, root, "epub-body");
+    let left = Left::new(MOST);
     let mut makes = Makes {
         of,
         seen: &seen,
         flow: Growing::default(),
         names: Vec::new(),
         numbers: HashMap::new(),
+        left: &left,
     };
     let style = makes.style(root, &Style::new(of.size));
     makes.block(root, &style, Around::default());
@@ -260,7 +282,11 @@ impl Growing {
         self.down += most + least;
     }
 
-    fn put(&mut self, around: Around, what: What) {
+    fn put(&mut self, around: Around, what: What, left: &Left) {
+        if left.get() == 0 {
+            return;
+        }
+        left.set(left.get() - 1);
         self.settle();
         let above = std::mem::take(&mut self.down);
         let mark = self.mark.take();
@@ -271,6 +297,9 @@ impl Growing {
 /// Whether it's the book's, whether it's in the element itself, and how much it says of it: what's greater counts later.
 type Order = (bool, bool, u32);
 
+/// How many pieces there may still be.
+type Left = std::cell::Cell<usize>;
+
 struct Makes<'a> {
     of: &'a Made<'a>,
     seen: &'a Seen<'a>,
@@ -279,13 +308,15 @@ struct Makes<'a> {
     names: Vec<(String, usize)>,
     /// Of lists' items.
     numbers: HashMap<At, i32>,
+    left: &'a Left,
 }
 
 impl Makes<'_> {
     fn style(&self, at: At, around: &Style) -> Style {
         let own = self.of.page.attribute(at, "style").map(style).unwrap_or_default();
         let mut all: Vec<(Order, &[Said])> = Vec::new();
-        let sheets = std::iter::once(plain()).chain(self.of.sheets.iter().map(Arc::as_ref));
+        let own_sheets = self.of.sheets.iter().map(Arc::as_ref);
+        let sheets = std::iter::once(plain()).chain(own_sheets).chain([readers()]);
         for (from, sheet) in sheets.enumerate() {
             let of = sheet.of(self.seen, at).into_iter();
             all.extend(of.map(|(weight, said)| ((from > 0, false, weight), said)));
@@ -467,14 +498,14 @@ impl Makes<'_> {
             self.flow.settle();
         }
         if is_lined {
-            if self.flow.pieces.len() == first {
+            if self.flow.pieces.len() == first && self.left.get() > 0 {
                 // Nothing in it.
                 let padding = std::mem::replace(&mut self.flow.down, start) - start;
-                self.flow.put(outside, What::Nothing);
+                self.flow.put(outside, What::Nothing, self.left);
                 self.flow.down = padding + down(style.own.height);
                 start = 0.;
             } else {
-                start = self.flow.pieces[first].above - start;
+                start = self.flow.pieces.get(first).map_or(0., |piece| piece.above) - start;
             }
             self.flow.down += under;
             let pieces = first..self.flow.pieces.len();
@@ -556,6 +587,12 @@ impl Makes<'_> {
         if new.is_empty() {
             return;
         }
+        let most = new.floor_char_boundary(LONGEST.saturating_sub(self.flow.text.text.len()));
+        if most < new.len() && self.flow.text.text.len() + new.len() > LONGEST + 4 {
+            self.write(&new[..most], style, link);
+            self.end_line(true);
+            return self.write(&new[most..], style, link);
+        }
         let text = &mut self.flow.text;
         let start = text.text.len();
         match style.letters {
@@ -576,16 +613,7 @@ impl Makes<'_> {
             }
         }
         let end = text.text.len();
-        let look = Look {
-            size: style.size,
-            weight: style.weight,
-            is_italic: style.is_italic,
-            is_underlined: style.is_underlined,
-            is_struck: style.is_struck,
-            families: style.families.clone(),
-            raised: style.raised,
-            is_link: link.is_some(),
-        };
+        let look = look(style, link.is_some());
         match text.looks.last_mut().filter(|(_, last)| *last == look) {
             Some(last) => last.0 = end,
             None => text.looks.push((end, look)),
@@ -616,14 +644,14 @@ impl Makes<'_> {
         }
         text.align = style.align;
         text.heading = around.heading;
-        text.line_height = style.line_height();
+        text.main = Some(look(&style, false));
         if std::mem::take(&mut self.flow.is_first) {
             text.indent = match style.indent {
                 Length::Part(part) => Inset { pixels: 0., part },
                 length => Inset { pixels: length.of(0.), part: 0. },
             };
         }
-        self.flow.put(around, What::Text(text));
+        self.flow.put(around, What::Text(text), self.left);
     }
 
     fn picture(&self, at: At, name: &str, style: &Style) -> Option<Picture> {
@@ -659,16 +687,26 @@ impl Makes<'_> {
         }
         self.framed(at, style, around, |this, around| {
             let next = this.flow.pieces.len();
-            let mut table = Table::default();
+            let margin = style.own.margin;
+            let mut table = Table {
+                rows: Vec::new(),
+                is_wide: style.own.width != Length::Auto,
+                is_centred: margin[LEFT] == Length::Auto && margin[RIGHT] == Length::Auto,
+                is_joined: style.is_joined,
+            };
             for (row, style) in rows {
                 let mut cells = Vec::new();
                 for (cell, style) in this.cells(row, &style) {
+                    if this.left.get() == 0 {
+                        break;
+                    }
+                    this.left.set(this.left.get() - 1);
                     cells.push(this.cell(cell, &style, around.depth, next));
                 }
                 table.rows.push(cells);
             }
             if table.rows.iter().any(|row| !row.is_empty()) {
-                this.flow.put(around, What::Table(table));
+                this.flow.put(around, What::Table(table), this.left);
             }
         });
     }
@@ -710,6 +748,7 @@ impl Makes<'_> {
             flow: Growing::default(),
             names: Vec::new(),
             numbers: HashMap::new(),
+            left: self.left,
         };
         // The cell itself has its padding and lines.
         let mut plain = style.clone();
@@ -728,6 +767,8 @@ impl Makes<'_> {
             rows: over("rowspan"),
             padding,
             lines: style.lines(),
+            width: style.own.width,
+            down: style.own.down.unwrap_or(0.5),
         }
     }
 
@@ -748,6 +789,20 @@ fn said<'a>(
 ) -> impl Iterator<Item = &'a Property> + Clone {
     let all = all.iter().flat_map(|(_, said)| said.iter());
     all.filter(move |(_, is_important)| *is_important == wanted).map(|(it, _)| it)
+}
+
+fn look(style: &Style, is_link: bool) -> Look {
+    Look {
+        size: style.size,
+        weight: style.weight,
+        is_italic: style.is_italic,
+        is_underlined: style.is_underlined,
+        is_struck: style.is_struck,
+        families: style.families.clone(),
+        raised: style.raised,
+        is_link,
+        line_height: style.line_height(),
+    }
 }
 
 /// Where something is, and what's in it.
@@ -999,5 +1054,9 @@ mod tests {
         .flow;
         assert_eq!(texts(&flow), ["d f", "j", "\u{fffd}"]);
         assert!(made(&"<div>".repeat(5000), "").flow.pieces.is_empty());
+        assert_eq!(made(&"<hr/>".repeat(MOST + 10), "").flow.pieces.len(), MOST);
+        let long = made(&"é".repeat(LONGEST), "").flow;
+        let whole: usize = texts(&long).iter().map(|text| text.chars().count()).sum();
+        assert_eq!((long.pieces.len(), whole), (2, LONGEST));
     }
 }

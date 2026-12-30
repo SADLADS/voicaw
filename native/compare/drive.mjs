@@ -154,3 +154,6 @@ export function sideBySide(nativePicture, todayPicture, out) {
   execFileSync('rm', [difference]);
   return (100 * Number.parseFloat(differing.toString() || '0')) / (width * height);
 }
+
+// What was copied last.
+export const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DISPLAY: display } }).toString();

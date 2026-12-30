@@ -1,4 +1,4 @@
-//! Where each document was left, for it to open there again (`utils/pdfPosition.js`): on this device only, and forgotten
+//! Where each document was left, for it to open there again (`utils/pdfPosition.js`, `utils/epubPosition.js`): on this device only, and forgotten
 //! when they log out.
 
 use std::sync::Arc;
@@ -18,6 +18,8 @@ const MOST: usize = 1000;
 pub enum Mark {
     /// The page at the top, from 0, and how much of it is above that, from 0 to 1.
     Pdf { page: usize, down: f64 },
+    /// The chapter, from 0, and how far down it, of all there is to scroll.
+    Book { chapter: usize, down: f64 },
 }
 
 /// The last one read is the last.

@@ -140,6 +140,7 @@ pub struct Button {
     kind: Kind,
     size: Size,
     icon: Option<&'static str>,
+    icon_after: Option<&'static str>,
     is_disabled: bool,
     is_tall: bool,
     is_wide: bool,
@@ -157,6 +158,7 @@ impl Button {
             kind: Kind::default(),
             size: Size::default(),
             icon: None,
+            icon_after: None,
             is_disabled: false,
             is_tall: false,
             is_wide: false,
@@ -179,6 +181,11 @@ impl Button {
     /// Before its words.
     pub fn icon(mut self, icon: &'static str) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    pub fn icon_after(mut self, icon: &'static str) -> Self {
+        self.icon_after = Some(icon);
         self
     }
 
@@ -275,6 +282,7 @@ impl RenderOnce for Button {
             Size::Little => (10., 5., Some(TEXT_SM), Some(FontWeight::SEMIBOLD)),
             Size::Bare => (0., 0., None, None),
         };
+        let sign = |path| icon(path).size(px(size.unwrap_or(TEXT))).text_color(shades.front);
         let border = if self.size == Size::Bare { 0. } else { BORDER };
         let button = div()
             .id(self.id)
@@ -310,11 +318,9 @@ impl RenderOnce for Button {
                     .active(|it| it.bg(shades.behind_pressed).border_color(shades.line_pressed))
                     .on_click(move |click, window, cx| press(click, window, cx))
             })
-            .children(
-                self.icon
-                    .map(|path| icon(path).size(px(size.unwrap_or(TEXT))).text_color(shades.front)),
-            )
+            .children(self.icon.map(sign))
             .child(text(self.label))
+            .children(self.icon_after.map(sign))
             .children(ring(&focus, RADIUS_MD, border, window, cx));
         match self.name {
             Some(name) => button.named(name),

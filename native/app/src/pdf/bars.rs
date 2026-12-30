@@ -4,12 +4,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, DismissEvent, Div, Entity, FocusHandle,
-    Focusable, FontWeight, KeyDownEvent, MouseButton, PathBuilder, Pixels, Role, ScrollHandle,
-    SharedString, Stateful, TextRun, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ClickEvent, Context, DismissEvent, Div, Entity, Focusable,
+    KeyDownEvent, MouseButton, PathBuilder, Pixels, Role, SharedString, Stateful, TextRun, Window,
+    canvas, div, point, prelude::*, px, size,
 };
 use voicaw_client::editor::Field;
-use voicaw_client::theme::{HEADER_HEIGHT, RADIUS_MD, RADIUS_SM};
+use voicaw_client::theme::RADIUS_SM;
 use voicaw_pdf::{Heading, Target};
 
 use super::reader::Reader;
@@ -18,20 +18,17 @@ use crate::assets::{FONT, icon};
 use crate::button::{own_focus, ring};
 use crate::form::field_with;
 use crate::look::Looks;
-use crate::menu::{self, Entry, Item};
+use crate::menu::{self, Item};
 use crate::message_box::MessageBox;
 use crate::named::Named;
 use crate::picture_menu;
-use crate::scroll::{Bar, scrolls};
-use crate::ui::{TEXT, colour, icon, placed, text, tip, under_pointer};
+use crate::reader::{self, Entry, Tool};
+use crate::ui::{TEXT, colour, icon, placed, text, tip};
 use crate::voice::tabular;
 
 /// How wide and high the fields of the bar are, with their lines.
 const NUMBER: (f32, f32) = (56., 32.);
 const FIND: f32 = 48.;
-const CONTENTS: f32 = 360.;
-/// How much closer to the right each part is than the one it's in.
-const UNDER: f32 = 12.;
 const SCALES: [f32; 7] = [0.5, 0.75, 1., 1.25, 1.5, 2., 3.];
 
 pub(super) fn number_field(window: &mut Window, cx: &mut App) -> Entity<MessageBox> {
@@ -57,93 +54,13 @@ fn width(words: SharedString, window: &Window) -> Pixels {
 }
 
 /// One of the buttons in these.
-struct Tool {
-    id: &'static str,
-    sign: &'static str,
-    label: SharedString,
-    is_on: bool,
-    is_disabled: bool,
-    focus: Option<FocusHandle>,
-}
-
-impl Tool {
-    fn new(id: &'static str, sign: &'static str, label: SharedString) -> Self {
-        Self { id, sign, label, is_on: false, is_disabled: false, focus: None }
-    }
-
-    fn on(mut self, is_on: bool) -> Self {
-        self.is_on = is_on;
-        self
-    }
-
-    fn disabled(mut self, is_disabled: bool) -> Self {
-        self.is_disabled = is_disabled;
-        self
-    }
-
-    fn draw(
-        self,
-        press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Stateful<Div> {
-        let focus = self.focus.unwrap_or_else(|| own_focus(self.id.into(), window, cx));
-        let focus = focus.tab_stop(!self.is_disabled);
-        let is_reached = focus.is_focused(window) && window.last_input_was_keyboard();
-        let (front, behind) = (colour(cx.colours().fg), colour(cx.colours().bg_hover));
-        div()
-            .id(self.id)
-            .named(self.id)
-            .role(Role::Button)
-            .aria_label(self.label.clone())
-            .aria_selected(self.is_on)
-            .tooltip(tip(self.label))
-            .track_focus(&focus)
-            .relative()
-            .flex_none()
-            .size(px(40.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(RADIUS_MD))
-            .when(is_reached || self.is_on, |it| it.bg(behind))
-            .map(|it| match self.is_disabled {
-                true => it.opacity(0.4),
-                false => it.hover(|it| it.bg(behind)).cursor_pointer().on_click(press),
-            })
-            .child(icon(self.sign).size(px(17. * icon::wide(self.sign))).text_color(front))
-            .children(ring(&focus, RADIUS_MD, 0., window, cx))
-    }
-}
-
 impl Reader {
     pub(super) fn bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let colours = cx.colours();
-        let mut close = Tool::new("close-pdf", icon::XMARK, cx.t("media.pdf.close"));
-        close.focus = Some(self.close.clone());
         let closes = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(DismissEvent));
-        let name = div()
-            .id("pdf-name")
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .font_weight(FontWeight::SEMIBOLD)
-            .tooltip(tip(self.name.clone()))
-            .child(text(self.name.clone()));
-        div()
-            .flex_none()
-            .w_full()
-            .h(px(HEADER_HEIGHT))
-            .px(px(8.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .border_b_1()
-            .border_color(colour(colours.border_light))
-            .bg(colour(colours.bg_elevated))
-            .child(close.draw(closes, window, cx))
-            .child(name)
-            .children(self.actions(window, cx))
+        let close = Tool::new("close-pdf", icon::XMARK, cx.t("media.pdf.close"));
+        let close = close.focus(&self.close).draw(closes, window, cx);
+        let name = reader::name(&self.name).flex_1();
+        reader::bar(close, name, self.actions(window, cx), cx)
     }
 
     fn actions(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
@@ -253,7 +170,7 @@ impl Reader {
         let opens = Rc::new(move |window: &mut Window, cx: &mut App| {
             let entries = all.iter().map(|(zoom, name)| {
                 let (this, zoom) = (this.clone(), *zoom);
-                Entry::from(Item::new(name.clone()).on_pick(move |_, cx| {
+                menu::Entry::from(Item::new(name.clone()).on_pick(move |_, cx| {
                     let _ = this.update(cx, |this, cx| this.set_zoom(zoom, cx));
                 }))
             });
@@ -374,7 +291,7 @@ impl Reader {
                 .border_b_1()
                 .border_color(colour(colours.border_light))
                 .bg(colour(colours.bg_elevated))
-                .child(div().flex_1().min_w_0().max_w(px(CONTENTS)).child(field))
+                .child(div().flex_1().min_w_0().max_w(px(reader::CONTENTS)).child(field))
                 .child(status)
                 .child(previous.disabled(is_empty).draw(back, window, cx))
                 .child(next.disabled(is_empty).draw(on, window, cx))
@@ -391,71 +308,14 @@ impl Reader {
         if !self.shows_contents || contents.is_empty() {
             return None;
         }
-        let colours = cx.colours();
         let mut rows = Vec::new();
         self.headings(&contents, 0, &mut rows, window, cx);
-        let press = cx.listener(|this, _: &ClickEvent, _, cx| {
+        let closes = cx.listener(|this, _: &ClickEvent, _, cx| {
             this.shows_contents = false;
             cx.notify();
         });
-        let label = cx.t("media.pdf.closeContents");
-        let focus = own_focus("close-contents".into(), window, cx).tab_stop(true);
-        let close = div()
-            .id("close-contents")
-            .named("close-contents")
-            .role(Role::Button)
-            .aria_label(label.clone())
-            .tooltip(tip(label))
-            .track_focus(&focus)
-            .relative()
-            .size(px(36.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(RADIUS_MD))
-            .hover(|it| it.bg(colour(colours.bg_hover)))
-            .cursor_pointer()
-            .on_click(press)
-            .child(icon(icon::XMARK).size(px(TEXT)).text_color(colour(colours.fg)))
-            .children(ring(&focus, RADIUS_MD, 0., window, cx));
-        let title = div()
-            .flex_none()
-            .py(px(8.))
-            .pl(px(16.))
-            .pr(px(8.))
-            .flex()
-            .items_center()
-            .justify_between()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(text(cx.t("media.pdf.contents")))
-            .child(close);
-        let scroll = window
-            .use_keyed_state("contents-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
-        let inside = div().id("headings").px(px(8.)).pb(px(12.)).children(rows);
-        let list = scrolls("contents-list", &scroll, Bar::Page, inside, window, cx);
-        Some(
-            div()
-                .id("contents-panel")
-                .named("contents-panel")
-                .role(Role::Navigation)
-                .aria_label(cx.t("media.pdf.contents"))
-                .absolute()
-                .top_0()
-                .right_0()
-                .h_full()
-                .w(px(CONTENTS))
-                .max_w_full()
-                .occlude()
-                .flex()
-                .flex_col()
-                .border_l_1()
-                .border_color(colour(colours.border_light))
-                .bg(colour(colours.popup))
-                .child(title)
-                .child(list.flex_1()),
-        )
+        let words = ("media.pdf.contents", "media.pdf.closeContents");
+        Some(reader::contents(words, rows, closes, window, cx))
     }
 
     fn headings(
@@ -481,40 +341,19 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colours = cx.colours();
-        let row = div().px(px(10.)).py(px(7.)).rounded(px(RADIUS_SM));
         // An address on the web isn't a place in it.
         let target = heading.target.clone().filter(|to| matches!(to, Target::Page { .. }));
-        let row = match target {
-            None => row
-                .text_color(colour(colours.fg_muted))
-                .child(text(heading.title.clone()))
-                .into_any_element(),
-            Some(target) => {
-                let title = if heading.title.is_empty() { "—" } else { &heading.title };
-                let focus = own_focus(("heading", at).into(), window, cx).tab_stop(true);
-                let press = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.shows_contents = false;
-                    if let Some(pages) = this.pages() {
-                        pages.update(cx, |pages, cx| pages.follow_to(&target, cx));
-                    }
-                    cx.notify();
-                });
-                row.id(("heading", at))
-                    .named_as(|| format!("heading {title}"))
-                    .role(Role::Button)
-                    .aria_label(title.to_owned())
-                    .track_focus(&focus)
-                    .relative()
-                    .hover(|it| it.bg(colour(colours.bg_hover)))
-                    .cursor_pointer()
-                    .on_click(press)
-                    .child(under_pointer())
-                    .child(text(title.to_owned()))
-                    .children(ring(&focus, RADIUS_SM, 0., window, cx))
-                    .into_any_element()
-            }
-        };
-        div().pl(px(UNDER * depth as f32)).child(row).into_any_element()
+        let is_unnamed = target.is_some() && heading.title.is_empty();
+        let title = if is_unnamed { "—".into() } else { heading.title.clone().into() };
+        let press = target.map(|target| {
+            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.shows_contents = false;
+                if let Some(pages) = this.pages() {
+                    pages.update(cx, |pages, cx| pages.follow_to(&target, cx));
+                }
+                cx.notify();
+            })
+        });
+        Entry { at, depth, title, is_current: false }.draw(press, window, cx)
     }
 }

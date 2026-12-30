@@ -1,0 +1,3 @@
+/* What's laid over the book's own (READER_CSS in EpubReader.jsx), but for its colours, which nothing here knows. */
+.epub-body { line-height: 1.65 }
+.epub-body img, .epub-body svg { max-width: 100%; height: auto }

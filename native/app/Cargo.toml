@@ -38,6 +38,7 @@ sys-locale.workspace = true
 tokio.workspace = true
 unicode-segmentation.workspace = true
 raw-window-handle.workspace = true
+resvg.workspace = true
 voicaw-client.workspace = true
 voicaw-desktop.workspace = true
 voicaw-pdf.workspace = true

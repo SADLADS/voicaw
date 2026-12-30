@@ -136,6 +136,10 @@ pub enum Property {
     Strike(bool),
     /// 1 above, -1 below, 0 neither.
     Raise(i8),
+    /// Where a cell's text is in it: 0 at its top, 1 at its bottom.
+    Down(f32),
+    /// A table's cells share the lines between them.
+    IsJoined(bool),
     Display(Display),
     Margin(usize, Length),
     Padding(usize, Length),
@@ -166,6 +170,7 @@ pub struct Style {
     pub is_struck: bool,
     /// How far it's above the line it's on.
     pub raised: f32,
+    pub is_joined: bool,
     pub own: Own,
 }
 
@@ -178,6 +183,7 @@ pub struct Own {
     pub width: Length,
     pub most_width: Length,
     pub height: Length,
+    pub down: Option<f32>,
 }
 
 impl Default for Own {
@@ -190,6 +196,7 @@ impl Default for Own {
             width: Length::Auto,
             most_width: Length::Auto,
             height: Length::Auto,
+            down: None,
         }
     }
 }
@@ -213,6 +220,7 @@ impl Style {
             is_underlined: false,
             is_struck: false,
             raised: 0.,
+            is_joined: false,
             own: Own::default(),
         }
     }
@@ -276,6 +284,8 @@ impl Style {
                 self.line = Line::Pixels(length);
             }
             Property::Align(align) => self.align = *align,
+            Property::Down(down) => self.own.down = Some(*down),
+            Property::IsJoined(is) => self.is_joined = *is,
             Property::Indent(length) => self.indent = known(length),
             Property::Letters(letters) => self.letters = *letters,
             Property::KeepsSpace(keeps) => self.keeps_space = *keeps,
@@ -609,13 +619,24 @@ pub fn properties(name: &str, input: &mut Parser<'_>, said: &mut Vec<Property>) 
             Ok(Length::Pixels(by) | Length::Em(by) | Length::Rem(by) | Length::Part(by)) => {
                 Property::Raise(if by == 0. { 0 } else { by.signum() as i8 })
             }
-            _ => Property::Raise(match word(input)?.as_str() {
-                "super" => 1,
-                "sub" => -1,
-                "baseline" | "top" | "middle" | "bottom" | "text-top" | "text-bottom" => 0,
-                _ => return Err(()),
-            }),
+            _ => {
+                let (raise, down) = match word(input)?.as_str() {
+                    "super" => (1, 0.),
+                    "sub" => (-1, 0.),
+                    "baseline" | "top" | "text-top" => (0, 0.),
+                    "middle" => (0, 0.5),
+                    "bottom" | "text-bottom" => (0, 1.),
+                    _ => return Err(()),
+                };
+                said.push(Property::Down(down));
+                Property::Raise(raise)
+            }
         },
+        "border-collapse" => Property::IsJoined(match word(input)?.as_str() {
+            "collapse" => true,
+            "separate" => false,
+            _ => return Err(()),
+        }),
         "display" => Property::Display(match word(input)?.as_str() {
             "none" => Display::None,
             "inline" | "contents" | "inline-block" | "inline-flex" | "ruby" | "ruby-text" => {

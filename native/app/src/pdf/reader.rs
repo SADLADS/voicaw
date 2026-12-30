@@ -6,15 +6,13 @@ use std::time::Duration;
 
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    Animation, AnimationExt, App, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, KeyDownEvent, Render, Role, SharedString, Task, Window, div, prelude::*,
-    px, size,
+    App, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    KeyDownEvent, Render, SharedString, Task, Window, div, prelude::*, px, size,
 };
-use tokio::sync::watch;
-use voicaw_client::attachment::{Address, Failed as NotHere, Store, Stored};
+use voicaw_client::attachment::Address;
 use voicaw_client::editor::Field;
-use voicaw_client::problem::{Problem, Sort};
-use voicaw_client::reading::{Mark, Reading, name_of};
+use voicaw_client::problem::Problem;
+use voicaw_client::reading::Mark;
 use voicaw_client::theme::TEXT_LG;
 use voicaw_pdf::Error;
 use zeroize::Zeroizing;
@@ -25,16 +23,13 @@ use crate::button::{Button, Kind};
 use crate::failed::Failed;
 use crate::form::{field, framed};
 use crate::frame::{Over, keep_inside, open_over};
-use crate::home::Home;
 use crate::look::Looks;
 use crate::message_box::{BoxEvent, MessageBox};
 use crate::named::Named;
-use crate::ui::{colour, ease_out, text, trouble};
+use crate::reader::{self, KEEP_AFTER, Left, Reads};
+use crate::ui::{colour, text, trouble};
 
-const COMES: Duration = Duration::from_millis(120);
-/// Where it is, is kept once nothing's moved for this long.
-const KEEP_AFTER: Duration = Duration::from_millis(400);
-/// So is what's typed looked for.
+/// What's typed is looked for once nothing's been typed for this long.
 const FIND_AFTER: Duration = Duration::from_millis(250);
 
 enum State {
@@ -60,8 +55,7 @@ pub struct Reader {
     pub(super) name: SharedString,
     pub(super) file: Option<Arc<Vec<u8>>>,
     state: State,
-    /// Where it's kept how far somebody was, and as what. None: it isn't.
-    reading: Option<(Arc<Reading>, String)>,
+    left: Left,
     /// The number of the page.
     pub(super) number: Entity<MessageBox>,
     pub(super) find: Option<Find>,
@@ -76,6 +70,23 @@ impl EventEmitter<DismissEvent> for Reader {}
 impl Focusable for Reader {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.close.clone()
+    }
+}
+
+impl Reads for Reader {
+    fn is_coming(&mut self, at: f32, cx: &mut Context<Self>) {
+        self.state = State::Coming(at);
+        cx.notify();
+    }
+
+    fn is_here(&mut self, file: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        self.file = Some(Arc::new(file));
+        self.unlock(Zeroizing::default(), window, cx);
+    }
+
+    fn has_failed(&mut self, failed: Entity<Failed>, cx: &mut Context<Self>) {
+        self.state = State::Failed(failed);
+        cx.notify();
     }
 }
 
@@ -101,10 +112,6 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let home = Home::of(cx);
-        let reading = home.and_then(|home| Some(home.read(cx).chats()?.reading.clone()));
-        // One that isn't sent yet has no name there.
-        let known = name_of(&of.url).filter(|_| of.here.is_none()).map(str::to_owned);
         let number = super::bars::number_field(window, cx);
         cx.subscribe_in(&number, window, Self::numbered).detach();
         cx.on_blur(&number.focus_handle(cx), window, |this, window, cx| {
@@ -112,12 +119,12 @@ impl Reader {
         })
         .detach();
         cx.on_release(|this, cx| this.keep(cx)).detach();
-        Self::fetch(of.clone(), window, cx);
+        reader::fetch(of.clone(), window, cx);
         Self {
             name,
             file: None,
             state: State::Coming(0.),
-            reading: reading.zip(known),
+            left: Left::new(of, cx),
             number,
             find: None,
             shows_contents: false,
@@ -133,55 +140,6 @@ impl Reader {
 
     // ------------------------------------------------------------ opening it
 
-    fn fetch(of: Arc<Address>, window: &Window, cx: &mut Context<Self>) {
-        let (told, mut hears) = watch::channel(0.);
-        let coming = cx.background_spawn(async move {
-            let store = Store::get().ok_or(NotHere::Network)?;
-            store.whole_told(Stored::File(of), told).await
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            while hears.changed().await.is_ok() {
-                let now = *hears.borrow_and_update();
-                let tell = |this: &mut Self, cx: &mut Context<Self>| {
-                    this.state = State::Coming(now);
-                    cx.notify();
-                };
-                // Closed: it isn't fetched any more.
-                if this.update(cx, tell).is_err() {
-                    return;
-                }
-            }
-            let file = coming.await;
-            let _ = this.update_in(cx, |this, window, cx| match file {
-                Ok(file) => {
-                    this.file = Some(Arc::new(file));
-                    this.unlock(Zeroizing::default(), window, cx);
-                }
-                Err(failed) => {
-                    let (sort, words) = match failed {
-                        NotHere::Network => (Sort::Unreachable, "errors.text.offline"),
-                        _ => (Sort::Broken, "errors.text.unknown"),
-                    };
-                    let problem = Problem { sort, ..Problem::new(cx.t(words)) };
-                    this.fail("media.attachment.downloadFailed", problem, window, cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn fail(
-        &mut self,
-        title: &'static str,
-        problem: Problem,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let title = cx.t(title);
-        self.state = State::Failed(cx.new(|cx| Failed::pane(problem, window, cx).title(title)));
-        cx.notify();
-    }
-
     fn unlock(&mut self, password: Zeroizing<String>, window: &Window, cx: &mut Context<Self>) {
         let Some(file) = self.file.clone() else { return };
         self.state = State::Opening;
@@ -194,7 +152,7 @@ impl Reader {
                 Err(Error::Password) => this.ask(is_tried, window, cx),
                 Err(_) => {
                     let problem = Problem::new(cx.t("media.pdf.cantOpen"));
-                    this.fail("media.pdf.cantOpenTitle", problem, window, cx);
+                    reader::fail(this, "media.pdf.cantOpenTitle", problem, window, cx);
                 }
             });
         })
@@ -233,8 +191,10 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let left = self.reading.as_ref().and_then(|(reading, name)| reading.find(name));
-        let first = left.map_or((0, 0.), |Mark::Pdf { page, down }| (page, down));
+        let first = match self.left.find() {
+            Some(Mark::Pdf { page, down }) => (page, down),
+            _ => (0, 0.),
+        };
         let zoom = cx.settings().pdf_zoom;
         let pages = cx.new(|cx| PdfPages::new(drawer, told, zoom, Some(first), cx));
         let mut page = None;
@@ -263,11 +223,8 @@ impl Reader {
         if cx.settings().pdf_zoom != zoom {
             cx.change_settings(|it| it.pdf_zoom = zoom);
         }
-        if let (Some((reading, name)), Some((page, down))) = (&self.reading, at) {
-            reading.leave(name, Mark::Pdf { page, down });
-            let reading = reading.clone();
-            // Without room on the disk it opens at its start.
-            cx.background_spawn(async move { drop(reading.keep()) }).detach();
+        if let Some((page, down)) = at {
+            self.left.leave(Mark::Pdf { page, down }, cx);
         }
     }
 
@@ -462,17 +419,6 @@ impl Reader {
 
     // ------------------------------------------------------------ drawing it
 
-    fn status(&self, words: SharedString, cx: &App) -> Div {
-        let words = div()
-            .id("pdf-status")
-            .role(Role::Status)
-            .aria_label(words.clone())
-            .p(px(24.))
-            .text_color(colour(cx.colours().fg_muted))
-            .child(text(words));
-        div().size_full().flex().items_center().justify_center().child(words)
-    }
-
     fn password(
         &self,
         password: &Entity<MessageBox>,
@@ -523,14 +469,10 @@ impl Render for Reader {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = cx.colours();
         let body = match &self.state {
-            State::Coming(at) if *at > 0. && *at < 1. => {
-                let percent = (at * 100.).floor();
-                let words = cx.t_with("media.attachment.downloading", &[("percent", &percent)]);
-                self.status(words, cx).into_any_element()
+            State::Coming(at) => {
+                reader::status("media.pdf.opening", Some(*at), cx).into_any_element()
             }
-            State::Coming(_) | State::Opening => {
-                self.status(cx.t("media.pdf.opening"), cx).into_any_element()
-            }
+            State::Opening => reader::status("media.pdf.opening", None, cx).into_any_element(),
             State::Locked { password, is_wrong } => {
                 self.password(&password.clone(), *is_wrong, window, cx).into_any_element()
             }
@@ -545,28 +487,12 @@ impl Render for Reader {
             .bg(colour(colours.bg_subtle))
             .child(body)
             .children(self.contents(window, cx));
-        div()
-            .id("pdf-reader")
-            .named("pdf-reader")
-            .role(Role::Dialog)
-            .aria_label(self.name.clone())
-            .track_focus(&self.focus)
+        let whole = reader::whole("pdf-reader", self.name.clone(), &self.focus, cx)
             .capture_key_down(cx.listener(Self::key_first))
             .on_key_down(cx.listener(Self::key))
-            .absolute()
-            .inset_0()
-            .occlude()
-            .flex()
-            .flex_col()
-            .bg(colour(colours.bg_base))
-            .text_color(colour(colours.fg))
             .child(self.bar(window, cx))
             .children(self.find_bar(window, cx))
-            .child(main)
-            .with_animation(
-                "pdf-reader-comes",
-                Animation::new(COMES).with_easing(ease_out),
-                |it, done| it.opacity(done),
-            )
+            .child(main);
+        reader::comes(whole)
     }
 }

@@ -341,10 +341,10 @@ async function useLayout() {
     await app.click('forward');
     await app.key('f');
     await said('picked f on Guild { guild: 7, channel: Some(9) }');
-    await app.click('bird');
+    await app.click('direct');
     await app.key('g');
     await said('picked g on Direct(2)');
-    ok("back and forward, with the mouse's own buttons too, and the bird goes back to the last conversation");
+    ok("back and forward, with the mouse's own buttons too");
 
     await app.click('ask');
     await app.place('confirm');

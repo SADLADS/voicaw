@@ -213,6 +213,23 @@ fn image_of(frame: voicaw_video::Frame) -> Option<(Extent, RgbaImage, Duration)>
     Some(((frame.natural.width, frame.natural.height), image, frame.lasts))
 }
 
+/// How large it is once it's the way up it's meant to be, by what its file says first.
+pub fn extent(file: &[u8]) -> Option<Extent> {
+    let mut reader = ImageReader::with_format(Cursor::new(file), image::guess_format(file).ok()?);
+    reader.limits(limits());
+    let mut decoder = reader.into_decoder().ok()?;
+    let (width, height) = decoder.dimensions();
+    let is_on_its_side = matches!(
+        decoder.orientation(),
+        Ok(Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH)
+    );
+    Some(if is_on_its_side { (height, width) } else { (width, height) })
+        .filter(|(width, height)| *width > 0 && *height > 0)
+}
+
 /// All of one, the way up it's meant to be. The first of those that move.
 pub fn still(file: &[u8]) -> Option<RgbaImage> {
     if is_avif(file) {

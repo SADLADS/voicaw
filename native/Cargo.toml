@@ -67,6 +67,8 @@ reqwest = { version = "0.12", default-features = false, features = ["gzip", "htt
 rsmpeg = { version = "=0.18.0", default-features = false, features = ["ffmpeg8"] }
 rtrb = "0.3"
 rustix = { version = "1", features = ["pipe", "process"] }
+# GPUI draws its icons with it already: here for a book's drawings.
+resvg = { version = "0.49", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"

@@ -94,7 +94,7 @@ impl Paragraph {
             cuts.extend([at, at + object.len()]);
         }
         for pair in self.looks.windows(2) {
-            if pair[0].1.size != pair[1].1.size {
+            if (pair[0].1.size, pair[0].1.raised) != (pair[1].1.size, pair[1].1.raised) {
                 cuts.push(pair[0].0);
             }
         }
@@ -141,7 +141,7 @@ impl Paragraph {
         let mut shape = Shape {
             pieces: Vec::new(),
             places: Vec::with_capacity(self.text.len()),
-            end: 0.,
+            end: self.indent.into(),
             objects: objects.to_vec(),
         };
         let before = self.worked.borrow_mut().before.take();

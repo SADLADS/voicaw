@@ -23,6 +23,7 @@ use voicaw_client::server::{Config, News};
 use voicaw_client::theme::RADIUS_MD;
 
 use crate::chat_pane::ChatPane;
+use crate::epub;
 use crate::form::open_link;
 use crate::forward::{self, Picture, Place, forward};
 use crate::home::Home;
@@ -205,7 +206,10 @@ impl Does {
             Told::Pressed(_, Target::Document(of, name)) if is_pdf(&of.kind, name) => {
                 pdf::reader::open(of, name.clone(), window, cx);
             }
-            // Cards of people and books aren't there yet; the chat has done the rest.
+            Told::Pressed(_, Target::Document(of, name)) => {
+                epub::reader::open(of, name.clone(), window, cx);
+            }
+            // Cards of people aren't there yet; the chat has done the rest.
             _ => {}
         }
     }

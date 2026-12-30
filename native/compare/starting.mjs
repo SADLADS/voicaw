@@ -139,7 +139,7 @@ try {
     await app.place('chat-header');
     await app.place('strip');
     await rest(500);
-    await app.picture(join(out, 'without.png'));
+    await app.picture(join(out, 'without.png'), { moves: true });
     await between.open();
     await is("cat's chat", String(cat.id));
     ok('without the server too');

@@ -75,7 +75,8 @@ await open(data('pages'), async ({ app, picture, is, drawn }) => {
   await is('1 at 125');
   await drawn(() => app.drag([1095, 40], [1095, 375]));
   await is('6 at 125');
-  await drawn(() => app.wheel([500, 400], 9));
+  // The next page may be drawn already.
+  await app.wheel([500, 400], 9);
   await is('7 at 125');
 });
 

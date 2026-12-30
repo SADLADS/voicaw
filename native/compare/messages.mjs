@@ -1,14 +1,13 @@
 // The messages of app/examples/messages.json in the native window, and in Chrome as today's app shows them (its own
 // component, MessageList), with pictures and compact: node native/compare/messages.mjs <folder for the pictures> [themes, all six by default]
 // (after: cargo build --features drive --example messages)
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { launchChrome } from '../../e2e/helpers.mjs';
-import { BARS, sideBySide, startNative, until } from './drive.mjs';
+import { BARS, clipboard, sideBySide, startNative, until } from './drive.mjs';
 import { page as html, todaysList } from './message.mjs';
 
 // Those with pictures are higher.
@@ -26,7 +25,6 @@ if (process.env.SCENES) scenes.splice(0, scenes.length, ...scenes.filter(([name]
 const lists = [];
 for (const [name, from] of scenes) lists.push(await todaysList(read({ held: 'previews', gates: 'gifs' }[name] ?? name), from, { youtubeEmbeds: false, linkPreviews: !['held', 'gates'].includes(name), gifs: name !== 'gates' }));
 const copies = new Map();
-const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DISPLAY: display } }).toString();
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-messages-'));
 // The pictures that messages have, for both: nothing is fetched.
 process.env.PICTURES = join(folder, 'pictures');

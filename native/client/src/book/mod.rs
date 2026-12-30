@@ -7,6 +7,7 @@ mod sheet;
 mod style;
 mod zip;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Seek};
 use std::sync::{Arc, LazyLock};
@@ -15,7 +16,8 @@ use regex::Regex;
 use roxmltree::{Document, Node};
 
 pub use chapter::{
-    Cell, Chapter, Flow, Frame, Inset, Link, Look, Picture, Piece, Source, Table, Text, What,
+    Cell, Chapter, Flow, Frame, Inset, Link, Look, OBJECT, Picture, Piece, Source, Table, Text,
+    What,
 };
 use chapter::{Made, chapter};
 use page::{At, Page, xml};
@@ -32,6 +34,8 @@ const MOST_COVER: u64 = 20 * 1024 * 1024;
 const MOST_PAGE: u64 = 10 * 1024 * 1024;
 const MOST_SHEET: u64 = 2 * 1024 * 1024;
 const MOST_DRAWING: u64 = 5 * 1024 * 1024;
+/// Of a drawing's elements.
+const MOST_PARTS: u64 = 100_000;
 const MOST_PICTURE: u64 = 50 * 1024 * 1024;
 /// Of what's in its contents, and how deep.
 const MOST_ENTRIES: usize = 5_000;
@@ -52,8 +56,14 @@ pub struct Entry {
 pub enum Drawn {
     /// PNG, JPEG, GIF or WebP.
     Pixels(Vec<u8>),
-    /// SVG, and where it is, which its own pictures' links are from.
-    Drawing(String, String),
+    /// SVG.
+    Drawing {
+        text: String,
+        /// Where it is, which its own pictures' links are from.
+        from: String,
+        /// Or it's as wide as there's room.
+        has_width: bool,
+    },
 }
 
 struct Item {
@@ -302,10 +312,16 @@ impl<File: Read + Seek> Book<File> {
             let (to, place) = target(&path, link)?;
             chapters.get(&to).map(|chapter| Link::Place(*chapter, place))
         };
-        let zip = &self.zip;
+        let zip = RefCell::new(&mut self.zip);
+        // Those that can be shown, and those that can't.
+        let known = RefCell::new(HashMap::new());
         let file = |link: &str| {
             let file = target(&path, link)?.0;
-            zip.find(&file).map(str::to_owned)
+            let mut known = known.borrow_mut();
+            let is_shown = known
+                .entry(file.clone())
+                .or_insert_with(|| picture(&mut zip.borrow_mut(), &file).is_some());
+            is_shown.then_some(file)
         };
         Ok(chapter(&Made {
             page: &page,
@@ -329,23 +345,10 @@ impl<File: Read + Seek> Book<File> {
 
     /// None if it isn't one that's shown.
     pub fn picture(&mut self, source: &Source) -> Option<Drawn> {
-        static DRAWING: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"(?i)<svg[\s>]").expect("it's a pattern"));
-        let path = match source {
-            Source::Drawing(drawing, from) => {
-                return Some(Drawn::Drawing(drawing.clone(), from.clone()));
-            }
-            Source::File(path) => path,
-        };
-        let bytes = self.zip.file(path, MOST_PICTURE).ok()?;
-        if is_pixels(&bytes) {
-            return Some(Drawn::Pixels(bytes));
+        match source {
+            Source::Drawing(drawing, from) => drawn(drawing.clone(), from.clone()),
+            Source::File(path) => picture(&mut self.zip, path),
         }
-        if bytes.len() as u64 > MOST_DRAWING {
-            return None;
-        }
-        let drawing = String::from_utf8_lossy(&bytes);
-        DRAWING.is_match(&drawing).then(|| Drawn::Drawing(drawing.into_owned(), path.clone()))
     }
 
     /// Of a picture in a drawing at `from`: only the book's own, and no drawings.
@@ -353,6 +356,28 @@ impl<File: Read + Seek> Book<File> {
         let (path, _) = target(from, link)?;
         self.zip.file(&path, MOST_PICTURE).ok().filter(|bytes| is_pixels(bytes))
     }
+}
+
+fn picture<File: Read + Seek>(zip: &mut Zip<File>, path: &str) -> Option<Drawn> {
+    static DRAWING: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)<svg[\s>]").expect("it's a pattern"));
+    let bytes = zip.file(path, MOST_PICTURE).ok()?;
+    if is_pixels(&bytes) {
+        return Some(Drawn::Pixels(bytes));
+    }
+    if bytes.len() as u64 > MOST_DRAWING {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    DRAWING.is_match(&text).then(|| drawn(text.into_owned(), path.to_owned())).flatten()
+}
+
+/// None if there's more in it than anybody would draw.
+fn drawn(text: String, from: String) -> Option<Drawn> {
+    let page = Page::read(&text);
+    let whole = page.named("svg").next()?;
+    let has_width = page.attribute(whole, "width").is_some_and(|it| !it.trim().ends_with('%'));
+    (page.unfolded() <= MOST_PARTS).then_some(Drawn::Drawing { text, from, has_width })
 }
 
 struct Entries<'a> {
@@ -495,7 +520,7 @@ mod tests {
                 pictures.extend(text.pictures.iter().map(
                     |(_, it)| match book.picture(&it.source) {
                         Some(Drawn::Pixels(_)) => "pixels",
-                        Some(Drawn::Drawing(..)) => "drawing",
+                        Some(Drawn::Drawing { .. }) => "drawing",
                         None => "none",
                     },
                 ));
@@ -529,6 +554,19 @@ mod tests {
             }
             assert!(opened.find("not there").is_none());
         }
+    }
+
+    #[test]
+    fn a_drawing_that_unfolds_without_end_is_none() {
+        let uses = |n: usize| {
+            format!("<g id='g{}'>{}</g>", n + 1, format!("<use href='#g{n}'/>").repeat(10))
+        };
+        let bomb: String = (0..9).map(uses).collect();
+        let drawing =
+            |inside: &str| drawn(format!("<svg><g id='g0'><b/></g>{inside}</svg>"), String::new());
+        assert!(drawing(&bomb).is_none());
+        assert!(drawing(&uses(0)).is_some());
+        assert!(drawing("<g id='a'><use href='#a'/></g>").is_some());
     }
 
     #[test]

@@ -59,6 +59,9 @@ pub struct Settings {
     /// Of every PDF.
     #[serde(deserialize_with = "or_usual")]
     pub pdf_zoom: PdfZoom,
+    /// Of every book's text.
+    #[serde(deserialize_with = "or_usual")]
+    pub book_text: BookText,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,
@@ -172,6 +175,33 @@ impl PdfZoom {
     /// As it's kept and shown: no closer than a hundredth.
     pub fn scale(scale: f32) -> Self {
         Self::Scale((scale.clamp(Self::SMALLEST, Self::BIGGEST) * 100.).round() / 100.)
+    }
+}
+
+/// How large a book's text is, in hundredths.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct BookText(u16);
+
+impl Default for BookText {
+    fn default() -> Self {
+        Self(100)
+    }
+}
+
+impl BookText {
+    const ALL: [u16; 8] = [80, 90, 100, 115, 130, 150, 175, 200];
+
+    /// 1 is as large as the app's own.
+    pub fn times(self) -> f32 {
+        f32::from(self.0) / 100.
+    }
+
+    pub fn smaller(self) -> Option<Self> {
+        Self::ALL.iter().rev().find(|size| **size < self.0).copied().map(Self)
+    }
+
+    pub fn bigger(self) -> Option<Self> {
+        Self::ALL.iter().find(|size| **size > self.0).copied().map(Self)
     }
 }
 

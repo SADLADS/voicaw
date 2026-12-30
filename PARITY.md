@@ -604,9 +604,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `guildChannel:<guild>` | The channel last open in each guild | no | `utils/guildDisplay.js` | missing | `utils/guildDisplay.test.js` |
 | localStorage | `taskCollapsed:<channel>` | Folded tasks | no | `components/guild/ListChannelView.jsx` | missing | `components/guild/ListChannelView.test.jsx` |
 | localStorage | `openGuildFolders<server>` | Which guild folders are open | yes | `utils/guildFolders.js` | missing | `utils/guildFolders.test.js` |
-| localStorage | `epubPosition:<book>` | Where a book was left | no | `utils/epubPosition.js` | missing | by hand: change it, reload |
-| localStorage | `epubTextSize` | Book text size | yes | `utils/epubPosition.js` | missing | by hand: change it, reload |
-| localStorage | `pdfPosition:<file>` | Where a PDF was left | no | `utils/pdfPosition.js` | missing | `utils/pdfPosition.test.js` |
+| localStorage | `epubPosition:<book>` | Where a book was left | no | `utils/epubPosition.js` | done | by hand: change it, reload |
+| localStorage | `epubTextSize` | Book text size | yes | `utils/epubPosition.js` | done | by hand: change it, reload |
+| localStorage | `pdfPosition:<file>` | Where a PDF was left | no | `utils/pdfPosition.js` | done | `utils/pdfPosition.test.js` |
 | localStorage | `pdfZoom` | PDF zoom | yes | `utils/pdfPosition.js` | missing | `utils/pdfPosition.test.js` |
 | localStorage | `emojiFrequent, emojiSkinTone` | Old copies, moved to the account then removed | removed | `emoji/emojiUsage.js` | missing | `emoji/emojiUsage.test.js` |
 | localStorage | `privateKey` | From before the keys moved to IndexedDB: only removed | removed | `services/keyStore.js` | missing | `services/keyStore.test.js` |
@@ -716,7 +716,7 @@ Verify: no test of its own; through `src/App.test.jsx`, `src/components/Activiti
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Opens the EPUB or PDF reader (ReaderProvider): 'openReader({ kind: 'epub' \| 'pdf', name, load(onProgress) -> Promise&lt;Blob>, positionKey })'. | missing | line 22 |
+| Opens the EPUB or PDF reader (ReaderProvider): 'openReader({ kind: 'epub' \| 'pdf', name, load(onProgress) -> Promise&lt;Blob>, positionKey })'. | done | line 22 |
 | Guild channels that '&lt;#id>' mentions name (Layout): 'channels' ({ id: { id, guildId, name, type, private } }: every channel you can see in the guilds opened so far) and… | missing | line 27 |
 | Whether what's drawn inside is from an NSFW guild channel (GuildView, GuildSearch): its media is covered until clicked, unless Settings turns that off (hooks/useMediaCover.js). | missing | line 34 |
 | Threads of the guild text channel on screen (GuildView): 'openThread(threadId)' shows one beside the channel, 'createThread(msg)' asks for a name and starts one from a message… | missing | line 38 |
@@ -1214,9 +1214,9 @@ Verify: `npx vitest run src/utils/zip.test.js`
 
 ### `services/epub/epubPackage.js`
 
-**partial** · 188 lines · An EPUB's package (docs/uploads.md, EPUB reader): the zip, then META-INF/container.xml naming the package file (the OPF), whose manifest lists the book's files, whose spine orders its chapters, and which says where the contents and the cover are.
+**done** · 188 lines · An EPUB's package (docs/uploads.md, EPUB reader): the zip, then META-INF/container.xml naming the package file (the OPF), whose manifest lists the book's files, whose spine orders its chapters, and which says where the contents and the cover are.
 
-Native: `native/client/src/book` (`vectors/books.mjs`) opens one and finds its cover; its title, contents and pages as HTML come with the reader (E1)
+Native: `client/src/book` (`mod.rs`, `page.rs`), beside today's code on whole and broken books (`vectors/books.mjs`)
 
 Needs: `utils/zip.js`
 
@@ -1227,16 +1227,16 @@ Verify: no test of its own; through `src/services/epub/epubBook.test.js`, `src/s
 | Books are small; these only keep a broken or hostile file from taking the device's memory. | done | line 9 |
 | any one file, once inflated | done | line 10 |
 | Parses XML, or null when it isn't well-formed. | done | line 20 |
-| A chapter (or any of the book's pages) as a document: XHTML as it should be, else read as HTML (books' XHTML often isn't well-formed). | missing | line 26 |
+| A chapter (or any of the book's pages) as a document: XHTML as it should be, else read as HTML (books' XHTML often isn't well-formed). | done | line 26 |
 | An address another site's (a scheme, or "//host"), not a file of the book's. | done | line 32 |
-| Opens 'blob' as an EPUB: { title, author, manifest (Map id -> { id, path, type, properties }), spine ([{ id, path }]), navPath, ncxPath, coverId, entry(path), text(path, max) }. | missing | line 61 |
-| The book's contents as [{ label, path, fragment, children }], from its EPUB 3 contents page (the 'nav' marked as the toc) or its EPUB 2 NCX; [] when it has neither. | missing | line 145 |
+| Opens 'blob' as an EPUB: { title, author, manifest (Map id -> { id, path, type, properties }), spine ([{ id, path }]), navPath, ncxPath, coverId, entry(path), text(path, max) }. | done | line 61 |
+| The book's contents as [{ label, path, fragment, children }], from its EPUB 3 contents page (the 'nav' marked as the toc) or its EPUB 2 NCX; [] when it has neither. | done | line 145 |
 
 ### `services/epub/imageType.js`
 
-**partial** · 13 lines · The picture type a book's file really is, from its first bytes, never from what the book's manifest says: only PNG, JPEG, GIF and WebP (pictures a browser can't run), else null.
+**done** · 13 lines · The picture type a book's file really is, from its first bytes, never from what the book's manifest says: only PNG, JPEG, GIF and WebP (pictures a browser can't run), else null.
 
-Native: `native/app/src/attaching.rs` for covers
+Native: `client/src/book/mod.rs` for what a chapter shows, `app/src/attaching.rs` for covers
 
 Verify: no test of its own; through `src/services/epub/epubBook.test.js`, `src/services/epub/epubCover.test.js`; on screen through `node e2e/epubreader.mjs`
 
@@ -6225,7 +6225,7 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | PDFs > shows a placeholder label when a draft placeholder has no local file | partial | unit |
 | A file box's second line: its size, or how its download is going. | partial | line 37 |
 | A book (EPUB reader in docs/uploads.md) or a PDF (PDF reader): its cover or first page, if the sender's app sent one (the attachment's thumbnail; 'coverPending' while it loads),… | partial | line 77 |
-| Which reader a file opens in, if any: 'epub', 'pdf' or null. | partial | line 116 |
+| Which reader a file opens in, if any: 'epub', 'pdf' or null. | done | line 116 |
 | An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | done | line 130 |
 | An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | partial | line 162 |
 | A video (VideoPlayer), likewise; covered, it's its poster (blurred), without controls. | done | line 180 |
@@ -6670,92 +6670,100 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 
 ### `services/epub/sanitize.js`
 
-**missing** · 208 lines · What of a book's pages may reach the app (docs/uploads.md, EPUB reader).
+**done** · 208 lines · What of a book's pages may reach the app (docs/uploads.md, EPUB reader).
 
 Needs: `services/epub/epubPackage.js`
+
+Native: nothing is cleaned: `client/src/book/chapter.rs` makes text, tables and pictures of a page, and knows no scripts, frames, forms or addresses to fetch. A drawing's own pictures come from the book only (`app/src/epub/pictures.rs`)
 
 Verify: `npx vitest run src/services/epub/sanitize.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| sanitising a book > runs nothing: scripts, handlers, javascript: and data: links, frames, forms, refreshes | missing | unit |
-| sanitising a book > loads nothing from other sites: pictures, CSS, fonts, SVG paints | missing | unit |
-| sanitising a book > keeps links to other sites as links that open elsewhere, and links inside the book as jumps | missing | unit |
-| sanitising a book > puts an SVG picture inline, sanitised, never as an SVG file | missing | unit |
-| sanitising a book > cleans CSS: url()s resolved in the book, everything that fetches blocked | missing | unit |
-| URL-bearing and behaviour attributes the rewrite below doesn't handle: removed. | missing | line 39 |
-| CSS escapes written out ('\75 rl(' is 'url('), so what's checked below is what a browser would read. | missing | line 59 |
-| Functions that fetch from a string or a url() written in a way the pattern above doesn't take: made invalid, so the browser drops the declaration. | missing | line 75 |
-| No other files (@import), no fonts (a shadow root doesn't use them anyway). | missing | line 83 |
-| Each one stands in as a mark (NULs can't be in 'css' any more) while what's left is checked, so it isn't taken for one of the book's own url()s. | missing | line 96 |
-| Rewrites every address in 'root' (DOMPurify's output, still outside the page) as the comment at the top says. | missing | line 115 |
-| &lt;use>, gradients...: only the SVG's own parts | missing | line 143 |
-| An &lt;img>: the book's PNG, JPEG, GIF or WebP as a blob URL, its SVG put inline in its place (not inside another SVG file), anything else nothing but its alt text. | missing | line 172 |
+| sanitising a book > runs nothing: scripts, handlers, javascript: and data: links, frames, forms, refreshes | done | unit |
+| sanitising a book > loads nothing from other sites: pictures, CSS, fonts, SVG paints | done | unit |
+| sanitising a book > keeps links to other sites as links that open elsewhere, and links inside the book as jumps | done | unit |
+| sanitising a book > puts an SVG picture inline, sanitised, never as an SVG file | done | unit |
+| sanitising a book > cleans CSS: url()s resolved in the book, everything that fetches blocked | done | unit |
+| URL-bearing and behaviour attributes the rewrite below doesn't handle: removed. | done | line 39 |
+| CSS escapes written out ('\75 rl(' is 'url('), so what's checked below is what a browser would read. | done | line 59 |
+| Functions that fetch from a string or a url() written in a way the pattern above doesn't take: made invalid, so the browser drops the declaration. | done | line 75 |
+| No other files (@import), no fonts (a shadow root doesn't use them anyway). | done | line 83 |
+| Each one stands in as a mark (NULs can't be in 'css' any more) while what's left is checked, so it isn't taken for one of the book's own url()s. | done | line 96 |
+| Rewrites every address in 'root' (DOMPurify's output, still outside the page) as the comment at the top says. | done | line 115 |
+| &lt;use>, gradients...: only the SVG's own parts | done | line 143 |
+| An &lt;img>: the book's PNG, JPEG, GIF or WebP as a blob URL, its SVG put inline in its place (not inside another SVG file), anything else nothing but its alt text. | done | line 172 |
 
 ### `services/epub/epubBook.js`
 
-**missing** · 109 lines · A book as the reader (EpubReader) shows it: its chapters one at a time, each sanitised (sanitize.js) with its pictures as blob URLs made from the book's own files, released when the book is closed.
+**done** · 109 lines · A book as the reader (EpubReader) shows it: its chapters one at a time, each sanitised (sanitize.js) with its pictures as blob URLs made from the book's own files, released when the book is closed.
 
 Needs: `services/epub/epubPackage.js`, `services/epub/imageType.js`, `services/epub/sanitize.js`
+
+Native: `client/src/book`; `vectors/books.mjs`
 
 Verify: `npx vitest run src/services/epub/epubBook.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| EPUB books > reads an EPUB 3: title, author, chapters and contents | missing | unit |
-| EPUB books > reads an EPUB 2 NCX for contents | missing | unit |
-| EPUB books > links chapters to each other, and stylesheets and pictures to the book’s own files | missing | unit |
-| EPUB books > never makes a blob of a file whose bytes aren’t a picture, whatever the manifest says | missing | unit |
-| EPUB books > refuses what isn’t a book | missing | unit |
-| EPUB books > finds a cover three ways | missing | unit |
-| Opens 'blob' (the decrypted attachment) -> { title, author, chapterCount, contents ([{ label, index, fragment, children }], index -1 when it isn't a chapter), chapter(i), close()… | missing | line 13 |
+| EPUB books > reads an EPUB 3: title, author, chapters and contents | done | unit |
+| EPUB books > reads an EPUB 2 NCX for contents | done | unit |
+| EPUB books > links chapters to each other, and stylesheets and pictures to the book’s own files | done | unit |
+| EPUB books > never makes a blob of a file whose bytes aren’t a picture, whatever the manifest says | done | unit |
+| EPUB books > refuses what isn’t a book | done | unit |
+| EPUB books > finds a cover three ways | done | unit |
+| Opens 'blob' (the decrypted attachment) -> { title, author, chapterCount, contents ([{ label, index, fragment, children }], index -1 when it isn't a chapter), chapter(i), close()… | done | line 13 |
 
 ### `utils/epubPosition.js`
 
-**missing** · 44 lines · Where each book was left, on this device only (localStorage 'epubPosition:&lt;key>', the key being the attachment's file name in the store, utils/readerPosition.js): { index (chapter), fraction (how far down it) }.
+**done** · 44 lines · Where each book was left, on this device only (localStorage 'epubPosition:&lt;key>', the key being the attachment's file name in the store, utils/readerPosition.js): { index (chapter), fraction (how far down it) }.
+
+Native: `client/src/reading.rs`, sealed with the account's key and gone when they log out, not rounded; the text's size is `book_text` in `settings.json`; `compare/book.mjs`
 
 Verify: no test of its own; through `src/components/EpubReader.test.jsx`; on screen through `node e2e/epubreader.mjs`
 
 ### `components/EpubReader.jsx`
 
-**missing** · 359 lines · Laid over the book's own CSS inside each chapter's shadow root: the app's theme colours (a book's black text would vanish on a dark theme), pictures that fit, long words that wrap.
+**done** · 359 lines · Laid over the book's own CSS inside each chapter's shadow root: the app's theme colours (a book's black text would vanish on a dark theme), pictures that fit, long words that wrap.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `components/ErrorState.jsx`, `services/epub/sanitize.js`, `services/epub/epubBook.js`, `utils/epubPosition.js`
+
+Native: `app/src/epub` (`reader.rs`, `page.rs`, `laying.rs`, `table.rs`, `pictures.rs`), with what it shares with the PDF reader in `app/src/reader.rs`; `compare/book.mjs`. What isn't laid out as Chrome does is in NATIVE.md's log
 
 Verify: `npx vitest run src/components/EpubReader.test.jsx`; `node e2e/epubreader.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Chapter {{number}} of {{total}}” | 37 | missing | by hand |
-| click | button “Close the book” | 294 | missing | by hand |
-| click | button “Smaller text” | 303 | missing | epubreader.mjs |
-| click | button “Bigger text” | 306 | missing | epubreader.mjs |
-| click | button “Contents” | 310 | missing | unit |
-| click | button “Previous chapter” | 333 | missing | epubreader.mjs |
-| click | button “Next chapter” | 337 | missing | unit |
-| click | button “Close contents” | 347 | missing | by hand |
-| listens | `wheel` on scroller |  | missing | by hand |
-| listens | `touchstart` on scroller |  | missing | by hand |
-| listens | `keydown` on scroller |  | missing | by hand |
-| listens | `load` on img |  | missing | by hand |
-| listens | `scroll` on scroller |  | missing | by hand |
-| listens | `click` on host |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “Chapter {{number}} of {{total}}” | 37 | done | by hand |
+| click | button “Close the book” | 294 | done | by hand |
+| click | button “Smaller text” | 303 | done | epubreader.mjs |
+| click | button “Bigger text” | 306 | done | epubreader.mjs |
+| click | button “Contents” | 310 | done | unit |
+| click | button “Previous chapter” | 333 | done | epubreader.mjs |
+| click | button “Next chapter” | 337 | done | unit |
+| click | button “Close contents” | 347 | done | by hand |
+| listens | `wheel` on scroller |  | done | by hand |
+| listens | `touchstart` on scroller |  | n/a (phone) | by hand |
+| listens | `keydown` on scroller |  | done | by hand |
+| listens | `load` on img |  | done | by hand |
+| listens | `scroll` on scroller |  | done | by hand |
+| listens | `click` on host |  | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| EpubReader > opens a book at its first chapter, follows its links and its contents, and closes with Escape | missing | unit |
-| EpubReader > reopens a book where it was left | missing | unit |
-| EpubReader > says when a book can't be opened, and when it couldn't be downloaded | missing | unit |
-| The full-screen reader of an EPUB book (docs/uploads.md, EPUB reader), opened by ReaderProvider. | missing | line 55 |
-| Where to go once the chapter being loaded is drawn: { fragment } or { fraction }. | missing | line 71 |
-| Draws the chapter into the shadow root (a copy of its nodes, so drawing again is the same). | missing | line 125 |
-| Pictures change the height as they load: keep the place until the reader scrolls. | missing | line 154 |
-| Remembers the place, a moment after scrolling stops. | missing | line 167 |
-| Links in the book: another chapter (or a place in this one) is gone to here; another site's opens in the browser (target \_blank, sanitize.js); nothing else does anything. | missing | line 202 |
-| Keys go to the reader only (stopped at the window's capture phase, as the image viewer's): Escape closes the contents or the book, ← → change chapter, the rest scroll. | missing | line 234 |
-| Focus moves into the reader (so typing doesn't go to the message box) and back after. | missing | line 264 |
-| A book that downloaded but can't be read (broken, copy-protected, not an EPUB) says so; a download that failed says why. | missing | line 274 |
+| EpubReader > opens a book at its first chapter, follows its links and its contents, and closes with Escape | done | unit |
+| EpubReader > reopens a book where it was left | done | unit |
+| EpubReader > says when a book can't be opened, and when it couldn't be downloaded | done | unit |
+| The full-screen reader of an EPUB book (docs/uploads.md, EPUB reader), opened by ReaderProvider. | done | line 55 |
+| Where to go once the chapter being loaded is drawn: { fragment } or { fraction }. | done | line 71 |
+| Draws the chapter into the shadow root (a copy of its nodes, so drawing again is the same). | done | line 125 |
+| Pictures change the height as they load: keep the place until the reader scrolls. | done | line 154 |
+| Remembers the place, a moment after scrolling stops. | done | line 167 |
+| Links in the book: another chapter (or a place in this one) is gone to here; another site's opens in the browser (target \_blank, sanitize.js); nothing else does anything. | done | line 202 |
+| Keys go to the reader only (stopped at the window's capture phase, as the image viewer's): Escape closes the contents or the book, ← → change chapter, the rest scroll. | done | line 234 |
+| Focus moves into the reader (so typing doesn't go to the message box) and back after. | done | line 264 |
+| A book that downloaded but can't be read (broken, copy-protected, not an EPUB) says so; a download that failed says why. | done | line 274 |
 
 ### `utils/pdfPosition.js`
 
@@ -6835,11 +6843,11 @@ Verify: `npx vitest run src/components/PdfReader.test.jsx`; `node e2e/pdfreader.
 
 ### `components/ReaderProvider.jsx`
 
-**partial** · 61 lines · The readers and everything they need (a book's parser and DOMPurify; PDF.js) load only when the first book or PDF is opened.
+**done** · 61 lines · The readers and everything they need (a book's parser and DOMPurify; PDF.js) load only when the first book or PDF is opened.
 
 Needs: `contexts.js`, `utils/overlayHistory.js`, `components/EpubReader.jsx`, `components/PdfReader.jsx`
 
-Native: `pdf::reader::open`, as an `Over` (`app/src/frame.rs`), which going back closes; books not yet
+Native: `pdf::reader::open` and `epub::reader::open`, as an `Over` (`app/src/frame.rs`), which going back closes
 
 Verify: no test of its own; through `src/App.test.jsx`; on screen through `node e2e/logoutoffline.mjs`
 
@@ -6849,7 +6857,7 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Holds the one open book or PDF (EPUB reader and PDF reader in docs/uploads.md): 'openReader({ kind: 'epub' \| 'pdf', name, load, positionKey })'. | partial | line 12 |
+| Holds the one open book or PDF (EPUB reader and PDF reader in docs/uploads.md): 'openReader({ kind: 'epub' \| 'pdf', name, load, positionKey })'. | done | line 12 |
 
 ## Phase 8: Messages, the editor and the chat pane
 

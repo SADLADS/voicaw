@@ -4,6 +4,7 @@ use std::{borrow::Cow, sync::OnceLock};
 
 use anyhow::Result;
 use gpui::{App, AssetSource, SharedString};
+use voicaw_client::book::Family;
 
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
@@ -30,6 +31,30 @@ pub fn code_font(cx: &App) -> SharedString {
         found.unwrap_or(FONT).into()
     };
     FOUND.get_or_init(find).clone()
+}
+
+/// The first of those that a book asks for that there is, by the name that it has here. None: the app's own.
+pub fn font_of(wanted: &[Family], cx: &App) -> Option<&'static str> {
+    // What Chrome has for each kind, or for what's most like it where that isn't there.
+    const SERIF: [&str; 5] =
+        ["Times New Roman", "Liberation Serif", "Tinos", "Noto Serif", "DejaVu Serif"];
+    const SANS: [&str; 5] = ["Arial", "Liberation Sans", "Arimo", "Noto Sans", "DejaVu Sans"];
+    static THERE: OnceLock<Vec<String>> = OnceLock::new();
+    static CODE: OnceLock<SharedString> = OnceLock::new();
+    let there = THERE.get_or_init(|| cx.text_system().all_font_names());
+    let find =
+        |name: &str| there.iter().find(|one| one.eq_ignore_ascii_case(name)).map(String::as_str);
+    wanted.iter().find_map(|family| match family {
+        Family::Named(name) => find(name).or_else(|| match name.to_ascii_lowercase().as_str() {
+            "times" | "times new roman" => SERIF.into_iter().find_map(find),
+            "helvetica" | "arial" => SANS.into_iter().find_map(find),
+            "courier" | "courier new" => find("Liberation Mono"),
+            _ => None,
+        }),
+        Family::Serif => SERIF.into_iter().find_map(find),
+        Family::Sans => SANS.into_iter().find_map(find),
+        Family::Mono => Some(CODE.get_or_init(|| code_font(cx)).as_str()),
+    })
 }
 
 macro_rules! fonts {

@@ -8961,6 +8961,7 @@ dependencies = [
  "jiff",
  "jpeg-encoder",
  "raw-window-handle",
+ "resvg",
  "serde_json",
  "sys-locale",
  "tokio",

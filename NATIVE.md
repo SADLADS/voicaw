@@ -335,12 +335,14 @@ only processes you started, by PID.
       - [x] Videos: the controls and full screen (`app/src/film`).
       - [x] Videos: the corner and a window of its own (`app/src/film/away.rs`, `film/window.rs`).
       - [x] The PDF reader (`app/src/pdf/reader.rs`).
-      - [ ] The book reader (EPUB). It needs a real parser for HTML.
+      - [x] The book reader (`app/src/epub`, on `client/src/book`).
+      - [ ] What phase 7 of `PARITY.md` still has as partial or missing: check it, do it, or say which step it comes with (guilds, NSFW
+            channels and link previews with E3, calls with E2, settings with E5).
       `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. Whatever saves a file asks
       with `file_dialog.rs` and then tells `saved::add`.
       Videos: `app/src/clip.rs` is what a message shows of one, `app/src/film` what plays, with its controls: an entity that's
       shown wherever it is (`is_away`), so the corner and the window of its own only have to show it. The sender's own, before it's sent, comes with sending (D4).
-      Where a book was left goes in `client/src/reading.rs` too (another `Mark`). PDFs: no touch yet (no pinching on a screen).
+      What the readers share is in `app/src/reader.rs`. PDFs: no touch yet (no pinching on a screen).
 - [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
       The screen stays on during a call, and while a voice message is recorded (`keepScreenOn.js`, not there yet); that uses
       the system's microphone until Settings has one to choose (`Recorder::new` in `app/src/recorder.rs`).
@@ -376,6 +378,11 @@ only processes you started, by PID.
   The native app looks the same until then. Fix both?
 - Found in today's app: in the light themes (Light, Slack) the picture viewer's name, buttons and arrows are dark on black, so they can
   hardly be seen: `imageViewer.css` takes `--vc-fg` for what's always over black. The native app looks the same until then. White in both?
+- Found in today's app: in a book, a drawing (SVG) that only says its shape (`viewBox`), not how wide it is, isn't seen at all: its box is
+  0 px wide (`.epub-svg-image` is an `inline-block`, `EpubReader.jsx`). Covers are often made so. The native app shows it as wide as the
+  page. Fix today's?
+- Found in today's app: beside a short name at the top of a chat, "Last seen just now" is cut off ("Last seen just…") though there's
+  room, as it may only have half of what it and the name take. The native app does the same until then. Fix both?
 - Found in today's app: on the Friends page, Enter on one of a row's buttons (Accept, Remove friend...) also opens the chat, as the
   row hears the key too (`Friends.jsx`, `onKeyDown` of `.friends-row`). The native app only does what the button says. Fix today's?
 
@@ -1134,3 +1141,20 @@ only processes you started, by PID.
   first. Not as today's: a page that can't be drawn has a sign on it instead of staying white; when a download fails it says so in
   plain words, where today's shows its own code's English; closing the reader forgets what was typed in the password's box at once. Not tried:
   touch, a page turned on its side with something selected on it, selecting beyond the window's edge, a mail link, on Windows.
+- 2026-12-30: E1, the book reader (`app/src/epub`: `reader.rs` the window, `page.rs` a chapter as it's scrolled, `laying.rs` and
+  `table.rs` how large everything is, `pictures.rs`): `node native/compare/book.mjs <folder> all` (after `source env.sh`): open, contents, a
+  chapter with everything in it, a damaged book and one the store lost, beside today's in the six themes (`--pictures`: only those;
+  `--does`: only what follows), then links, contents, keys, larger text with what's read staying, selecting and copying, the
+  place it was left (after a restart too), a picture that moves, and closing. No web view: `client/src/book` reads the HTML (`html5ever`)
+  and CSS (`cssparser`) and makes text, tables and pictures of it, so nothing in a book can run or fetch anything. Only what's nearly
+  seen is drawn; the rest is measured a few ms at a time, and what's read stays put meanwhile. Drawings: `resvg`, which GPUI draws its
+  icons with; their own pictures come from the book only (tested with a file's path, `file:` and `data:`). What
+  both readers have in common moved to `app/src/reader.rs`, and `reading.mjs` still passes. `rich_text` can now align, justify, indent,
+  raise, and use other fonts; `messages`, `formatted`, `box`, `bots`, `search` and `selecting.mjs` still pass. Not laid out as Chrome does: what floats
+  is in the column, no colours or backgrounds of the book's (today's has none either) nor coloured lines, no columns, no ruby
+  above its letters, `vertical-align` only roughly, and text from right to left isn't justified. At most 100 000 pieces a chapter.
+  Tab goes to the links that are seen, and to the buttons under the page; not to links further down. Not tried: a large real
+  book, a book in Thai, Japanese or Arabic, a mail link, a book in a bot's chat, a screen reader, on Windows.
+  Older checks put right, none of them because of this step: `pieces.mjs` had the bird lead somewhere without an account (`starting.mjs`
+  and `home.mjs` check it in the real program), `pdf.mjs` waited for a page that could be drawn already, and `starting.mjs` for the
+  strip's dot to stop.

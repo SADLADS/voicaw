@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use html5ever::interface::{ElemName, ElementFlags, NodeOrText, QuirksMode, TreeSink};
 use html5ever::tendril::{StrTendril, TendrilSink};
@@ -141,6 +142,39 @@ impl Page {
     /// Where a picture's link leads: `src` of HTML's own, or a drawing's.
     pub fn link(&self, at: At) -> Option<&str> {
         ["src", "xlink:href", "href"].iter().find_map(|name| self.attribute(at, name))
+    }
+
+    /// How many elements a drawing has once each `use` is what it's of. A few that use each other can be more than there's
+    /// room for anywhere.
+    pub fn unfolded(&self) -> u64 {
+        let ids = self.inside(0).filter_map(|at| Some((self.attribute(at, "id")?, at)));
+        let ids: HashMap<_, _> = ids.collect();
+        self.unfolded_in(0, 0, &ids, &mut HashMap::new())
+    }
+
+    fn unfolded_in(
+        &self,
+        at: At,
+        depth: usize,
+        ids: &HashMap<&str, At>,
+        known: &mut HashMap<At, u64>,
+    ) -> u64 {
+        if let Some(count) = known.get(&at) {
+            return *count;
+        }
+        if depth > DEEPEST {
+            return u64::MAX;
+        }
+        // One that's in itself isn't drawn.
+        known.insert(at, 0);
+        let link = self.link(at).filter(|_| self.name(at) == "use");
+        let used = link.and_then(|link| ids.get(link.trim().strip_prefix('#')?)).copied();
+        let inside = self.elements(at).chain(used);
+        let count = inside
+            .map(|one| self.unfolded_in(one, depth + 1, ids, known))
+            .fold(1, u64::saturating_add);
+        known.insert(at, count);
+        count
     }
 
     /// A drawing in the page, as a file of its own.
