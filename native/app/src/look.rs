@@ -11,6 +11,7 @@ use voicaw_client::settings::{Keeping, Settings};
 use voicaw_client::theme::{Colours, Theme};
 use voicaw_desktop::{Place, motion};
 
+use crate::calling::Calling;
 use crate::spelling::Spelling;
 
 /// How often it's looked whether October or December has begun, or is over.
@@ -165,6 +166,7 @@ impl Looks for App {
             // Without room on the disk it's as chosen until the app's closed.
             self.background_spawn(async move { drop(saving.save()) }).detach();
             Spelling::follow_settings(self);
+            Calling::follow_settings(self);
             self.refresh_windows();
         }
     }

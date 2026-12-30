@@ -39,6 +39,7 @@ pub mod theme;
 #[cfg(test)]
 #[cfg(target_os = "linux")]
 mod throwaway;
+pub mod voice;
 pub mod voice_message;
 pub mod zoom;
 

@@ -14,6 +14,7 @@ aes-gcm = { version = "0.11", features = ["zeroize"] }
 anyhow = "1"
 argon2 = "0.5"
 deep_filter = { path = "patched/deep_filter" }
+voicaw-call = { path = "call" }
 voicaw-client = { path = "client" }
 voicaw-desktop = { path = "desktop" }
 voicaw-helper = { path = "helper" }

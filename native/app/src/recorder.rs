@@ -14,12 +14,14 @@ use gpui::{
 use voicaw_client::attachment::{Known, Source};
 use voicaw_client::chat::Attached;
 use voicaw_client::voice_message::{LONGEST, MEASURED, heights, waveform};
+use voicaw_desktop::awake::Awake;
 use voicaw_sound::{ALWAYS_OPEN_DB, Error, Microphone, Noise, Opens, RATE, Recording, Settings};
 
 use crate::assets::icon;
 use crate::button::ring;
 use crate::look::Looks;
 use crate::named::Named;
+use crate::shell;
 use crate::ui::{colour, icon, text, tip, under_pointer};
 use crate::video::Heard;
 use crate::voice::{Voice, clock, tabular};
@@ -87,6 +89,8 @@ pub struct Recorder {
     is_sending: bool,
     /// The Send button's.
     focus: FocusHandle,
+    /// The screen, while it records.
+    awake: Option<Awake>,
     _work: Task<()>,
 }
 
@@ -106,6 +110,7 @@ fn settings() -> Settings {
         noise: Noise::WebRtc,
         volume: 1.,
         gate: Opens::From(ALWAYS_OPEN_DB),
+        is_held_back: false,
     }
 }
 
@@ -160,10 +165,12 @@ impl Recorder {
         // Closing it waits for the system.
         cx.on_release(|this, cx| this.close(cx)).detach();
         let focus = cx.focus_handle().tab_stop(true);
-        Self { state: State::Starting, taken, is_sending: false, focus, _work: work }
+        let awake = Some(shell::keep_awake(cx.t("media.voice.recording")));
+        Self { state: State::Starting, taken, is_sending: false, focus, awake, _work: work }
     }
 
     fn close(&mut self, cx: &App) {
+        self.awake = None;
         if let State::Recording(microphone) = std::mem::replace(&mut self.state, State::Starting) {
             cx.background_executor().spawn(async move { drop(microphone) }).detach();
         }

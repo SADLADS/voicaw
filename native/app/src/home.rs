@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use futures::channel::oneshot;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, ImageSource, Pixels, Task};
+use tokio::sync::mpsc::UnboundedReceiver;
 use voicaw_client::account::Account;
+use voicaw_client::calls::{Calls, Order};
 use voicaw_client::chat::{Chats, Trouble};
 use voicaw_client::device;
 use voicaw_client::directory::{After, Directory, List};
@@ -23,6 +25,7 @@ use voicaw_client::reading::Reading;
 use voicaw_client::server::{Failure, News, Server};
 use voicaw_client::spelling::OwnWords;
 
+use crate::calling::Calling;
 use crate::clock::now;
 use crate::connection::Connection;
 use crate::film::Away;
@@ -45,24 +48,32 @@ pub struct Opened {
     words: OwnWords,
     last: Arc<Last>,
     pub reading: Arc<Reading>,
+    calls: Calls,
 }
+
+/// And what its calls order.
+type WithOrders = (Opened, UnboundedReceiver<Order>);
 
 impl Opened {
     /// Waits for the disk. `copies`: whether what's said is kept, and can be searched.
-    fn open(member: &Member, server: &Server, copies: (bool, bool)) -> Result<Self, Trouble> {
+    fn open(member: &Member, server: &Server, copies: (bool, bool)) -> Result<WithOrders, Trouble> {
         // Nothing can be kept, or they've logged out already.
         let nowhere =
             || Trouble::Device(device::Trouble::Files(std::io::ErrorKind::NotFound.into()));
         let device = member.device().ok_or_else(nowhere)?;
         let session = member.who().ok_or_else(nowhere)?.session;
-        Ok(Self {
-            chats: Chats::new(server, &session, device, copies)?,
+        let chats = Chats::new(server, &session, device, copies)?;
+        let (calls, orders) = Calls::new(&chats, device, &session)?;
+        let opened = Self {
+            chats,
+            calls,
             used: Used::new(server, &session).map_err(|_| Trouble::NoKeys)?,
             gifs: Gifs::new(server),
             words: OwnWords::new(server, &session).map_err(|_| Trouble::NoKeys)?,
             last: Arc::new(Last::open(device, server.place(), &session)),
             reading: Arc::new(Reading::open(device, server.place(), &session)),
-        })
+        };
+        Ok((opened, orders))
     }
 }
 
@@ -71,6 +82,7 @@ pub struct Home {
     /// Shared with whatever has to know who somebody is while it can't ask this: it only ever reads it.
     directory: Rc<RefCell<Directory>>,
     opened: Option<Opened>,
+    calling: Option<Entity<Calling>>,
     /// Why there's no list of people.
     trouble: Option<Trouble>,
     /// The lists that are asked for just now, and whether they have to be again after that.
@@ -129,6 +141,7 @@ impl Home {
             Self {
                 directory: Rc::new(RefCell::new(Directory::new(account.id))),
                 opened: None,
+                calling: None,
                 trouble: None,
                 asking: HashMap::new(),
                 looks: None,
@@ -146,7 +159,10 @@ impl Home {
         cx.set_global(Shared(None));
         let (opened, server) = (home.read(cx).opened.clone(), server.clone());
         write(Box::new(move |member| {
-            let opened = opened.map_or_else(|| Opened::open(member, &server, (false, false)), Ok);
+            let opened = opened.map_or_else(
+                || Opened::open(member, &server, (false, false)).map(|(it, _)| it),
+                Ok,
+            );
             // A broken disk: there's nothing more to be done.
             let _ = opened.map(|it| (it.chats.forget(), it.last.end(), it.reading.end()));
         }));
@@ -154,16 +170,17 @@ impl Home {
         forget_small(cx);
     }
 
-    fn opened(&mut self, opened: Result<Opened, Trouble>, cx: &mut Context<Self>) {
+    fn opened(&mut self, opened: Result<WithOrders, Trouble>, cx: &mut Context<Self>) {
         // They've logged out meanwhile.
         if Self::of(cx).is_none_or(|home| home != cx.entity()) {
             return;
         }
-        let last = opened.as_ref().ok().and_then(|opened| opened.last.chat());
+        let last = opened.as_ref().ok().and_then(|(opened, _)| opened.last.chat());
         let first = last.unwrap_or(Route::Friends);
         self.unsure = Some(first.clone());
         match opened {
-            Ok(opened) => {
+            Ok((opened, orders)) => {
+                self.calling = Some(Calling::new(opened.calls.clone(), orders, cx));
                 let words = Some(opened.words.clone());
                 Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(words, cx));
                 self.opened = Some(opened);
@@ -250,6 +267,11 @@ impl Home {
     /// None for a moment after logging in, or if there's [`Self::trouble`].
     pub fn chats(&self) -> Option<&Opened> {
         self.opened.as_ref()
+    }
+
+    /// There's one as soon as there are [`Self::chats`].
+    pub fn calling(&self) -> Option<&Entity<Calling>> {
+        self.calling.as_ref()
     }
 
     /// Why nobody's there.
@@ -389,6 +411,7 @@ impl Home {
         if let Some(opened) = &self.opened {
             opened.used.hear(news);
             opened.words.hear(news);
+            opened.calls.hear(news);
         }
         cx.emit(news.clone());
         self.changed(cx);

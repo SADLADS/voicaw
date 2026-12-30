@@ -18,6 +18,7 @@ use crate::muting::Muting;
 use crate::server;
 use crate::spelling;
 use crate::theme::{Theme, ThemeChoice};
+use crate::voice;
 
 pub(crate) const FILE: &str = "settings.json";
 
@@ -65,6 +66,8 @@ pub struct Settings {
     pub book_text: BookText,
     #[serde(deserialize_with = "or_usual")]
     pub muting: Muting,
+    #[serde(deserialize_with = "or_usual")]
+    pub voice: voice::Choice,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,
@@ -255,13 +258,13 @@ impl Default for Privacy {
 }
 
 /// One that can't be read is as if it weren't there: the rest stays.
-fn or_usual<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+pub(crate) fn or_usual<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     from: D,
 ) -> Result<T, D::Error> {
     Ok(T::deserialize(Value::deserialize(from)?).unwrap_or_default())
 }
 
-fn or_on<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+pub(crate) fn or_on<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
     Ok(Value::deserialize(from)?.as_bool().unwrap_or(true))
 }
 

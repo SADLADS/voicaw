@@ -1,0 +1,408 @@
+//! Being in a call as the app is, with a microphone and speakers that aren't there, on a LiveKit server of the test's
+//! own.
+#![allow(clippy::unwrap_used)]
+
+#[path = "../../call/tests/server/mod.rs"]
+#[allow(dead_code, reason = "voicaw-call's own tests use the rest")]
+mod server;
+
+use std::f32::consts::TAU;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+use serde_json::json;
+use server::{SOON, Server};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
+use tokio::time::{sleep, timeout};
+use voicaw_app::calling::room::{Now, Stage, Trouble, Wishes, run};
+use voicaw_app::calling::ways::{Fill, Hears, OnHeard, Ways};
+use voicaw_call::{Call, Event, Events, FRAME, RATE, Voice};
+use voicaw_client::calls::{Order, Room, Told};
+use voicaw_client::voice::Choice;
+use voicaw_sound::{Chain, Error, Heard, Settings};
+
+const KEY: [u8; 32] = [3; 32];
+/// What our microphone hears, and what the other one says.
+const OURS: f32 = 440.;
+const THEIRS: f32 = 1000.;
+
+/// 10 ms of a tone, the `at`th of them.
+fn tone(hertz: f32, at: usize) -> [f32; FRAME] {
+    std::array::from_fn(|sample| {
+        // Whole turns every 10 ms.
+        let turns = (at * FRAME + sample) as f32 * hertz / RATE as f32;
+        0.3 * (turns.fract() * TAU).sin()
+    })
+}
+
+/// How loud a tone is in what's heard: 0.3 as it's sent.
+fn loud(hertz: f32, samples: &[f32]) -> f32 {
+    let (mut across, mut up) = (0., 0.);
+    for (at, sample) in samples.iter().enumerate() {
+        let turn = at as f32 * hertz / RATE as f32 * TAU;
+        across += sample * turn.cos();
+        up += sample * turn.sin();
+    }
+    2. * f32::hypot(across, up) / samples.len().max(1) as f32
+}
+
+/// The computer's sound.
+#[derive(Default)]
+struct Pretend {
+    /// Why there's no microphone.
+    refuses: Mutex<Option<Error>>,
+    /// Those that were turned on.
+    microphones: Mutex<Vec<(Option<String>, Weak<Microphone>)>>,
+    /// The last one's gone.
+    is_lost: AtomicBool,
+    speakers: Mutex<Vec<Option<String>>>,
+    /// They're unplugged.
+    stops: AtomicBool,
+    played: Arc<Mutex<Vec<f32>>>,
+}
+
+struct Microphone(Mutex<Option<Settings>>);
+
+struct Holds(Arc<Microphone>);
+
+impl Hears for Holds {
+    fn set(&self, settings: Settings) {
+        *self.0.0.lock().unwrap() = Some(settings);
+    }
+}
+
+struct Computer(Arc<Pretend>);
+
+impl Ways for Computer {
+    fn microphone(
+        &self,
+        chosen: Option<&str>,
+        settings: Settings,
+        mut on_heard: OnHeard,
+    ) -> Result<Box<dyn Hears>, Error> {
+        if let Some(why) = self.0.refuses.lock().unwrap().take() {
+            return Err(why);
+        }
+        let ours = Arc::new(Microphone(Mutex::default()));
+        let (there, pretend) = (Arc::downgrade(&ours), self.0.clone());
+        pretend.is_lost.store(false, Ordering::Relaxed);
+        let chosen = chosen.map(str::to_owned);
+        self.0.microphones.lock().unwrap().push((chosen, there.clone()));
+        std::thread::spawn(move || {
+            let mut chain = Chain::new(settings);
+            let mut every = Every::default();
+            while let Some(now) = there.upgrade() {
+                if pretend.is_lost.swap(false, Ordering::Relaxed) {
+                    return on_heard(Heard::Lost);
+                }
+                if let Some(settings) = now.0.lock().unwrap().take() {
+                    chain.set(settings);
+                }
+                drop(now);
+                let mut frame = tone(OURS, every.next());
+                let level = chain.process(&mut frame);
+                on_heard(Heard::Frame(&frame, level));
+            }
+        });
+        Ok(Box::new(Holds(ours)))
+    }
+
+    fn speakers(&self, chosen: Option<&str>, mut fill: Fill) -> Result<Box<dyn Send>, Error> {
+        self.0.speakers.lock().unwrap().push(chosen.map(str::to_owned));
+        let ours = Arc::new(());
+        let (there, pretend) = (Arc::downgrade(&ours), self.0.clone());
+        std::thread::spawn(move || {
+            let mut every = Every::default();
+            while there.upgrade().is_some() && !pretend.stops.swap(false, Ordering::Relaxed) {
+                every.next();
+                let mut samples = [[0.; 2]; FRAME];
+                fill(&mut samples);
+                pretend.played.lock().unwrap().extend(samples.iter().map(|it| it[0]));
+            }
+        });
+        Ok(Box::new(ours))
+    }
+}
+
+/// Every 10 ms, and which one it is.
+struct Every(std::time::Instant, usize);
+
+impl Default for Every {
+    fn default() -> Self {
+        Self(std::time::Instant::now(), 0)
+    }
+}
+
+impl Every {
+    fn next(&mut self) -> usize {
+        self.1 += 1;
+        let at = self.0 + Duration::from_millis(10) * self.1 as u32;
+        std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
+        self.1
+    }
+}
+
+/// The app.
+struct App {
+    pretend: Arc<Pretend>,
+    orders: UnboundedSender<Order>,
+    wishes: watch::Sender<Wishes>,
+    now: watch::Receiver<Option<Now>>,
+    told: UnboundedReceiver<(String, Told)>,
+}
+
+fn enter(port: u16, call: &str, token: String) -> Order {
+    let address = format!("ws://127.0.0.1:{port}");
+    Order::Enter(Room { call: call.into(), address, token, key: KEY.into() })
+}
+
+/// It's all sent as it is, with these.
+fn choice(also: serde_json::Value) -> Choice {
+    let mut json = json!({
+        "echo_cancelling": false, "automatic_gain": false, "noise": "off", "opens_for_speech": false,
+        "sensitivity": -100,
+    });
+    json.as_object_mut().unwrap().extend(also.as_object().unwrap().clone());
+    serde_json::from_value(json).unwrap()
+}
+
+impl App {
+    fn start(first: Order) -> Self {
+        let pretend = Arc::new(Pretend::default());
+        let (orders, given) = unbounded_channel();
+        let wishes = Wishes { choice: choice(json!({})), ..Wishes::default() };
+        let (wishes, wished) = watch::channel(wishes);
+        let (say, now) = watch::channel(None);
+        let (tell, told) = unbounded_channel();
+        let ways = Arc::new(Computer(pretend.clone()));
+        tokio::spawn(run((first, given), ways, wished, say, tell));
+        Self { pretend, orders, wishes, now, told }
+    }
+
+    async fn is(&mut self, what: &str, is_it: impl Fn(&Now) -> bool) {
+        let is_it = |now: &Option<Now>| now.as_ref().is_some_and(&is_it);
+        if timeout(SOON, self.now.wait_for(is_it)).await.is_err() {
+            panic!("{what}: {:?}", self.now.borrow());
+        }
+    }
+
+    fn wish(&self, change: impl FnOnce(&mut Wishes)) {
+        self.wishes.send_modify(change);
+    }
+
+    /// Waits until this many have been turned on, and the last one is on or not.
+    async fn has_microphone(&self, count: usize, is_on: bool) {
+        until("the microphone", || {
+            let all = self.pretend.microphones.lock().unwrap();
+            let last = all.last().is_some_and(|(_, it)| it.strong_count() > 0);
+            all.len() == count && last == is_on
+        })
+        .await;
+    }
+
+    /// Waits until the other's voice is played this loud.
+    async fn plays(&self, loudness: f32) {
+        until("what's played", || {
+            let mut played = self.pretend.played.lock().unwrap();
+            if played.len() < 10 * FRAME {
+                return false;
+            }
+            let heard = loud(THEIRS, &played.split_off(0)[..10 * FRAME]);
+            (heard - loudness).abs() < 0.05
+        })
+        .await;
+    }
+}
+
+async fn until(what: &str, is_it: impl Fn() -> bool) {
+    let waiting = async {
+        while !is_it() {
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    assert!(timeout(SOON, waiting).await.is_ok(), "{what} isn't so");
+}
+
+/// Somebody else in it, who says something all the time.
+struct Other {
+    call: Arc<Call>,
+    /// How loud the last 100 ms of us were.
+    hears: watch::Receiver<f32>,
+    is_talking: Arc<AtomicBool>,
+}
+
+impl Other {
+    async fn join(server: &Server, who: &str, key: Option<&[u8; 32]>) -> Self {
+        let (call, events) = server.join(who, key).await;
+        let voice = call.speak(64_000).await.unwrap();
+        let is_talking = Arc::new(AtomicBool::new(true));
+        tokio::spawn(say(voice, is_talking.clone()));
+        let (hear, hears) = watch::channel(0.);
+        tokio::spawn(listen(events, hear));
+        Self { call: Arc::new(call), hears, is_talking }
+    }
+
+    async fn hears(&mut self, is_it: impl Fn(f32) -> bool) {
+        let heard = timeout(SOON, self.hears.wait_for(|loud| is_it(*loud))).await.is_ok();
+        assert!(heard, "we're {} loud", *self.hears.borrow());
+    }
+
+    async fn sees_us(&self, is_it: impl Fn(Option<bool>) -> bool) {
+        let muted = || self.call.others().iter().find(|it| it.id == "us").map(|it| it.is_muted);
+        until("what the other sees of us", || is_it(muted())).await;
+    }
+}
+
+async fn say(voice: Voice, is_talking: Arc<AtomicBool>) {
+    let mut every = tokio::time::interval(Duration::from_millis(10));
+    let mut at = 0;
+    loop {
+        every.tick().await;
+        at += 1;
+        let is_talking = is_talking.load(Ordering::Relaxed);
+        voice.send(&if is_talking { tone(THEIRS, at) } else { [0.; FRAME] });
+    }
+}
+
+async fn listen(mut events: Events, hear: watch::Sender<f32>) {
+    let hear = Arc::new(hear);
+    loop {
+        match events.next().await {
+            Event::Sound { from, mut sound, .. } if from == "us" => {
+                let hear = hear.clone();
+                tokio::spawn(async move {
+                    let mut heard = Vec::new();
+                    while let Some(frame) = sound.next().await {
+                        heard.extend(frame.iter().step_by(2).map(|it| f32::from(*it) / 32768.));
+                        if heard.len() >= 10 * FRAME {
+                            hear.send_replace(loud(OURS, &std::mem::take(&mut heard)));
+                        }
+                    }
+                });
+            }
+            Event::Over(_) => return,
+            _ => {}
+        }
+    }
+}
+
+const TALKS: fn(f32) -> bool = |loud| loud > 0.2;
+const SILENT: fn(f32) -> bool = |loud| loud < 0.01;
+
+fn has(now: &Now, who: &str) -> bool {
+    now.speaking.contains(who)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn we_hear_and_are_heard_as_we_wish() {
+    let server = Server::start();
+    let mut other = Other::join(&server, "other", Some(&KEY)).await;
+    let mut app = App::start(enter(server.1, "one", Server::token("us")));
+    app.is("in it", |now| now.stage == Stage::Connected && now.others.len() == 1).await;
+    app.is("both speak", |now| has(now, "us") && has(now, "other")).await;
+    other.hears(TALKS).await;
+    app.plays(0.3).await;
+
+    // As loud as we want them, and not at all.
+    app.wish(|it| it.choice = choice(json!({ "output_volume": 0.5 })));
+    app.plays(0.15).await;
+    app.wish(|it| it.muting.toggle_deafened());
+    app.plays(0.).await;
+    other.sees_us(|muted| muted == Some(true)).await;
+    other.hears(SILENT).await;
+    app.is("only they speak", |now| !has(now, "us") && has(now, "other")).await;
+    // The microphone isn't on for nothing.
+    app.has_microphone(1, false).await;
+    app.wish(|it| it.muting.toggle_deafened());
+    app.plays(0.15).await;
+    app.has_microphone(2, true).await;
+    other.sees_us(|muted| muted == Some(false)).await;
+    other.hears(TALKS).await;
+    other.is_talking.store(false, Ordering::Relaxed);
+    app.is("only we speak", |now| has(now, "us") && !has(now, "other")).await;
+
+    // Another microphone, and other speakers.
+    let chosen = json!({ "microphone": "headset", "speakers": "headphones" });
+    app.wish(|it| it.choice = choice(chosen.clone()));
+    app.has_microphone(3, true).await;
+    other.hears(TALKS).await;
+    until("other speakers", || app.pretend.speakers.lock().unwrap().len() == 2).await;
+    // Both are unplugged.
+    app.pretend.is_lost.store(true, Ordering::Relaxed);
+    app.pretend.stops.store(true, Ordering::Relaxed);
+    app.has_microphone(4, true).await;
+    until("speakers again", || app.pretend.speakers.lock().unwrap().len() == 3).await;
+    other.is_talking.store(true, Ordering::Relaxed);
+    app.plays(0.3).await;
+    other.hears(TALKS).await;
+    let named = |it: &Option<String>| it.as_deref().unwrap_or("usual").to_owned();
+    let used: Vec<_> =
+        app.pretend.microphones.lock().unwrap().iter().map(|(it, _)| named(it)).collect();
+    assert_eq!(used, ["usual", "usual", "headset", "headset"]);
+    let used: Vec<_> = app.pretend.speakers.lock().unwrap().iter().map(named).collect();
+    assert_eq!(used, ["usual", "headphones", "headphones"]);
+
+    // Held to talk. The microphone stays on, and they don't see it as being muted.
+    let mut chosen = chosen;
+    chosen["is_push_to_talk"] = json!(true);
+    chosen["push_to_talk_delay"] = json!(300);
+    app.wish(|it| it.choice = choice(chosen));
+    other.hears(SILENT).await;
+    app.is("the key isn't held", |now| !has(now, "us")).await;
+    app.wish(|it| it.is_key_held = true);
+    other.hears(TALKS).await;
+    app.wish(|it| it.is_key_held = false);
+    sleep(Duration::from_millis(100)).await;
+    assert!(app.now.borrow().as_ref().is_some_and(|now| has(now, "us")), "it's cut off");
+    other.hears(SILENT).await;
+    app.has_microphone(4, true).await;
+    assert!(!other.call.others()[0].is_muted);
+
+    app.orders.send(Order::Leave).unwrap();
+    other.sees_us(|there| there.is_none()).await;
+    until("nothing's on", || app.now.borrow().is_none()).await;
+    app.has_microphone(4, false).await;
+    assert!(app.told.try_recv().is_err(), "we were told to leave");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_goes_wrong_is_told() {
+    let server = Server::start();
+    let token = || Server::token("us");
+    // One after the other: only the last one counts.
+    let mut app = App::start(enter(server.1, "one", "nobody's".into()));
+    app.orders.send(enter(server.1, "two", "nobody's".into())).unwrap();
+    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
+    assert_eq!(told, ("two".into(), Told::NotEntered));
+    assert!(app.now.borrow().is_none());
+
+    *app.pretend.refuses.lock().unwrap() = Some(Error::NotAllowed);
+    app.orders.send(enter(server.1, "three", token())).unwrap();
+    app.is("no microphone", |now| now.trouble == Some(Trouble::Blocked)).await;
+    // It isn't asked for again and again, but once somebody wants to be heard again.
+    app.wish(|it| it.choice = choice(json!({ "input_volume": 0.5 })));
+    sleep(Duration::from_millis(200)).await;
+    assert!(app.pretend.microphones.lock().unwrap().is_empty());
+    app.wish(|it| it.muting.mute());
+    sleep(Duration::from_millis(50)).await;
+    app.wish(|it| it.muting.toggle_silent());
+    app.is("a microphone", |now| now.trouble.is_none() && has(now, "us")).await;
+
+    // The same person comes with something else.
+    let (elsewhere, _events) = server.join("us", Some(&KEY)).await;
+    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
+    assert_eq!(told, ("three".into(), Told::Out));
+    elsewhere.leave().await.unwrap();
+
+    app.orders.send(enter(server.1, "four", token())).unwrap();
+    app.is("in it again", |now| now.stage == Stage::Connected).await;
+    let _spy = Other::join(&server, "spy", None).await;
+    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
+    assert_eq!(told, ("four".into(), Told::Unencrypted));
+    app.has_microphone(2, false).await;
+    assert!(app.now.borrow().is_none());
+    let played = app.pretend.played.lock().unwrap();
+    assert!(loud(THEIRS, &played) < 0.001, "it was played");
+}

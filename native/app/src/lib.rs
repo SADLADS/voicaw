@@ -6,6 +6,7 @@ pub mod avatar;
 pub mod bench;
 pub mod bot;
 pub mod button;
+pub mod calling;
 pub mod chat_pane;
 pub mod choices;
 pub mod clip;

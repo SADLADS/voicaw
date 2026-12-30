@@ -326,8 +326,16 @@ impl Sessions {
             self.server.clone().and_then(|server| Some((server.clone(), server.login()?)))
         {
             let timer = cx.background_executor().timer(LOGOUT);
+            // Before the login's over, or the others would wait for us.
+            let calling = Home::of(cx).and_then(|home| home.read(cx).calling().cloned());
+            let hung_up = calling.and_then(|calling| calling.read(cx).hang_up());
             let telling = async move {
-                let told = account::log_out(&server, login);
+                let told = async {
+                    if let Some(hung_up) = hung_up {
+                        let _ = hung_up.await;
+                    }
+                    account::log_out(&server, login).await
+                };
                 pin_mut!(told, timer);
                 select(told, timer).await;
             };

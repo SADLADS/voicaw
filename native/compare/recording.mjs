@@ -93,14 +93,22 @@ try {
   await app.key('Escape');
   await until('the microphone to be off', () => !listens());
   await app.type('before');
+  // It would turn itself off after a second.
+  const screen = { env: { ...process.env, DISPLAY: app.display } };
+  const isOff = () => execFileSync('python3', [here('saver.py')], screen).toString().trim() === 'on';
+  execFileSync('xset', ['s', '1', '1'], screen);
+  await until('the screen to turn itself off', isOff);
   const speaking = Date.now();
   await record();
   speaks();
   await wait(5000);
+  check(!isOff(), 'the screen stays on while it records');
   // Its button has the keyboard.
   await app.key('Return');
   const lasted = (Date.now() - speaking) / 1000;
   await app.gone('recorder');
+  await until('the screen to turn itself off again', isOff);
+  execFileSync('xset', ['s', 'off', 's', 'reset'], screen);
   await until('it to have arrived', async () => (await theirs()).length === 1);
   const [text] = await theirs();
   const about = new URLSearchParams(text.match(/#([^)]+)\)$/)[1]);

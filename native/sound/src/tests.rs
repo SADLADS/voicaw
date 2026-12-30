@@ -158,3 +158,26 @@ fn loudness_as_todays() {
     assert!(loudness(&[1.; FRAME]).abs() < 0.01);
     assert!((loudness(&[0.01; FRAME]) + 40.).abs() < 0.01);
 }
+
+#[test]
+fn push_to_talk_holds_it_back() {
+    let settings =
+        |is_held_back| Settings { is_held_back, ..only(Noise::Off, Opens::From(ALWAYS_OPEN_DB)) };
+    let mut chain = Chain::new(settings(true));
+    let mut next = |is_held_back| {
+        chain.set(settings(is_held_back));
+        let mut frame = [0.5; FRAME];
+        chain.process(&mut frame);
+        frame
+    };
+    assert_eq!(next(true), [0.; FRAME]);
+    // The gate's wide open, which takes a moment as well: 20 ms, and as long again to be sure of it.
+    let opening = next(false);
+    assert!(opening.is_sorted(), "it doesn't click");
+    (0..4).for_each(|_| _ = next(false));
+    assert_eq!(next(false), [0.5; FRAME]);
+    let closing = [next(true), next(true)];
+    assert!(closing.as_flattened().is_sorted_by(|a, b| a >= b) && closing[0][FRAME - 1] > 0.);
+    assert_eq!(closing[1][FRAME - 1], 0.);
+    assert_eq!(next(true), [0.; FRAME]);
+}

@@ -6,11 +6,12 @@ use std::path::PathBuf;
 
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{
-    AnyWindowHandle, App, Bounds, Context, Entity, Global, TitlebarOptions, Window, WindowBounds,
-    WindowDecorations, WindowOptions, point, prelude::*, px, size,
+    AnyWindowHandle, App, Bounds, Context, Entity, Global, SharedString, TitlebarOptions, Window,
+    WindowBounds, WindowDecorations, WindowOptions, point, prelude::*, px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use voicaw_client::settings::Place;
+use voicaw_desktop::awake::Awake;
 use voicaw_desktop::only::Only;
 use voicaw_desktop::tray::{Asked, SystemWindow, Tray, Unread, Words};
 
@@ -23,6 +24,16 @@ pub const HIDDEN: &str = "--hidden";
 /// What the system knows it by: its .desktop file on Linux, its AppUserModelID on Windows.
 pub const ID: &str = if cfg!(windows) { "com.voicaw.app" } else { "voicaw" };
 pub const NAME: &str = "Voicaw";
+
+/// What the system's told of it.
+pub(crate) fn app() -> voicaw_desktop::App {
+    voicaw_desktop::App { id: ID.into(), name: NAME.into() }
+}
+
+/// The screen stays on until it's dropped. `why`: for the person, where the system lists what keeps it on.
+pub(crate) fn keep_awake(why: SharedString) -> Awake {
+    Awake::keep(&app(), &voicaw_desktop::Place::Desktop, why.into())
+}
 
 /// Where the app keeps what's its own on this computer. None without a home.
 pub fn folder() -> Option<PathBuf> {
@@ -71,9 +82,8 @@ impl Shell {
         }
         cx.set_app_identity(ID, NAME);
         look::check_motion(cx);
-        let app = voicaw_desktop::App { id: ID.into(), name: NAME.into() };
         let words = Words { open: "Open Voicaw".into(), quit: "Quit Voicaw".into() };
-        let tray = Tray::new(app, words, move |asked| drop(ask.unbounded_send(asked))).ok();
+        let tray = Tray::new(app(), words, move |asked| drop(ask.unbounded_send(asked))).ok();
         let close_to_tray = !in_gaming_mode();
         let window = Seen::Closed;
         let shell = cx.new(|_| Self { page, window, tray, close_to_tray, _only: only });

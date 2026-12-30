@@ -343,7 +343,7 @@ only processes you started, by PID.
       shown wherever it is (`is_away`), so the corner and the window of its own only have to show it. The sender's own, before it's sent, comes with sending (D4).
       What the readers share is in `app/src/reader.rs`. PDFs: no touch yet (no pinching on a screen).
 - [ ] E2 Calls and voice channels, screen sharing, cameras (phase 9).
-      The screen stays on during a call, and while a voice message is recorded (`keepScreenOn.js`, not there yet); that uses
+      The screen stays on during a call, and while a voice message is recorded (`desktop/src/awake.rs`); that uses
       the system's microphone until Settings has one to choose (`Recorder::new` in `app/src/recorder.rs`).
       `native/call` joins, sends and receives, and says `NotEncrypted` when someone in a call sends without its key: the
       call is to be left then, as `onUnencrypted` does in `voiceClient.js`.
@@ -354,8 +354,11 @@ only processes you started, by PID.
             deafened, keys, and leaving when somebody sends without theirs. Against today's server and today's app.
             `Calls` gives out `Order`s (enter this room, leave) and is told what came of it (`Calls::tell`): the app is to do that with
             `voicaw-call`, in the order they come, a later one taking the place of those before. `Home` has to make it and let it `hear`.
-      - [ ] The microphone on its way into a call, and the app doing what `Calls` orders: the chain (`voiceChain.js`, `noiseStages.js`), push to talk, the screen kept on.
-      - [ ] A call with somebody (today's app in Chrome at the other end, heard both ways): being called, the panel over the chat, the bar over the user's panel, how loud each one is.
+      - [x] The microphone on its way into a call, and the app doing what `Calls` orders: the chain (`voiceChain.js`, `noiseStages.js`), push to talk, the screen kept on.
+            `app/src/calling`: `Home::calling` has it, `Calling::calls` is what to press, `Calling::now` what to show (who's there, who's
+            talking, why there's no microphone). Muting is a setting (`Settings::muting`), and so is everything about the sound (`Settings::voice`).
+      - [ ] A call with somebody (today's app in Chrome at the other end, heard both ways): being called, the panel over the chat, the bar over the user's panel, how loud each one is
+            (`calling/mix.rs` plays everybody together), what goes wrong said (`Trouble`), and the sounds: ringing, joining, muting, the key held to talk.
       - [ ] A group's call. One that went on before the app started is only told of with the group itself (`noteGroupCall`): `Calls` doesn't
             know of it yet.
       - [ ] Others' screens and cameras: on the stage, zoomed, in the corner (with videos: first come, first served), in a window.
@@ -1198,3 +1201,16 @@ only processes you started, by PID.
   `cargo test -p voicaw-client calls::` has it on a throwaway server, with the encryption of today's app at the other end: both have the
   same key, whoever calls. That's only the key: no LiveKit is there, so nobody's been heard yet between the two apps, which comes with
   the piece after next. Nothing in the app uses it yet. Not taken over: "is in another call" (the server doesn't say so any more).
+- 2026-12-30: E2, third piece: the app is in the calls that `Calls` orders (`app/src/calling`): it joins, sends the microphone through
+  the chain, plays the others together through the chosen speakers, and says what came of it. The microphone's only on while somebody
+  can hear it, whatever changes it goes one after the other, and each 10 ms is only sent if they aren't muted just then. Push to talk
+  is the end of the chain, so the microphone stays on and the first word isn't lost; its key is only listened for during a call. A
+  microphone or speakers that go are opened again; no microphone means muted, and being heard again tries again. The speakers' clock isn't the
+  sender's: a sample more or less now and then keeps up with it, unheard. A call, its video and a voice message
+  play side by side now, and echo cancelling hears all of them (`Playing`): before, two at once would have confused it. Logging out
+  and quitting hang up first. `app/tests/calling.rs` has it with a LiveKit server of its own, somebody else in the call, and a pretend
+  microphone and speakers, on Windows too; the screen kept on: `desktop/tests/awake.rs`, and in the real program while a voice message is
+  recorded (`recording.mjs`: X11's own screen saver). The screen also stays on in a call without a camera, which today's desktop app
+  doesn't do (as this plan has it). Not tried: a call in the real program, which has nothing to press yet, so neither its key held to talk, nor that a
+  missing microphone mutes, nor hanging up on logging out; a real microphone; the screen on Wayland. Not there yet: going back to a
+  chosen microphone or speakers when they're plugged in again.

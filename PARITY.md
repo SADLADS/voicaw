@@ -587,7 +587,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `keyboardHeight` | The phone keyboard's last height | yes | `utils/keyboardHeight.js` | missing | `utils/keyboardHeight.test.js` |
 | localStorage | `videoPrefs` | Video volume | yes | `utils/videoPlayer.js` | missing | `utils/videoPlayer.test.js` |
 | localStorage | `watchPartyVolume` | Watch Together volume | yes | `components/voice/WatchPartyPlayer.jsx` | missing | by hand: change it, reload |
-| localStorage | `audioSettings` | Microphone, speakers, processing, push to talk | yes | `voice/audioSettings.js` | missing | `voice/audioSettings.test.js` |
+| localStorage | `audioSettings` | Microphone, speakers, processing, push to talk | yes | `voice/audioSettings.js` | partial (`Settings::voice`; not in Settings yet, soundboards with E3) | `voice/audioSettings.test.js` |
 | localStorage | `videoSettings` | Which camera | yes | `voice/videoSettings.js` | missing | `voice/videoSettings.test.js` |
 | localStorage | `voicePrefs` | Muted, deafened | yes | `voice/voiceClient.js` | partial | `voice/voiceClient.test.js` |
 | localStorage | `streamSettings` | Screen share quality | yes | `voice/streamSettings.js` | missing | `voice/streamSettings.test.js` |
@@ -678,7 +678,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | Android | `setOngoing` | `hooks/useAndroidApp.js` | missing | by hand in the app itself |
 | Android | `clearOngoing` | `hooks/useAndroidApp.js` | missing | by hand in the app itself |
 | Android | `stopRinging` | `hooks/useAndroidApp.js` | missing | by hand in the app itself |
-| Android | `keepScreenOn` | `utils/keepScreenOn.js` | missing | `utils/keepScreenOn.test.js` |
+| Android | `keepScreenOn` | `utils/keepScreenOn.js` | n/a (Android) | `utils/keepScreenOn.test.js` |
 | Android | `setSystemBars` | `utils/android.js` | missing | by hand in the app itself |
 | Android | `openSettings` | `components/AndroidAppSettings.jsx`, `components/AttachPanel.jsx` | missing | `components/AttachPanel.test.jsx` |
 | Android | `checkForUpdate` | not found by name in `client/src` | missing | by hand in the app itself |
@@ -1060,7 +1060,9 @@ Verify: no test of its own; through `src/sounds/sounds.test.js`; on screen throu
 
 ### `voice/pushToTalkKeys.js`
 
-**missing** · 71 lines · The keys and mouse buttons push to talk can use (Settings → Voice & video), saved as the browser's KeyboardEvent.code ("KeyV", "ControlLeft", "Backquote"), so the key is the same whatever the keyboard layout, or "Mouse3" (middle), "Mouse4" (back), "Mouse5" (forward).
+**partial** · 71 lines · The keys and mouse buttons push to talk can use (Settings → Voice & video), saved as the browser's KeyboardEvent.code ("KeyV", "ControlLeft", "Backquote"), so the key is the same whatever the keyboard layout, or "Mouse3" (middle), "Mouse4" (back), "Mouse5" (forward).
+
+Native: `desktop/src/keys.rs`.
 
 Needs: `i18n/index.js`
 
@@ -1069,8 +1071,8 @@ Verify: no test of its own; through `src/voice/audioSettings.test.js`, `src/voic
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | What these keys print, on a UK/US keyboard (shown as they are, not translated). | missing | line 18 |
-| The key a keyboard event is about, if push to talk can use it. | missing | line 44 |
-| The mouse button a mouse event is about, if push to talk can use it. | missing | line 49 |
+| The key a keyboard event is about, if push to talk can use it. | done | line 44 |
+| The mouse button a mouse event is about, if push to talk can use it. | done | line 49 |
 
 ### `voice/userVolumes.js`
 
@@ -1099,7 +1101,7 @@ Verify: `npx vitest run src/voice/userVolumes.test.js`
 | canBoostVolume > plays through Web Audio on iPhones, which ignore a media element’s volume | missing | unit |
 | canBoostVolume > stops at 100% where only media elements can choose the speakers (Firefox), or without Web Audio | missing | unit |
 | Whether others' voices play through Web Audio here, so a person can be turned up past 100%: not where the browser can choose the speakers for a media element but not for an… | missing | line 15 |
-| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | missing | line 94 |
+| What a remote track plays at: nothing while deafened, else the output volume times the person's own ('userVolume': their microphone's, or their stream's for a screen share's… | partial (deafened and the output volume; each one's own with the next piece of E2) | line 94 |
 
 ### `voice/videoSettings.js`
 
@@ -1146,7 +1148,9 @@ Verify: `npx vitest run src/voice/streamViewSettings.test.js`
 
 ### `utils/keepScreenOn.js`
 
-**missing** · 27 lines · Keeps the screen from turning itself off until the function returned is called: the Android app's own flag (its WebView has no Screen Wake Lock API; an older app without it just doesn't), else the browser's Screen Wake Lock where there is one.
+**done** · 27 lines · Keeps the screen from turning itself off until the function returned is called: the Android app's own flag (its WebView has no Screen Wake Lock API; an older app without it just doesn't), else the browser's Screen Wake Lock where there is one.
+
+Native: `desktop/src/awake.rs`; `desktop/tests/awake.rs`, `compare/recording.mjs`.
 
 Needs: `utils/android.js`
 
@@ -1154,10 +1158,10 @@ Verify: `npx vitest run src/utils/keepScreenOn.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| keepScreenOn > holds the browser's screen wake lock until let go | missing | unit |
-| keepScreenOn > lets go of a lock granted after it was no longer wanted, and does without one | missing | unit |
-| keepScreenOn > uses the Android app's own flag | missing | unit |
-| refused (battery saver, no permission): the screen may still time out | missing | line 21 |
+| keepScreenOn > holds the browser's screen wake lock until let go | done | unit |
+| keepScreenOn > lets go of a lock granted after it was no longer wanted, and does without one | done | unit |
+| keepScreenOn > uses the Android app's own flag | n/a (Android) | unit |
+| refused (battery saver, no permission): the screen may still time out | done | line 21 |
 
 ### `utils/pdf.js`
 
@@ -1884,7 +1888,7 @@ Verify: `npx vitest run src/voice/deviceStreamSound.test.js`
 
 **partial** · 204 lines · Voice settings on this device (Settings → Voice & video, localStorage 'audioSettings'): which microphone and speakers, their volumes, what's done to the microphone (echo cancellation and automatic gain by the browser; noise suppression; the gate's input sensitivity, see noise/gate.js; or push to talk instead, see pushToTalk.js), and whether and how loud soundboard and join sounds play. voiceClient.js applies them to…
 
-Native: `Settings`, `Sound::devices` in `native/sound`; nothing saved or shown yet.
+Native: `client/src/voice.rs`, `app/src/calling/microphone.rs`; `Settings`, `Sound::devices` in `native/sound`; no page in Settings yet (E5).
 
 Needs: `i18n/index.js`, `utils/presence.js`, `voice/noise/gate.js`, `voice/pushToTalkKeys.js`, `voice/deviceStreamSound.js`
 
@@ -1896,30 +1900,30 @@ Verify: `npx vitest run src/voice/audioSettings.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| voice settings (audioSettings.js) > keeps only sensible values | missing | unit |
+| voice settings (audioSettings.js) > keeps only sensible values | done | unit |
 | voice settings (audioSettings.js) > starts soundboard and join sounds at 20%, keeping a volume someone chose | missing | unit |
-| voice settings (audioSettings.js) > keeps push to talk to its modes, known keys and up to 2 s of delay | missing | unit |
-| voice settings (audioSettings.js) > opens the gate wide with push to talk (the key decides) | missing | unit |
-| voice settings (audioSettings.js) > turns noise suppression saved as on/off into Standard/Off | missing | unit |
-| voice settings (audioSettings.js) > turns into microphone options, with the browser suppressing noise only when chosen | missing | unit |
-| voice settings (audioSettings.js) > gives the gate's options | missing | unit |
-| voice settings (audioSettings.js) > saves, tells listeners what changed, and moves live gains | missing | unit |
-| voice settings (audioSettings.js) > knows when the microphone has to be captured again | missing | unit |
+| voice settings (audioSettings.js) > keeps push to talk to its modes, known keys and up to 2 s of delay | done | unit |
+| voice settings (audioSettings.js) > opens the gate wide with push to talk (the key decides) | done | unit |
+| voice settings (audioSettings.js) > turns noise suppression saved as on/off into Standard/Off | n/a (never saved so here) | unit |
+| voice settings (audioSettings.js) > turns into microphone options, with the browser suppressing noise only when chosen | done | unit |
+| voice settings (audioSettings.js) > gives the gate's options | done | unit |
+| voice settings (audioSettings.js) > saves, tells listeners what changed, and moves live gains | done | unit |
+| voice settings (audioSettings.js) > knows when the microphone has to be captured again | n/a (only for another microphone; the rest changes as it goes) | unit |
 | devices (audioSettings.js) > lists the devices, leaving the default entry out but keeping its name | done | unit |
 | devices (audioSettings.js) > leaves out the placeholders browsers list before the microphone is allowed | n/a | unit |
 | devices (audioSettings.js) > always uses the default microphone on a phone, even one chosen before | n/a | unit |
 | microphone level (micTest.js) > is 0 for silence and 1 at full scale | missing | unit |
 | 0–2: a gain on the microphone, before it's sent | done | line 21 |
-| Push to talk (pushToTalk.js): the microphone is only sent while a key or mouse button (pushToTalkKeys.js) is held, and for 'pushToTalkDelay' ms after it's let go. | missing | line 28 |
+| Push to talk (pushToTalk.js): the microphone is only sent while a key or mouse button (pushToTalkKeys.js) is held, and for 'pushToTalkDelay' ms after it's let go. | done | line 28 |
 | Soundboards (voice/soundboard.js): the guild's sounds others play, and the join sounds played when someone joins, each heard or not and at its own volume (0–1). | missing | line 33 |
-| Noise suppression: Standard is RNNoise (noise/rnnoise.js), Strong DeepFilterNet (noise/deepFilterWorklet.js, a big download, computers only), Browser the browser's own (with… | partial | line 41 |
-| Voice activity: sent whenever the gate's open. | missing | line 47 |
-| Saved before the modes, it was on (now Standard) or off. | missing | line 54 |
-| The microphone as LiveKit (and getUserMedia) take it. | missing | line 122 |
-| Whether the processing changed: the microphone has to be captured again (and the chain rebuilt) for that. | missing | line 136 |
-| The gate's options (noise/gate.js). With push to talk the key decides instead: always open. | missing | line 142 |
-| Phones and tablets always use their default microphone (the system switches it to a headset by itself), so there's nothing to choose, and one chosen before is ignored. | missing | line 150 |
-| Can this browser choose where sound plays? | missing | line 154 |
+| Noise suppression: Standard is RNNoise (noise/rnnoise.js), Strong DeepFilterNet (noise/deepFilterWorklet.js, a big download, computers only), Browser the browser's own (with… | done | line 41 |
+| Voice activity: sent whenever the gate's open. | done | line 47 |
+| Saved before the modes, it was on (now Standard) or off. | n/a (never saved so here) | line 54 |
+| The microphone as LiveKit (and getUserMedia) take it. | done | line 122 |
+| Whether the processing changed: the microphone has to be captured again (and the chain rebuilt) for that. | n/a (it changes as it goes) | line 136 |
+| The gate's options (noise/gate.js). With push to talk the key decides instead: always open. | done | line 142 |
+| Phones and tablets always use their default microphone (the system switches it to a headset by itself), so there's nothing to choose, and one chosen before is ignored. | n/a (phone) | line 150 |
+| Can this browser choose where sound plays? | n/a (browser) | line 154 |
 | The microphones and speakers, as { inputs, outputs: [{ id, label }], labelled, defaults }. | missing | line 171 |
 
 ### `utils/commandOptions.js`
@@ -6587,7 +6591,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 **partial** · 130 lines · A voice message being recorded in the message box (services/voiceMessage.js).
 
-Native: `app/src/recorder.rs`; `compare/recording.mjs`, `media.mjs`. The screen isn't kept on yet (E2)
+Native: `app/src/recorder.rs`; `compare/recording.mjs`, `media.mjs`.
 
 Needs: `i18n/index.js`, `utils/keepScreenOn.js`, `services/voiceMessage.js`
 
@@ -6600,14 +6604,14 @@ Verify: `npx vitest run src/hooks/useVoiceRecording.test.js`
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | useVoiceRecording > on a phone, leaving the app stops the recording and keeps it to listen to | n/a (phone) | unit |
-| useVoiceRecording > keeps the screen on while recording, and lets it go once stopped | missing | with calls (E2) |
+| useVoiceRecording > keeps the screen on while recording, and lets it go once stopped | done | with calls (E2) |
 | useVoiceRecording > on a computer, recording carries on out of sight | done | unit |
 | Each start gets a number, so a start still waiting for the microphone can tell it was cancelled meanwhile. | done | line 23 |
 | Stopped: the take, to listen to before sending. | done | line 40 |
 | The longest there is: stopped, to be sent (or not). | partial | 20 minutes: not waited for |
 | Sends what's recorded (stopping first if it's still going). | done | line 84 |
 | A phone's hold let go (not locked): sent, unless it was too short to be anything (or the microphone wasn't there yet). | n/a (phone) | line 95 |
-| The screen kept on while recording: a phone's screen timing out (someone talking into a locked recording touches nothing) hides the page, which stops it below. | missing | with calls (E2) |
+| The screen kept on while recording: a phone's screen timing out (someone talking into a locked recording touches nothing) hides the page, which stops it below. | done | with calls (E2) |
 
 ### `components/ImageViewer.jsx`
 
@@ -8278,9 +8282,9 @@ LiveKit, the microphone chain, screen sharing, Watch Together, DM and group call
 
 ### `voice/voiceChain.js`
 
-**partial** · 79 lines · The microphone's processing chain, as a LiveKit audio processor: the mic (already through the browser's echo cancellation and gain control) → each stage in turn → what's sent.
+**done** · 79 lines · The microphone's processing chain, as a LiveKit audio processor: the mic (already through the browser's echo cancellation and gain control) → each stage in turn → what's sent.
 
-Native: `sound/src/chain.rs`; not sent to a call yet.
+Native: `sound/src/chain.rs`, `app/src/calling/microphone.rs`; `app/tests/calling.rs`.
 
 Verify: `npx vitest run src/voice/voiceChain.test.js`
 
@@ -8413,7 +8417,9 @@ Verify: `npx vitest run src/voice/speaking.test.js`
 
 ### `voice/pushToTalk.js`
 
-**missing** · 159 lines · Push to talk (Settings → Voice & video, Input mode), like Discord's: the microphone is only sent while the chosen key or mouse button is held, and for the release delay after it's let go (so the last word isn't cut off).
+**partial** · 159 lines · Push to talk (Settings → Voice & video, Input mode), like Discord's: the microphone is only sent while the chosen key or mouse button is held, and for the release delay after it's let go (so the last word isn't cut off).
+
+Native: `app/src/calling`, `sound/src/chain.rs`, `desktop/src/keyboard.rs`; `app/tests/calling.rs`.
 
 Needs: `voice/pushToTalkKeys.js`, `voice/audioSettings.js`
 
@@ -8421,24 +8427,24 @@ Verify: `npx vitest run src/voice/pushToTalk.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `keydown` on target |  | missing | unit |
-| listens | `keyup` on target |  | missing | unit |
-| listens | `mousedown` on target |  | missing | unit |
-| listens | `mouseup` on target |  | missing | unit |
-| listens | `blur` on target |  | missing | unit |
+| listens | `keydown` on target |  | n/a (`desktop/src/keyboard.rs` hears it, whatever has the keyboard) | unit |
+| listens | `keyup` on target |  | n/a (`desktop/src/keyboard.rs` hears it, whatever has the keyboard) | unit |
+| listens | `mousedown` on target |  | n/a (`desktop/src/keyboard.rs` hears it, whatever has the keyboard) | unit |
+| listens | `mouseup` on target |  | n/a (`desktop/src/keyboard.rs` hears it, whatever has the keyboard) | unit |
+| listens | `blur` on target |  | n/a (`desktop/src/keyboard.rs` hears it, whatever has the keyboard) | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| push to talk (pushToTalk.js) > always sends with voice activity, only while held with push to talk | missing | unit |
-| push to talk (pushToTalk.js) > keeps sending for the release delay, and a new press inside it carries on | missing | unit |
-| push to talk (pushToTalk.js) > talks while any source is held | missing | unit |
-| push to talk (pushToTalk.js) > silences the chain stage until held, and opens it with voice activity again | missing | unit |
-| push to talk (pushToTalk.js) > starts a stage built while held open | missing | unit |
-| push to talk (pushToTalk.js) > tells listeners when talking starts and stops | missing | unit |
-| push to talk (pushToTalk.js) > follows the chosen key and mouse button in the page, only with push to talk on | missing | unit |
-| push to talk (pushToTalk.js) > lets go when the key changes | missing | unit |
-| push to talk keys (pushToTalkKeys.js) > takes keys and side buttons, not ones the app needs | missing | unit |
-| push to talk keys (pushToTalkKeys.js) > has the same keys as the desktop app's hook | missing | unit |
+| push to talk (pushToTalk.js) > always sends with voice activity, only while held with push to talk | done | unit |
+| push to talk (pushToTalk.js) > keeps sending for the release delay, and a new press inside it carries on | done | unit |
+| push to talk (pushToTalk.js) > talks while any source is held | n/a (there is only the key: the button to hold is for phones) | unit |
+| push to talk (pushToTalk.js) > silences the chain stage until held, and opens it with voice activity again | done | unit |
+| push to talk (pushToTalk.js) > starts a stage built while held open | done | unit |
+| push to talk (pushToTalk.js) > tells listeners when talking starts and stops | partial (without its sounds yet) | unit |
+| push to talk (pushToTalk.js) > follows the chosen key and mouse button in the page, only with push to talk on | done | unit |
+| push to talk (pushToTalk.js) > lets go when the key changes | done | unit |
+| push to talk keys (pushToTalkKeys.js) > takes keys and side buttons, not ones the app needs | done | unit |
+| push to talk keys (pushToTalkKeys.js) > has the same keys as the desktop app's hook | done | unit |
 | push to talk keys (pushToTalkKeys.js) > names every key | missing | unit |
 | Whether the desktop app hears the key in other apps: 'on', 'failed' (the system wouldn't let it: macOS without Accessibility, no X11), or null (not asked: not in voice, or a… | missing | line 32 |
 | A voice chain stage (voiceChain.js), last: silent unless sending. | missing | line 77 |
@@ -8485,7 +8491,7 @@ Verify: `npx vitest run src/voice/processStreamSound.test.js`
 
 Needs: `i18n/index.js`, `utils/presence.js`, `utils/android.js`, `utils/errors.js`, `utils/desktop.js`, `voice/deviceStreamSound.js`, `voice/audioSettings.js`, `sounds/sounds.js`, `utils/ws-client.js`, `services/voiceService.js`, `voice/voiceChain.js`, `voice/noise/noiseStages.js` and 11 more
 
-Native: the call itself, without what's round it, in `native/call`; `cargo test -p voicaw-call`. The rest comes with E2 and E3
+Native: `native/call`, and `app/src/calling` for the microphone, playing the others and doing what's ordered; `cargo test -p voicaw-call`, `app/tests/calling.rs`. The rest comes with E2 and E3
 
 Verify: `npx vitest run src/voice/voiceClient.test.js`
 
@@ -8498,28 +8504,28 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| voiceClient mute and deafen > a mute while the microphone is still being captured is never lost | missing | unit |
-| voiceClient mute and deafen > deafening while the microphone is still being captured keeps it off | missing | unit |
-| voiceClient mute and deafen > mute and unmute quickly in turn end in the last one | missing | unit |
+| voiceClient mute and deafen > a mute while the microphone is still being captured is never lost | done | unit |
+| voiceClient mute and deafen > deafening while the microphone is still being captured keeps it off | done | unit |
+| voiceClient mute and deafen > mute and unmute quickly in turn end in the last one | done | unit |
 | voiceClient mute and deafen > the mic test mutes and deafens until it ends, then puts both back | missing | unit |
 | voiceClient mute and deafen > after the mic test, someone already muted stays muted | missing | unit |
-| voiceClient mute and deafen > deafened, a voice stays silent when LiveKit rebuilds its audio | missing | unit |
+| voiceClient mute and deafen > deafened, a voice stays silent when LiveKit rebuilds its audio | done | unit |
 | voiceClient mute and deafen > a stream’s sound follows the stream’s volume, the microphone the person’s | missing | unit |
-| voiceClient mute and deafen > without Web Audio, a stream at 0 has its element muted | missing | unit |
-| voiceClient mute and deafen > starts an interrupted audio context again when the page is back | missing | unit |
+| voiceClient mute and deafen > without Web Audio, a stream at 0 has its element muted | n/a (browser) | unit |
+| voiceClient mute and deafen > starts an interrupted audio context again when the page is back | n/a (browser) | unit |
 | voiceClient channel settings > sends the microphone at the channel's bitrate, and follows a change | missing | unit |
 | voiceClient channel settings > joins the channel again (a new token, another server) when it moves to another region | missing | unit |
 | voiceClient channel settings > joins the channel an administrator moved it to, only from the channel it was in | missing | unit |
-| voiceClient speakers > keeps voices on the system default, whatever device LiveKit resolves it to | missing | unit |
-| voiceClient speakers > plays on the chosen speakers, and goes back to the default when that is chosen | missing | unit |
+| voiceClient speakers > keeps voices on the system default, whatever device LiveKit resolves it to | done | unit |
+| voiceClient speakers > plays on the chosen speakers, and goes back to the default when that is chosen | done | unit |
 | voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | missing | unit |
 | voiceClient screen share quality > on Windows, shares the sound the app records itself, never getDisplayMedia's | missing | unit |
 | voiceClient screen share quality > shares a game: its window first, then its own frames swapped in at the chosen resolution | missing | unit |
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
 | voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | missing | unit |
-| voiceClient screen share quality > lists who's in the room, you first, as people come and go | partial | unit |
+| voiceClient screen share quality > lists who's in the room, you first, as people come and go | partial (known, not shown yet) | unit |
 | voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | missing | unit |
-| voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | partial | unit |
+| voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | done | unit |
 | voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | partial | unit |
 | voiceClient camera > switches a phone's camera between front and back, and keeps the choice until leaving | missing | unit |
 | voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | missing | unit |
@@ -8544,17 +8550,17 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient after the browser threw the page away > joins the remembered channel again on the next load, once | missing | unit |
 | voiceClient after the browser threw the page away > not after RESUME\_WITHIN\_MS | missing | unit |
 | voiceClient after the browser threw the page away > forgets it when the page is closed or reloaded on purpose | missing | unit |
-| status: 'idle' \| 'connecting' \| 'connected' \| 'reconnecting'. | missing | line 95 |
-| An Android phone browser holds the microphone open while you're in voice but muted or deafened, so it keeps the page running with the screen off (holdMicrophone.js). | missing | line 160 |
-| Rooms that finished joining: a Disconnected before that is a failed join, which connect() handles (LiveKit emits one for it too). | missing | line 179 |
-| Each remote audio track's &lt;audio> element. | missing | line 186 |
-| Who's talking: the meters (speaking.js), the AudioContext they measure in where voices don't play through 'playback', and LiveKit's active speakers (user ids). | missing | line 191 |
-| It always plays where Settings → Voice & video says, whatever LiveKit asks for: LiveKit turns "default" into whichever device is the default at that moment and sets that, which… | missing | line 201 |
-| iOS interrupts the context (a phone call, Siri, another app) and may leave it stopped: started again when the page is back, or every voice would stay silent. | missing | line 220 |
+| status: 'idle' \| 'connecting' \| 'connected' \| 'reconnecting'. | done | line 95 |
+| An Android phone browser holds the microphone open while you're in voice but muted or deafened, so it keeps the page running with the screen off (holdMicrophone.js). | n/a (phone) | line 160 |
+| Rooms that finished joining: a Disconnected before that is a failed join, which connect() handles (LiveKit emits one for it too). | done | line 179 |
+| Each remote audio track's &lt;audio> element. | n/a (`calling/mix.rs` plays them together) | line 186 |
+| Who's talking: the meters (speaking.js), the AudioContext they measure in where voices don't play through 'playback', and LiveKit's active speakers (user ids). | done | line 191 |
+| It always plays where Settings → Voice & video says, whatever LiveKit asks for: LiveKit turns "default" into whichever device is the default at that moment and sets that, which… | done | line 201 |
+| iOS interrupts the context (a phone call, Siri, another app) and may leave it stopped: started again when the page is back, or every voice would stay silent. | n/a (iOS) | line 220 |
 | Microphones always; a screen share and its sound only while we watch that person; a camera only while it's shown on screen, somewhere that isn't hidden (a pop-out window still… | partial | line 246 |
-| In a call everything must be end-to-end encrypted: LiveKit decides from what the server says whether a participant's frames get decrypted, so a server announcing a track as… | partial | line 250 |
-| While in a call: what to do about a track that isn't encrypted (joinCall's 'onUnencrypted'). | missing | line 264 |
-| After this sync: the handler leaves the room. | missing | line 271 |
+| In a call everything must be end-to-end encrypted: LiveKit decides from what the server says whether a participant's frames get decrypted, so a server announcing a track as… | done | line 250 |
+| While in a call: what to do about a track that isn't encrypted (joinCall's 'onUnencrypted'). | done | line 264 |
+| After this sync: the handler leaves the room. | done | line 271 |
 | Asks LiveKit for the copy of the watched stream this device's Stream quality picks (streamViewSettings.js): at most the full size ('auto', LiveKit's server still moving to the… | partial | line 289 |
 | LiveKit only takes it for a publication we've asked for. | partial | line 295 |
 | Data saver (streamViewSettings.js) never asks for more of a camera than its middle layer. | missing | line 315 |
@@ -8568,28 +8574,28 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Who watches each live stream in 'streams', from the others' 'watching' attributes (set by the server, see reportWatching). | partial | line 439 |
 | What we last told the server we watch, for which LiveKit session (a rejoin is a new one, without the attribute). | missing | line 457 |
 | Tells the server whose stream this device watches (not our own preview), once per change. | missing | line 461 |
-| Everything that changes the microphone runs one at a time, each reading the state when its turn comes. | missing | line 539 |
-| Our chain goes on once per track (LiveKit keeps it through mute and mic changes). | missing | line 564 |
-| Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | partial | line 574 |
-| No microphone, or not allowed: stay in the channel, muted. | missing | line 580 |
-| Push to talk: its key works anywhere in the page, and a sound says when it starts and stops sending (only when that's heard: in voice, allowed to speak and not muted). | missing | line 594 |
+| Everything that changes the microphone runs one at a time, each reading the state when its turn comes. | done | line 539 |
+| Our chain goes on once per track (LiveKit keeps it through mute and mic changes). | done | line 564 |
+| Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | done | line 574 |
+| No microphone, or not allowed: stay in the channel, muted. | partial (muted, and why is known; not said yet) | line 580 |
+| Push to talk: its key works anywhere in the page, and a sound says when it starts and stops sending (only when that's heard: in voice, allowed to speak and not muted). | partial (without its sounds yet) | line 594 |
 | A device plugged in or out while voices play: the chosen speakers may be back. | missing | line 603 |
-| Voice settings changed (Settings → Voice & video): a new microphone or processing means capturing it again (or, while muted, dropping the track so unmuting captures it afresh). | missing | line 615 |
-| Deafen, the output volume and each person's volume (their stream's volume for a screen share's sound), on every voice we receive. | missing | line 645 |
-| Through Web Audio, each voice's volume (deafen's 0 included) is a gain of our own that LiveKit puts in front of its own one (a "plugin"), not LiveKit's: LiveKit only re-applies a… | missing | line 658 |
-| Media elements only (Web Audio keeps them muted itself). | missing | line 680 |
-| Our own voice as it's sent (LiveKit's track is the processed one, after the gate); with the microphone off, we aren't talking (without waiting for LiveKit to say so). | missing | line 704 |
+| Voice settings changed (Settings → Voice & video): a new microphone or processing means capturing it again (or, while muted, dropping the track so unmuting captures it afresh). | done | line 615 |
+| Deafen, the output volume and each person's volume (their stream's volume for a screen share's sound), on every voice we receive. | partial (each person's own with the next piece of E2) | line 645 |
+| Through Web Audio, each voice's volume (deafen's 0 included) is a gain of our own that LiveKit puts in front of its own one (a "plugin"), not LiveKit's: LiveKit only re-applies a… | n/a (browser) | line 658 |
+| Media elements only (Web Audio keeps them muted itself). | n/a (browser) | line 680 |
+| Our own voice as it's sent (LiveKit's track is the processed one, after the gate); with the microphone off, we aren't talking (without waiting for LiveKit to say so). | done | line 704 |
 | (Re)published (LiveKit republishes after a reconnect): still as mute and deafen say. | partial | line 750 |
 | Also when the browser's own "Stop sharing" ended it. | missing | line 753 |
 | (Not asked for, see wants; never attached either way.) | partial | line 763 |
-| SignalReconnecting: only the signalling connection is being resumed (the audio may still flow), as after a phone's app comes back from the background. | missing | line 796 |
-| LiveKit's end-to-end encryption with 'key' (32 bytes): every audio and video frame is encrypted in a worker before it leaves, so LiveKit only forwards ciphertext. | partial | line 844 |
-| Connects to a room: 'target' is what the snapshot says we're in, 'getToken()' resolves to { url, token }, 'e2eeKey' (calls) turns on end-to-end encryption. | missing | line 854 |
-| Only a chosen device: given "default", LiveKit would pin the device that's the default now (see newPlaybackContext). | missing | line 883 |
+| SignalReconnecting: only the signalling connection is being resumed (the audio may still flow), as after a phone's app comes back from the background. | done | line 796 |
+| LiveKit's end-to-end encryption with 'key' (32 bytes): every audio and video frame is encrypted in a worker before it leaves, so LiveKit only forwards ciphertext. | done | line 844 |
+| Connects to a room: 'target' is what the snapshot says we're in, 'getToken()' resolves to { url, token }, 'e2eeKey' (calls) turns on end-to-end encryption. | done | line 854 |
+| Only a chosen device: given "default", LiveKit would pin the device that's the default now (see newPlaybackContext). | n/a (browser) | line 883 |
 | Subscriptions are ours (syncSubscriptions): screen shares only while watched. | partial | line 893 |
 | A lost channel connection rejoined: the camera comes back on if it was (on a phone with the screen off, once it's back: Android refuses a camera in the background). | missing | line 920 |
 | Joins a voice channel (leaving any other, or a call). | missing | line 935 |
-| Joins a DM call's room (callClient.js has the token, the server's screen share limit and the call's key). | missing | line 945 |
+| Joins a DM call's room (callClient.js has the token, the server's screen share limit and the call's key). | partial (without the limit for screens) | line 945 |
 | The voice channel's bitrate changed: the microphone goes out at it from now on (its sender's limit; LiveKit's server allows Opus up to 510 kbps), and when published again. | missing | line 953 |
 | The server says our voice channel's settings changed ('guild\_voice\_channel'): its bitrate, or it moved to another region, whose server we join instead (with a new token). | missing | line 971 |
 | An administrator moved us ('guild\_voice\_move') from our voice channel into another: this device joins it, if it's the one in that channel (the others ignore it). | missing | line 982 |
@@ -8605,7 +8611,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Going into the background is when a page gets thrown away: note when, for RESUME\_WITHIN\_MS. | missing | line 1191 |
 | While the microphone test runs (Settings → Voice & video) you're muted and deafened, so a call doesn't hear the test or play over it: what mute and deafen were before, put back… | missing | line 1204 |
 | Unmuting while deafened undeafens too (like Discord). | partial | line 1235 |
-| After the browser refused to play sound without a click: call from one. | missing | line 1248 |
+| After the browser refused to play sound without a click: call from one. | n/a (browser) | line 1248 |
 | A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord: restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. | missing | line 1262 |
 | Shares your screen (a voice channel, with Video). | missing | line 1269 |
 | The share's sound recorded by the desktop app, published beside the screen as its sound: on Linux ('device', deviceStreamSound.js) the app's microphone of every other program's… | missing | line 1306 |
@@ -8630,7 +8636,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 
 Needs: `i18n/index.js`, `utils/android.js`, `utils/errors.js`, `sounds/sounds.js`, `utils/catchUp.js`, `services/pushService.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`, `services/contactKeys.js`, `services/groupCrypto.js`, `services/groupKeys.js` and 3 more
 
-Native: `client/src/calls`, `client/src/chat/calling.rs`. `cargo test -p voicaw-client calls::`. Nothing in the app shows, sounds or joins a call yet (E2); answering and declining from a notification comes with E6
+Native: `client/src/calls`, `client/src/chat/calling.rs`. `cargo test -p voicaw-client calls::`. The app joins what `Calls` orders (`app/src/calling`), but shows and sounds nothing of it yet (E2); answering and declining from a notification comes with E6
 
 Verify: `npx vitest run src/voice/callClient.test.js`
 

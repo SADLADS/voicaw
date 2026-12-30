@@ -1,5 +1,5 @@
 //! What happens to the microphone before it's sent: echo cancelling and automatic gain (WebRTC's, as
-//! in browsers), the input volume, noise suppression, then the gate.
+//! in browsers), the input volume, noise suppression, the gate, then push to talk.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -36,6 +36,9 @@ pub struct Settings {
     /// 0 to 2.
     pub volume: f32,
     pub gate: Opens,
+    /// Nothing's sent: push to talk, while its key isn't held. Not the same as being muted: the microphone stays on,
+    /// so the first word isn't lost.
+    pub is_held_back: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +49,7 @@ impl Default for Settings {
             noise: Noise::Standard,
             volume: 1.,
             gate: Opens::ForSpeech,
+            is_held_back: false,
         }
     }
 }
@@ -71,12 +75,19 @@ pub struct Chain {
     strong: Strong,
     rnnoise: Rnnoise,
     gate: Gate,
+    /// How much of it push to talk lets through.
+    sent: f32,
 }
+
+/// How much more and less of it each sample: 5 ms to all of it, 15 to nothing, so it doesn't click.
+const LET_THROUGH: f32 = 1. / (0.005 * RATE as f32);
+const HELD_BACK: f32 = 1. / (0.015 * RATE as f32);
 
 impl Chain {
     pub fn new(settings: Settings) -> Self {
         let (webrtc, strong) = (webrtc(&settings), Strong::wanted(&settings));
-        Self { settings, webrtc, strong, rnnoise: Rnnoise::new(), gate: Gate::new() }
+        let sent = if settings.is_held_back { 0. } else { 1. };
+        Self { settings, webrtc, strong, rnnoise: Rnnoise::new(), gate: Gate::new(), sent }
     }
 
     /// Other settings, without a gap in the sound.
@@ -130,7 +141,16 @@ impl Chain {
         }
         let db = loudness(frame);
         self.gate.process(frame, self.settings.gate, speech, db);
+        self.hold_back(frame);
         Level { db, open: self.gate.is_open() }
+    }
+
+    fn hold_back(&mut self, frame: &mut Frame) {
+        let step = if self.settings.is_held_back { -HELD_BACK } else { LET_THROUGH };
+        for sample in frame {
+            self.sent = (self.sent + step).clamp(0., 1.);
+            *sample *= self.sent;
+        }
     }
 }
 
