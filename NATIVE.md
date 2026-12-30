@@ -346,11 +346,9 @@ only processes you started, by PID.
       The screen stays on during a call, and while a voice message is recorded (`keepScreenOn.js`, not there yet); that uses
       the system's microphone until Settings has one to choose (`Recorder::new` in `app/src/recorder.rs`).
       `native/call` joins, sends and receives, and says `NotEncrypted` when someone in a call sends without its key: the
-      call is to be left then, as `onUnencrypted` does in `voiceClient.js`. Once the app itself uses it,
-      `check-windows.sh` can't compile the app any more (LiveKit's library is only for Microsoft's compiler): it needs
-      another way by then. Still to do in it: cameras, muting, who's speaking, which size of a picture to receive.
+      call is to be left then, as `onUnencrypted` does in `voiceClient.js`.
       Piece by piece:
-      - [ ] `native/call`: muting, who's speaking (`speaking.js`), cameras, which size of a picture to receive, one lost and joined again
+      - [x] `native/call`: muting, who's speaking (`speaking.js`), cameras, which size of a picture to receive, one lost and joined again
             (`rejoin.js`). And a way for `check-windows.sh` to compile the app without LiveKit's library.
       - [ ] What a call is, without a window (`callClient.js`, `voiceClient.js`), in `native/client`: ringing, answering, hanging up, muted and
             deafened, keys, and leaving when somebody sends without theirs. Against today's server and today's app.
@@ -1177,3 +1175,11 @@ only processes you started, by PID.
   channels, removing previews, webhooks' files, invites and events (E3), the screen kept on while recording and calls'
   streams in the corner (E2). Not tried: a video from another site (only the public internet is ever asked, and the checks have none),
   and that a recording stops after 20 minutes. A picture that was opened before is empty for a moment while it's decoded.
+- 2026-12-30: E2, first piece: `native/call` has what a call needs besides sound and pictures: who's there and what they send, what the
+  server lets us send, muting, cameras in three sizes, who's talking, and when a lost voice channel is joined again. Nothing but
+  voices comes unasked: `Call::watch` asks for a camera or a screen, at the size it's shown. `cargo test -p voicaw-call` has it
+  against a LiveKit server of its own, which is also killed in the middle of a call and started again: a muted voice stays muted,
+  and what was asked for comes again. LiveKit's Rust library sends a screen's smaller copy at 3 pictures a second, today's app at as
+  many as the large one: ours does too. `check-windows.sh` looks at the call and at the app with it now, its tests and
+  examples too, though LiveKit's library can't be built there. Not there yet: changing a voice's bitrate while it's sent (a voice
+  channel's setting, E3). Two of these in one call are all that was tried: today's app at the other end comes with the next piece.

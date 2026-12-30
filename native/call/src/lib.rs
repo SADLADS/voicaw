@@ -4,14 +4,25 @@
 //!
 //! All of it needs a Tokio runtime.
 
+pub mod rejoin;
+mod room;
+mod speaking;
+
 use std::borrow::Cow;
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 
-use futures::{FutureExt, StreamExt};
+use futures::future::{Either, select};
+use futures::{FutureExt, Stream, StreamExt};
 use livekit::e2ee::key_provider::{KeyDerivationAlgorithm, KeyProvider, KeyProviderOptions};
 use livekit::e2ee::{E2eeOptions, EncryptionType};
-use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoding};
-use livekit::track::{LocalAudioTrack, LocalTrack, LocalVideoTrack, RemoteTrack, TrackSource};
+use livekit::options::{
+    AudioEncoding, DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoding,
+    VideoPreset,
+};
+use livekit::track::{LocalAudioTrack, LocalTrack, LocalVideoTrack, RemoteTrack};
 use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::audio_stream::native::NativeAudioStream;
 use livekit::webrtc::prelude::{
@@ -20,20 +31,37 @@ use livekit::webrtc::prelude::{
 };
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_stream::native::NativeVideoStream;
-use livekit::{Room, RoomError, RoomEvent, RoomOptions};
+use livekit::{DisconnectReason, Room, RoomError, RoomEvent, RoomOptions};
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::oneshot;
+use tokio::time::timeout;
+
+/// For the size of a picture that comes.
+pub use livekit::webrtc::prelude::VideoBuffer;
+pub use room::{Allowed, Camera, Person, Size, What};
+pub use speaking::Speaking;
+
+use room::Inside;
 
 /// Samples a second, of everything that's sent or comes.
 pub const RATE: u32 = 48_000;
 /// Samples in 10 ms.
 pub const FRAME: usize = RATE as usize / 100;
+/// The longest that joining may take.
+const JOINING: Duration = Duration::from_secs(20);
 
 #[derive(Debug)]
-pub struct Error(RoomError);
+pub enum Error {
+    LiveKit(RoomError),
+    TookTooLong,
+}
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+        match self {
+            Self::LiveKit(error) => error.fmt(f),
+            Self::TookTooLong => f.write_str("joining took too long"),
+        }
     }
 }
 
@@ -41,32 +69,77 @@ impl std::error::Error for Error {}
 
 impl From<RoomError> for Error {
     fn from(error: RoomError) -> Self {
-        Self(error)
+        Self::LiveKit(error)
     }
 }
 
 /// In the call until `leave`, or until this is dropped.
-pub struct Call {
-    room: Room,
-}
+pub struct Call(Arc<Inside>);
 
-/// What happens in it. Dropped, nobody's heard.
+/// What happens in it. It's to be taken as it comes: only then is what's new asked for.
 pub struct Events {
     events: UnboundedReceiver<RoomEvent>,
-    /// If there's a key: everyone else has to have it too.
-    encrypted: bool,
+    inside: Weak<Inside>,
+    /// Everyone's gone and comes back meanwhile.
+    is_reconnecting: bool,
 }
 
 pub enum Event {
-    /// Someone's sound, to be played.
-    Sound { from: String, sound: Sound },
-    /// Someone's pictures.
-    Pictures { from: String, pictures: Pictures },
+    /// Somebody came. After this, `Left`, `Reconnected` and `Changed`, `Call::others` and `Call::allowed` may say
+    /// something else.
+    Joined,
+    Left,
+    /// What somebody sends or is called, whose screen they watch, or what we may do.
+    Changed,
+    /// Someone's sound, to be played: `What::Voice` or `What::ScreenSound`.
+    Sound {
+        from: String,
+        what: What,
+        sound: Sound,
+    },
+    /// Someone's pictures: `What::Camera` or `What::Screen`.
+    Pictures {
+        from: String,
+        what: What,
+        pictures: Pictures,
+    },
     /// Someone sends without the call's key: the server, or someone it let in, playing at being them. Nothing of it
     /// is heard, and the call is to be left.
-    NotEncrypted { from: String },
+    NotEncrypted {
+        from: String,
+    },
+    /// It's lost, and LiveKit tries to get it back.
+    Reconnecting,
+    Reconnected,
     /// It's over, or lost for good.
-    Over,
+    Over(Ended),
+}
+
+/// Why it's over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// We left.
+    Left,
+    /// The same person joined with something else.
+    Elsewhere,
+    /// Somebody, or the server, took us out.
+    Removed,
+    /// There's no such call any more.
+    Closed,
+    /// Nobody meant it to be: a voice channel is joined again (`rejoin`).
+    Lost,
+}
+
+impl From<DisconnectReason> for Ended {
+    fn from(reason: DisconnectReason) -> Self {
+        match reason {
+            DisconnectReason::ClientInitiated => Self::Left,
+            DisconnectReason::DuplicateIdentity => Self::Elsewhere,
+            DisconnectReason::ParticipantRemoved => Self::Removed,
+            DisconnectReason::RoomDeleted | DisconnectReason::RoomClosed => Self::Closed,
+            _ => Self::Lost,
+        }
+    }
 }
 
 impl Call {
@@ -88,12 +161,37 @@ impl Call {
         });
         let mut options = RoomOptions::default();
         options.encryption = encryption;
-        let (room, events) = Room::connect(address, token, options).await?;
-        Ok((Self { room }, Events { events, encrypted: key.is_some() }))
+        // What comes is asked for: see `Inside::ask`.
+        options.auto_subscribe = false;
+        let joined = timeout(JOINING, Room::connect(address, token, options)).await;
+        let (room, events) = joined.map_err(|_| Error::TookTooLong)??;
+        let inside = Arc::new(Inside::new(room, key.is_some()));
+        let events = Events { events, inside: Arc::downgrade(&inside), is_reconnecting: false };
+        Ok((Self(inside), events))
+    }
+
+    /// Who we are in it.
+    pub fn own_id(&self) -> String {
+        self.0.room.local_participant().identity().to_string()
+    }
+
+    pub fn allowed(&self) -> Allowed {
+        self.0.allowed()
+    }
+
+    /// Everyone else, those who came first before the others.
+    pub fn others(&self) -> Vec<Person> {
+        self.0.others()
+    }
+
+    /// Asks for somebody's camera, or their screen or its sound, at that size; with None it's no longer sent to us.
+    /// Voices always come. It's remembered, whether they send it now or later.
+    pub fn watch(&self, whom: &str, what: What, size: Option<Size>) {
+        self.0.watch(whom, what, size);
     }
 
     /// Starts sending a voice.
-    pub async fn speak(&self) -> Result<Voice, Error> {
+    pub async fn speak(&self, bits_per_second: u64) -> Result<Voice, Error> {
         // What's to be done to the sound (voicaw-sound) already is.
         let nothing = AudioSourceOptions {
             echo_cancellation: false,
@@ -105,72 +203,170 @@ impl Call {
         let track =
             LocalAudioTrack::create_audio_track("voice", RtcAudioSource::Native(source.clone()));
         let options = TrackPublishOptions {
-            source: TrackSource::Microphone,
+            source: What::Voice.into(),
+            audio_encoding: Some(AudioEncoding { max_bitrate: bits_per_second }),
             dtx: true,
             red: true,
             ..Default::default()
         };
-        self.room.local_participant().publish_track(LocalTrack::Audio(track), options).await?;
-        Ok(Voice(source))
+        let to = self.0.room.local_participant();
+        to.publish_track(LocalTrack::Audio(track.clone()), options).await?;
+        Ok(Voice {
+            source,
+            track,
+            inside: Arc::downgrade(&self.0),
+            is_muted: AtomicBool::new(false),
+        })
     }
 
     /// Starts sending a screen or window, of about this size.
-    pub async fn show(&self, about: &Showing) -> Result<Screen, Error> {
+    pub async fn show_screen(&self, about: &Showing) -> Result<Shown, Error> {
+        // The half-size one that LiveKit adds by itself has 3 pictures a second.
+        let half = VideoPreset::new(
+            about.width / 2,
+            about.height / 2,
+            (about.bits_per_second / 4).max(150_000),
+            about.per_second.into(),
+        );
+        self.show(What::Screen, about, vec![half]).await
+    }
+
+    /// Starts sending a camera, in three sizes.
+    pub async fn show_camera(&self, about: &Showing) -> Result<Shown, Error> {
+        let smaller = vec![
+            VideoPreset::new(320, 180, 160_000, 20.),
+            VideoPreset::new(640, 360, 450_000, 20.),
+        ];
+        self.show(What::Camera, about, smaller).await
+    }
+
+    async fn show(
+        &self,
+        what: What,
+        about: &Showing,
+        smaller: Vec<VideoPreset>,
+    ) -> Result<Shown, Error> {
+        // 15 a second are for reading: it stays sharp when there's little room, and the others smooth.
+        let is_for_reading = what == What::Screen && about.per_second <= 15;
         let size = VideoResolution { width: about.width, height: about.height };
-        let source = NativeVideoSource::new(size, true);
+        let source = NativeVideoSource::new(size, is_for_reading);
+        let name = if what == What::Screen { "screen" } else { "camera" };
         let track =
-            LocalVideoTrack::create_video_track("screen", RtcVideoSource::Native(source.clone()));
+            LocalVideoTrack::create_video_track(name, RtcVideoSource::Native(source.clone()));
         let options = TrackPublishOptions {
-            source: TrackSource::Screenshare,
+            source: what.into(),
             video_codec: VideoCodec::VP8,
             video_encoding: Some(VideoEncoding {
                 max_bitrate: about.bits_per_second,
                 max_framerate: about.per_second.into(),
             }),
+            simulcast_layers: Some(smaller),
+            degradation_preference: Some(if is_for_reading {
+                DegradationPreference::MaintainResolution
+            } else {
+                DegradationPreference::MaintainFramerate
+            }),
             ..Default::default()
         };
-        self.room.local_participant().publish_track(LocalTrack::Video(track), options).await?;
-        Ok(Screen(source))
+        self.0.room.local_participant().publish_track(LocalTrack::Video(track), options).await?;
+        Ok(Shown(source))
+    }
+
+    /// Stops sending it.
+    pub async fn stop(&self, what: What) -> Result<(), Error> {
+        let us = self.0.room.local_participant();
+        for (sid, sent) in us.track_publications() {
+            if What::of(sent.source()) == Some(what) {
+                us.unpublish_track(&sid).await?;
+            }
+        }
+        Ok(())
     }
 
     pub async fn leave(self) -> Result<(), Error> {
-        Ok(self.room.close().await?)
+        Ok(self.0.room.close().await?)
     }
 }
 
 impl Events {
     pub async fn next(&mut self) -> Event {
         loop {
-            match self.events.recv().await {
-                Some(RoomEvent::TrackSubscribed { track, publication, participant }) => {
+            let event = self.events.recv().await;
+            let Some(inside) = self.inside.upgrade() else { return Event::Over(Ended::Left) };
+            let event = match event {
+                None => return Event::Over(Ended::Lost),
+                Some(RoomEvent::Disconnected { reason }) => return Event::Over(reason.into()),
+                Some(event) => event,
+            };
+            if let Some(from) = inside.ask() {
+                return Event::NotEncrypted { from };
+            }
+            return match event {
+                RoomEvent::TrackSubscribed { track, publication, participant } => {
                     let from = participant.identity().to_string();
-                    if self.encrypted && publication.encryption_type() == EncryptionType::None {
+                    if inside.is_encrypted && publication.encryption_type() == EncryptionType::None
+                    {
                         return Event::NotEncrypted { from };
                     }
-                    return match track {
+                    let Some(what) = What::of(publication.source()) else { continue };
+                    let over = inside.comes(publication.sid());
+                    match track {
                         RemoteTrack::Audio(track) => {
                             let sound = NativeAudioStream::new(track.rtc_track(), RATE as i32, 2);
-                            Event::Sound { from, sound: Sound(sound) }
+                            Event::Sound { from, what, sound: Sound(Coming::new(sound, over)) }
                         }
                         RemoteTrack::Video(track) => {
                             let pictures = NativeVideoStream::new(track.rtc_track());
-                            Event::Pictures { from, pictures: Pictures(pictures) }
+                            Event::Pictures {
+                                from,
+                                what,
+                                pictures: Pictures(Coming::new(pictures, over)),
+                            }
                         }
-                    };
+                    }
                 }
-                Some(RoomEvent::Disconnected { .. }) | None => return Event::Over,
-                Some(_) => {}
-            }
+                // LiveKit's streams only fall silent.
+                RoomEvent::TrackUnsubscribed { publication, .. } => {
+                    inside.is_over(&publication.sid());
+                    continue;
+                }
+                RoomEvent::Reconnecting => {
+                    self.is_reconnecting = true;
+                    Event::Reconnecting
+                }
+                RoomEvent::Reconnected => {
+                    self.is_reconnecting = false;
+                    Event::Reconnected
+                }
+                RoomEvent::ParticipantConnected(_) if !self.is_reconnecting => Event::Joined,
+                RoomEvent::ParticipantDisconnected(_) if !self.is_reconnecting => Event::Left,
+                RoomEvent::TrackPublished { .. }
+                | RoomEvent::TrackUnpublished { .. }
+                | RoomEvent::TrackMuted { .. }
+                | RoomEvent::TrackUnmuted { .. }
+                | RoomEvent::ParticipantNameChanged { .. }
+                | RoomEvent::ParticipantAttributesChanged { .. }
+                | RoomEvent::ParticipantPermissionChanged { .. } => Event::Changed,
+                _ => continue,
+            };
         }
     }
 }
 
 /// Our voice.
-pub struct Voice(NativeAudioSource);
+pub struct Voice {
+    source: NativeAudioSource,
+    track: LocalAudioTrack,
+    inside: Weak<Inside>,
+    is_muted: AtomicBool,
+}
 
 impl Voice {
-    /// The next 10 ms. Never waits.
+    /// The next 10 ms. Never waits. Muted, nothing's sent.
     pub fn send(&self, frame: &[f32; FRAME]) {
+        if self.is_muted.load(Ordering::Relaxed) {
+            return;
+        }
         let data: Vec<i16> =
             frame.iter().map(|sample| (sample.clamp(-1., 1.) * 32767.).round() as i16).collect();
         let frame = AudioFrame {
@@ -180,7 +376,28 @@ impl Voice {
             samples_per_channel: FRAME as u32,
         };
         // Without a queue it's done at once, and fails only for a frame of another length.
-        let _ = self.0.capture_frame(&frame).now_or_never();
+        let _ = self.source.capture_frame(&frame).now_or_never();
+    }
+
+    /// The others are told. It stays so when the call is lost and comes back.
+    pub fn mute(&self, is_muted: bool) {
+        self.is_muted.store(is_muted, Ordering::Relaxed);
+        // In between, when it's sent anew after the call was lost, there's only the track: LiveKit goes by that then.
+        if is_muted {
+            self.track.mute();
+        } else {
+            self.track.unmute();
+        }
+        let Some(inside) = self.inside.upgrade() else { return };
+        for sent in inside.room.local_participant().track_publications().into_values() {
+            if What::of(sent.source()) == Some(What::Voice) {
+                if is_muted {
+                    sent.mute();
+                } else {
+                    sent.unmute();
+                }
+            }
+        }
     }
 }
 
@@ -192,10 +409,16 @@ pub struct Showing {
     pub bits_per_second: u64,
 }
 
-/// What we share.
-pub struct Screen(NativeVideoSource);
+impl Showing {
+    /// Today's app has cameras like this.
+    pub const CAMERA: Self =
+        Self { width: 1280, height: 720, per_second: 30, bits_per_second: 1_700_000 };
+}
 
-impl Screen {
+/// Our screen or camera, sent until `Call::stop`.
+pub struct Shown(NativeVideoSource);
+
+impl Shown {
     /// The next picture, as `voicaw-screen` gives them: rows of brightness, then of colour.
     pub fn send(&self, size: (u32, u32), brightness: (&[u8], usize), colour: (&[u8], usize)) {
         let (width, height) = size;
@@ -214,8 +437,32 @@ fn copy((from, from_row): (&[u8], usize), (to, to_row): (&mut [u8], usize), widt
     }
 }
 
+/// What comes, until it's no longer asked for or sent.
+struct Coming<S> {
+    stream: S,
+    /// None once it's over.
+    over: Option<oneshot::Receiver<()>>,
+}
+
+impl<S: Stream + Unpin> Coming<S> {
+    fn new(stream: S, over: oneshot::Receiver<()>) -> Self {
+        Self { stream, over: Some(over) }
+    }
+
+    async fn next(&mut self) -> Option<S::Item> {
+        let next = match select(self.over.as_mut()?, self.stream.next()).await {
+            Either::Left(_) => None,
+            Either::Right((next, _)) => next,
+        };
+        if next.is_none() {
+            self.over = None;
+        }
+        next
+    }
+}
+
 /// Someone's sound.
-pub struct Sound(NativeAudioStream);
+pub struct Sound(Coming<NativeAudioStream>);
 
 impl Sound {
     /// The next 10 ms, left and right by turns. None when it's over. Silent if it's sent with another key.
@@ -225,9 +472,10 @@ impl Sound {
 }
 
 /// Someone's pictures. Those nobody takes in time are left out.
-pub struct Pictures(NativeVideoStream);
+pub struct Pictures(Coming<NativeVideoStream>);
 
 impl Pictures {
+    /// None when it's over.
     pub async fn next(&mut self) -> Option<I420Buffer> {
         Some(self.0.next().await?.buffer.to_i420())
     }

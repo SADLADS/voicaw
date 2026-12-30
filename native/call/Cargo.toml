@@ -8,7 +8,7 @@ publish.workspace = true
 [dependencies]
 futures.workspace = true
 livekit = { version = "0.15", default-features = false, features = ["native", "rustls-tls-native-roots"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "time"] }
 
 [dev-dependencies]
 base64 = "0.23"

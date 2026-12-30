@@ -8392,22 +8392,24 @@ Verify: `npx vitest run src/voice/gameCapture.test.js`
 
 ### `voice/speaking.js`
 
-**missing** · 134 lines · Who's talking, measured on this device: the green ring follows each voice as it's heard, rather than waiting for LiveKit's active speakers (the server sends those a few times a second, smoothed, so the ring came and went most of a second late).
+**partial** · 134 lines · Who's talking, measured on this device: the green ring follows each voice as it's heard, rather than waiting for LiveKit's active speakers (the server sends those a few times a second, smoothed, so the ring came and went most of a second late).
+
+Native: `Speaking` in `call/src/speaking.rs`. `cargo test -p voicaw-call`. No page shows it yet (E2)
 
 Verify: `npx vitest run src/voice/speaking.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| dbOf > measures loudness in dB | missing | unit |
-| createSpeakingState > turns on at once and off after the hold | missing | unit |
-| createSpeakingMeters > reports who is talking as soon as they are heard, and only on changes | missing | unit |
-| createSpeakingMeters > follows a replaced track and skips voices without one | missing | unit |
-| createSpeakingMeters > counts a voice without a track as silent when asked to | missing | unit |
-| createSpeakingMeters > measures nothing while the AudioContext is not running | missing | unit |
-| createSpeakingMeters > forgets a removed voice | missing | unit |
-| whoIsSpeaking > uses LiveKit only for voices that are not measured | missing | unit |
-| The meters. 'context()' gives the AudioContext to measure in (or null); 'onChange()' is called when who's talking, or who can be measured, changes. | missing | line 33 |
-| Everyone talking: the measured voices, and LiveKit's speakers among those we can't measure. | missing | line 125 |
+| dbOf > measures loudness in dB | partial | unit |
+| createSpeakingState > turns on at once and off after the hold | partial | unit |
+| createSpeakingMeters > reports who is talking as soon as they are heard, and only on changes | partial | unit |
+| createSpeakingMeters > follows a replaced track and skips voices without one | n/a (browser) | unit |
+| createSpeakingMeters > counts a voice without a track as silent when asked to | n/a (browser) | unit |
+| createSpeakingMeters > measures nothing while the AudioContext is not running | n/a (browser) | unit |
+| createSpeakingMeters > forgets a removed voice | partial | unit |
+| whoIsSpeaking > uses LiveKit only for voices that are not measured | n/a (browser) | unit |
+| The meters. 'context()' gives the AudioContext to measure in (or null); 'onChange()' is called when who's talking, or who can be measured, changes. | n/a (browser) | line 33 |
+| Everyone talking: the measured voices, and LiveKit's speakers among those we can't measure. | n/a (browser) | line 125 |
 
 ### `voice/pushToTalk.js`
 
@@ -8445,21 +8447,23 @@ Verify: `npx vitest run src/voice/pushToTalk.test.js`
 
 ### `voice/rejoin.js`
 
-**missing** · 45 lines · When a lost voice channel connection is joined again (voiceClient.js).
+**partial** · 45 lines · When a lost voice channel connection is joined again (voiceClient.js).
+
+Native: `call/src/rejoin.rs` and `Ended` in `call/src/lib.rs`. `cargo test -p voicaw-call`. Nothing joins again yet (E2)
 
 Verify: `npx vitest run src/voice/rejoin.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| shouldRejoin > rejoins after a lost connection | missing | unit |
-| shouldRejoin > stays out when leaving was meant | missing | unit |
-| rejoinDelay > tries at once, then backs off to 10 s | missing | unit |
-| joinRefused > gives up when the API refuses | missing | unit |
-| joinRefused > keeps trying without an answer or on a passing error | missing | unit |
-| A phone back from the background after longer than this: its connection is most likely gone (LiveKit's server lets go after ~20 s), so rejoin at once rather than wait for LiveKit… | missing | line 11 |
-| Milliseconds before rejoin attempt number 'tries' (0 first). | missing | line 18 |
-| LiveKit's DisconnectReason numbers (@livekit/protocol) that mean we were meant to be out: we left, joined from another device, were removed (lost permission, kicked, moved to… | missing | line 23 |
-| The API said no to a new token (no longer allowed, channel gone, voice off): stop trying. | missing | line 38 |
+| shouldRejoin > rejoins after a lost connection | partial | unit |
+| shouldRejoin > stays out when leaving was meant | partial | unit |
+| rejoinDelay > tries at once, then backs off to 10 s | partial | unit |
+| joinRefused > gives up when the API refuses | partial | unit |
+| joinRefused > keeps trying without an answer or on a passing error | partial | unit |
+| A phone back from the background after longer than this: its connection is most likely gone (LiveKit's server lets go after ~20 s), so rejoin at once rather than wait for LiveKit… | n/a (phone) | line 11 |
+| Milliseconds before rejoin attempt number 'tries' (0 first). | partial | line 18 |
+| LiveKit's DisconnectReason numbers (@livekit/protocol) that mean we were meant to be out: we left, joined from another device, were removed (lost permission, kicked, moved to… | partial | line 23 |
+| The API said no to a new token (no longer allowed, channel gone, voice off): stop trying. | partial | line 38 |
 
 ### `voice/processStreamSound.js`
 
@@ -8477,9 +8481,11 @@ Verify: `npx vitest run src/voice/processStreamSound.test.js`
 
 ### `voice/voiceClient.js`
 
-**missing** · 1645 lines · This device's voice connection (one at a time, like Discord): a voice channel or a DM call, the microphone, mute and deafen, and who's talking.
+**partial** · 1645 lines · This device's voice connection (one at a time, like Discord): a voice channel or a DM call, the microphone, mute and deafen, and who's talking.
 
 Needs: `i18n/index.js`, `utils/presence.js`, `utils/android.js`, `utils/errors.js`, `utils/desktop.js`, `voice/deviceStreamSound.js`, `voice/audioSettings.js`, `sounds/sounds.js`, `utils/ws-client.js`, `services/voiceService.js`, `voice/voiceChain.js`, `voice/noise/noiseStages.js` and 11 more
+
+Native: the call itself, without what's round it, in `native/call`; `cargo test -p voicaw-call`. The rest comes with E2 and E3
 
 Verify: `npx vitest run src/voice/voiceClient.test.js`
 
@@ -8511,10 +8517,10 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient screen share quality > shares a game: its window first, then its own frames swapped in at the chosen resolution | missing | unit |
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
 | voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | missing | unit |
-| voiceClient screen share quality > lists who's in the room, you first, as people come and go | missing | unit |
+| voiceClient screen share quality > lists who's in the room, you first, as people come and go | partial | unit |
 | voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | missing | unit |
-| voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | missing | unit |
-| voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | missing | unit |
+| voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | partial | unit |
+| voiceClient screen share quality > asks for the copy of the watched stream that Stream quality picks | partial | unit |
 | voiceClient camera > switches a phone's camera between front and back, and keeps the choice until leaving | missing | unit |
 | voiceClient camera > focuses a camera until it is turned off, or its owner leaves, but not while it is paused | missing | unit |
 | voiceClient camera > does not focus a camera that is not there, and forgets the focus on leaving | missing | unit |
@@ -8545,12 +8551,12 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Who's talking: the meters (speaking.js), the AudioContext they measure in where voices don't play through 'playback', and LiveKit's active speakers (user ids). | missing | line 191 |
 | It always plays where Settings → Voice & video says, whatever LiveKit asks for: LiveKit turns "default" into whichever device is the default at that moment and sets that, which… | missing | line 201 |
 | iOS interrupts the context (a phone call, Siri, another app) and may leave it stopped: started again when the page is back, or every voice would stay silent. | missing | line 220 |
-| Microphones always; a screen share and its sound only while we watch that person; a camera only while it's shown on screen, somewhere that isn't hidden (a pop-out window still… | missing | line 246 |
-| In a call everything must be end-to-end encrypted: LiveKit decides from what the server says whether a participant's frames get decrypted, so a server announcing a track as… | missing | line 250 |
+| Microphones always; a screen share and its sound only while we watch that person; a camera only while it's shown on screen, somewhere that isn't hidden (a pop-out window still… | partial | line 246 |
+| In a call everything must be end-to-end encrypted: LiveKit decides from what the server says whether a participant's frames get decrypted, so a server announcing a track as… | partial | line 250 |
 | While in a call: what to do about a track that isn't encrypted (joinCall's 'onUnencrypted'). | missing | line 264 |
 | After this sync: the handler leaves the room. | missing | line 271 |
-| Asks LiveKit for the copy of the watched stream this device's Stream quality picks (streamViewSettings.js): at most the full size ('auto', LiveKit's server still moving to the… | missing | line 289 |
-| LiveKit only takes it for a publication we've asked for. | missing | line 295 |
+| Asks LiveKit for the copy of the watched stream this device's Stream quality picks (streamViewSettings.js): at most the full size ('auto', LiveKit's server still moving to the… | partial | line 289 |
+| LiveKit only takes it for a publication we've asked for. | partial | line 295 |
 | Data saver (streamViewSettings.js) never asks for more of a camera than its middle layer. | missing | line 315 |
 | Plays the camera's track (when there is one) in every element showing it. | missing | line 337 |
 | A camera that stops being shown is let go a moment later: it may only be moving (a tile to the stage, the page to the corner), where it should carry on without a blink. | missing | line 346 |
@@ -8559,12 +8565,12 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | A focused camera that's gone (turned off, or they left) ends the focus; one that's only paused doesn't: it comes back. | missing | line 400 |
 | While your camera is on and the page is shown, the screen is kept on (keepScreenOn), so a phone doesn't time out and go to sleep in the middle of a video, as video calls do. | missing | line 408 |
 | The video track of 'identity''s screen share, once there (yours is local). | missing | line 430 |
-| Who watches each live stream in 'streams', from the others' 'watching' attributes (set by the server, see reportWatching). | missing | line 439 |
+| Who watches each live stream in 'streams', from the others' 'watching' attributes (set by the server, see reportWatching). | partial | line 439 |
 | What we last told the server we watch, for which LiveKit session (a rejoin is a new one, without the attribute). | missing | line 457 |
 | Tells the server whose stream this device watches (not our own preview), once per change. | missing | line 461 |
 | Everything that changes the microphone runs one at a time, each reading the state when its turn comes. | missing | line 539 |
 | Our chain goes on once per track (LiveKit keeps it through mute and mic changes). | missing | line 564 |
-| Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | missing | line 574 |
+| Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | partial | line 574 |
 | No microphone, or not allowed: stay in the channel, muted. | missing | line 580 |
 | Push to talk: its key works anywhere in the page, and a sound says when it starts and stops sending (only when that's heard: in voice, allowed to speak and not muted). | missing | line 594 |
 | A device plugged in or out while voices play: the chosen speakers may be back. | missing | line 603 |
@@ -8573,14 +8579,14 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Through Web Audio, each voice's volume (deafen's 0 included) is a gain of our own that LiveKit puts in front of its own one (a "plugin"), not LiveKit's: LiveKit only re-applies a… | missing | line 658 |
 | Media elements only (Web Audio keeps them muted itself). | missing | line 680 |
 | Our own voice as it's sent (LiveKit's track is the processed one, after the gate); with the microphone off, we aren't talking (without waiting for LiveKit to say so). | missing | line 704 |
-| (Re)published (LiveKit republishes after a reconnect): still as mute and deafen say. | missing | line 750 |
+| (Re)published (LiveKit republishes after a reconnect): still as mute and deafen say. | partial | line 750 |
 | Also when the browser's own "Stop sharing" ended it. | missing | line 753 |
-| (Not asked for, see wants; never attached either way.) | missing | line 763 |
+| (Not asked for, see wants; never attached either way.) | partial | line 763 |
 | SignalReconnecting: only the signalling connection is being resumed (the audio may still flow), as after a phone's app comes back from the background. | missing | line 796 |
-| LiveKit's end-to-end encryption with 'key' (32 bytes): every audio and video frame is encrypted in a worker before it leaves, so LiveKit only forwards ciphertext. | missing | line 844 |
+| LiveKit's end-to-end encryption with 'key' (32 bytes): every audio and video frame is encrypted in a worker before it leaves, so LiveKit only forwards ciphertext. | partial | line 844 |
 | Connects to a room: 'target' is what the snapshot says we're in, 'getToken()' resolves to { url, token }, 'e2eeKey' (calls) turns on end-to-end encryption. | missing | line 854 |
 | Only a chosen device: given "default", LiveKit would pin the device that's the default now (see newPlaybackContext). | missing | line 883 |
-| Subscriptions are ours (syncSubscriptions): screen shares only while watched. | missing | line 893 |
+| Subscriptions are ours (syncSubscriptions): screen shares only while watched. | partial | line 893 |
 | A lost channel connection rejoined: the camera comes back on if it was (on a phone with the screen off, once it's back: Android refuses a camera in the background). | missing | line 920 |
 | Joins a voice channel (leaving any other, or a call). | missing | line 935 |
 | Joins a DM call's room (callClient.js has the token, the server's screen share limit and the call's key). | missing | line 945 |
