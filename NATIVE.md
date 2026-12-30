@@ -350,11 +350,14 @@ only processes you started, by PID.
       Piece by piece:
       - [x] `native/call`: muting, who's speaking (`speaking.js`), cameras, which size of a picture to receive, one lost and joined again
             (`rejoin.js`). And a way for `check-windows.sh` to compile the app without LiveKit's library.
-      - [ ] What a call is, without a window (`callClient.js`, `voiceClient.js`), in `native/client`: ringing, answering, hanging up, muted and
+      - [x] What a call is, without a window (`callClient.js`, `voiceClient.js`), in `native/client`: ringing, answering, hanging up, muted and
             deafened, keys, and leaving when somebody sends without theirs. Against today's server and today's app.
-      - [ ] The microphone on its way into a call: the chain (`voiceChain.js`, `noiseStages.js`), push to talk, the screen kept on.
-      - [ ] A call with somebody: being called, the panel over the chat, the bar over the user's panel, how loud each one is.
-      - [ ] A group's call.
+            `Calls` gives out `Order`s (enter this room, leave) and is told what came of it (`Calls::tell`): the app is to do that with
+            `voicaw-call`, in the order they come, a later one taking the place of those before. `Home` has to make it and let it `hear`.
+      - [ ] The microphone on its way into a call, and the app doing what `Calls` orders: the chain (`voiceChain.js`, `noiseStages.js`), push to talk, the screen kept on.
+      - [ ] A call with somebody (today's app in Chrome at the other end, heard both ways): being called, the panel over the chat, the bar over the user's panel, how loud each one is.
+      - [ ] A group's call. One that went on before the app started is only told of with the group itself (`noteGroupCall`): `Calls` doesn't
+            know of it yet.
       - [ ] Others' screens and cameras: on the stage, zoomed, in the corner (with videos: first come, first served), in a window.
       - [ ] One's own screen and camera, with a program's sound, and games on Windows.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
@@ -396,6 +399,10 @@ only processes you started, by PID.
 
 - Found in today's app: under a group in the list of conversations, "4 members" is written straight in English
   (`DmSidebar.jsx`), whatever the language. The native app has it translated. Fix it in today's too?
+
+- Found in today's app (by reading it, not tried): whoever calls somebody and hangs up at once may leave them ringing. `hangUp` tells the
+  server while `startCall` is still making the key or waiting for its answer, so the server may not know the call yet; it then rings
+  for 45 seconds with nobody there, and is a missed call after. The native app hangs up again once it's been answered.
 
 - Found in today's app: a poll's "End poll" is larger than the links beside it, with wide gaps round it, because the
   notice of a poll that ended has the same class name (`.poll-end` in `dms.css`). Is that meant? The native app looks the same
@@ -1183,3 +1190,11 @@ only processes you started, by PID.
   many as the large one: ours does too. `check-windows.sh` looks at the call and at the app with it now, its tests and
   examples too, though LiveKit's library can't be built there. Not there yet: changing a voice's bitrate while it's sent (a voice
   channel's setting, E3). Two of these in one call are all that was tried: today's app at the other end comes with the next piece.
+- 2026-12-30: E2, second piece: what a call is, in `client/src/calls`, for one with somebody and one in a group: ringing, being rung,
+  answering, declining, hanging up, what's said when it's over, and catching up after a lost connection. Their keys are in
+  `chat/calling.rs`. A group's is only taken from somebody who's in it now and if nobody who's left has it; a call is left when
+  somebody leaves the group or sends without its key; an answered call never rings again, after the app's started again either
+  (kept sealed on the device, 300 of them, also after logging out). Muted and deafened are in `muting.rs`, with the settings.
+  `cargo test -p voicaw-client calls::` has it on a throwaway server, with the encryption of today's app at the other end: both have the
+  same key, whoever calls. That's only the key: no LiveKit is there, so nobody's been heard yet between the two apps, which comes with
+  the piece after next. Nothing in the app uses it yet. Not taken over: "is in another call" (the server doesn't say so any more).

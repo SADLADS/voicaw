@@ -14,6 +14,7 @@ use crate::chat::Display;
 use crate::dates;
 use crate::device::files;
 use crate::i18n::Language;
+use crate::muting::Muting;
 use crate::server;
 use crate::spelling;
 use crate::theme::{Theme, ThemeChoice};
@@ -62,6 +63,8 @@ pub struct Settings {
     /// Of every book's text.
     #[serde(deserialize_with = "or_usual")]
     pub book_text: BookText,
+    #[serde(deserialize_with = "or_usual")]
+    pub muting: Muting,
     /// Whose missing recovery code isn't to be spoken of any more here.
     #[serde(deserialize_with = "or_usual")]
     pub no_code_dismissed: Option<i64>,

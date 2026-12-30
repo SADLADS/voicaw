@@ -4,6 +4,7 @@
 pub mod account;
 pub mod attachment;
 pub mod book;
+pub mod calls;
 pub mod chat;
 pub mod crop;
 pub mod dates;
@@ -19,6 +20,7 @@ pub mod i18n;
 pub mod last;
 pub mod links;
 pub mod member;
+pub mod muting;
 pub mod outside;
 mod page;
 pub mod pages;

@@ -122,6 +122,37 @@ const doings = {
     const context = app.reactionSignatureContext({ groupId: group, epoch: row.epoch, messageId: message, reactorId: me.id });
     return (await app.addGroupReaction(message, await app.encryptGroupReaction(emoji, key, app.groupReactionContext(group, message, me.id), await app.loadIdentityKey(), context))).id;
   },
+  // ---- calls
+  async call(id) {
+    const [call, key] = [crypto.randomUUID(), app.generateCallKey()];
+    const keyEnvelope = await app.encryptCallKey(key, await keyWith(id), app.callKeyContext(call, me.id, id));
+    await app.default.post('/dm-calls', { calleeId: id, callId: call, keyEnvelope });
+    return { call, key: [...key] };
+  },
+  async answer() {
+    const { data: call } = await app.default.get('/dm-calls/current');
+    const key = await app.decryptCallKey(call.key_envelope, await keyWith(call.caller_id), app.callKeyContext(call.id, call.caller_id, me.id));
+    await app.default.post(`/dm-calls/${call.id}/accept`);
+    return { call: call.id, key: [...key] };
+  },
+  async callGroup(group) {
+    const [call, key, { epoch, key: epochKey }] = [crypto.randomUUID(), app.generateCallKey(), await app.currentEpoch(me, group)];
+    const keyEnvelope = await app.encryptGroupCallKey(key, epochKey, app.groupCallKeyContext(call, group, epoch, me.id), await app.loadIdentityKey(),
+      app.callKeySignatureContext({ callId: call, groupId: group, epoch, callerId: me.id }));
+    await app.default.post(`/group-dms/${group}/call`, { callId: call, epoch, keyEnvelope });
+    return { call, key: [...key] };
+  },
+  async joinGroupCall(group) {
+    const [opened, call] = [await app.openGroup(me, group), (await app.default.get(`/group-dms/${group}`)).data.call];
+    const [epoch, callerId] = [call.key_epoch, call.caller_id];
+    const key = await app.decryptGroupCallKey(call.key_envelope, opened.keys.get(epoch), app.groupCallKeyContext(call.id, group, epoch, callerId),
+      opened.log.identityKeys.get(callerId), app.callKeySignatureContext({ callId: call.id, groupId: group, epoch, callerId }));
+    await app.default.post(`/dm-calls/${call.id}/accept`);
+    return { call: call.id, key: [...key] };
+  },
+  current: async () => (await app.default.get('/dm-calls/current')).data?.id,
+  decline: async (call) => { await app.default.post(`/dm-calls/${call}/decline`); },
+  hangUp: async (call) => { await app.default.delete(`/dm-calls/${call}`); },
 };
 
 const say = (answer) => process.stdout.write(`\u0001${JSON.stringify(answer)}\n`);

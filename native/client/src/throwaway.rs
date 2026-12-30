@@ -37,6 +37,10 @@ fn run(port: u16, files: u16) -> Option<Child> {
         .env("NODE_NO_WARNINGS", "1")
         .env("E2E_API_PORT", port.to_string())
         .env("E2E_S3_PORT", files.to_string())
+        // It lets people into calls, though nothing's there that would carry their sound.
+        .env("LIVEKIT_URL", "ws://127.0.0.1:9")
+        .env("LIVEKIT_API_KEY", "test")
+        .env("LIVEKIT_API_SECRET", "a secret of nobody's, for tests only")
         .stdout(Stdio::null())
         .spawn()
         .unwrap();

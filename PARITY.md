@@ -139,12 +139,12 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PUT` | `/dm-messages/:messageId/link-previews` | `setLinkPreviews` | `services/dmService.js`:71 | partial | `hooks/useConversation.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/messages/:messageId` | `deleteMessage` | `services/dmService.js`:75 | missing | `components/Dm.test.jsx`, server `blocks.test.js` |
 | `GET` | `/dm-pins/:userId` | `fetchPins` | `services/dmService.js`:80 | missing | `components/Dm.test.jsx`, server `pins.test.js` |
-| `GET` | `/dm-calls/current` | `fetchCurrentCall` | `services/callService.js`:7 | missing | `voice/callClient.test.js`, server `calls.test.js` |
-| `POST` | `/dm-calls` | `startCallRequest` | `services/callService.js`:12 | missing | `voice/callClient.test.js`, server `blocks.test.js` |
-| `POST` | `/dm-calls/:callId/accept` | `acceptCallRequest` | `services/callService.js`:17 | missing | `voice/callClient.test.js`, server `calls.test.js` |
-| `POST` | `/dm-calls/:callId/decline` | `declineCallRequest` | `services/callService.js`:21 | missing | `android/notifyPage.test.js`, server `calls.test.js` |
-| `DELETE` | `/dm-calls/:callId` | `hangUpRequest` | `services/callService.js`:25 | missing | `voice/callClient.test.js`, server `calls.test.js` |
-| `POST` | `/group-dms/:groupId/call` | `startGroupCallRequest` | `services/callService.js`:30 | missing | server `groupDms.test.js` |
+| `GET` | `/dm-calls/current` | `fetchCurrentCall` | `services/callService.js`:7 | partial | `voice/callClient.test.js`, server `calls.test.js` |
+| `POST` | `/dm-calls` | `startCallRequest` | `services/callService.js`:12 | partial | `voice/callClient.test.js`, server `blocks.test.js` |
+| `POST` | `/dm-calls/:callId/accept` | `acceptCallRequest` | `services/callService.js`:17 | partial | `voice/callClient.test.js`, server `calls.test.js` |
+| `POST` | `/dm-calls/:callId/decline` | `declineCallRequest` | `services/callService.js`:21 | partial | `android/notifyPage.test.js`, server `calls.test.js` |
+| `DELETE` | `/dm-calls/:callId` | `hangUpRequest` | `services/callService.js`:25 | partial | `voice/callClient.test.js`, server `calls.test.js` |
+| `POST` | `/group-dms/:groupId/call` | `startGroupCallRequest` | `services/callService.js`:30 | partial | server `groupDms.test.js` |
 | `GET` | `/upload_file` | `putEncrypted` | `services/attachmentUpload.js`:43 | done | server `groupDms.test.js` |
 | `POST` | `/upload_file/multipart` | `putInParts` | `services/attachmentUpload.js`:54 | done | `services/attachmentUpload.test.js`, server `misc.test.js` |
 | `POST` | `/upload_file/multipart/:name/parts/:index` | `sendPart` | `services/attachmentUpload.js`:67 | done | server `misc.test.js` |
@@ -484,9 +484,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `bot_dm_message_edit` | received | `hooks/useBotDm.js` | done | by hand, two browsers open |
 | `bot_dm_message_new` | received | `hooks/useBotDmList.js`, `hooks/useBotDm.js` | done | `components/BotDm.test.jsx`, `hooks/loadingRace.test.jsx` |
 | `bot_dm_read` | received | `hooks/useBotDmList.js` | partial | by hand, two browsers open |
-| `call_end` | received | `voice/callClient.js` | missing | `voice/callClient.test.js`, server `calls.test.js` |
-| `call_incoming` | received | `voice/callClient.js` | missing | `voice/callClient.test.js`, server `calls.test.js` |
-| `call_update` | received | `voice/callClient.js` | missing | `voice/callClient.test.js`, server `calls.test.js` |
+| `call_end` | received | `voice/callClient.js` | partial | `voice/callClient.test.js`, server `calls.test.js` |
+| `call_incoming` | received | `voice/callClient.js` | partial | `voice/callClient.test.js`, server `calls.test.js` |
+| `call_update` | received | `voice/callClient.js` | partial | `voice/callClient.test.js`, server `calls.test.js` |
 | `group_dm_add` | received | `hooks/useGroupList.js` | missing | server `groupDms.test.js` |
 | `group_dm_epoch` | received | `hooks/useGroupList.js`, `hooks/useGroupConversation.js` | missing | by hand, two browsers open |
 | `group_dm_message_delete` | received | `services/floatingVideo.js`, `hooks/useGroupConversation.js` | missing | `services/floatingVideo.test.js`, server `groupDms.test.js` |
@@ -589,11 +589,11 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `watchPartyVolume` | Watch Together volume | yes | `components/voice/WatchPartyPlayer.jsx` | missing | by hand: change it, reload |
 | localStorage | `audioSettings` | Microphone, speakers, processing, push to talk | yes | `voice/audioSettings.js` | missing | `voice/audioSettings.test.js` |
 | localStorage | `videoSettings` | Which camera | yes | `voice/videoSettings.js` | missing | `voice/videoSettings.test.js` |
-| localStorage | `voicePrefs` | Muted, deafened | yes | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js` |
+| localStorage | `voicePrefs` | Muted, deafened | yes | `voice/voiceClient.js` | partial | `voice/voiceClient.test.js` |
 | localStorage | `streamSettings` | Screen share quality | yes | `voice/streamSettings.js` | missing | `voice/streamSettings.test.js` |
 | localStorage | `streamViewQuality` | Quality when watching | yes | `voice/streamViewSettings.js` | missing | `voice/streamViewSettings.test.js` |
 | localStorage | `(per person, and per person's stream)` | How loud each person is | yes | `voice/userVolumes.js` | missing | `voice/userVolumes.test.js` |
-| localStorage | `answeredCalls` | Calls already dealt with | yes | `voice/callClient.js` | missing | `voice/callClient.test.js` |
+| localStorage | `answeredCalls` | Calls already dealt with | yes | `voice/callClient.js` | partial | `voice/callClient.test.js` |
 | localStorage | `pushDisabled` | Notifications turned off here | yes | `services/pushService.js` | missing | `services/pushService.test.js` |
 | localStorage | `notificationPromptDismissed` | The notification banner was dismissed | yes | `components/NotificationPrompt.jsx` | missing | `components/NotificationPrompt.test.jsx` |
 | localStorage | `recoveryPromptDismissed` | The recovery code banner was dismissed | no | `components/RecoveryPrompt.jsx` | missing | `components/RecoveryPrompt.test.jsx` |
@@ -8604,7 +8604,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | kept in the back/forward cache: still this page | missing | line 1177 |
 | Going into the background is when a page gets thrown away: note when, for RESUME\_WITHIN\_MS. | missing | line 1191 |
 | While the microphone test runs (Settings → Voice & video) you're muted and deafened, so a call doesn't hear the test or play over it: what mute and deafen were before, put back… | missing | line 1204 |
-| Unmuting while deafened undeafens too (like Discord). | missing | line 1235 |
+| Unmuting while deafened undeafens too (like Discord). | partial | line 1235 |
 | After the browser refused to play sound without a click: call from one. | missing | line 1248 |
 | A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord: restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. | missing | line 1262 |
 | Shares your screen (a voice channel, with Video). | missing | line 1269 |
@@ -8626,74 +8626,76 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 
 ### `voice/callClient.js`
 
-**missing** · 536 lines · DM and group DM voice calls: ringing, being rung, answering or joining, declining and hanging up (server/calls.js).
+**partial** · 536 lines · DM and group DM voice calls: ringing, being rung, answering or joining, declining and hanging up (server/calls.js).
 
 Needs: `i18n/index.js`, `utils/android.js`, `utils/errors.js`, `sounds/sounds.js`, `utils/catchUp.js`, `services/pushService.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`, `services/contactKeys.js`, `services/groupCrypto.js`, `services/groupKeys.js` and 3 more
+
+Native: `client/src/calls`, `client/src/chat/calling.rs`. `cargo test -p voicaw-client calls::`. Nothing in the app shows, sounds or joins a call yet (E2); answering and declining from a notification comes with E6
 
 Verify: `npx vitest run src/voice/callClient.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| callClient > sends an encrypted key that the person called opens to the same key | missing | unit |
-| callClient > never rings again for a call it answered (a recording of it, replayed by the server) | missing | unit |
-| callClient > won't call someone whose key changed | missing | unit |
-| callClient > stops ringing when another of my devices answers | missing | unit |
-| callClient > times the call by this device's clock, even when it's behind the server's | missing | unit |
-| callClient > tells the caller why it ended, after leaving | missing | unit |
-| callClient > hangs up | missing | unit |
-| catching up with the server > shows a call that started while it was asleep | missing | unit |
-| catching up with the server > drops a ringing call that ended while it was asleep | missing | unit |
-| catching up with the server > keeps a call still ringing | missing | unit |
-| catching up with the server > doesn't drop a call that started while it was asking | missing | unit |
-| catching up with the server > doesn't bring back a call declined while it was asking | missing | unit |
+| callClient > sends an encrypted key that the person called opens to the same key | partial | unit |
+| callClient > never rings again for a call it answered (a recording of it, replayed by the server) | partial | unit |
+| callClient > won't call someone whose key changed | partial | unit |
+| callClient > stops ringing when another of my devices answers | partial | unit |
+| callClient > times the call by this device's clock, even when it's behind the server's | partial | unit |
+| callClient > tells the caller why it ended, after leaving | partial | unit |
+| callClient > hangs up | partial | unit |
+| catching up with the server > shows a call that started while it was asleep | partial | unit |
+| catching up with the server > drops a ringing call that ended while it was asleep | partial | unit |
+| catching up with the server > keeps a call still ringing | partial | unit |
+| catching up with the server > doesn't drop a call that started while it was asking | partial | unit |
+| catching up with the server > doesn't bring back a call declined while it was asking | partial | unit |
 | catching up with the server > declines from a notification the call ringing here, or one this page hasn't heard of | missing | unit |
-| catching up with the server > moves the caller on when the call was answered while asleep | missing | unit |
-| catching up with the server > leaves a call the server forgot while still in its room (an API restart) | missing | unit |
-| catching up with the server > ends a call that has gone, room and all | missing | unit |
-| catching up with the server > checks at once when the call's room closes, without waiting for the app to come back | missing | unit |
-| catching up with the server > doesn't end a call still being placed | missing | unit |
+| catching up with the server > moves the caller on when the call was answered while asleep | partial | unit |
+| catching up with the server > leaves a call the server forgot while still in its room (an API restart) | partial | unit |
+| catching up with the server > ends a call that has gone, room and all | partial | unit |
+| catching up with the server > checks at once when the call's room closes, without waiting for the app to come back | partial | unit |
+| catching up with the server > doesn't end a call still being placed | partial | unit |
 | Answer on the notification > answers a call this page never heard of, asking the server | missing | unit |
 | Answer on the notification > keeps trying while the server is out of reach | missing | unit |
 | Answer on the notification > says so when the call has already ended | missing | unit |
 | Answer on the notification > does nothing more for a call already being answered | missing | unit |
-| answering going wrong > doesn't hang up a call another device answered first | missing | unit |
-| answering going wrong > leaves the call when its room can't be joined | missing | unit |
-| answering going wrong > stays in the call when joining was only overtaken | missing | unit |
-| group calls > joins with the key the caller signed, made for the members there are now | missing | unit |
-| group calls > still joins after someone was added (they never had the key) | missing | unit |
-| group calls > won't join a call whose key someone who has left the group holds | missing | unit |
-| group calls > won't join a call from someone who isn't in the group now | missing | unit |
-| group calls > leaves when someone leaves or is removed from the group during the call, not when someone joins | missing | unit |
-| group calls > doesn't bring back a call that has ended from a group fetched before that | missing | unit |
-| group calls > hangs up and says why when someone sends audio or video that isn't encrypted | missing | unit |
-| Calls this page is done with (declined, ended, failed): an answer from the server sent before that doesn't bring one back. | missing | line 61 |
-| Calls the server said have ended ('call\_end'): a group's details fetched before that (as the group page does when its members change, often just as a call ends) don't bring one… | missing | line 64 |
-| 1:1 calls this device has answered (their ids, the newest last), kept across reloads: a call's key is bound to its id (callKeyContext), and nothing else makes an id single-use, so… | missing | line 68 |
-| Storage blocked: only this page remembers ('finished'). | missing | line 93 |
+| answering going wrong > doesn't hang up a call another device answered first | partial | unit |
+| answering going wrong > leaves the call when its room can't be joined | partial | unit |
+| answering going wrong > stays in the call when joining was only overtaken | partial | unit |
+| group calls > joins with the key the caller signed, made for the members there are now | partial | unit |
+| group calls > still joins after someone was added (they never had the key) | partial | unit |
+| group calls > won't join a call whose key someone who has left the group holds | partial | unit |
+| group calls > won't join a call from someone who isn't in the group now | partial | unit |
+| group calls > leaves when someone leaves or is removed from the group during the call, not when someone joins | partial | unit |
+| group calls > doesn't bring back a call that has ended from a group fetched before that | partial | unit |
+| group calls > hangs up and says why when someone sends audio or video that isn't encrypted | partial | unit |
+| Calls this page is done with (declined, ended, failed): an answer from the server sent before that doesn't bring one back. | partial | line 61 |
+| Calls the server said have ended ('call\_end'): a group's details fetched before that (as the group page does when its members change, often just as a call ends) don't bring one… | partial | line 64 |
+| 1:1 calls this device has answered (their ids, the newest last), kept across reloads: a call's key is bound to its id (callKeyContext), and nothing else makes an id single-use, so… | partial | line 68 |
+| Storage blocked: only this page remembers ('finished'). | partial | line 93 |
 | How long Answer on a notification keeps trying while the server can't be reached (the phone may be just waking up), and how often. | missing | line 97 |
-| The DM conversation key with 'peer' (a user row with their public keys), from the key this device has pinned for them (checked like opening the chat does). | missing | line 131 |
-| Why a call failed: this device's own reasons (a changed key) are already in words; the fallback ('calls.errors.\*') only stands in for a refusal the server gave no reason for. | missing | line 149 |
-| a call already answered here, again | missing | line 173 |
-| The Android app rings itself, from the call's push (one ringtone, also when closed). | missing | line 176 |
-| Ringing here, but not any more: declined or joined on another device, or it rang out. | missing | line 183 |
-| After leaving (which clears the voice bar's message). | missing | line 212 |
-| The server doesn't have it. Over, unless it's a call whose room we're still in (an API restart forgets calls, and people keep talking) or one still being placed (ringing, not in… | missing | line 233 |
-| Catches up with the server. Events only reach an open socket, and a phone's page is often asleep with a dead one: a call can start, be answered or end without this page hearing of… | missing | line 240 |
-| A call that appeared after asking: the answer may not know it yet. | missing | line 248 |
+| The DM conversation key with 'peer' (a user row with their public keys), from the key this device has pinned for them (checked like opening the chat does). | partial | line 131 |
+| Why a call failed: this device's own reasons (a changed key) are already in words; the fallback ('calls.errors.\*') only stands in for a refusal the server gave no reason for. | partial | line 149 |
+| a call already answered here, again | partial | line 173 |
+| The Android app rings itself, from the call's push (one ringtone, also when closed). | n/a (phone) | line 176 |
+| Ringing here, but not any more: declined or joined on another device, or it rang out. | partial | line 183 |
+| After leaving (which clears the voice bar's message). | partial | line 212 |
+| The server doesn't have it. Over, unless it's a call whose room we're still in (an API restart forgets calls, and people keep talking) or one still being placed (ringing, not in… | partial | line 233 |
+| Catches up with the server. Events only reach an open socket, and a phone's page is often asleep with a dead one: a call can start, be answered or end without this page hearing of… | partial | line 240 |
+| A call that appeared after asking: the answer may not know it yet. | partial | line 248 |
 | Called by Layout once logged in (and with null on logout): listens for calls, picks up one already ringing (the app was opened from the call's notification), and checks again… | missing | line 259 |
-| Out of the call's room without hanging up (the others hung up and it closed, with the call's end not reaching a dead socket, or the connection went): is the call still on? | missing | line 274 |
-| Resolves when the call changes, or after 'ms'. | missing | line 291 |
+| Out of the call's room without hanging up (the others hung up and it closed, with the call's end not reaching a dead socket, or the connection went): is the call still on? | partial | line 274 |
+| Resolves when the call changes, or after 'ms'. | partial | line 291 |
 | Answer on the phone's notification, for 'callId'. | missing | line 304 |
-| Into the call's room. If that fails (voiceClient says why in the voice bar), this device leaves the call rather than showing it going on with nothing connected and the others… | missing | line 333 |
-| Leaves call 'id' (if it's still this device's) and says why ('reason', a translation key): something about it can't be trusted. | missing | line 342 |
-| Someone left the group (or was removed) during its call: they still have the call's key, so the call isn't private any more and this device leaves it (the next call has a new key). | missing | line 350 |
-| A group's call as the server gave it with the group (GET /group-dms/:id), so the group shows it even if it started before this page loaded. | missing | line 365 |
-| Only from someone in the group now, with a key nobody who has left holds (the server could otherwise bring back an old call, or one a removed member made). | missing | line 402 |
-| Starts a call in a group (or joins the one already going). | missing | line 426 |
-| Joins a group's call from its page (not rung, or rung earlier). | missing | line 469 |
-| Hanging up only if this device answered: the server may have refused because another of this person's devices did, and that call must go on. | missing | line 503 |
+| Into the call's room. If that fails (voiceClient says why in the voice bar), this device leaves the call rather than showing it going on with nothing connected and the others… | partial | line 333 |
+| Leaves call 'id' (if it's still this device's) and says why ('reason', a translation key): something about it can't be trusted. | partial | line 342 |
+| Someone left the group (or was removed) during its call: they still have the call's key, so the call isn't private any more and this device leaves it (the next call has a new key). | partial | line 350 |
+| A group's call as the server gave it with the group (GET /group-dms/:id), so the group shows it even if it started before this page loaded. | partial | line 365 |
+| Only from someone in the group now, with a key nobody who has left holds (the server could otherwise bring back an old call, or one a removed member made). | partial | line 402 |
+| Starts a call in a group (or joins the one already going). | partial | line 426 |
+| Joins a group's call from its page (not rung, or rung earlier). | partial | line 469 |
+| Hanging up only if this device answered: the server may have refused because another of this person's devices did, and that call must go on. | partial | line 503 |
 | Decline on a notification, for 'callId': the call ringing here, or (this page may not have heard of it) straight to the server. | missing | line 517 |
-| Hangs up (a 1:1 call ends; before it's answered, the caller cancels it) or leaves a group call. | missing | line 527 |
+| Hangs up (a 1:1 call ends; before it's answered, the caller cancels it) or leaves a group call. | partial | line 527 |
 
 ### `hooks/useVoice.js`
 

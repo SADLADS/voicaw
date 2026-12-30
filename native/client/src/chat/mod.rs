@@ -4,6 +4,7 @@
 
 mod brief;
 mod call;
+mod calling;
 mod changes;
 mod contacts;
 mod conversation;
@@ -33,6 +34,8 @@ use tokio::sync::watch;
 
 pub use brief::{Forward, Onward, brief, copied, is_voice, shortened, without_files};
 pub use call::{CallLog, Called};
+pub use calling::CallKey;
+pub(crate) use calling::{Sealed, Unusable};
 pub use changes::{Members, changes, with_changes};
 pub use contacts::{Contacts, Trust};
 pub use conversation::{Chat, PAGE, Page, Version};
@@ -255,6 +258,11 @@ impl Chats {
         &self.0.server
     }
 
+    /// Whoever's logged in: their id, and what they're called there.
+    pub(crate) fn me(&self) -> (i64, &str) {
+        (self.0.me.id, &self.0.me.username)
+    }
+
     pub fn contacts(&self) -> &Contacts {
         &self.0.contacts
     }
@@ -342,12 +350,12 @@ impl Chats {
     }
 }
 
-/// In seconds, as all times of messages.
 /// What the server knows one message by, however often it's sent.
 fn nonce() -> String {
     BASE64URL_NOPAD.encode(&random::<16>())
 }
 
+/// In seconds, as all times of messages.
 fn now() -> i64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     since.unwrap_or_default().as_secs() as i64
