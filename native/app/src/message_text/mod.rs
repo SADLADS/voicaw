@@ -13,13 +13,14 @@ use std::collections::{HashMap, HashSet};
 use std::iter::Enumerate;
 use std::rc::Rc;
 use std::slice::Iter;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
     MouseMoveEvent, Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*,
     px,
 };
-use voicaw_client::chat::Forward;
+use voicaw_client::chat::{self, Forward};
 use voicaw_client::dates::Dates;
 use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read};
@@ -90,6 +91,7 @@ struct Texts {
     /// The spoilers that were opened.
     shown: HashSet<u16>,
     over: Option<Target>,
+    here: Arc<[chat::Attached]>,
     /// The files in it by their addresses, and whether each has its row by itself.
     attached: HashMap<String, (Entity<Attached>, bool)>,
     /// The colour of code in a line.
@@ -192,6 +194,17 @@ impl MessageText {
         known: Rc<dyn Known>,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::with_files(text, Arc::default(), tells_everyone, known, cx)
+    }
+
+    /// `here`: those of its files that aren't sent yet.
+    pub fn with_files(
+        text: &str,
+        here: Arc<[chat::Attached]>,
+        tells_everyone: bool,
+        known: Rc<dyn Known>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let unknown = Unknown {
             person: cx.t("chat.mentions.unknownUser"),
             role: cx.t("chat.mentions.deletedRole"),
@@ -219,6 +232,7 @@ impl MessageText {
             tells_everyone,
             shown,
             over: None,
+            here,
             attached: HashMap::new(),
             code: CODE[0],
         };

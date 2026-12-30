@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Anchor, AnyView, App, Bounds, ClipboardItem, Context, Entity, EventEmitter, Focusable,
-    FontWeight, KeyDownEvent, Pixels, Point, Render, Role, SharedString, Window, anchored,
-    deferred, div, point, prelude::*, px,
+    Anchor, AnyView, App, Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter,
+    ExternalPaths, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role, SharedString,
+    Window, anchored, deferred, div, point, prelude::*, px,
 };
 use voicaw_client::chat::{Chat, Id, Message, Onward, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
@@ -17,8 +17,10 @@ use voicaw_client::theme::RADIUS_LG;
 
 use crate::clock::now;
 use crate::composer::{Composer, HEIGHT};
+use crate::composer_files::drop_here;
 use crate::dialog::{Question, ask};
 use crate::emoji_picker::{self, EmojiPicker, Picked};
+use crate::frame::Frame;
 use crate::look::Looks;
 use crate::menu::{self, Menu};
 use crate::message_box::{Around, is_writing_elsewhere};
@@ -40,6 +42,8 @@ pub struct ChatPane {
     editing: Option<Editing>,
     /// What a message is reacted to with is being picked.
     reacting: Option<Reacting>,
+    /// Files are dragged over the window.
+    is_dropping: bool,
 }
 
 struct Reacting {
@@ -89,6 +93,7 @@ impl ChatPane {
             longest,
             editing: None,
             reacting: None,
+            is_dropping: false,
         }
     }
 
@@ -428,6 +433,28 @@ impl ChatPane {
         cx.notify();
     }
 
+    /// Not while there's something else to answer, or nothing can be written.
+    fn takes_files(&self, window: &Window, cx: &App) -> bool {
+        let frame = window.root::<Frame>().flatten();
+        !self.messages.read(cx).is_kept() && !frame.is_some_and(|frame| frame.read(cx).has_dialog())
+    }
+
+    fn dragged_over(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.is_dropping && self.takes_files(window, cx) {
+            self.is_dropping = true;
+            cx.notify();
+        }
+    }
+
+    fn dropped(&mut self, paths: &ExternalPaths, window: &Window, cx: &mut Context<Self>) {
+        self.is_dropping = false;
+        cx.notify();
+        if self.takes_files(window, cx) {
+            let paths = paths.paths().to_vec();
+            self.composer.update(cx, |composer, cx| composer.attach_files(paths, cx));
+        }
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.keystroke.key != "escape" {
             return;
@@ -447,6 +474,13 @@ impl ChatPane {
 impl Render for ChatPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = cx.colours();
+        // They may have been dragged out again.
+        self.is_dropping &= cx.has_active_drag();
+        let over = self.is_dropping.then(|| {
+            let name = self.composer.read(cx).name().clone();
+            let over = drop_here(&name, colours, window, cx);
+            div().absolute().child(over)
+        });
         // Not drawn again whenever something's typed or somebody else is typing.
         let messages = cached(self.messages.clone());
         let under = if self.messages.read(cx).is_kept() {
@@ -479,6 +513,11 @@ impl Render for ChatPane {
             .flex()
             .flex_col()
             .on_key_down(cx.listener(Self::key))
+            .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, window, cx| {
+                this.dragged_over(window, cx);
+            }))
+            .on_drop(cx.listener(|this, paths, window, cx| this.dropped(paths, window, cx)))
+            .children(over)
             .child(div().relative().flex_1().min_h_0().child(messages).child(self.typing.clone()))
             .child(under)
             .children(self.reaction_picker(window))

@@ -45,6 +45,10 @@ pub trait Known: Names {
     fn store(&self) -> Option<String> {
         None
     }
+    /// How large a file may be once it's encrypted.
+    fn largest_upload(&self) -> u64 {
+        500 * 1024 * 1024
+    }
     /// The page of the app that a link opens, if it's to one.
     fn own_page(&self, _link: &str) -> Option<String> {
         None

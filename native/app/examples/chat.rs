@@ -4,11 +4,11 @@
 // What chat.mjs reads.
 #![allow(clippy::print_stdout)]
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{path::PathBuf, process::ExitCode, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, Bounds, Context, Entity, FocusHandle, Focusable, ImageSource, KeyDownEvent, Render,
-    SharedString, Window, WindowOptions, div, prelude::*, px,
+    App, Bounds, ClipboardItem, Context, Entity, FocusHandle, Focusable, Image, ImageFormat,
+    ImageSource, KeyDownEvent, Render, SharedString, Window, WindowOptions, div, prelude::*, px,
 };
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
@@ -66,6 +66,13 @@ impl Known for Someone {
         let people = vec![person(self.1, "Timothy", "ben"), person(self.0, "ann", "ann")];
         Mentionable { people, ..Mentionable::default() }
     }
+    fn store(&self) -> Option<String> {
+        std::env::var("STORE").ok()
+    }
+    fn largest_upload(&self) -> u64 {
+        let given = std::env::var("LARGEST").ok().and_then(|it| it.parse().ok());
+        given.unwrap_or(500 * 1024 * 1024)
+    }
     fn emoji(&self, _: &str) -> ImageSource {
         icon::BELL.into()
     }
@@ -100,6 +107,12 @@ impl Render for Shown {
                     let chat = this.0.read(cx).messages().read(cx).chat().clone();
                     this.0 = pane(chat, this.1.clone(), window, cx);
                     return cx.notify();
+                }
+                // A picture's copied somewhere.
+                if key == "f7" {
+                    let file = std::fs::read(std::env::var("COPIED").expect("one")).expect("one");
+                    let image = Image::from_bytes(ImageFormat::Png, file);
+                    return cx.write_to_clipboard(ClipboardItem::new_image(&image));
                 }
                 if key == "f5" {
                     let chat = this.0.read(cx).messages().read(cx).chat().clone();
@@ -213,8 +226,11 @@ fn say(_: &mut ChatPane, chat: Entity<OpenChat>, cx: &mut Context<ChatPane>) {
     println!("shown {}", serde_json::json!([kept, more, texts, unsent]));
 }
 
-fn main() {
+fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
+    if given.first().is_some_and(|first| first == voicaw_pdf::ARGUMENT) {
+        return voicaw_pdf::serve();
+    }
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         let theme = std::env::var("THEME").ok();
@@ -258,4 +274,5 @@ fn main() {
         })
         .detach();
     });
+    ExitCode::SUCCESS
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Stands in for the desktop's dialog that asks where to save something, on a bus of its own (compare/attachments.mjs):
-each time it says what's suggested, then answers with the next line it's given: a path, or nothing for Cancel."""
+"""Stands in for the desktop's dialogs that ask where to save something, or for files to open, on a bus of its own
+(compare/attachments.mjs, tray.mjs): each time it says what's suggested, or whether several may be opened, then answers with the next line it's given: a path, or nothing for Cancel."""
 import sys
 import dbus, dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
@@ -24,14 +24,22 @@ class Request(dbus.service.Object):
 
 class Desktop(dbus.service.Object):
     @dbus.service.method('org.freedesktop.portal.FileChooser', in_signature='ssa{sv}', out_signature='o', sender_keyword='sender')
+    def OpenFile(self, _window, _title, options, sender):
+        return self.ask(str(bool(options.get('multiple'))), options, sender)
+
+    @dbus.service.method('org.freedesktop.portal.FileChooser', in_signature='ssa{sv}', out_signature='o', sender_keyword='sender')
     def SaveFile(self, _window, _title, options, sender):
+        return self.ask(options['current_name'], options, sender)
+
+    def ask(self, says, options, sender):
         path = f"/org/freedesktop/portal/desktop/request/{sender[1:].replace('.', '_')}/{options['handle_token']}"
         request = Request(bus, path)
-        print(options['current_name'], flush=True)
+        print(says, flush=True)
 
         def answer():
-            where = sys.stdin.readline().strip()
-            uris = dbus.Array([Path(where).as_uri()] if where else [], signature='s')
+            # Several have a tab between them.
+            where = [Path(one).as_uri() for one in sys.stdin.readline().rstrip('\n').split('\t') if one]
+            uris = dbus.Array(where, signature='s')
             request.Response(dbus.UInt32(0 if where else 1), {'uris': uris})
         GLib.timeout_add(50, answer)
         return dbus.ObjectPath(path)

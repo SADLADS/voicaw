@@ -398,7 +398,8 @@ fn said(
         Body::Forged => cx.t("groups.messages.forged"),
         _ => cx.t("groups.messages.unreadable"),
     };
-    heard(cx.new(|cx| MessageText::new(&words, false, known.clone(), cx)), cx)
+    let files = message.files.clone();
+    heard(cx.new(|cx| MessageText::with_files(&words, files, false, known.clone(), cx)), cx)
 }
 
 /// What's pressed in it is told on.

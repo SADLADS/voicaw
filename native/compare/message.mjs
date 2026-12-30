@@ -150,6 +150,19 @@ export function todaysComposer(states) {
   });
 }
 
+/** What's attached (AttachmentTray), and what's over the window while files are dragged over it. */
+export function todaysFiles(drafts, name) {
+  return withToday(async ({ load, h, html }) => {
+    const { default: AttachmentTray } = await load('/src/components/AttachmentTray.jsx');
+    const { default: FileDropOverlay } = await load('/src/components/FileDropOverlay.jsx');
+    const { t } = await load('/src/i18n/index.js');
+    const nothing = () => {};
+    const tray = html(h(AttachmentTray, { drafts, onRemove: nothing, onToggleSpoiler: nothing }));
+    html(h(FileDropOverlay, { title: t('media.fileDrop.title', { name }) }));
+    return { tray, over: window.document.querySelector('.file-drop-overlay').outerHTML };
+  });
+}
+
 // What's offered over the composer (EditorSuggestions) for `kind` and `query`. `people`: who can be mentioned.
 export function todaysSuggestions(people, states) {
   return withToday(async ({ load, h, html }) => {

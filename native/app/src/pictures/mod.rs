@@ -23,7 +23,7 @@ use crate::look::Looks;
 use crate::spaced::spaced;
 use crate::ui::{colour, ease, falls, icon, text, tip, under_pointer};
 use decode::{Drawn, Extent, Opened, fit};
-pub use files::{Source, file, keep};
+pub use files::{Source, file, keep, keep_sent};
 
 /// How it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +40,14 @@ pub enum Shape {
     Over,
     /// All over what it's in, with nothing left out.
     Within,
+    /// All over one of the tray's.
+    Tile,
+    /// The same, blurred.
+    Veiled,
 }
+
+/// How wide and high a picture in the tray is.
+pub const TILE: f32 = 94.;
 
 impl Shape {
     /// What it has at most.
@@ -53,6 +60,8 @@ impl Shape {
             Self::Book => (BOOK, BOOK * 8.),
             Self::Over => (500., 500.),
             Self::Within => (420., 360.),
+            // What's as long as four of them is still sharp.
+            Self::Tile | Self::Veiled => (TILE * 4., TILE * 4.),
         }
     }
 
@@ -66,7 +75,7 @@ impl Shape {
 
     /// It has no place of its own.
     fn is_filling(self) -> bool {
-        matches!(self, Self::Over | Self::Within)
+        matches!(self, Self::Over | Self::Within | Self::Tile | Self::Veiled)
     }
 
     fn radius(self) -> Pixels {
@@ -74,6 +83,8 @@ impl Shape {
             Self::Alone => 6.,
             Self::Wide | Self::Small | Self::Book => 4.,
             Self::Over => 0.,
+            // Inside its edge.
+            Self::Tile | Self::Veiled => 5.,
             // A video's.
             Self::Within => 8.,
         })
@@ -147,6 +158,11 @@ impl PictureView {
         self.of == *of && self.shape == shape
     }
 
+    /// Likewise, whatever's found out about the same file meanwhile.
+    pub fn is_like(&self, of: &Picture, shape: Shape) -> bool {
+        self.of.source.is_same(&of.source) && self.shape == shape
+    }
+
     pub fn is_covered(&self) -> bool {
         self.is_covered
     }
@@ -200,6 +216,9 @@ impl PictureView {
         let instead = self.of.source.instead();
         let (room, shape, is_covered) = (self.room, self.shape, self.is_covered);
         let open = move |file: Arc<Vec<u8>>| match is_covered {
+            _ if shape == Shape::Veiled => {
+                decode::veiled(&file, room.0 as f32 / shape.room().0).map(Opened::Still)
+            }
             true => decode::covered(&file, |natural| shape.size(natural)).map(Opened::Still),
             false => decode::open(&file, room),
         };
@@ -294,7 +313,9 @@ impl PictureView {
     /// As large as it is, or is going to be. None if that isn't known yet.
     fn place(&self) -> Option<Div> {
         let natural = match self.shape {
-            Shape::Over | Shape::Within => return Some(div().size_full()),
+            Shape::Over | Shape::Within | Shape::Tile | Shape::Veiled => {
+                return Some(div().size_full());
+            }
             // What its message says stays, so that nothing moves.
             Shape::Alone | Shape::Book => self.of.size.or_else(|| self.natural()),
             Shape::Wide | Shape::Small => self.natural(),
@@ -307,7 +328,7 @@ impl PictureView {
             // Whatever there is, or as wide as makes it as high as it may be.
             Shape::Wide => div().w_full().max_w(px(300. * ratio)).aspect_ratio(ratio),
             Shape::Small | Shape::Book => div().flex_none().w(px(width)).h(px(height)),
-            Shape::Alone | Shape::Over | Shape::Within => {
+            Shape::Alone | Shape::Over | Shape::Within | Shape::Tile | Shape::Veiled => {
                 div().w(px(width)).max_w_full().aspect_ratio(ratio)
             }
         })
@@ -468,7 +489,7 @@ impl Render for PictureView {
             _ if self.is_covered => ObjectFit::Fill,
             // No black hair beside one that's all but as wide or high.
             Shape::Within if self.is_as_wide() => ObjectFit::Cover,
-            Shape::Over | Shape::Book => ObjectFit::Cover,
+            Shape::Over | Shape::Book | Shape::Tile | Shape::Veiled => ObjectFit::Cover,
             _ => ObjectFit::Contain,
         };
         let radius = self.shape.radius();

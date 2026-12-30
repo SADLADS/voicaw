@@ -267,9 +267,10 @@ only processes you started, by PID.
   - [x] Attachments to send, 3: what a chat knows of them, without the window: held with what's typed (`draftStore.js`), how long the
         message will be with their addresses, uploaded with how far they are, and sent again without uploading twice
         (`client/src/chat/files.rs`).
-  - [ ] Attachments to send, 4: in the box: picked, pasted or dropped (`useFileDrop.js`, `FileDropOverlay.jsx`), too big ones refused
+  - [x] Attachments to send, 4: in the box: picked, pasted or dropped (`useFileDrop.js`, `FileDropOverlay.jsx`), too big ones refused
         (`largest_file`), their tray (`AttachmentTray.jsx`), spoilers, how far they are (`Chat::uploaded`), the message shown from
-        its files while they go (`Message::files`, `Shown::Draft`) and not fetched after (`Outgoing::uploaded`); the + menu.
+        its files while they go (`Message::files`, `Address::here`) and not fetched after (`keep_sent`); the + menu, with only
+        "Upload a file" until the steps below add theirs. A picture in the tray opens once there's a viewer (E).
   - [ ] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
@@ -884,3 +885,9 @@ only processes you started, by PID.
   server, one of which is gone the first time: the message stays with both and goes out once it's back. Unlike today, a file that was
   uploaded before another failed isn't uploaded again, and how far they are is kept by chat, not by box. The addresses our app
   wrote had a stray `&` after the `#` (`Address::written`), which every reader skips: gone.
+- 2026-12-30: D4, attachments in the box (`tray.rs`, `composer_files.rs`). `compare/tray.mjs` picks files (a stand-in for the
+  desktop's dialog), pastes a picture and drags one out of another program, looks at the tray, the + menu and the drop card beside
+  today's in all six themes, then sends to today's app: out of reach first, again after, one taken out, one too large. A file that isn't
+  sent yet is an `Address` with the file in it (`here`), so everything that shows, plays or saves one works for it. Naming a part
+  (`.named`) makes it `relative`: never name what's placed `absolute`, or only the driven build puts it elsewhere. Dashes are
+  shorter than Chrome's (the toolkit's). Folders are passed over with "Upload failed", which today's app only says once it's sent.

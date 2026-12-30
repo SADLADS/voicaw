@@ -9,7 +9,7 @@ use regex::{Captures, Regex};
 use tokio::sync::watch;
 
 use super::{Chat, Inner, Result, Trouble};
-use crate::attachment::{self, Address, Known, NotSent, Source};
+use crate::attachment::{self, Address, Here, Known, NotSent, Source, safe};
 
 /// A file that's attached. Copies are the same.
 #[derive(Clone, Debug)]
@@ -75,6 +75,26 @@ impl Attached {
         }
     }
 
+    /// As a message has it until it's sent: with what's known of it by now.
+    pub fn address(&self) -> Address {
+        let Known { shape, length, pages, small } = self.known().unwrap_or_default();
+        let url = format!("attachment:{}", self.number);
+        Address {
+            poster: small.as_ref().map(|_| format!("{url}:small")),
+            url,
+            key: String::new(),
+            nonce: None,
+            kind: safe(&self.kind),
+            size: Some(self.source.size()),
+            shape,
+            is_spoiler: self.is_spoiler,
+            pages,
+            length,
+            voice: None,
+            here: Some(Here { file: self.source.clone(), small }),
+        }
+    }
+
     /// One as long as it'll get. `store`: where the server's files are.
     fn stand_in(&self, store: &str) -> String {
         let known = self.known().unwrap_or_default();
@@ -92,6 +112,7 @@ impl Attached {
             pages: known.pages,
             length: known.length,
             voice: None,
+            here: None,
         };
         address.written()
     }
@@ -193,13 +214,13 @@ impl Going {
 }
 
 /// Those of one message, until they're all there or it failed.
-struct Here<'a> {
+struct Uploading<'a> {
     inner: &'a Inner,
     chat: String,
     files: Vec<u64>,
 }
 
-impl Drop for Here<'_> {
+impl Drop for Uploading<'_> {
     fn drop(&mut self) {
         self.inner.going.change(&self.chat, |files| {
             files.retain(|number, _| !self.files.contains(number));
@@ -246,7 +267,7 @@ impl Chat {
         }
         let inner = &*self.chats.0;
         let files = left().map(|(file, _)| file.number).collect();
-        let here = Here { inner, chat: self.id(), files };
+        let here = Uploading { inner, chat: self.id(), files };
         inner.going.change(&here.chat, |files| {
             files.extend(left().map(|(file, _)| {
                 (file.number, (0, file.outgoing(Known::default()).stored_size()))
@@ -320,6 +341,33 @@ mod tests {
             &w=30&h=20&p=01234567-89ab-cdef-0123-456789abcdef.bin&sp=1";
         let sent = format!("🐴 ![a]({address})");
         assert_eq!(length_with(&text, &[file], "https://files.test/"), sent.encode_utf16().count());
+    }
+
+    #[test]
+    fn it_can_be_looked_at_before_its_sent() {
+        use crate::attachment::{Shown, Store, Stored, shown_here, wanted};
+        use crate::server::wait_for;
+
+        let (file, looking) = Attached::new("a.png", "image/png", Source::memory(*b"all of it"));
+        let Shown::Picture(of) = shown_here(file.address(), &file.name) else { panic!() };
+        assert!(of.poster.is_none());
+        looking.found(Known { small: Some(Arc::from(*b"small")), ..Known::default() });
+        let of = Arc::new(file.address());
+        let store = Store::get().unwrap();
+        let whole = |stored| wait_for(store.whole(stored)).unwrap();
+        assert!(of.poster.is_some() && whole(Stored::Small(of.clone())) == b"small");
+        assert_eq!(whole(Stored::File(of.clone())), b"all of it");
+        let mut read = Vec::new();
+        let (_wanted, want) = wanted();
+        store.stream(&of, &want).unwrap().read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"all of it");
+        let to = std::env::temp_dir().join(format!("voicaw-here-{}", std::process::id()));
+        wait_for(store.save(of, to.clone(), watch::channel(0.).0)).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"all of it");
+        std::fs::remove_file(to).unwrap();
+        // What could hold a program isn't shown as what it says.
+        let drawing = Attached::new("a.svg", "image/svg+xml", Source::memory(*b"<svg/>")).0;
+        assert!(matches!(shown_here(drawing.address(), "a.svg"), Shown::File(_)));
     }
 
     #[test]

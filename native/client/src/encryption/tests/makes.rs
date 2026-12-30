@@ -357,6 +357,7 @@ fn attachments(made: &mut Made) {
         pages: None,
         length: Some(61.3),
         voice: None,
+        here: None,
     };
     let voice = Address {
         kind: "audio/ogg".into(),
@@ -365,12 +366,14 @@ fn attachments(made: &mut Made) {
         poster: None,
         length: Some(3.),
         voice: Some(Some((0..64).collect())),
+        here: None,
         ..video.clone()
     };
     let pdf = Address {
         kind: "application/pdf".into(),
         length: None,
         voice: None,
+        here: None,
         pages: Some(12),
         ..voice.clone()
     };

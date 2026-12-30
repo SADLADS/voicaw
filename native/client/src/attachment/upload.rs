@@ -95,9 +95,9 @@ impl Source {
     }
 
     /// To be read. An error if it isn't what it was.
-    pub fn open(&self) -> io::Result<Box<dyn Stream + '_>> {
+    pub fn open(&self) -> io::Result<Box<dyn Stream>> {
         match &self.place {
-            Place::Memory(bytes) => Ok(Box::new(Cursor::new(bytes))),
+            Place::Memory(bytes) => Ok(Box::new(Cursor::new(bytes.clone()))),
             Place::Disk { path, changed } => {
                 let file = File::open(path)?;
                 let about = file.metadata()?;
@@ -194,6 +194,7 @@ impl Outgoing {
             pages: self.pages,
             length: self.length.filter(|length| *length > 0.),
             voice: self.voice.map(Some),
+            here: None,
         };
         Ok(address.written())
     }

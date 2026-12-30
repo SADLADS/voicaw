@@ -6,8 +6,9 @@ use std::sync::{Arc, OnceLock};
 
 use futures::FutureExt;
 use futures::future::{Shared, WeakShared};
-use gpui::{App, Global, Task};
-use voicaw_client::attachment::{Store, Stored};
+use gpui::{App, AsyncApp, Global, Task};
+use voicaw_client::attachment::{Address, Shown, Store, Stored, shown_here};
+use voicaw_client::chat::Attached;
 use voicaw_client::outside::Outside;
 
 /// Of all that are kept.
@@ -33,6 +34,10 @@ impl Source {
             Self::Stored(Stored::File(of)) => format!("file {} {}", of.url, of.key),
             Self::Stored(Stored::Small(of)) => format!("small {} {}", of.url, of.key),
         }
+    }
+
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.name() == other.name()
     }
 
     /// Asked of another site.
@@ -137,6 +142,25 @@ pub fn file(from: &Source, cx: &mut App) -> Coming {
 /// One that's here already.
 pub fn keep(from: &Source, file: Vec<u8>, cx: &mut App) {
     cx.default_global::<Files>().keep(from.name(), Arc::new(file), MOST_BYTES);
+}
+
+/// Files that were just sent: what's shown of them is here, so it isn't fetched. `sent`: with their addresses.
+pub async fn keep_sent(sent: Vec<(Attached, Arc<str>)>, cx: &mut AsyncApp) {
+    for (file, address) in sent {
+        let Some(of) = Address::read(&address).map(Arc::new) else { continue };
+        let (stored, from) = match shown_here(file.address(), &file.name) {
+            _ if of.poster.is_some() => (Stored::Small(of), Stored::Small(file.address().into())),
+            Shown::Picture(here) => (Stored::File(of), Stored::File(here)),
+            _ => continue,
+        };
+        let coming = cx.update(|cx| self::file(&Source::Stored(from), cx));
+        if let Some(bytes) = coming.await {
+            cx.update(|cx| {
+                let files = cx.default_global::<Files>();
+                files.keep(Source::Stored(stored).name(), bytes, MOST_BYTES);
+            });
+        }
+    }
 }
 
 /// Somebody wants to see it, whatever Settings says: until the app's closed.

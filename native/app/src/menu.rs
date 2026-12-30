@@ -180,6 +180,8 @@ pub struct Menu {
     /// What's picked isn't done yet.
     doing: Option<Task<()>>,
     trouble: Option<SharedString>,
+    /// It's over what it's of, with its icons first.
+    is_over: bool,
     focus: FocusHandle,
 }
 
@@ -215,8 +217,15 @@ impl Menu {
             open: None,
             doing: None,
             trouble: None,
+            is_over: false,
             focus: cx.focus_handle(),
         }
+    }
+
+    /// Over what it's of instead of under it, as a button at the window's bottom needs it.
+    pub fn over(mut self) -> Self {
+        self.is_over = true;
+        self
     }
 
     /// The submenu's if that's open and `is_sub`, else the menu's.
@@ -433,7 +442,7 @@ impl Menu {
                         .into_any_element(),
                 )
             }
-            (_, None, Some(path)) => {
+            (_, None, Some(path)) if !self.is_over => {
                 Some(icon(path).size(px(TEXT_MD)).text_color(front).into_any_element())
             }
             _ => None,
@@ -446,6 +455,10 @@ impl Menu {
                 .text_color(front)
                 .opacity(0.85)
                 .child(text(hint))
+        });
+        let first = item.icon.filter(|_| self.is_over).map(|path| {
+            let sign = icon(path).size(px(TEXT_MD)).text_color(front);
+            div().flex_none().w(px(TEXT_MD * 1.25)).flex().justify_center().child(sign)
         });
         let has_submenu = item.opens().is_some();
         div()
@@ -460,14 +473,15 @@ impl Menu {
             .w_full()
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(12.))
+            .when(!self.is_over, |it| it.justify_between())
+            .gap(px(if self.is_over { 10. } else { 12. }))
             .px(px(8.))
-            .py(px(7.))
+            .py(px(if self.is_over { 8. } else { 7. }))
             .rounded(px(RADIUS_SM))
             .text_color(front)
             .when_some(behind, |it, behind| it.bg(colour(behind)))
             .when(item.is_disabled, |it| it.opacity(0.6))
+            .children(first)
             .child(div().min_w_0().flex().flex_col().child(text(item.label.clone())).children(hint))
             .children(end.map(|end| div().flex_none().child(end)))
             .on_mouse_move(cx.listener(move |menu, _: &MouseMoveEvent, _, cx| {
@@ -554,7 +568,7 @@ impl Menu {
             .occlude()
             .flex()
             .flex_col()
-            .min_w(px(LOWEST_WIDTH))
+            .min_w(px(if self.is_over { 190. } else { LOWEST_WIDTH }))
             .max_w(px(280.).min(room.width))
             .max_h(room.height)
             .p(px(PADDING))
@@ -615,7 +629,15 @@ impl Render for Menu {
             div()
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(Self::on_key))
-                .child(place(menu, self.anchor, Anchor::BottomLeft, point(px(0.), gap)))
+                .child(if self.is_over {
+                    let placed = anchored().attach(self.anchor, Anchor::TopLeft);
+                    let placed = placed.anchor(Anchor::BottomLeft).offset(point(px(0.), px(-8.)));
+                    let placed = placed.snap_to_window_with_margin(px(MARGIN));
+                    placed.child(div().relative().child(menu)).into_any_element()
+                } else {
+                    let under = point(px(0.), gap);
+                    place(menu, self.anchor, Anchor::BottomLeft, under).into_any_element()
+                })
                 .children(submenu)
                 // Whatever's pressed outside of it gets the press as well.
                 .child(canvas(|_, _, _| {}, {

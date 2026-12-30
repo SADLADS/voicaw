@@ -1,11 +1,13 @@
 //! A file's address: where it is, and after `#`, which the server never sees, what opens it and what it is
 //! (`client/src/services/attachmentCrypto.js`).
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use data_encoding::BASE64URL_NOPAD;
 use regex::Regex;
 use url::form_urlencoded;
+
+use super::Source;
 
 const MOST_PAGES: u32 = 10_000;
 /// What it is when it could be something else than it says.
@@ -33,6 +35,16 @@ pub struct Address {
     pub length: Option<f64>,
     /// It's a voice message: how loud each part of it is, if it says.
     pub voice: Option<Option<Vec<u8>>>,
+    /// It isn't sent yet: then it's only here, and what's above of where it is and what opens it means nothing.
+    pub here: Option<Here>,
+}
+
+/// A file on this device.
+#[derive(Clone, PartialEq)]
+pub struct Here {
+    pub file: Source,
+    /// Its smaller picture.
+    pub small: Option<Arc<[u8]>>,
 }
 
 impl std::fmt::Debug for Address {
@@ -43,7 +55,7 @@ impl std::fmt::Debug for Address {
 }
 
 /// The type a file may be opened as. Whoever sent it wrote it, so only those that can't hold a program.
-fn safe(kind: &str) -> String {
+pub(crate) fn safe(kind: &str) -> String {
     static SAFE: LazyLock<Regex> = LazyLock::new(|| {
         let archives = "zip|gzip|x-7z-compressed|x-tar|x-rar-compressed";
         let kinds = format!(
@@ -105,6 +117,7 @@ impl Address {
             length: get("d").filter(|_| is_new).and_then(seconds).filter(|length| *length > 0.),
             voice: (is_new && get("vm") == Some("1")).then(|| get("wf").and_then(loudness)),
             nonce,
+            here: None,
         })
     }
 

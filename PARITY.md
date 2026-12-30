@@ -2421,7 +2421,7 @@ Verify: `npx vitest run src/services/attachmentCrypto.test.js`
 
 **partial** · 119 lines · While composing, attachments live only in the browser and are referenced from the message markdown as '![name](attachment:ID)'.
 
-Native: `native/client/src/chat/files.rs`, `editor/content.rs`, `chat/brief.rs`, `attachment/uploads.rs`. Not in the box yet.
+Native: `native/client/src/chat/files.rs`, `editor/content.rs`, `chat/brief.rs`, `attachment/uploads.rs`. Not on a page yet.
 
 Needs: `i18n/index.js`, `utils/pollMarkup.js`, `utils/forwardMarkup.js`, `services/attachmentCrypto.js`
 
@@ -2433,7 +2433,7 @@ Verify: `npx vitest run src/utils/attachmentMarkup.test.js`
 | attachmentMarkup > keeps file names intact as rendered alt text | missing | unit |
 | attachmentMarkup > only treats attachment:&lt;positive integer> as a placeholder URL | missing | unit |
 | attachmentMarkup > finds the placeholders referenced in text, including escaped names | partial | unit |
-| attachmentMarkup > removes just the requested placeholder | missing | unit |
+| attachmentMarkup > removes just the requested placeholder | partial | unit |
 | attachmentMarkup > swaps placeholders for final URLs, keeping alt text and leaving unknown ids alone | partial | unit |
 | attachmentMarkup > summarizes embeds so URLs and keys are not shown in previews | missing | unit |
 | attachmentMarkup > spaces a summarized attachment from text written against it | missing | unit |
@@ -5268,7 +5268,9 @@ Verify: `node e2e/android.mjs`, `node e2e/back.mjs`, `node e2e/botdms.mjs`, `nod
 
 ### `components/FileDropOverlay.jsx`
 
-**missing** · 23 lines · Over the whole window while files are dragged in (see useWindowFileDrop): dropping them anywhere attaches them to the message being written.
+**partial** · 23 lines · Over the whole window while files are dragged in (see useWindowFileDrop): dropping them anywhere attaches them to the message being written.
+
+Native: `drop_here` in `native/app/src/composer_files.rs`. `node native/compare/tray.mjs`. Not on a page yet.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`
 
@@ -5276,7 +5278,9 @@ Verify: `node e2e/filedrop.mjs`; no test of its own; through `src/components/Com
 
 ### `hooks/useFileDrop.js`
 
-**missing** · 74 lines · Only drags carrying files (so dragging text still works).
+**partial** · 74 lines · Only drags carrying files (so dragging text still works).
+
+Native: `ChatPane` (`native/app/src/chat_pane.rs`): the toolkit tells when files are over the window, and when they left it. `node native/compare/tray.mjs`. Not on a page yet.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -5284,15 +5288,15 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 |---|---|---|---|---|
 | listens | `dragstart` on window |  | missing | by hand |
 | listens | `dragend` on window |  | missing | by hand |
-| listens | `dragenter` on window |  | missing | by hand |
-| listens | `dragleave` on window |  | missing | by hand |
-| listens | `dragover` on window |  | missing | by hand |
-| listens | `drop` on window |  | missing | by hand |
+| listens | `dragenter` on window |  | partial | by hand |
+| listens | `dragleave` on window |  | partial | by hand |
+| listens | `dragover` on window |  | partial | by hand |
+| listens | `drop` on window |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Files dropped anywhere on the window, like Discord: while 'enabled', a file dragged in from outside the app makes 'dragging' true (the caller shows an overlay) and dropping it… | missing | line 6 |
-| dragenter/dragleave fire for every element crossed; the count is 0 once the drag has left the window. | missing | line 18 |
+| Files dropped anywhere on the window, like Discord: while 'enabled', a file dragged in from outside the app makes 'dragging' true (the caller shows an overlay) and dropping it… | partial | line 6 |
+| dragenter/dragleave fire for every element crossed; the count is 0 once the drag has left the window. | partial | line 18 |
 
 ### `hooks/useImageLink.js`
 
@@ -6396,7 +6400,9 @@ Verify: `npx vitest run src/components/AttachPanel.test.jsx`; `node e2e/attachpa
 
 ### `components/AttachmentTray.jsx`
 
-**missing** · 81 lines · Thumbnails of the attachments referenced in the message being composed.
+**partial** · 81 lines · Thumbnails of the attachments referenced in the message being composed.
+
+Native: `native/app/src/tray.rs`. `node native/compare/tray.mjs`. Not on a page yet; pictures open once there is a viewer.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/pdf.js`, `components/Icon.jsx`, `utils/formatBytes.js`
 
@@ -6405,15 +6411,15 @@ Verify: `npx vitest run src/components/AttachmentTray.test.jsx`; `node e2e/draft
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “View {{name}}” | 29 | missing | by hand |
-| click | button “Remove spoiler from {{name}} / Mark {{name}} as spoiler” | 54 | missing | by hand |
-| click | button “Remove {{name}}” | 67 | missing | by hand |
+| click | button “Remove spoiler from {{name}} / Mark {{name}} as spoiler” | 54 | partial | by hand |
+| click | button “Remove {{name}}” | 67 | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| AttachmentTray > offers the spoiler toggle for images and videos only | missing | unit |
-| AttachmentTray > shows a marked draft blurred, labelled, with the toggle pressed | missing | unit |
+| AttachmentTray > offers the spoiler toggle for images and videos only | partial | unit |
+| AttachmentTray > shows a marked draft blurred, labelled, with the toggle pressed | partial | unit |
 | AttachmentTray > opens a clicked image in the viewer, with the tray's other images | missing | unit |
-| A book's cover or a PDF's first page (useAttachmentDrafts), read from it when it was attached. | missing | line 43 |
+| A book's cover or a PDF's first page (useAttachmentDrafts), read from it when it was attached. | partial | line 43 |
 
 ### `components/VoiceRecorder.jsx`
 
@@ -6444,7 +6450,7 @@ Verify: `node e2e/voicemessages.mjs`, `node e2e/keyboard.mjs`; no test of its ow
 
 **partial** · 232 lines · Files attached to the message being composed.
 
-Native: `native/client/src/chat/files.rs` (`chat::tests::files_go_with_a_message`). Not in the box yet.
+Native: `native/client/src/chat/files.rs` (`chat::tests::files_go_with_a_message`), `native/app/src/composer_files.rs` (`node native/compare/tray.mjs`). Not on a page yet.
 
 Needs: `contexts.js`, `i18n/index.js`, `services/chunkedAttachment.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `services/draftStore.js`, `utils/epub.js`, `utils/fileTypeFromName.js`, `services/attachmentUpload.js`, `utils/mediaDimensions.js`, `utils/formatBytes.js`
 
@@ -6452,15 +6458,15 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The ids of the drafts now attached (right after 'chatId' changed, those brought back). | missing | line 53 |
+| The ids of the drafts now attached (right after 'chatId' changed, those brought back). | partial | line 53 |
 | Record image/video sizes (sent in the attachment URL) so receivers can reserve the right space before the file loads; for videos also the duration and a poster, for big images a… | partial | line 85 |
-| A book's cover or a PDF's first page, shown in the tray and the message while it's sent. | missing | line 93 |
+| A book's cover or a PDF's first page, shown in the tray and the message while it's sent. | partial | line 93 |
 | A recorded voice message (services/voiceMessage.js) as a draft of its own: never in the box nor the tray, as it's sent straight away as its own message. | missing | line 103 |
-| Marks an image or video as a spoiler (or not): it's sent blurred until clicked. | missing | line 119 |
+| Marks an image or video as a spoiler (or not): it's sent blurred until clicked. | partial | line 119 |
 | On send: the drafts the text still references ('ids') go with the message; the rest (their placeholders were deleted) are dropped. | partial | line 130 |
 | The final attachment URL has a fixed shape (see attachmentCrypto/attachmentUpload), so a same-length stand-in lets us check the message length before uploading anything. | partial | line 139 |
 | Sent before its size and poster or thumbnail were read (a video on a slow phone): wait for them, so others still get them. | partial | line 170 |
-| The device's file chooser; 'accept' limits it (image/\*,video/\* is a phone's photo picker), 'capture' takes a new photo with the camera instead. | missing | line 200 |
+| The device's file chooser; 'accept' limits it (image/\*,video/\* is a phone's photo picker), 'capture' takes a new photo with the camera instead. | partial | line 200 |
 | The attribute: Chrome has no 'capture' property to set. | missing | line 207 |
 
 ### `hooks/useVoiceRecording.js`
@@ -7730,11 +7736,11 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | Emoji from the picker (Unicode, or '&lt;:name:id>'). | missing | line 148 |
 | Mobile: not focused (as emoji), so the + panel stays open for more and the keyboard down. | missing | line 159 |
 | Voice messages: what's being recorded, and (a phone's hold) how far the finger slid left. | missing | line 164 |
-| Files dragged in anywhere on the window are attached (FileDropOverlay while dragging). | missing | line 170 |
+| Files dragged in anywhere on the window are attached (FileDropOverlay while dragging). | partial | line 170 |
 | A photo picked in the + panel and tapped again: taken back out of the message. | missing | line 212 |
 | The message being edited isn't a draft, nor typing; putting a draft back isn't typing (nor turns its ":shortcode:" into emoji). | missing | line 240 |
-| Placeholders are much shorter than the final attachment URLs, so check the length the message will have once they're swapped in. | missing | line 292 |
-| Lets the pending message show attachments from the local files while they upload. | missing | line 314 |
+| Placeholders are much shorter than the final attachment URLs, so check the length the message will have once they're swapped in. | partial | line 292 |
+| Lets the pending message show attachments from the local files while they upload. | partial | line 314 |
 | The forward waiting here, as its own message (one that can't be sent stays in the chat, with Retry, like any). | partial | line 332 |
 | Emptied (or only whitespace left): the same as cancelling. | missing | line 343 |
 | Starting an edit puts the message in the box, ready to type (the keyboard comes up); ending it empties the box, unless the conversation changed meanwhile (its draft is there). | missing | line 358 |
@@ -7747,7 +7753,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | Ready to type in a conversation just opened, unless another text box has the focus (a search left open after jumping to a result). | partial | line 444 |
 | Opening the "/" list asks for the channel's commands again (they may have changed). | missing | line 455 |
 | Escape cancels a reply (not while it's closing a dialog or deleting a recording). | partial | line 484 |
-| The tray only shows drafts still referenced from the text; unreferenced ones are kept until send so that undoing a deletion brings them back. | missing | line 496 |
+| The tray only shows drafts still referenced from the text; unreferenced ones are kept until send so that undoing a deletion brings them back. | partial | line 496 |
 | Phone: the panels in the keyboard's place are an entry in history, so Back (and swiping to the list, which goes back past it) closes them rather than leaving the chat. | missing | line 502 |
 | A phone's mic button takes Send's place while there's nothing to send (as in Discord). | missing | line 508 |
 | Mobile: the box keeps the keyboard's state until toggleAdd decides, and the emoji panel's outside-click handler doesn't close it first (the button would drop away from under the… | missing | line 602 |

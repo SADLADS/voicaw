@@ -8,22 +8,25 @@ use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, Div, Entity, FocusHandle, Focusable, FontWeight, Hsla, MouseButton,
-    Pixels, Render, Role, SharedString, Stateful, Task, Window, deferred, div, prelude::*, px,
+    Pixels, Render, Role, SharedString, Stateful, Task, Transformation, WeakEntity, Window,
+    deferred, div, percentage, prelude::*, px,
 };
-use voicaw_client::chat::{Message, Onward, brief};
-use voicaw_client::editor::Content;
-use voicaw_client::theme::{RADIUS_LG, RADIUS_MD};
+use voicaw_client::chat::{Attached, Message, Onward, attached_in, brief, length_with};
+use voicaw_client::editor::{Content, Editor};
+use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_MD};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
 use crate::emoji_picker::{EmojiPicker, Picked};
 use crate::look::Looks;
+use crate::menu::{self, Entry, Item, Menu};
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::OpenChat;
 use crate::named::Named;
 use crate::suggestions::Suggestions;
-use crate::ui::{colour, icon, placed, text, with_bold};
+use crate::tray::{Asked, Tray};
+use crate::ui::{Moves, colour, icon, moving, placed, text, with_bold};
 
 /// The others forget that somebody types after 10 seconds, so they're told again before that.
 const TELLS_AGAIN: Duration = Duration::from_secs(8);
@@ -51,6 +54,17 @@ pub struct Composer {
     picker: Option<Entity<EmojiPicker>>,
     /// Where the button that opens it is.
     emoji_button: Rc<Cell<Bounds<Pixels>>>,
+    /// All that were attached, those too that were deleted from the text: undoing that brings them back.
+    files: Vec<Attached>,
+    tray: Entity<Tray>,
+    /// How far what's uploaded for this chat is, in percent.
+    uploaded: Option<u8>,
+    _uploaded: Task<()>,
+    /// The + button's, while it's open, and where that button is.
+    menu: Option<WeakEntity<Menu>>,
+    add_button: Rc<Cell<Bounds<Pixels>>>,
+    /// It's pressed while its menu is open, which only closes it.
+    closes_menu: bool,
 }
 
 impl Focusable for Composer {
@@ -80,7 +94,8 @@ impl Composer {
         };
         cx.subscribe(&message_box, |this, _, event, cx| match event {
             BoxEvent::Changed { edited: true } => this.typed(cx),
-            BoxEvent::Changed { edited: false } | BoxEvent::Files(_) => {}
+            BoxEvent::Changed { edited: false } => {}
+            BoxEvent::Files(item) => this.paste_files(item, cx),
             BoxEvent::Submitted => this.send(cx),
         })
         .detach();
@@ -93,6 +108,25 @@ impl Composer {
                     .update(cx, |this: &mut Self, cx| {
                         this.onward = here.onward();
                         cx.notify();
+                    })
+                    .is_ok()
+            {}
+        });
+        let files = chat.read(cx).chat().files();
+        let tray = cx.new(|_| Tray::default());
+        tray.update(cx, |tray, cx| tray.set(attached_in(&typed, &files), cx));
+        cx.subscribe(&tray, |this, _, asked, cx| this.asked(asked, cx)).detach();
+        let here = chat.read(cx).chat().clone();
+        let (uploaded, mut changes) = (here.uploaded(), here.uploaded_changes());
+        let uploads = cx.spawn(async move |this, cx| {
+            // Fails when the chat's been left.
+            while changes.changed().await.is_ok()
+                && this
+                    .update(cx, |this: &mut Self, cx| {
+                        let now = here.uploaded();
+                        if std::mem::replace(&mut this.uploaded, now) != now {
+                            cx.notify();
+                        }
                     })
                     .is_ok()
             {}
@@ -111,6 +145,13 @@ impl Composer {
             telling: None,
             picker: None,
             emoji_button: Rc::default(),
+            files,
+            tray,
+            uploaded,
+            _uploaded: uploads,
+            menu: None,
+            add_button: Rc::default(),
+            closes_menu: false,
         }
     }
 
@@ -165,17 +206,97 @@ impl Composer {
     }
 
     fn write_emoji(&self, emoji: String, cx: &mut Context<Self>) {
-        let (message_box, around, id) =
-            (self.message_box.clone(), self.around.clone(), cx.entity_id());
+        let around = self.around.clone();
+        self.with_box(cx, move |editor| editor.insert(&Content::parse(&emoji, &*around)));
+    }
+
+    /// Changes what's written, and gives the box the keyboard.
+    fn with_box(&self, cx: &mut Context<Self>, how: impl FnOnce(&mut Editor) + 'static) {
+        let (message_box, id) = (self.message_box.clone(), cx.entity_id());
         cx.defer(move |cx| {
             cx.with_window(id, |window, cx| {
                 window.focus(&message_box.focus_handle(cx), cx);
-                message_box.update(cx, |it, cx| {
-                    let written = Content::parse(&emoji, &*around);
-                    it.edit(window, cx, |editor| editor.insert(&written));
-                });
+                message_box.update(cx, |it, cx| it.edit(window, cx, how));
             });
         });
+    }
+
+    pub(crate) fn name(&self) -> &SharedString {
+        &self.name
+    }
+
+    pub(crate) fn around(&self) -> &Rc<dyn Around> {
+        &self.around
+    }
+
+    pub(crate) fn trouble_said(&self) -> Option<&SharedString> {
+        self.trouble.as_ref()
+    }
+
+    pub(crate) fn uploaded(&self) -> Option<u8> {
+        self.uploaded
+    }
+
+    /// Where the cursor is, with the keyboard there again.
+    pub(crate) fn add_files(&mut self, files: Vec<Attached>, cx: &mut Context<Self>) {
+        if files.is_empty() {
+            return;
+        }
+        let names: Vec<_> =
+            files.iter().map(|file| (file.number, String::from(&*file.name))).collect();
+        self.files.extend(files);
+        self.keep_files(cx);
+        self.with_box(cx, |editor| editor.insert_attachments(names));
+    }
+
+    fn keep_files(&self, cx: &App) {
+        self.chat.read(cx).chat().keep_files(self.files.clone());
+    }
+
+    fn asked(&mut self, asked: &Asked, cx: &mut Context<Self>) {
+        match *asked {
+            Asked::Remove(number) => {
+                self.files.retain(|file| file.number != number);
+                self.with_box(cx, move |editor| editor.remove_attachment(number));
+            }
+            Asked::Spoiler(number) => {
+                let file = self.files.iter_mut().find(|file| file.number == number);
+                if let Some(file) = file {
+                    file.is_spoiler = !file.is_spoiler;
+                }
+                self.show_files(cx);
+            }
+        }
+        self.keep_files(cx);
+    }
+
+    /// Those that are still in the text.
+    fn show_files(&self, cx: &mut Context<Self>) {
+        let text = self.message_box.read(cx).editor().message();
+        let files = attached_in(&text, &self.files);
+        self.tray.update(cx, |tray, cx| tray.set(files, cx));
+    }
+
+    fn add_pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.closes_menu) {
+            return;
+        }
+        let this = cx.weak_entity();
+        let upload = Item::new(cx.t("chat.composer.uploadFile")).icon(icon::UPLOAD);
+        let upload = upload.on_pick(move |_, cx| {
+            // Fails when the chat's been left.
+            let _ = this.update(cx, |this, cx| this.pick_files(cx));
+        });
+        let (label, at) = (cx.t("common.add"), self.add_button.get());
+        let menu = cx.new(|cx| Menu::new(label, at, [Entry::from(upload)], window, cx).over());
+        cx.observe_release(&menu, |this, _, cx| {
+            this.menu = None;
+            cx.notify();
+        })
+        .detach();
+        self.menu = Some(menu.downgrade());
+        menu::show(menu, window, cx);
+        cx.notify();
     }
 
     /// Something went wrong in the chat; or that's over.
@@ -187,6 +308,7 @@ impl Composer {
     fn typed(&mut self, cx: &mut Context<Self>) {
         let text = self.message_box.read(cx).editor().message();
         self.chat.read(cx).chat().keep_typed(&text);
+        self.show_files(cx);
         if text.trim().is_empty() {
             self.telling = None;
         } else {
@@ -224,20 +346,32 @@ impl Composer {
         if text.is_empty() && onward.is_none() {
             return;
         }
+        // The rest was deleted from it.
+        let files = attached_in(text, &self.files);
+        let store = self.around.store().unwrap_or_default();
+        let length = if files.is_empty() { 0 } else { length_with(text, &files, &store) };
+        if length > self.longest {
+            let more = (length - self.longest) as u64;
+            return self.say(Some(cx.t_count("chat.composer.tooLongWithLinks", more, &[])), cx);
+        }
         self.trouble = None;
         if onward.is_some() {
             self.onward = None;
             self.chat.read(cx).chat().forget_onward();
         }
-        let onward = onward.as_deref().map(|text| (text, None));
+        let onward = onward.as_deref().map(|text| (text, &[][..], None));
         if text.is_empty() {
             // What's answered waits for something that's written.
             return self.chat.update(cx, |chat, cx| chat.send(onward.as_slice(), cx));
         }
         let reply_to = self.set_reply(None, cx);
         self.message_box.update(cx, |this, cx| this.empty(cx));
+        self.files.clear();
+        self.keep_files(cx);
+        self.show_files(cx);
         self.chat.update(cx, |chat, cx| {
-            let all: Vec<_> = onward.into_iter().chain([(text, reply_to.as_deref())]).collect();
+            let all: Vec<_> =
+                onward.into_iter().chain([(text, &files[..], reply_to.as_deref())]).collect();
             chat.send(&all, cx);
         });
         cx.notify();
@@ -366,11 +500,16 @@ fn icon_button(
         .children(ring(&focus, RADIUS_MD, 0., window, cx))
 }
 
-fn add_button(window: &mut Window, cx: &mut App) -> Div {
+/// `is_open`: its menu.
+fn add_button(is_open: bool, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     const SIDE: Pixels = px(25.);
+    const MOVES: Moves =
+        Moves { lasts: Duration::from_millis(DURATION_BASE as u64), ease: [0.2, 0., 0., 1.] };
     let focus = own_focus("add".into(), window, cx).tab_stop(true);
     let colours = cx.colours();
-    let button = div()
+    let turned = moving("turned", if is_open { 1. } else { 0. }, MOVES, window, cx);
+    let turned = Transformation::rotate(percentage(turned / 8.));
+    div()
         .id("add")
         .role(Role::Button)
         .aria_label(cx.t("common.add"))
@@ -381,12 +520,17 @@ fn add_button(window: &mut Window, cx: &mut App) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .bg(colour(colours.fg_muted))
+        .aria_expanded(is_open)
+        .bg(colour(if is_open { colours.fg } else { colours.fg_muted }))
         .hover(|it| it.bg(colour(colours.fg)))
         .cursor_pointer()
-        .child(icon(icon::PLUS).size(px(16.)).text_color(colour(colours.bg_elevated)))
-        .children(ring(&focus, 12.5, 0., window, cx));
-    div().flex_none().size(px(40.)).flex().items_center().justify_center().child(button)
+        .child(
+            icon(icon::PLUS)
+                .size(px(16.))
+                .text_color(colour(colours.bg_elevated))
+                .with_transformation(turned),
+        )
+        .children(ring(&focus, 12.5, 0., window, cx))
 }
 
 impl Render for Composer {
@@ -415,8 +559,25 @@ impl Render for Composer {
             deferred(over).with_priority(1)
         });
         let is_writing = self.message_box.focus_handle(cx).contains_focused(window, cx);
+        let add = add_button(self.menu.is_some(), window, cx)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.closes_menu = this.menu.is_some()),
+            )
+            .on_click(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
+                this.add_pressed(window, cx);
+            }));
+        let add = div()
+            .relative()
+            .flex_none()
+            .size(px(40.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(placed(&self.add_button))
+            .child(add.named("add"));
         let edge = if is_writing { colours.border_light } else { colours.border_dark };
-        div()
+        let whole = div()
             .relative()
             .flex_none()
             .min_h(px(HEIGHT))
@@ -431,13 +592,14 @@ impl Render for Composer {
             .children(self.onward(window, cx))
             .children(self.answered(window, cx))
             .children(self.trouble(window, cx))
+            .child(self.tray.clone())
             .child(self.suggestions.clone())
             .children(picker)
             .child(
                 div()
                     .m(px(8.))
                     .flex()
-                    .child(add_button(window, cx))
+                    .child(add)
                     .child(
                         div()
                             .flex_1()
@@ -461,6 +623,7 @@ impl Render for Composer {
                             .child(emoji.named("emoji"))
                             .child(send.named("send")),
                     ),
-            )
+            );
+        div().flex_none().flex().flex_col().child(whole).children(self.how_far(cx))
     }
 }

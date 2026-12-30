@@ -11,8 +11,8 @@ use reqwest::{Client, redirect};
 use tokio::sync::{Semaphore, mpsc, watch};
 use url::Url;
 
-use super::{Address, Error, Opener, Reader, Remote, Stream, Want, Whole};
-use crate::server::{Stops, is_safe, network};
+use super::{Address, Error, Opener, Reader, Remote, Source, Stream, Want, Whole};
+use crate::server::{Stops, heavy, is_safe, network};
 
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(30);
@@ -69,12 +69,24 @@ impl Store {
 
     /// All of it, to be looked at. It stops when nobody waits any more.
     pub async fn whole(&self, stored: Stored) -> Result<Vec<u8>, Failed> {
+        if let Stored::File(of) | Stored::Small(of) = &stored
+            && let Some(here) = &of.here
+        {
+            if let Stored::Small(_) = stored {
+                return here.small.as_ref().map(|small| small.to_vec()).ok_or(Failed::Disk);
+            }
+            let file = here.file.clone();
+            return heavy(move || copied(&file, Vec::new())).await;
+        }
         let _place = self.places.acquire().await.map_err(|_| Failed::Network)?;
         self.read(stored, Vec::new(), None).await
     }
 
     /// To be read while it comes, for a player. It waits, so not on the window's thread.
     pub fn stream(&self, of: &Arc<Address>, want: &Want) -> Result<Box<dyn Stream>, Failed> {
+        if let Some(here) = &of.here {
+            return here.file.open().map_err(|_| Failed::Disk);
+        }
         let (Some(nonce), Some(size)) = (&of.nonce, of.size) else {
             // The older kind can only be opened whole.
             let whole =
@@ -94,7 +106,13 @@ impl Store {
     /// Decrypted into a file: only once it's all there and right is it called that.
     pub async fn save(&self, of: Arc<Address>, to: PathBuf, told: Progress) -> Result<(), Failed> {
         let part = Part::new(&to).map_err(|_| Failed::Disk)?;
-        let part = self.read(Stored::File(of), part, Some(told)).await?;
+        let part = match &of.here {
+            Some(here) => {
+                let file = here.file.clone();
+                heavy(move || copied(&file, part)).await?
+            }
+            None => self.read(Stored::File(of), part, Some(told)).await?,
+        };
         let end = move || part.end(&to).map_err(|_| Failed::Disk);
         network().spawn_blocking(end).await.map_err(|_| Failed::Disk)?
     }
@@ -143,6 +161,12 @@ impl Store {
             (Err(failed), _) => Err(failed),
         }
     }
+}
+
+/// Gives `to` back with all of a file on this device in it.
+fn copied<To: Write>(from: &Source, mut to: To) -> Result<To, Failed> {
+    let copied = from.open().and_then(|mut from| io::copy(&mut from, &mut to));
+    copied.map(|_| to).map_err(|_| Failed::Disk)
 }
 
 /// Gives what comes to whoever opens it. That they've stopped taking it is `Damaged`: it's told by them why.

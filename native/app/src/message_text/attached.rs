@@ -6,7 +6,8 @@ use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, EventEmitter, Render, Role, SharedString,
     Stateful, Window, div, prelude::*, px,
 };
-use voicaw_client::attachment::{Address, Shown, Stored, shown};
+use voicaw_client::attachment::{Address, Shown, Stored, shown, shown_here};
+use voicaw_client::chat;
 
 use super::words::Target;
 use super::{MessageText, Pressed};
@@ -38,9 +39,30 @@ pub(super) struct Attached {
 impl EventEmitter<Pressed> for Attached {}
 
 impl Attached {
-    /// `store`: where the server's files are.
-    pub fn new(address: &str, name: &str, store: Option<&str>, cx: &mut Context<Self>) -> Self {
-        let shown = shown(address, name, store);
+    /// `store`: where the server's files are. `here`: it, if it isn't sent yet.
+    pub fn new(
+        address: &str,
+        name: &str,
+        store: Option<&str>,
+        here: Option<&chat::Attached>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let shown = match here {
+            Some(here) => shown_here(here.address(), name),
+            None => shown(address, name, store),
+        };
+        if let Some(here) = here.filter(|here| here.known().is_none()).cloned() {
+            let (address, name) = (address.to_owned(), name.to_owned());
+            cx.spawn(async move |this, cx| {
+                here.look().await;
+                // Fails when it's gone.
+                let _ = this.update(cx, |this, cx| {
+                    *this = Self::new(&address, &name, None, Some(&here), cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         let name: SharedString = if name.is_empty() {
             cx.t("media.attachment.defaultName")
         } else {
@@ -356,7 +378,10 @@ impl MessageText {
             if self.texts.attached.contains_key(&address) {
                 continue;
             }
-            let view = cx.new(|cx| Attached::new(&address, &name, store.as_deref(), cx));
+            let number = address.strip_prefix("attachment:").and_then(|it| it.parse().ok());
+            let here = self.texts.here.iter().find(|file| Some(file.number) == number).cloned();
+            let view =
+                cx.new(|cx| Attached::new(&address, &name, store.as_deref(), here.as_ref(), cx));
             cx.subscribe(&view, |this, _, Pressed(target), cx| {
                 this.press(target.clone(), false, cx);
             })

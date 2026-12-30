@@ -64,6 +64,11 @@ pub fn shown(address: &str, name: &str, store: Option<&str>) -> Shown {
     }
 }
 
+/// One that isn't sent yet.
+pub fn shown_here(it: Address, name: &str) -> Shown {
+    of_kind(Arc::new(it), name)
+}
+
 fn of_kind(it: Arc<Address>, name: &str) -> Shown {
     let is_large = it.size.is_some_and(|size| size > MOST_SHOWN) && it.poster.is_none();
     match &*it.kind {

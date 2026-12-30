@@ -131,6 +131,38 @@ pub fn still(file: &[u8]) -> Option<RgbaImage> {
     Some(image.into_rgba8())
 }
 
+fn each(image: &mut RgbaImage, change: fn(u16, u16) -> u16) {
+    for pixel in image.pixels_mut() {
+        let [red, green, blue, seen] = pixel.0;
+        let with = |shade: u8| change(shade.into(), seen.into()).min(255) as u8;
+        pixel.0 = [with(red), with(green), with(blue), seen];
+    }
+}
+
+/// One in the tray that's a spoiler (`.attachment-draft.spoiler`): it's still told what it is. `density`: how many of the
+/// screen's pixels one of ours has.
+pub fn veiled(file: &[u8], density: f32) -> Option<Drawn> {
+    /// `filter: blur(8px)`.
+    const BLUR: f32 = 8.;
+    let image = still(file)?;
+    let natural = image.dimensions();
+    let side = (super::TILE * density).round().max(1.) as u32;
+    // Its middle, as large as fills it.
+    let part = natural.0.min(natural.1);
+    let (left, top) = ((natural.0 - part) / 2, (natural.1 - part) / 2);
+    let middle = crop_imm(&image, left, top, part, part).to_image();
+    let mut middle = resize(&middle, side, side, FilterType::Triangle);
+    each(&mut middle, |shade, seen| shade * seen / 255);
+    // It fades at its edges.
+    let around = (BLUR * density * 3.).ceil() as u32;
+    let mut wide = RgbaImage::new(side + around * 2, side + around * 2);
+    replace(&mut wide, &middle, around.into(), around.into());
+    let wide = blur(&wide, BLUR * density);
+    let mut seen = crop_imm(&wide, around, around, side, side).to_image();
+    each(&mut seen, |shade, seen| (shade * 255).checked_div(seen).unwrap_or(0));
+    Some(Drawn { natural, ..drawn(seen, (side, side), 1.)? })
+}
+
 /// What's seen of one through a cover (`.attachment-spoiler-content`): hardly more than its colours. `size`: how large
 /// it's drawn. It's worked out small, as nobody sees the difference.
 pub fn covered(file: &[u8], size: impl Fn(Extent) -> (f32, f32)) -> Option<Drawn> {
@@ -144,13 +176,6 @@ pub fn covered(file: &[u8], size: impl Fn(Extent) -> (f32, f32)) -> Option<Drawn
     let (width, height) =
         ((size.0 / SMALLER).round().max(1.) as u32, (size.1 / SMALLER).round().max(1.) as u32);
     let mut image = resize(&image, width, height, FilterType::Triangle);
-    let each = |image: &mut RgbaImage, change: fn(u16, u16) -> u16| {
-        for pixel in image.pixels_mut() {
-            let [red, green, blue, seen] = pixel.0;
-            let with = |shade: u8| change(shade.into(), seen.into()).min(255) as u8;
-            pixel.0 = [with(red), with(green), with(blue), seen];
-        }
-    };
     // What isn't seen has no colour to give to what's beside it.
     each(&mut image, |shade, seen| shade * seen / 255);
     let around = (BLUR / SMALLER * 3.).ceil() as u32;

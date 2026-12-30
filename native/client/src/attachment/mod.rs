@@ -21,14 +21,15 @@ use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use data_encoding::BASE64URL_NOPAD;
 use zeroize::Zeroizing;
 
-pub use address::Address;
+pub(crate) use address::safe;
+pub use address::{Address, Here};
 pub use kind::{is_book, is_pdf, kind_of};
 pub use older::Whole;
 pub use reader::{Fetch, Reader};
 pub(crate) use remote::Remote;
 pub use remote::{Stream, Want, Wanted, wanted};
 pub use sealing::Sealer;
-pub use shown::{Shown, shown};
+pub use shown::{Shown, shown, shown_here};
 pub use store::{Failed, Progress, Store, Stored, safe_name};
 pub use upload::{Known, NotSent, Outgoing, Source, largest_file};
 pub use uploads::uploads_in;

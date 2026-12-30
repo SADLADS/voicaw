@@ -107,6 +107,10 @@ impl Frame {
         }
     }
 
+    pub fn has_dialog(&self) -> bool {
+        !self.dialogs.is_empty()
+    }
+
     pub fn show_menu(&mut self, menu: Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) {
         self.close_menu(window, cx);
         let before = window.focused(cx);

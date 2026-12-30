@@ -15,8 +15,8 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{
-    Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Reaction, Timeline,
-    Trouble, changes,
+    Attached, Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Reaction,
+    Timeline, Trouble, changes,
 };
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
@@ -27,6 +27,7 @@ use crate::failed::Failed;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::Target;
+use crate::pictures::keep_sent;
 use crate::toast;
 use crate::ui::colour;
 
@@ -284,12 +285,12 @@ impl OpenChat {
     }
 
     /// Shows them at once, on their way: each goes once the one before it did. `reply_to`: of what's here.
-    pub fn send(&mut self, all: &[(&str, Option<&Message>)], cx: &mut Context<Self>) {
+    pub fn send(&mut self, all: &[(&str, &[Attached], Option<&Message>)], cx: &mut Context<Self>) {
         let newest = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
         // Without the server nobody knows what's in it: nothing that's found later passes for this one.
         let newest = if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX };
-        let all =
-            all.iter().map(|(text, reply_to)| self.chat.outgoing(text, &[], *reply_to, newest));
+        let all = all.iter();
+        let all = all.map(|(text, files, to)| self.chat.outgoing(text, files, *to, newest));
         self.send_all(all.collect(), cx);
     }
 
@@ -307,7 +308,11 @@ impl OpenChat {
         cx.spawn(async move |this, cx| {
             for one in waiting {
                 let nonce = one.nonce().clone();
+                let files = one.clone();
                 let sent = chat.send_or_keep(one).await;
+                if sent.is_ok() {
+                    keep_sent(files.uploaded(), cx).await;
+                }
                 let _ = this.update(cx, |this, cx| {
                     match sent {
                         Ok(message) => this.timeline.sent(&nonce, message),
