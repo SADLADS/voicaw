@@ -263,6 +263,11 @@ only processes you started, by PID.
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
   - [ ] The rest of the box, below.
+  - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
+        only a picture that opens the browser. A small trial first, on both systems: does the player scroll with the list, get
+        cut off at its edges and stay under menus and dialogs, and what does it cost in memory? WebView2 on Windows, WebKitGTK
+        on Linux, in a process of its own that's only there while a player is, and never slows the start. It gets only YouTube's address:
+        nothing of ours, no keys, no login. The privacy setting goes as today. E8's installers need the web view.
 
       Reactions are only shown so far: pressing one, the "+", who it was under the pointer and all of them (`ReactionsDialog`).
       Polls: `Target::Vote`, `EndPoll` (after asking) and `Voters` (who chose what, `PollVoters`) are only told so far; adding an
@@ -319,12 +324,6 @@ only processes you started, by PID.
 
 - Nothing holds anything up.
 
-- **YouTube links.** Today's app plays the video inside the message, in a small web page of YouTube's. The native app has no
-  web browser in it (that's most of what makes it small and quick), so it shows the video's picture with a play button,
-  and pressing it opens YouTube in the person's own browser. Is that all right? Playing inside the app would mean using
-  the web view that Windows has, and asking for one to be installed on Linux, only for these. Watch Together with
-  YouTube (E2) needs the same answer.
-
 - Found in today's app: with "Show pictures and videos from links straight away" off, a card's small picture waits behind a
   button that's meant to be 80 px square, but is 43 px wide (`.embed .embed-thumbnail` wins over `.link-media-show` in `dms.css`).
   The native app looks the same until then. Fix both?
@@ -354,6 +353,10 @@ only processes you started, by PID.
   native app shows their emoji. Fix it in today's too?
 
 ## Answered
+
+- **YouTube plays inside the app** (2026-12-30): not in the person's browser. "Functionality should be the same as it is
+  now." The same for Watch Together with YouTube (E2). It takes a web view, only for these: Windows has one, on Linux it has
+  to be installed (WebKitGTK, LGPL, the system's own library).
 
 - **Building the Windows call parts** (2026-12-24): GitHub may, as long as nobody's live desktop,
   mobile or web app changes. See Pushing.
@@ -773,7 +776,7 @@ only processes you started, by PID.
   its own, which ends when nobody sees it. `voicaw_client::outside` is the only thing that asks other sites, and only public addresses
   (`safeFetch.js`'s list, recorded): checked on the address it connects to, https only, no referrer, no name of ours.
   Fetching a page to make previews of what's sent is D4 (`services/linkPreviewService.js`).
-  Different on purpose: a YouTube video opens in the browser (a question above).
+  Different on purpose: a YouTube video opens in the browser. (No longer meant to: Answered, 2026-12-30.)
   Found on the way: links were always underlined, today's in chats only under the pointer; and a list at its end
   didn't stay there when a message in it got higher by itself. `compare/pictures.mjs` checks what a picture can't show.
 - 2026-12-29: D3, files in messages. `attachment::shown` says what one is, `attachment::Store` fetches: each piece is decrypted
