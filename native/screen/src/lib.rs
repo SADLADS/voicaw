@@ -1,7 +1,8 @@
 //! Screens and windows to share: which there are, and pictures of one as it changes, already the size and
 //! colours a call sends.
 //!
-//! Windows, and Linux with X11. (Wayland, where a dialog of the desktop's own asks what to share, comes next: step E2 of NATIVE.md.)
+//! Windows, and Linux: X11, and PipeWire for what a desktop has asked the person for itself (`voicaw_desktop::screen`), as they
+//! all do on Wayland.
 #![cfg(any(windows, target_os = "linux"))]
 
 use std::fmt;
@@ -9,14 +10,22 @@ use std::time::Duration;
 
 #[cfg(target_os = "linux")]
 mod nv12;
+#[cfg(target_os = "linux")]
+mod pipewire;
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
 mod system;
 #[cfg(target_os = "linux")]
-#[path = "x11/mod.rs"]
-mod system;
+mod watching;
+#[cfg(target_os = "linux")]
+mod x11;
 
+#[cfg(windows)]
 pub use system::{Sharing, sources};
+#[cfg(target_os = "linux")]
+pub use watching::Sharing;
+#[cfg(target_os = "linux")]
+pub use x11::sources;
 
 /// Good for as long as it's there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

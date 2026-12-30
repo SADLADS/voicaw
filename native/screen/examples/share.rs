@@ -1,6 +1,7 @@
 //! Shares the first screen, or the first window with `<name>` in its title, for five seconds: how many pictures
 //! came, how long each took, and the last one as a file any picture program opens (PPM).
 //!   share <file> [height] [a second] [name]
+//! On Linux with `--asked` for the name it's what the desktop asks for, as on Wayland, and until that ends.
 #![allow(clippy::print_stdout)]
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -17,15 +18,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let height = arguments.next().and_then(|height| height.parse().ok());
     let per_second = arguments.next().and_then(|count| count.parse().ok()).unwrap_or(60);
     let name = arguments.next();
-    let sources = sources();
-    for source in &sources {
-        println!("{source:?}");
-    }
-    let wanted = sources.iter().find(|source| match &name {
-        Some(name) => source.name.contains(name.as_str()),
-        None => matches!(source.id, Id::Screen(_)),
-    });
-    let wanted = wanted.ok_or("no such thing")?;
 
     #[derive(Default)]
     struct Seen {
@@ -53,9 +45,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
-    let sharing = Sharing::start(wanted.id, Quality { height, per_second }, on_picture)?;
-    std::thread::sleep(Duration::from_secs(5));
-    drop(sharing);
+    let quality = Quality { height, per_second };
+    if name.as_deref() == Some("--asked") {
+        #[cfg(target_os = "linux")]
+        {
+            use futures::channel::oneshot::channel;
+            use futures::executor::block_on;
+            use futures::future::{Either, select};
+            use voicaw_desktop::{App, Place, screen};
+            let app = App { id: "voicaw".into(), name: "Voicaw".into() };
+            let chosen = block_on(screen::ask(&app, &Place::Desktop))?.ok_or("nothing chosen")?;
+            let screen::Chosen { pipewire, node, mut session } = chosen;
+            let (there, no_more) = channel::<()>();
+            let on_picture = move |picture: Picture<'_>| {
+                let _there = &there;
+                on_picture(picture);
+            };
+            let sharing = Sharing::start_chosen((pipewire, node), quality, on_picture)?;
+            println!("sharing");
+            let ends = std::pin::pin!(session.ends());
+            // Whoever's told of the pictures is gone.
+            let over = match block_on(select(ends, no_more)) {
+                Either::Left(_) => "by the portal",
+                Either::Right(_) => "by PipeWire",
+            };
+            println!("over, says {over}");
+            drop(sharing);
+        }
+    } else {
+        let sources = sources();
+        for source in &sources {
+            println!("{source:?}");
+        }
+        let wanted = sources.iter().find(|source| match &name {
+            Some(name) => source.name.contains(name.as_str()),
+            None => matches!(source.id, Id::Screen(_)),
+        });
+        let wanted = wanted.ok_or("no such thing")?;
+        let sharing = Sharing::start(wanted.id, quality, on_picture)?;
+        std::thread::sleep(Duration::from_secs(5));
+        drop(sharing);
+    }
     let mut seen = seen.lock().map_err(|_| "it failed")?;
     seen.took.sort();
     let took = |part: usize| seen.took.get(seen.took.len() * part / 100).copied();

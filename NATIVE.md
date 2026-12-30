@@ -379,7 +379,8 @@ only processes you started, by PID.
             window too, but never in the corner, and what went wrong.
       - [x] Pictures of a screen or a window on Linux with X11, as `native/screen` has them on Windows: which there are, the pointer in them, no
             more often than asked, only when something changed (`screen/src/x11`, `screen/tests/x11.rs`).
-      - [ ] The same on Wayland: the portal's own dialog asks which, and PipeWire brings the pictures. The app has to start without PipeWire too.
+      - [x] The same on Wayland: the portal's own dialog asks which (`desktop/src/screen.rs`), and PipeWire, loaded only then, brings the pictures
+            (`screen/src/pipewire`, `compare/asked.py`).
       - [ ] One's own screen or a window, without a window: sent into the call as large and as often as chosen and as the server allows.
       - [ ] The same in the window: its button, choosing what and how, ourselves as Live, stopping.
       - [ ] With its sound, never with the app's own: a program's, or all others'.
@@ -1312,3 +1313,12 @@ only processes you started, by PID.
   under another window, the pointer, resized, hidden, closed, two monitors. For each picture on this N100: 2 ms for 1080p, 11 ms for 4K made
   1080p, and as much as 9 more for the server to give 4K. Found on the way: a window an odd pixel wide would be made a pixel wider, and
   nothing in it sharp; here the odd row is left out (Windows still does that). Not tried: a real desktop and its window manager, a remote X server.
+- 2026-12-30: E2, twelfth piece: what a Wayland desktop asks for itself. `voicaw-desktop` asks its portal (screens and windows, one of them, the pointer drawn
+  in), with the code the shortcuts had, now in `portal.rs`; dropping the question closes the dialog. `voicaw-screen` takes the pictures through
+  libpipewire, loaded at the first share, with its C interface written out (no build needs its headers): the part a window has in a larger picture,
+  another size, either order of colours, no more often than asked, the last one never left out. Only through memory: desktops then fetch it
+  from the graphics card themselves; taking it from there directly would be faster, and can come when someone's slow. Tests: the portal with a
+  stand-in, and a PipeWire of their own with a stream that stands in for a desktop. `compare/asked.py` is real: Sway, its portal, WirePlumber
+  (needs a graphics card's `/dev/dri/renderD*`). Found by it: when what gives the pictures goes, neither the portal nor PipeWire says so, and the share would have
+  stood still for good; now it's over after two seconds without a format. `yuv` leaves out the last two rows without a word when the last isn't padded
+  like the others. Not tried: GNOME, KDE, their dialog, a window, a screen that's turned (its pictures come as the desktop gives them), an old PipeWire.

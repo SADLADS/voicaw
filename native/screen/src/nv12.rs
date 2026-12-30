@@ -8,13 +8,20 @@ use pic_scale::{
 };
 use yuv::{
     BufferStoreMut, YuvBiPlanarImageMut, YuvConversionMode, YuvRange, YuvStandardMatrix,
-    bgra_to_yuv_nv12,
+    bgra_to_yuv_nv12, rgba_to_yuv_nv12,
 };
 
 use crate::{Error, Picture, fitted};
 
-/// Blue, green, red, and one that isn't looked at.
+/// Three colours, and one that isn't looked at.
 pub const PIXEL: usize = 4;
+
+/// Of the colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    BlueFirst,
+    RedFirst,
+}
 
 type Size = (u32, u32);
 
@@ -27,6 +34,8 @@ pub struct Drawing {
     /// For sizes it was made for.
     smaller: Option<(Size, Size, Arc<Resampling<u8, PIXEL>>)>,
     small: Vec<u8>,
+    /// A part of something larger, by itself.
+    alone: Vec<u8>,
 }
 
 fn why(error: impl ToString) -> Error {
@@ -34,13 +43,26 @@ fn why(error: impl ToString) -> Error {
 }
 
 impl Drawing {
-    /// `row`: how many bytes there are from one to the next.
+    /// With how many bytes there are from one row to the next.
     pub fn draw(
         &mut self,
         (width, height): Size,
-        (pixels, row): (&[u8], usize),
+        (pixels, row, order): (&[u8], usize, Order),
         limit: Option<u32>,
     ) -> Result<(), Error> {
+        // What makes the colours leaves out rows without a word when the last one isn't as long as the others.
+        if pixels.len() < row * height as usize {
+            let long = width as usize * PIXEL;
+            if pixels.len() < row * (height as usize - 1) + long {
+                return Err(Error::Other("part of a picture".into()));
+            }
+            let mut alone = std::mem::take(&mut self.alone);
+            alone.clear();
+            alone.extend(pixels.chunks(row).flat_map(|it| &it[..long.min(it.len())]));
+            let drawn = self.draw((width, height), (&alone, long, order), limit);
+            self.alone = alone;
+            return drawn;
+        }
         // A row too many is left out: made smaller by it, nothing would be sharp.
         let even = |length: u32| if length < 2 { length } else { length & !1 };
         let whole = (even(width), even(height));
@@ -52,13 +74,13 @@ impl Drawing {
             self.colour.resize(width * height / 2, 0);
         }
         if size == whole {
-            return colours(size, (pixels, row), &mut self.brightness, &mut self.colour);
+            return colours(size, (pixels, row, order), &mut self.brightness, &mut self.colour);
         }
         let mut small = std::mem::take(&mut self.small);
         small.resize(size.0 as usize * size.1 as usize * PIXEL, 0);
         self.resize((whole, size), (pixels, row), &mut small)?;
         self.small = small;
-        let small = (&self.small[..], size.0 as usize * PIXEL);
+        let small = (&self.small[..], size.0 as usize * PIXEL, order);
         colours(size, small, &mut self.brightness, &mut self.colour)
     }
 
@@ -115,7 +137,7 @@ impl Drawing {
 
 fn colours(
     (width, height): Size,
-    (pixels, row): (&[u8], usize),
+    (pixels, row, order): (&[u8], usize, Order),
     brightness: &mut [u8],
     colour: &mut [u8],
 ) -> Result<(), Error> {
@@ -128,7 +150,11 @@ fn colours(
         height,
     };
     let how = (YuvRange::Limited, YuvStandardMatrix::Bt601, YuvConversionMode::Balanced);
-    bgra_to_yuv_nv12(&mut to, pixels, row as u32, how.0, how.1, how.2).map_err(why)
+    let change = match order {
+        Order::BlueFirst => bgra_to_yuv_nv12,
+        Order::RedFirst => rgba_to_yuv_nv12,
+    };
+    change(&mut to, pixels, row as u32, how.0, how.1, how.2).map_err(why)
 }
 
 #[cfg(test)]
@@ -160,7 +186,8 @@ mod tests {
             ((1, 1), None, (2, 2)),
         ] {
             let row = size.0 as usize * PIXEL + 12;
-            drawing.draw(size, (&halves(size, row), row), limit).unwrap();
+            let pixels = halves(size, row);
+            drawing.draw(size, (&pixels, row, Order::BlueFirst), limit).unwrap();
             let mut came = false;
             drawing.give(Instant::now(), &mut |it| {
                 came = true;
@@ -180,5 +207,30 @@ mod tests {
             });
             assert!(came);
         }
+    }
+
+    #[test]
+    fn it_leaves_nothing_out_of_a_part() {
+        let mut drawing = Drawing::default();
+        // The last row ends with it.
+        let red = halves((400, 100), 2000);
+        for limit in [None, Some(50)] {
+            let part = (&red[..2000 * 99 + 100 * PIXEL], 2000, Order::BlueFirst);
+            drawing.draw((100, 100), part, limit).unwrap();
+            drawing.give(Instant::now(), &mut |it| {
+                let is_red = |it: &u8| it.abs_diff(82) <= 1;
+                assert!(it.brightness.iter().all(is_red), "{limit:?}: {:?}", it.brightness.last());
+            });
+        }
+    }
+
+    #[test]
+    fn it_knows_which_colour_is_first() {
+        let mut drawing = Drawing::default();
+        let blue = [0, 0, 255, 0].repeat(16);
+        drawing.draw((4, 4), (&blue, 16, Order::RedFirst), None).unwrap();
+        drawing.give(Instant::now(), &mut |it| {
+            assert_eq!((it.brightness[0], &it.colour[..2]), (41, &[240, 110][..]));
+        });
     }
 }

@@ -1,8 +1,4 @@
-//! Pictures of a screen or window, as it changes.
-
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel, sync_channel};
-use std::thread;
-use std::time::{Duration, Instant};
+//! A screen or window, and whether it has changed.
 
 use x11rb::connection::Connection as _;
 use x11rb::protocol::composite::{ConnectionExt as _, Redirect};
@@ -16,58 +12,15 @@ use x11rb::protocol::{Event, xproto};
 use super::frames::{Frames, Part};
 use super::pointer::Pointer;
 use super::{Result, Server};
-use crate::nv12::Drawing;
-use crate::{AGAIN, ENDING, Error, Id, Picture, Quality};
+use crate::nv12::{Drawing, Order};
+use crate::watching::Watched;
+use crate::{Error, Id, Quality};
 
 /// It's over after so many in a row that couldn't be taken.
 const FAILS: u32 = 10;
 
-/// Pictures come until this is dropped.
-pub struct Sharing {
-    stop: Sender<()>,
-    /// Ends when the thread has.
-    over: Receiver<()>,
-}
-
-impl Sharing {
-    /// `on_picture` is called on a thread of its own, which may take its time: pictures it's too slow for are
-    /// left out. It's dropped when there's nothing more to come, by itself if the window's closed.
-    pub fn start(
-        what: Id,
-        quality: Quality,
-        on_picture: impl FnMut(Picture<'_>) + Send + 'static,
-    ) -> Result<Self> {
-        let (stop, stopped) = channel();
-        let (started, wait) = sync_channel(1);
-        let (ending, over) = channel::<()>();
-        let body = move || {
-            let _ending = ending;
-            match Watch::start(what, quality) {
-                Ok(mut watch) => {
-                    let _ = started.send(Ok(()));
-                    // A server that's gone ends it, like a window that's gone.
-                    let _ = watch.run(&stopped, on_picture);
-                }
-                Err(error) => _ = started.send(Err(error)),
-            }
-        };
-        let thread = thread::Builder::new().name("screen".into()).spawn(body);
-        thread.map_err(|error| Error::Other(error.to_string()))?;
-        wait.recv().unwrap_or(Err(Error::Gone))?;
-        Ok(Self { stop, over })
-    }
-}
-
-impl Drop for Sharing {
-    fn drop(&mut self) {
-        let _ = self.stop.send(());
-        // So that nothing's seen after.
-        let _ = self.over.recv_timeout(ENDING);
-    }
-}
-
 /// All that's asked of the server is over with its connection.
-struct Watch {
+pub struct Watch {
     server: Server,
     what: Id,
     quality: Quality,
@@ -79,10 +32,14 @@ struct Watch {
     frames: Frames,
     pointer: Pointer,
     drawing: Drawing,
+    /// It's drawn whether it has changed or not.
+    is_unseen: bool,
+    /// So many in a row.
+    failed: u32,
 }
 
 impl Watch {
-    fn start(what: Id, quality: Quality) -> Result<Self> {
+    pub fn start(what: Id, quality: Quality) -> Result<Self> {
         let server = Server::connect()?;
         let x = &server.x;
         x.damage_query_version(1, 1)?.reply()?;
@@ -117,10 +74,12 @@ impl Watch {
             frames,
             pointer,
             drawing,
+            is_unseen: true,
+            failed: 0,
         };
         watch.find()?;
         // Now it's known whether that can be done here.
-        watch.look(true)?;
+        watch.draw(true)?;
         Ok(watch)
     }
 
@@ -200,7 +159,7 @@ impl Watch {
     }
 
     /// Whether there's another picture.
-    fn look(&mut self, is_changed: bool) -> Result<bool> {
+    fn draw(&mut self, is_changed: bool) -> Result<bool> {
         let Some(part) = self.part else { return Ok(false) };
         let window = self.pixmap.and(match self.what {
             Id::Window(window) => Some(window as Window),
@@ -212,48 +171,36 @@ impl Watch {
         }
         let pixels = self.frames.take(&self.server, part)?;
         self.pointer.draw(pixels, part);
-        self.drawing.draw(part.size(), (pixels, part.row()), self.quality.height)?;
+        self.drawing.draw(
+            part.size(),
+            (pixels, part.row(), Order::BlueFirst),
+            self.quality.height,
+        )?;
         Ok(true)
     }
+}
 
-    fn run(
-        &mut self,
-        stopped: &Receiver<()>,
-        mut on_picture: impl FnMut(Picture<'_>),
-    ) -> Result<()> {
-        let every = Duration::from_secs(1) / self.quality.per_second.max(1);
-        let mut turn = Instant::now();
-        let mut last = None;
-        let mut failed = 0;
-        loop {
-            match stopped.recv_timeout(turn.saturating_duration_since(Instant::now())) {
-                Err(RecvTimeoutError::Timeout) => {}
-                _ => return Ok(()),
+impl Watched for Watch {
+    fn look(&mut self) -> Result<bool> {
+        let is_changed = self.hear()? || self.is_unseen;
+        let looked = self.draw(is_changed);
+        self.is_unseen = looked.is_err();
+        match looked {
+            // It was another size already, which is told of in a moment.
+            Err(_) if self.failed < FAILS => {
+                self.failed += 1;
+                self.find()?;
+                Ok(false)
             }
-            let now = Instant::now();
-            let is_changed = self.hear()? || last.is_none() || failed > 0;
-            let is_new = match self.look(is_changed) {
-                Ok(is_new) => {
-                    failed = 0;
-                    is_new
-                }
-                // It was another size already, which is told of in a moment.
-                Err(_) if failed < FAILS => {
-                    failed += 1;
-                    self.find()?;
-                    false
-                }
-                Err(error) => return Err(error),
-            };
-            if is_new || last.is_some_and(|last| now - last >= AGAIN) {
-                self.drawing.give(now, &mut on_picture);
-                last = Some(now);
-            }
-            // Not from now, or each would be a little later than the last. But none to catch up on.
-            turn += every;
-            if turn < now {
-                turn = now + every;
+            Err(error) => Err(error),
+            Ok(is_new) => {
+                self.failed = 0;
+                Ok(is_new)
             }
         }
+    }
+
+    fn drawing(&self) -> &Drawing {
+        &self.drawing
     }
 }

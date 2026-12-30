@@ -12,11 +12,15 @@ pub mod only;
 pub mod over;
 #[cfg(windows)]
 pub mod pointer;
+#[cfg(target_os = "linux")]
+pub mod screen;
 pub mod tray;
 
 mod icon;
 #[cfg(windows)]
 mod message_window;
+#[cfg(target_os = "linux")]
+mod portal;
 
 /// Where notifications are shown.
 #[derive(Clone, Debug)]

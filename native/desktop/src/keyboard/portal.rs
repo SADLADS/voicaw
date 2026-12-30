@@ -3,26 +3,20 @@
 use std::collections::HashMap;
 use std::io;
 use std::thread;
-use std::time::Duration;
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::executor::block_on;
 use futures::future::{Either, select};
 use futures::{StreamExt, pin_mut};
-use zbus::zvariant::{ObjectPath, OwnedValue, Value};
-use zbus::{MatchRule, Message, MessageStream, Result, connection::Builder, message, proxy};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{Result, proxy};
 
 use super::super::{Command, Heard, OnHeard, Wanted};
 use crate::keys::Shortcut;
+use crate::portal::{About, Portal, is_end};
 use crate::{App, Place};
 
-/// The system may have to start what does it first. Not how long the person has.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
-const NAME: &str = "org.freedesktop.portal.Desktop";
-
 pub(super) type Commands = UnboundedSender<Command>;
-
-type About<'a> = HashMap<&'a str, Value<'a>>;
 
 #[proxy(
     interface = "org.freedesktop.portal.GlobalShortcuts",
@@ -30,26 +24,15 @@ type About<'a> = HashMap<&'a str, Value<'a>>;
     default_path = "/org/freedesktop/portal/desktop",
     gen_blocking = false
 )]
-trait Portal {
-    fn create_session(&self, options: About<'_>) -> Result<zbus::zvariant::OwnedObjectPath>;
+trait GlobalShortcuts {
+    fn create_session(&self, options: About<'_>) -> Result<OwnedObjectPath>;
     fn bind_shortcuts(
         &self,
         session: &ObjectPath<'_>,
         shortcuts: &[(&str, About<'_>)],
         parent_window: &str,
         options: About<'_>,
-    ) -> Result<zbus::zvariant::OwnedObjectPath>;
-}
-
-/// Says which app this is, for one that isn't in a sandbox.
-#[proxy(
-    interface = "org.freedesktop.host.portal.Registry",
-    default_service = "org.freedesktop.portal.Desktop",
-    default_path = "/org/freedesktop/portal/desktop",
-    gen_blocking = false
-)]
-trait Registry {
-    fn register(&self, app: &str, options: About<'_>) -> Result<()>;
+    ) -> Result<OwnedObjectPath>;
 }
 
 pub(super) fn start(app: App, place: Place, on_heard: OnHeard) -> io::Result<Commands> {
@@ -96,35 +79,24 @@ async fn run(
 }
 
 struct Session {
-    /// All it says, in one, from before it's asked anything.
-    said: MessageStream,
-    path: String,
+    portal: Portal,
+    path: OwnedObjectPath,
 }
 
 impl Session {
     /// With the names of those the person didn't want, or that have no key.
     async fn new(app: &App, place: &Place, wanted: &[Wanted]) -> Result<(Self, Vec<String>)> {
-        let builder = match place {
-            Place::Desktop => Builder::session()?,
-            Place::Bus(address) => Builder::address(address.as_str())?,
-        };
-        let connection = builder.method_timeout(ANSWERS_WITHIN).build().await?;
-        let rule = MatchRule::builder().msg_type(message::Type::Signal).sender(NAME)?.build();
-        let mut said = MessageStream::for_match_rule(rule, &connection, None).await?;
-        // Older ones don't have this, and work it out.
-        let _ = RegistryProxy::new(&connection).await?.register(&app.id, HashMap::new()).await;
-        let portal = PortalProxy::new(&connection).await?;
+        let (mut portal, connection) = Portal::new(app, place).await?;
+        let shortcuts = GlobalShortcutsProxy::new(&connection).await?;
 
         let options = HashMap::from([
             ("handle_token", Value::from("voicaw_session")),
             ("session_handle_token", Value::from("voicaw")),
         ]);
-        let request = portal.create_session(options).await?;
-        let mut created = answer(&mut said, &request).await?;
-        let path = created.remove("session_handle").ok_or(zbus::Error::InvalidReply)?;
-        let path = String::try_from(path)?;
+        let request = shortcuts.create_session(options).await?;
+        let path = portal.session(&request).await?;
 
-        let shortcuts: Vec<_> = wanted
+        let asked: Vec<_> = wanted
             .iter()
             .map(|wanted| {
                 let about = HashMap::from([
@@ -135,9 +107,8 @@ impl Session {
             })
             .collect();
         let options = HashMap::from([("handle_token", Value::from("voicaw_shortcuts"))]);
-        let session = ObjectPath::try_from(path.as_str())?;
-        let request = portal.bind_shortcuts(&session, &shortcuts, "", options).await?;
-        let mut bound = answer(&mut said, &request).await?;
+        let request = shortcuts.bind_shortcuts(&path, &asked, "", options).await?;
+        let mut bound = portal.answer(&request).await?.ok_or(zbus::Error::InvalidReply)?;
         let bound: Vec<(String, HashMap<String, OwnedValue>)> = match bound.remove("shortcuts") {
             Some(bound) => bound.try_into()?,
             None => Vec::new(),
@@ -153,50 +124,26 @@ impl Session {
             })
             .map(|wanted| wanted.name.clone())
             .collect();
-        Ok((Self { said, path }, missing))
+        Ok((Self { portal, path }, missing))
     }
 
     /// Until the system ends it.
     async fn hear(&mut self, on_heard: &OnHeard) {
-        while let Some(Ok(message)) = self.said.next().await {
+        while let Some(Ok(message)) = self.portal.said.next().await {
+            if is_end(&message, &self.path) {
+                return;
+            }
             let (header, body) = (message.header(), message.body());
-            match header.member().map(|member| member.as_str()) {
-                Some("Activated") => {
-                    type Activated<'a> = (ObjectPath<'a>, String, u64, HashMap<String, OwnedValue>);
-                    if let Ok((session, name, _, _)) = body.deserialize::<Activated<'_>>()
-                        && session.as_str() == self.path
-                    {
-                        on_heard(Heard::Shortcut(name));
-                    }
+            if header.member().is_some_and(|member| member.as_str() == "Activated") {
+                type Activated<'a> = (ObjectPath<'a>, String, u64, HashMap<String, OwnedValue>);
+                if let Ok((session, name, _, _)) = body.deserialize::<Activated<'_>>()
+                    && session.as_str() == self.path.as_str()
+                {
+                    on_heard(Heard::Shortcut(name));
                 }
-                Some("Closed") if header.path().is_some_and(|it| it.as_str() == self.path) => {
-                    return;
-                }
-                _ => {}
             }
         }
     }
-}
-
-/// What it says to a request, when it's done.
-async fn answer(
-    said: &mut MessageStream,
-    request: &ObjectPath<'_>,
-) -> Result<HashMap<String, OwnedValue>> {
-    let is_it = |message: &Message| {
-        let header = message.header();
-        header.path() == Some(request)
-            && header.member().is_some_and(|member| member.as_str() == "Response")
-    };
-    while let Some(message) = said.next().await {
-        let message = message?;
-        if is_it(&message) {
-            let (refused, answer): (u32, HashMap<String, OwnedValue>) =
-                message.body().deserialize()?;
-            return if refused == 0 { Ok(answer) } else { Err(zbus::Error::InvalidReply) };
-        }
-    }
-    Err(zbus::Error::InvalidReply)
 }
 
 /// As the system writes them: "CTRL+SHIFT+m".

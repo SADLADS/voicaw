@@ -2,11 +2,11 @@
 
 mod frames;
 mod pointer;
-mod sharing;
 mod sources;
+mod watch;
 
-pub use sharing::Sharing;
 pub use sources::sources;
+pub use watch::Watch;
 
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError, ReplyOrIdError};
 use x11rb::protocol::xproto::Window;

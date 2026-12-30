@@ -9,45 +9,24 @@ use std::time::Duration;
 use futures::executor::block_on;
 use voicaw_desktop::keyboard::{Heard, Keyboard, Wanted};
 use voicaw_desktop::{App, Place};
-use zbus::blocking::{Connection, connection::Builder, fdo::DBusProxy};
+use zbus::blocking::{Connection, fdo::DBusProxy};
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, Value};
 use zbus::{interface, names::BusName};
 
 mod bus;
+mod standin;
 use bus::Bus;
+use standin::{About, PLACE, path, respond};
 
-const PLACE: &str = "/org/freedesktop/portal/desktop";
 const SOON: Duration = Duration::from_secs(5);
-
-type About = HashMap<String, OwnedValue>;
 
 /// Who asked, and for what.
 type Asked = (String, Vec<(String, String, String)>);
 
 struct Portal {
     asked: Sender<Asked>,
-}
-
-/// The app's, for its request or session named `token`.
-fn path(kind: &str, asker: &Header<'_>, token: &OwnedValue) -> OwnedObjectPath {
-    let asker = asker.sender().unwrap().trim_start_matches(':').replace('.', "_");
-    let token = <&str>::try_from(token).unwrap();
-    ObjectPath::try_from(format!("{PLACE}/{kind}/{asker}/{token}")).unwrap().into()
-}
-
-async fn respond(
-    on: &SignalEmitter<'_>,
-    request: &OwnedObjectPath,
-    refused: u32,
-    answer: HashMap<&str, Value<'_>>,
-) {
-    let interface = "org.freedesktop.portal.Request";
-    on.connection()
-        .emit_signal(None::<&str>, request, interface, "Response", &(refused, answer))
-        .await
-        .unwrap();
 }
 
 #[interface(name = "org.freedesktop.portal.GlobalShortcuts")]
@@ -115,14 +94,7 @@ impl Portal {
 
 fn portal(bus: &Bus) -> (Connection, Receiver<Asked>) {
     let (asked, asks) = channel();
-    let connection = Builder::address(bus.1.as_str())
-        .unwrap()
-        .serve_at(PLACE, Portal { asked })
-        .unwrap()
-        .name("org.freedesktop.portal.Desktop")
-        .unwrap()
-        .build()
-        .unwrap();
+    let connection = standin::serve(&bus.1, Portal { asked });
     (connection, asks)
 }
 

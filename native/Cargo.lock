@@ -9169,8 +9169,11 @@ dependencies = [
 name = "voicaw-screen"
 version = "0.1.0"
 dependencies = [
+ "futures",
+ "libloading",
  "pic-scale",
  "rustix",
+ "voicaw-desktop",
  "windows 0.62.2",
  "x11rb",
  "yuv",
