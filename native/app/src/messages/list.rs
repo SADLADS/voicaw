@@ -152,6 +152,11 @@ impl MessageList {
         }
     }
 
+    /// Shows which one an emoji's picked for.
+    pub fn set_reacting(&mut self, message: Option<Id>, cx: &mut Context<Self>) {
+        self.set_beside(Beside { reacting: message, ..self.around.clone() }, cx);
+    }
+
     /// Nothing can be done with them while only what's kept is shown.
     pub fn set_can_write(&mut self, can_write: bool, cx: &mut Context<Self>) {
         self.set_beside(Beside { can_write, ..self.around.clone() }, cx);

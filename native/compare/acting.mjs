@@ -148,8 +148,8 @@ try {
   const picks = async (at, times) => {
     await app.click(at, 3);
     await app.place('menu');
-    // After the six emoji.
-    for (let n = 0; n < times + 6; n += 1) await app.key('Down');
+    // After the six emoji and Add Reaction.
+    for (let n = 0; n < times + 7; n += 1) await app.key('Down');
     await app.key('Return');
     await app.gone('menu');
   };

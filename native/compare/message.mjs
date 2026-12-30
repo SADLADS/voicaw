@@ -20,8 +20,8 @@ async function withToday(draw) {
   try {
     // Its settings are only read in a page.
     const { window } = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
-    for (const name of ['window', 'document', 'localStorage', 'navigator', 'location', 'HTMLElement', 'Element', 'Node', 'MutationObserver']) {
-      Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true });
+    for (const name of ['window', 'document', 'localStorage', 'navigator', 'location', 'HTMLElement', 'Element', 'Node', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+      Object.defineProperty(globalThis, name, { value: name === 'window' ? window : name.endsWith('Frame') ? window[name].bind(window) : window[name], configurable: true, writable: true });
     }
     Object.defineProperty(window.navigator, 'language', { value: 'en-GB' });
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -33,11 +33,13 @@ async function withToday(draw) {
     const { EmojiContext } = await load('/src/emoji/emojiContext.js');
     const { ChannelMentionContext } = await load('/src/contexts.js');
     const data = JSON.parse(read('node_modules/@emoji-mart/data/sets/15/twitter.json'));
+    // Their sheets are only made for the site: each has its own picture instead.
+    const index = { ...buildEmojiIndex(data), sprites: new Map() };
     const h = React.createElement;
     const html = (shown) => {
       const channels = { channels: { 5: { id: 5, guildId: 1, name: 'general', type: 'text' } } };
       const place = window.document.body.appendChild(window.document.createElement('div'));
-      flushSync(() => createRoot(place).render(h(MemoryRouter, null, h(EmojiContext.Provider, { value: buildEmojiIndex(data) },
+      flushSync(() => createRoot(place).render(h(MemoryRouter, null, h(EmojiContext.Provider, { value: index },
         h(ChannelMentionContext.Provider, { value: channels }, shown)))));
       return place.innerHTML
         .replaceAll(/src="\/emoji\/([^"]+)"/g, `src="file://${root}/node_modules/@twemoji/svg/$1"`)
@@ -100,6 +102,22 @@ export function todaysList(messages, newFrom = null, privacy = {}, more = {}) {
         reactionNames: { 1: 'Me', 2: 'bob', 7: 'Ann Smith' }, nameColors: { 7: '#e67e22' }, canReply: false, ...more,
       })))));
     });
+  });
+}
+
+// Today's emoji picker as HTML, with this searched for in it.
+export function todaysPicker(wanted) {
+  return withToday(async ({ load, h, html }) => {
+    const { default: EmojiPicker } = await load('/src/components/EmojiPicker.jsx');
+    const shown = html(h(EmojiPicker, { onSelect() {}, onClose() {} }));
+    if (!wanted) return shown.replaceAll('emoji-loading', '');
+    const box = [...window.document.querySelectorAll('.emoji-picker-search')].at(-1);
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(box, wanted);
+    box.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await new Promise((done) => { setTimeout(done, 50); });
+    box.setAttribute('value', wanted);
+    const { outerHTML } = box.closest('.emoji-picker');
+    return outerHTML.replaceAll('emoji-loading', '').replaceAll(/src="\/emoji\/([^"]+)"/g, `src="file://${root}/node_modules/@twemoji/svg/$1"`);
   });
 }
 

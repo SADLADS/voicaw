@@ -45,6 +45,8 @@ pub struct Beside {
     pub answered: Option<i64>,
     /// The one whose menu is open.
     pub menu: Option<Id>,
+    /// The one that an emoji's picked for.
+    pub reacting: Option<Id>,
     /// Something can be done with them.
     pub can_write: bool,
 }
@@ -68,6 +70,9 @@ pub struct MessageRow {
     /// It's being answered.
     is_answered: bool,
     has_menu: bool,
+    /// Another one has: the pointer does nothing to this one.
+    is_quiet: bool,
+    is_beside_edit: bool,
     can_write: bool,
     is_edited_now: bool,
     pointed: Pointed,
@@ -94,6 +99,8 @@ impl MessageRow {
             is_for_me,
             is_answered: false,
             has_menu: false,
+            is_quiet: false,
+            is_beside_edit: false,
             can_write: false,
             is_edited_now: false,
             pointed: Pointed::default(),
@@ -155,11 +162,12 @@ impl MessageRow {
     pub fn set_beside(&mut self, beside: &Beside, cx: &mut Context<Self>) {
         let id = &self.row.message.id;
         let is_answered = beside.answered.is_some() && id.stored() == beside.answered;
-        let has_menu = beside.menu.as_ref() == Some(id);
-        let before = (self.is_answered, self.has_menu, self.can_write);
-        (self.is_answered, self.has_menu, self.can_write) =
-            (is_answered, has_menu, beside.can_write);
-        if before != (is_answered, has_menu, beside.can_write) {
+        let busy = beside.reacting.as_ref().or(beside.menu.as_ref());
+        let (has_menu, is_quiet) = (busy == Some(id), busy.is_some_and(|busy| busy != id));
+        let now = (is_answered, has_menu, is_quiet, beside.can_write);
+        let before = (self.is_answered, self.has_menu, self.is_quiet, self.can_write);
+        (self.is_answered, self.has_menu, self.is_quiet, self.can_write) = now;
+        if before != now {
             cx.notify();
         }
     }
@@ -167,6 +175,10 @@ impl MessageRow {
     /// `editing`: the one that's being edited, and in what.
     pub fn set_editing(&mut self, editing: Option<&(i64, AnyView)>, cx: &mut Context<Self>) {
         let view = editing.filter(|(id, _)| self.row.message.id.stored() == Some(*id));
+        let is_beside = editing.is_some() && view.is_none();
+        if std::mem::replace(&mut self.is_beside_edit, is_beside) != is_beside {
+            cx.notify();
+        }
         if self.is_edited_now || view.is_some() {
             self.is_edited_now = view.is_some();
             let view = view.map(|(_, view)| view.clone());
@@ -184,7 +196,7 @@ impl MessageRow {
     }
 
     pub(super) fn has_tools(&self) -> bool {
-        self.can_write && (self.pointed.is_here || self.pointed.is_on_tools || self.has_menu)
+        self.can_write && self.is_pointed()
     }
 
     pub(super) fn are_tools_inside(&self) -> bool {
@@ -521,8 +533,9 @@ impl MessageRow {
         }
     }
 
-    fn is_pointed(&self) -> bool {
-        self.pointed.is_here || self.pointed.is_on_tools || self.has_menu
+    pub(super) fn is_pointed(&self) -> bool {
+        let is_quiet = self.is_quiet || self.is_beside_edit;
+        self.has_menu || !is_quiet && (self.pointed.is_here || self.pointed.is_on_tools)
     }
 
     /// Under one that couldn't be sent.

@@ -1,11 +1,13 @@
 //! What can be done with a message: the buttons over it (`.message-menu`), and its menu (`MessageMenu.jsx`).
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, Context, MouseButton, Role, SharedString, Window, div,
-    prelude::*, px,
+    Animation, AnimationExt, App, Bounds, Context, MouseButton, Pixels, Point, Role, SharedString,
+    Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{Body, Forward, Id, Message, Onward, Poll, Reaction, is_voice, reacted};
 use voicaw_client::emoji::Quick;
@@ -19,7 +21,7 @@ use crate::look::Looks;
 use crate::menu::{Entry, Item};
 use crate::message_text::{Act, Pressed, Target};
 use crate::named::Named;
-use crate::ui::{colour, ease_out, falls, icon, lifted, tip};
+use crate::ui::{colour, ease_out, falls, icon, lifted, placed, tip};
 
 /// How many they react with most are beside a message, and in its menu.
 const BESIDE: usize = 3;
@@ -73,11 +75,12 @@ impl Allowed {
         self.react || self.delete
     }
 
-    /// What's in its menu. `does`: what's done when one is picked.
+    /// What's in its menu, which is `at` there. `does`: what's done when one is picked.
     pub fn menu(
         self,
         message: &Message,
         known: &dyn Known,
+        at: Point<Pixels>,
         cx: &App,
         does: impl Fn(Act, &mut App) + Clone + 'static,
     ) -> Vec<Entry> {
@@ -87,7 +90,14 @@ impl Allowed {
         };
         let is_pinned = message.pin.is_some();
         let pin = if is_pinned { "chat.messageMenu.unpin" } else { "chat.messageMenu.pin" };
+        // Beside where the menu is.
+        let add = {
+            let does = does.clone();
+            let item = Item::new(cx.t("chat.messageMenu.addReaction")).icon(icon::FACE_SMILE);
+            item.on_pick(move |_, cx| does(Act::AddReaction(crate::menu::at(at)), cx))
+        };
         let mut all: Vec<Entry> = [
+            (self.react, add),
             (
                 self.reactions,
                 one("chat.messageMenu.viewReactions", icon::USER_GROUP, Act::Reactions(None)),
@@ -156,7 +166,9 @@ impl MessageRow {
         let colours = cx.colours();
         let is_pinned = self.message().pin.is_some();
         let pin = if is_pinned { "common.unpin" } else { "common.pin" };
+        let add = Act::AddReaction(Bounds::default());
         let buttons = [
+            (can.react, "add-reaction", "chat.reactions.add", icon::FACE_SMILE, add),
             (can.pin, "pin", pin, icon::THUMBTACK, Act::Pin),
             (can.edit, "edit", "common.edit", icon::PEN_TO_SQUARE, Act::Edit),
             (can.reply, "reply", "common.reply", icon::REPLY, Act::Reply),
@@ -255,11 +267,15 @@ impl MessageRow {
             _ => (colours.fg_muted, colours.fg),
         };
         let (shade, over) = (colour(shade), colour(over));
+        let place = Rc::new(Cell::new(Bounds::default()));
+        let at = placed(&place);
         div()
             .id(name)
             .group(name)
             .role(Role::Button)
             .aria_label(words.clone())
+            .relative()
+            .child(at)
             .tooltip(tip(words))
             .flex()
             .items_center()
@@ -275,6 +291,7 @@ impl MessageRow {
             .on_click(cx.listener(move |_, event: &gpui::ClickEvent, _, cx| {
                 let act = match &act {
                     Act::Delete { .. } => Act::Delete { asks: !event.modifiers().shift },
+                    Act::AddReaction(_) => Act::AddReaction(place.get()),
                     act => act.clone(),
                 };
                 cx.emit(Pressed(Target::Do(act)));

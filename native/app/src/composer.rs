@@ -1,25 +1,28 @@
 //! Where a chat's messages are written (`Composer.jsx`): the message box with what's answered and what went wrong over it,
 //! and its buttons.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, Focusable, FontWeight, Hsla, MouseButton, Pixels,
-    Render, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
+    App, Bounds, Context, Div, Entity, FocusHandle, Focusable, FontWeight, Hsla, MouseButton,
+    Pixels, Render, Role, SharedString, Stateful, Task, Window, deferred, div, prelude::*, px,
 };
 use voicaw_client::chat::{Message, Onward, brief};
+use voicaw_client::editor::Content;
 use voicaw_client::theme::{RADIUS_LG, RADIUS_MD};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
+use crate::emoji_picker::{EmojiPicker, Picked};
 use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::OpenChat;
 use crate::named::Named;
-use crate::ui::{colour, icon, text, with_bold};
+use crate::ui::{colour, icon, placed, text, with_bold};
 
 /// The others forget that somebody types after 10 seconds, so they're told again before that.
 const TELLS_AGAIN: Duration = Duration::from_secs(8);
@@ -43,6 +46,9 @@ pub struct Composer {
     trouble: Option<SharedString>,
     /// While the others know that something's being typed.
     telling: Option<Task<()>>,
+    picker: Option<Entity<EmojiPicker>>,
+    /// Where the button that opens it is.
+    emoji_button: Rc<Cell<Bounds<Pixels>>>,
 }
 
 impl Focusable for Composer {
@@ -96,6 +102,8 @@ impl Composer {
             _onward: follows,
             trouble: None,
             telling: None,
+            picker: None,
+            emoji_button: Rc::default(),
         }
     }
 
@@ -120,6 +128,47 @@ impl Composer {
         self.chat.update(cx, |chat, cx| chat.set_answered(answered, cx));
         cx.notify();
         std::mem::replace(&mut self.reply_to, message)
+    }
+
+    /// Says whether one was open.
+    pub fn close_picker(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(picker) = self.picker.clone() else { return false };
+        picker.update(cx, |picker, cx| picker.close(window, cx));
+        true
+    }
+
+    fn emoji_pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_picker(window, cx) {
+            return;
+        }
+        let (known, opener) = (self.around.clone(), self.emoji_button.clone());
+        // It comes back to the box, wherever the keyboard was.
+        window.focus(&self.message_box.focus_handle(cx), cx);
+        let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx));
+        cx.subscribe(&picker, |this, picker, picked, cx| match picked {
+            Picked::Emoji(emoji) => this.write_emoji(emoji.clone(), cx),
+            Picked::Closed => {
+                this.picker.take_if(|it| *it == picker);
+                cx.notify();
+            }
+        })
+        .detach();
+        self.picker = Some(picker);
+        cx.notify();
+    }
+
+    fn write_emoji(&self, emoji: String, cx: &mut Context<Self>) {
+        let (message_box, around, id) =
+            (self.message_box.clone(), self.around.clone(), cx.entity_id());
+        cx.defer(move |cx| {
+            cx.with_window(id, |window, cx| {
+                window.focus(&message_box.focus_handle(cx), cx);
+                message_box.update(cx, |it, cx| {
+                    let written = Content::parse(&emoji, &*around);
+                    it.edit(window, cx, |editor| editor.insert(&written));
+                });
+            });
+        });
     }
 
     /// Something went wrong in the chat; or that's over.
@@ -348,10 +397,20 @@ impl Render for Composer {
             .on_click(send);
         let emoji_label = cx.t("chat.composer.emoji");
         let emoji = (icon::FACE_SMILE, 24.);
-        let emoji = icon_button("emoji", emoji_label, emoji, (muted, front), window, cx);
+        let emoji = icon_button("emoji", emoji_label, emoji, (muted, front), window, cx)
+            .aria_expanded(self.picker.is_some())
+            .on_click(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
+                this.emoji_pressed(window, cx);
+            }))
+            .child(placed(&self.emoji_button));
+        let picker = self.picker.clone().map(|picker| {
+            let over = div().absolute().right_0().bottom_full().mb(px(8.)).child(picker);
+            deferred(over).with_priority(1)
+        });
         let is_writing = self.message_box.focus_handle(cx).contains_focused(window, cx);
         let edge = if is_writing { colours.border_light } else { colours.border_dark };
         div()
+            .relative()
             .flex_none()
             .min_h(px(HEIGHT))
             .mr(px(12.))
@@ -365,6 +424,7 @@ impl Render for Composer {
             .children(self.onward(window, cx))
             .children(self.answered(window, cx))
             .children(self.trouble(window, cx))
+            .children(picker)
             .child(
                 div()
                     .m(px(8.))

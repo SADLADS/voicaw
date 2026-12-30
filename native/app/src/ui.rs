@@ -1,12 +1,15 @@
 //! The small pieces everything on screen is made of.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyView, App, BoxShadow, Context, DispatchPhase, Div, ElementId, FontWeight, HighlightStyle,
-    HitboxBehavior, Hsla, MouseMoveEvent, Render, RenderImage, Role, SharedString, Stateful,
-    StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative, rgba, svg,
+    AnyView, App, Bounds, BoxShadow, Context, DispatchPhase, Div, ElementId, FontWeight,
+    HighlightStyle, HitboxBehavior, Hsla, MouseMoveEvent, Pixels, Render, RenderImage, Role,
+    SharedString, Stateful, StyledText, Svg, Window, canvas, div, point, prelude::*, px, relative,
+    rgba, svg,
 };
 use image::{Frame, RgbaImage};
 use voicaw_client::emoji::emoji_ranges;
@@ -224,6 +227,12 @@ impl Render for Tip {
             .font_family(FONT)
             .child(text(self.0.clone()))
     }
+}
+
+/// Inside something: `place` is where that is.
+pub fn placed(place: &Rc<Cell<Bounds<Pixels>>>) -> impl IntoElement + use<> {
+    let place = place.clone();
+    canvas(move |bounds, _, _| place.set(bounds), |_, (), _, _| {}).absolute().inset_0()
 }
 
 /// Inside what looks different under the pointer, where things scroll: GPUI only hears of the pointer leaving what it was

@@ -1,12 +1,14 @@
 //! A chat to read and to write in (`ChatPane.jsx`): its messages, who's typing, and the composer, or why nothing can be
 //! written.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, ClipboardItem, Context, Entity, EventEmitter, Focusable, FontWeight,
-    KeyDownEvent, Pixels, Point, Render, Role, SharedString, Window, div, prelude::*, px,
+    Anchor, AnyView, App, Bounds, ClipboardItem, Context, Entity, EventEmitter, Focusable,
+    FontWeight, KeyDownEvent, Pixels, Point, Render, Role, SharedString, Window, anchored,
+    deferred, div, point, prelude::*, px,
 };
 use voicaw_client::chat::{Chat, Id, Message, Onward, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
@@ -16,6 +18,7 @@ use voicaw_client::theme::RADIUS_LG;
 use crate::clock::now;
 use crate::composer::{Composer, HEIGHT};
 use crate::dialog::{Question, ask};
+use crate::emoji_picker::{self, EmojiPicker, Picked};
 use crate::look::Looks;
 use crate::menu::{self, Menu};
 use crate::message_box::{Around, is_writing_elsewhere};
@@ -35,6 +38,15 @@ pub struct ChatPane {
     around: Rc<dyn Around>,
     longest: usize,
     editing: Option<Editing>,
+    /// What a message is reacted to with is being picked.
+    reacting: Option<Reacting>,
+}
+
+struct Reacting {
+    message: i64,
+    /// What was pressed for it.
+    at: Bounds<Pixels>,
+    picker: Entity<EmojiPicker>,
 }
 
 struct Editing {
@@ -68,7 +80,16 @@ impl ChatPane {
         if !is_writing_elsewhere(window, cx) {
             window.focus(&composer.focus_handle(cx), cx);
         }
-        Self { messages, typing, composer, newest: None, around, longest, editing: None }
+        Self {
+            messages,
+            typing,
+            composer,
+            newest: None,
+            around,
+            longest,
+            editing: None,
+            reacting: None,
+        }
     }
 
     /// Whatever the server tells, of this chat or not, in the order it came.
@@ -128,6 +149,7 @@ impl ChatPane {
         match act {
             Act::Menu(at) => self.open_menu(&message, at, window, cx),
             Act::React(emoji) => self.react(&message, &emoji, cx),
+            Act::AddReaction(at) => self.pick_reaction(&message, at, window, cx),
             Act::Reactions(first) => {
                 if let Some(id) = message.id.stored() {
                     let (messages, known) = (self.messages.clone(), self.around.clone());
@@ -173,6 +195,72 @@ impl ChatPane {
         messages.update(cx, |messages, cx| messages.react(id, emoji, cx));
     }
 
+    /// Again for the same one: not any more.
+    fn pick_reaction(
+        &mut self,
+        message: &Arc<Message>,
+        at: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = message.id.stored() else { return };
+        if let Some(open) = &self.reacting {
+            let (picker, is_same) = (open.picker.clone(), open.message == id);
+            picker.update(cx, |picker, cx| picker.close(window, cx));
+            if is_same {
+                return;
+            }
+        }
+        let (known, opener) = (self.around.clone(), Rc::new(Cell::new(at)));
+        let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx));
+        cx.subscribe(&picker, move |this, picker, picked, cx| match picked {
+            Picked::Emoji(emoji) => this.picked_reaction(id, emoji, cx),
+            Picked::Closed => {
+                if this.reacting.take_if(|it| it.picker == picker).is_some() {
+                    this.show_reacting(None, cx);
+                }
+            }
+        })
+        .detach();
+        self.reacting = Some(Reacting { message: id, at, picker });
+        self.show_reacting(Some(message.id.clone()), cx);
+    }
+
+    /// Until it's gone, the message is marked as the one it's for.
+    fn show_reacting(&self, message: Option<Id>, cx: &mut Context<Self>) {
+        let list = self.messages.read(cx).list().clone();
+        list.update(cx, |list, cx| list.set_reacting(message, cx));
+        cx.notify();
+    }
+
+    /// One that they've reacted with already stays: that's taken back below the message.
+    fn picked_reaction(&self, message: i64, emoji: &str, cx: &mut Context<Self>) {
+        let (messages, me) = (&self.messages, self.messages.read(cx).chat().me());
+        let Some(of) = messages.read(cx).timeline().find(message) else { return };
+        if of.reactions.iter().any(|one| one.by == me && &*one.emoji == emoji) {
+            return;
+        }
+        if let Some(used) = self.around.used() {
+            used.reacted(emoji, true);
+        }
+        messages.update(cx, |messages, cx| messages.react(message, &emoji.into(), cx));
+    }
+
+    /// Over what was pressed, their right edges in line; or under it if there's no room.
+    fn reaction_picker(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+        let Reacting { at, picker, .. } = self.reacting.as_ref()?;
+        let (room, high) = (window.viewport_size(), emoji_picker::height(window));
+        let right = at.right().max(px(emoji_picker::WIDTH + 12.)).min(room.width - px(12.));
+        let least = high + px(16.);
+        let (corner, y) = if at.top() < least {
+            (Anchor::TopRight, at.bottom().min(room.height - least) + px(8.))
+        } else {
+            (Anchor::BottomRight, at.top() - px(8.))
+        };
+        let placed = anchored().position(point(right, y)).anchor(corner).child(picker.clone());
+        Some(deferred(placed).with_priority(1))
+    }
+
     fn open_menu(
         &self,
         message: &Arc<Message>,
@@ -183,7 +271,7 @@ impl ChatPane {
         let can_write = !self.messages.read(cx).is_kept();
         let allowed = Allowed::of(message, can_write, &*self.around);
         let (this, of) = (cx.weak_entity(), message.clone());
-        let entries = allowed.menu(message, &*self.around, cx, move |act, cx| {
+        let entries = allowed.menu(message, &*self.around, at, cx, move |act, cx| {
             let _ = this.update(cx, |this, cx| this.does(of.clone(), act, cx));
         });
         if entries.is_empty() {
@@ -340,16 +428,24 @@ impl ChatPane {
         cx.notify();
     }
 
-    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let is_escape = event.keystroke.key == "escape";
-        if is_escape && self.composer.update(cx, |composer, cx| composer.stop_replying(cx)) {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key != "escape" {
+            return;
+        }
+        // Whoever picked one with Shift held writes again.
+        if let Some(open) = &self.reacting {
+            open.picker.clone().update(cx, |picker, cx| picker.close(window, cx));
+            return cx.stop_propagation();
+        }
+        let composer = &self.composer;
+        if composer.update(cx, |it, cx| it.close_picker(window, cx) || it.stop_replying(cx)) {
             cx.stop_propagation();
         }
     }
 }
 
 impl Render for ChatPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = cx.colours();
         // Not drawn again whenever something's typed or somebody else is typing.
         let messages = cached(self.messages.clone());
@@ -385,6 +481,7 @@ impl Render for ChatPane {
             .on_key_down(cx.listener(Self::key))
             .child(div().relative().flex_1().min_h_0().child(messages).child(self.typing.clone()))
             .child(under)
+            .children(self.reaction_picker(window))
     }
 }
 

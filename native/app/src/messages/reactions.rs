@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Anchor, Bounds, Context, Div, FontWeight, MouseButton, ObjectFit, Pixels, Role, SharedString,
-    Task, Toggled, Window, anchored, canvas, deferred, div, img, point, prelude::*, px,
+    Anchor, AnyElement, Bounds, Context, Div, FontWeight, MouseButton, ObjectFit, Pixels, Role,
+    SharedString, Task, Toggled, Window, anchored, canvas, deferred, div, img, point, prelude::*,
+    px,
 };
 use voicaw_client::chat::{Reacted, reacted};
 use voicaw_client::emoji::code_of;
@@ -21,7 +22,7 @@ use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::{Act, Pressed, Target};
 use crate::named::Named;
-use crate::ui::{colour, falls, text, with_bold};
+use crate::ui::{colour, falls, placed, text, tip, with_bold};
 
 /// The card comes and goes only after a while: so that the pointer can go over to it.
 const COMES: Duration = Duration::from_millis(250);
@@ -66,7 +67,9 @@ impl MessageRow {
             Some(self.card(of, *at, cx))
         });
         let chips: Vec<_> = all.iter().map(|one| self.chip(one, window, cx)).collect();
-        Some(div().flex().flex_wrap().gap(px(4.)).mt(px(4.)).children(chips).children(card))
+        let add = self.allowed().react.then(|| self.add_chip(window, cx));
+        let line = div().flex().flex_wrap().gap(px(4.)).mt(px(4.));
+        Some(line.children(chips).children(add).children(card))
     }
 
     fn chip(
@@ -143,6 +146,53 @@ impl MessageRow {
             .child(div().min_w(px(7.8)).child(text(count.to_string())))
             .children(ring(&focus, 8., 1., window, cx))
             .named("reaction")
+    }
+
+    /// Another one: only seen while the pointer's on the message, or the keyboard here.
+    fn add_chip(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colours = cx.colours();
+        let focus = own_focus("another".into(), window, cx).tab_stop(true);
+        let is_seen = self.is_pointed() || focus.is_focused(window);
+        let place = Rc::new(Cell::new(Bounds::default()));
+        let at = placed(&place);
+        let words = cx.t("chat.reactions.add");
+        div()
+            .id("another")
+            .role(Role::Button)
+            .aria_label(words.clone())
+            .tooltip(tip(words))
+            .track_focus(&focus)
+            .relative()
+            .flex()
+            .items_center()
+            .min_h(px(26.))
+            .py(px(2.))
+            .px(px(8.))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .rounded(px(8.))
+            .bg(colour(colours.bg_elevated))
+            .text_color(colour(colours.fg_muted))
+            .text_size(px(16.))
+            .line_height(px(16.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .hover(|it| {
+                it.border_color(colour(colours.border_light))
+                    .bg(colour(colours.bg_elevated_hover))
+                    .text_color(colour(colours.fg))
+            })
+            .when(!is_seen, |it| it.opacity(0.))
+            .cursor_pointer()
+            // Whoever types goes on.
+            .on_mouse_down(MouseButton::Left, |_, window: &mut Window, _| window.prevent_default())
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(Pressed(Target::Do(Act::AddReaction(place.get()))));
+            }))
+            .child(at)
+            .child("+")
+            .children(ring(&focus, 8., 1., window, cx))
+            .named("another")
+            .into_any_element()
     }
 
     /// Knows where a chip is. The card goes when that isn't where it was: it'd be beside something else.

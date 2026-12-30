@@ -256,8 +256,9 @@ only processes you started, by PID.
   - [x] Forwarding (`ForwardDialog.jsx`, `forwardStore.js`): the menu's and the button, what waits in the composer.
   - [x] Reactions: pressing one, who it was under the pointer, all of them (`ReactionsDialog`), those used most beside a message
         and in its menu; which emoji there are and how often each is used (`client/src/emoji`).
-  - [ ] The "+" of reactions and "Add Reaction" (with the emoji picker, which they open), and `:name:` for an added emoji that is gone.
-  - [ ] The emoji picker, and suggestions while typing (`EditorSuggestions`).
+  - [x] The emoji picker (`EmojiPicker.jsx`), for the box and, by the "+" of reactions and "Add Reaction", for a message.
+  - [ ] Suggestions while typing (`EditorSuggestions`, `useEditorSuggestions.js`, `timePhrase.js`), in the edit box too; a
+        typed `:name:` becoming its emoji.
   - [ ] Attachments to send: picked, pasted or dropped, with their upload; recording voice messages.
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
@@ -835,3 +836,8 @@ only processes you started, by PID.
   `save_now` (the window's closed or hidden) from the session (D5), and `Known::used`. A menu's items with a `picture` go
   beside each other over the rest. `compare/reacting.mjs` does it all with somebody in today's app. What a double click on a
   message does comes with its setting (E5): it's nothing until somebody chooses.
+- 2026-12-30: D4, the emoji picker: `emoji_picker.rs`. It draws only what's seen, so all 1849 are there at once. For Tab all of
+  them are one stop, and the arrows go among them (today Tab stops at every one). GPUI can't make a letter of a font greyer:
+  the kinds at its side are fainter instead until the pointer's on them. While an emoji's picked for a message, its menu is open
+  or it's edited, the others do nothing under the pointer, as today. Still to come: guilds' own emoji in it, and `:name:` for
+  one that's gone (E3); its GIFs tab with the GIF picker; only one kind of them (`category`, E3). `compare/picking.mjs`.

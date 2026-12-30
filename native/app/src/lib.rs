@@ -12,6 +12,7 @@ pub mod composer;
 pub mod connection;
 pub mod dialog;
 pub mod downloads;
+pub mod emoji_picker;
 pub mod failed;
 pub mod form;
 pub mod forward;

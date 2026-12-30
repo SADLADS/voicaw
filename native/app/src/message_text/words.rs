@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div, img, prelude::*,
-    px, radians, size,
+    Bounds, Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div, img,
+    prelude::*, px, radians, size,
 };
 use voicaw_client::attachment::Address;
 use voicaw_client::editor::OBJECT;
@@ -58,6 +58,8 @@ pub enum Act {
     Menu(Point<Pixels>),
     /// With this, or not any more.
     React(Arc<str>),
+    /// With one that's picked, beside this.
+    AddReaction(Bounds<Pixels>),
     /// Who reacted, and with this first.
     Reactions(Option<Arc<str>>),
     Reply,

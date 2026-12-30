@@ -4334,62 +4334,64 @@ Verify: no test of its own; through `src/components/AttachPanel.test.jsx`, `src/
 
 ### `components/EmojiPicker.jsx`
 
-**missing** · 557 lines · '?kbdebug' in the URL shows the keyboard/viewport numbers during mobile emoji search.
+**partial** · 557 lines · '?kbdebug' in the URL shows the keyboard/viewport numbers during mobile emoji search.
 
 Needs: `contexts.js`, `i18n/index.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `emoji/customEmoji.js`, `emoji/emojiContext.js`, `emoji/emojiSheets.js`, `emoji/emojiIndex.js`, `emoji/emojiUsage.js`, `emoji/customEmojiContext.js`, `components/GifPicker.jsx`, `utils/useVisualViewport.js` and 2 more
+
+Native: `app/src/emoji_picker.rs`. `node native/compare/picking.mjs`. Not on a page yet.
 
 Verify: `npx vitest run src/components/EmojiPicker.test.jsx src/components/EmojiPicker.lazy.test.jsx`; `node e2e/emojisheets.mjs`, `node e2e/emojiusage.mjs`, `node e2e/pickerswipe.mjs`, `node e2e/emoji.mjs` (and 16 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | load | img `.src` | 60 | missing | unit |
-| click, mousedown, mouseenter, focus | button `.emoji-picker-item` | 110 | missing | emojisheets.mjs |
+| click, mousedown, mouseenter, focus | button `.emoji-picker-item` | 110 | partial | emojisheets.mjs |
 | click, mousedown, mouseenter, focus | button `.emoji-picker-item` | 130 | missing | emojisheets.mjs |
-| click | button “Shrink picker / Expand picker” | 391 | missing | pickerswipe.mjs |
+| click | button “Shrink picker / Expand picker” | 391 | n/a (phone) | pickerswipe.mjs |
 | click | button `.id` | 402 | missing | unit |
-| click | button “Close search” | 417 | missing | pickerswipe.mjs |
-| change, keydown, pointerdown, focus, blur | search “Search GIFs / Search emoji” | 421 | missing | unit |
-| click | button “Skin tone” | 439 | missing | unit |
-| click | button “Skin tone {{number}}” | 451 | missing | by hand |
-| click | button | 477 | missing | by hand |
-| key | `Enter` |  | missing | unit |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `keydown` on document |  | missing | by hand |
+| click | button “Close search” | 417 | n/a (phone) | pickerswipe.mjs |
+| change, keydown, pointerdown, focus, blur | search “Search GIFs / Search emoji” | 421 | partial | unit |
+| click | button “Skin tone” | 439 | partial | unit |
+| click | button “Skin tone {{number}}” | 451 | partial | by hand |
+| click | button | 477 | partial | by hand |
+| key | `Enter` |  | partial | unit |
+| listens | `mousedown` on document |  | partial | by hand |
+| listens | `keydown` on document |  | partial | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| EmojiPicker > shows emoji by category from the Twemoji sprite sheets | missing | unit |
+| EmojiPicker > shows emoji by category from the Twemoji sprite sheets | partial | unit |
 | EmojiPicker > with a category (a voice region's flag), shows and searches only that one | missing | unit |
-| EmojiPicker > draws the first emoji at once and the rest over the next frames; a category jumped to at once | missing | unit |
-| EmojiPicker > uses the skin tone sheet for the chosen tone | missing | unit |
-| EmojiPicker > searches | missing | unit |
-| EmojiPicker > inserts the emoji and closes; shift+click keeps it open | missing | unit |
-| EmojiPicker > applies and remembers the skin tone | missing | unit |
-| EmojiPicker > shows frequently used emoji first | missing | unit |
-| EmojiPicker > shows the hovered emoji's :shortcode: (not its full name) | missing | unit |
-| EmojiPicker > closes on Escape and on clicking outside | missing | unit |
-| EmojiPicker > Enter in the search box picks the top result | missing | unit |
+| EmojiPicker > draws the first emoji at once and the rest over the next frames; a category jumped to at once | partial | unit |
+| EmojiPicker > uses the skin tone sheet for the chosen tone | partial | unit |
+| EmojiPicker > searches | partial | unit |
+| EmojiPicker > inserts the emoji and closes; shift+click keeps it open | partial | unit |
+| EmojiPicker > applies and remembers the skin tone | partial | unit |
+| EmojiPicker > shows frequently used emoji first | partial | unit |
+| EmojiPicker > shows the hovered emoji's :shortcode: (not its full name) | partial | unit |
+| EmojiPicker > closes on Escape and on clicking outside | partial | unit |
+| EmojiPicker > Enter in the search box picks the top result | partial | unit |
 | EmojiPicker custom emoji > puts each guild's emoji after Frequently Used and before the standard ones, in rail order | missing | unit |
 | EmojiPicker custom emoji > picks a custom emoji as &lt;:name:id> and remembers it | missing | unit |
 | EmojiPicker custom emoji > finds custom emoji first when searching | missing | unit |
 | EmojiPicker image loading > only loads custom emoji images once they come near the visible area | missing | unit |
 | Custom emoji images only load once they're within a screen of the picker's visible area. | missing | line 23 |
 | An emoji &lt;img> that stays invisible until its picture has loaded, and if it fails: browsers draw a broken-image icon and the alt text meanwhile, which flashed across the picker. | missing | line 54 |
-| A standard emoji: its cell of a sprite sheet (emojiSheets.js), so a whole category shows at once, or its own SVG if it isn't on one. | missing | line 71 |
-| Without IntersectionObserver (old browsers, tests) fall back to the browser's lazy loading. | missing | line 93 |
-| Memoised (as CustomEmojiButton), so drawing more of the grid, or hovering, doesn't redraw every button already there. | missing | line 105 |
-| While searching on mobile, don't let the tap take focus from the search box: the blur would shrink the picker mid-tap and the tap could land on a different emoji. | missing | line 114 |
-| Discord-style picker: search, categories, frequently used, skin tone. | missing | line 145 |
-| Docked only: full-screen search mode (keyboard open). | missing | line 184 |
-| Chromium: exact keyboard geometry (see utils/virtualKeyboard.js); others: visual viewport. | missing | line 189 |
-| Docked only: pulled up to full screen. | missing | line 192 |
-| Never leave the keyboard overlaying the page once the picker is gone. | missing | line 202 |
-| Opening draws the first FIRST\_DRAWN emoji, then DRAWN\_PER\_FRAME more after each frame: all ~1,900 at once held a phone up for half a second before the picker showed. | missing | line 241 |
-| The keyboard went away (search box lost focus, or e.g. Android's back button closed the keyboard while the box kept focus): back to the docked size, keeping the results. | missing | line 265 |
-| GIFs: Enter just puts the keyboard away (the results are already showing). | missing | line 322 |
-| The keyboard overlays the page, so the picker fills the whole screen and runs on under the keyboard; only its content stops at the keyboard's reported top. | missing | line 355 |
-| Docked: tapping the box opens the keyboard (a real tap, so iOS allows it) and goes full screen. | missing | line 430 |
-| Holds the docked panel's place while it's lifted out (full screen or being dragged), so the chat above doesn't jump. | missing | line 550 |
+| A standard emoji: its cell of a sprite sheet (emojiSheets.js), so a whole category shows at once, or its own SVG if it isn't on one. | partial | line 71 |
+| Without IntersectionObserver (old browsers, tests) fall back to the browser's lazy loading. | n/a (browser) | line 93 |
+| Memoised (as CustomEmojiButton), so drawing more of the grid, or hovering, doesn't redraw every button already there. | n/a (browser) | line 105 |
+| While searching on mobile, don't let the tap take focus from the search box: the blur would shrink the picker mid-tap and the tap could land on a different emoji. | n/a (phone) | line 114 |
+| Discord-style picker: search, categories, frequently used, skin tone. | partial | line 145 |
+| Docked only: full-screen search mode (keyboard open). | n/a (phone) | line 184 |
+| Chromium: exact keyboard geometry (see utils/virtualKeyboard.js); others: visual viewport. | n/a (phone) | line 189 |
+| Docked only: pulled up to full screen. | n/a (phone) | line 192 |
+| Never leave the keyboard overlaying the page once the picker is gone. | n/a (phone) | line 202 |
+| Opening draws the first FIRST\_DRAWN emoji, then DRAWN\_PER\_FRAME more after each frame: all ~1,900 at once held a phone up for half a second before the picker showed. | n/a (phone) | line 241 |
+| The keyboard went away (search box lost focus, or e.g. Android's back button closed the keyboard while the box kept focus): back to the docked size, keeping the results. | n/a (phone) | line 265 |
+| GIFs: Enter just puts the keyboard away (the results are already showing). | n/a (phone) | line 322 |
+| The keyboard overlays the page, so the picker fills the whole screen and runs on under the keyboard; only its content stops at the keyboard's reported top. | n/a (phone) | line 355 |
+| Docked: tapping the box opens the keyboard (a real tap, so iOS allows it) and goes full screen. | n/a (phone) | line 430 |
+| Holds the docked panel's place while it's lifted out (full screen or being dragged), so the chat above doesn't jump. | n/a (phone) | line 550 |
 
 ### `hooks/useLongPress.js`
 
@@ -4447,7 +4449,7 @@ Verify: `npx vitest run src/components/MessageReactions.test.jsx`; `node e2e/doc
 | mouseenter, mouseleave, click | button `.reaction-card` | 74 | partial | unit |
 | touchstart, touchend, clickcapture, touchcancel | div `.message-reactions` | 155 | n/a (phone) | reactioncard.mjs |
 | pointerenter, pointerleave, click | button “{{emoji}} {{number}}, reacted by {{names}}” | 190 | partial | by hand |
-| mousedown, click | button “Add reaction” | 208 | missing | by hand |
+| mousedown, click | button “Add reaction” | 208 | partial | by hand |
 | contextmenu, click | span | 222 | partial | by hand |
 | touchstart, touchend, contextmenu, click | span | 234 | n/a (phone) | by hand |
 | listens | `scroll` on window |  | partial | by hand |
@@ -4473,7 +4475,7 @@ Verify: `npx vitest run src/components/MessageReactions.test.jsx`; `node e2e/doc
 | Lifting the finger after a hold mustn't send the mouse events that follow a tap: they'd land on the breakdown's backdrop, which closes it. | n/a (phone) | line 166 |
 | Only the row's own clicks (the tap ending a hold): not those in the portalled breakdown, which React passes through here too. | n/a (phone) | line 175 |
 | Not 'disabled': it still shows who reacted when hovered or held. | partial | line 197 |
-| Keep the open picker's outside-click handler from closing it before this toggles it. | missing | line 213 |
+| Keep the open picker's outside-click handler from closing it before this toggles it. | partial | line 213 |
 | Portalled out of the message, but React still passes their events up to it: a long press or right-click in them mustn't open the message's actions. | n/a (phone) | line 219 |
 
 ### `components/ProfileBanner.jsx`
@@ -7792,7 +7794,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “React with {{name}}” | 97 | missing | by hand |
-| menu item | “Add Reaction” |  | missing | unit |
+| menu item | “Add Reaction” |  | partial | unit |
 | menu item | “View Reactions” |  | partial | unit |
 | menu item | “Reply” |  | partial | unit |
 | menu item | “Forward” |  | partial | unit |
@@ -7819,7 +7821,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | MessageMenu > has no View Reactions without reactions (poll votes not counting) or without a handler | partial | unit |
 | MessageMenu > still offers View Reactions without Add Reactions | partial | unit |
 | MessageMenu > reacts in one click from the quick reactions, marking your own | partial | unit |
-| MessageMenu > runs the picked action and closes; Add Reaction opens the picker where it was clicked | missing | unit |
+| MessageMenu > runs the picked action and closes; Add Reaction opens the picker where it was clicked | partial | unit |
 | MessageMenu > passes the click to Delete (Shift skips the question) | partial | unit |
 | MessageMenu > closes as soon as the text is copied, saying nothing | partial | unit |
 | MessageMenu > shows a failed copy in the menu | missing | unit |
@@ -7896,11 +7898,11 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | Reactions being added or removed ("&lt;messageId>\|&lt;emoji>"), so a double tap doesn't do it twice. | partial | line 30 |
-| Opens the picker for 'msg' next to 'anchor' (again for the same message closes it). | missing | line 35 |
+| Opens the picker for 'msg' next to 'anchor' (again for the same message closes it). | partial | line 35 |
 | Adds 'emoji' to 'msg' as a reaction from this user, or removes it if they already have. | partial | line 47 |
 | The websocket may have delivered it already. | partial | line 61 |
-| An emoji picked in the picker. Picking one you've already reacted with leaves it as is (tapping its chip removes it). | missing | line 74 |
-| The websocket may have delivered it already. | missing | line 87 |
+| An emoji picked in the picker. Picking one you've already reacted with leaves it as is (tapping its chip removes it). | partial | line 74 |
+| The websocket may have delivered it already. | partial | line 87 |
 | Sets your vote in the poll 'msg' is to exactly 'optionIds' ([]: removes it; see planVotes). | missing | line 126 |
 | Adds answer 'text' to the open poll 'msg', resolving to its id. | missing | line 132 |
 
