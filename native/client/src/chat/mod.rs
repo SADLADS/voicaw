@@ -150,6 +150,15 @@ impl Person {
         self.display_name.as_deref().filter(|name| !name.is_empty()).unwrap_or(&self.username)
     }
 
+    /// The server says their keys are the same as `other`'s.
+    pub fn has_keys_of(&self, other: &Self) -> bool {
+        let keys = |it: &Self| {
+            let signature = it.encryption_key_signature.clone();
+            (it.identity_key.clone(), it.encryption_key.clone(), signature)
+        };
+        keys(self) == keys(other)
+    }
+
     fn keys(&self) -> Option<PublicKeys> {
         Some(PublicKeys {
             identity: self.identity_key.clone()?,

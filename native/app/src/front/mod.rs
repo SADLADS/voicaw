@@ -14,6 +14,7 @@ use voicaw_client::theme::TEXT_SM;
 
 use crate::assets::icon;
 use crate::button::{Button, Kind, Size};
+use crate::direct::Direct;
 use crate::directs::Directs;
 use crate::frame::Page;
 use crate::home::Home;
@@ -83,10 +84,11 @@ impl Front {
                 Which::App => {
                     let sides = Home::of(cx).map(|home| Sides {
                         directs: cx.new(|cx| Directs::new(home.clone(), cx)),
-                        user_panel: cx.new(|cx| UserPanel::new(home, cx)),
+                        user_panel: cx.new(|cx| UserPanel::new(home.clone(), cx)),
+                        home,
                     });
-                    let shows = move |route: &Route, _: &mut Window, cx: &mut App| {
-                        shows(route, sides.as_ref(), cx)
+                    let shows = move |route: &Route, window: &mut Window, cx: &mut App| {
+                        shows(route, sides.as_ref(), window, cx)
                     };
                     Page::new(cx.new(|cx| Layout::new(shows, cx)))
                 }
@@ -100,19 +102,32 @@ impl Front {
 
 /// What stays while pages come and go.
 struct Sides {
+    home: Entity<Home>,
     directs: Entity<Directs>,
     user_panel: Entity<UserPanel>,
 }
 
-/// Every page is empty until it's built (D5 and E in NATIVE.md).
-fn shows(route: &Route, sides: Option<&Sides>, cx: &mut App) -> Shown {
-    let line = route.is_direct().then(|| cx.new(NoRecoveryCode::new));
-    let page = cx.new(|cx| Empty { focus: cx.focus_handle(), line });
+/// Every other page is empty until it's built (D5 and E in NATIVE.md).
+fn shows(route: &Route, sides: Option<&Sides>, window: &mut Window, cx: &mut App) -> Shown {
+    let person = match route {
+        Route::Direct(person) => Some(Some(*person)),
+        Route::Notes => Some(None),
+        _ => None,
+    };
+    let page = match (person, sides) {
+        (Some(person), Some(Sides { home, .. })) => {
+            Page::new(cx.new(|cx| Direct::new(home.clone(), person, window, cx)))
+        }
+        _ => {
+            let line = route.is_direct().then(|| cx.new(NoRecoveryCode::new));
+            Page::new(cx.new(|cx| Empty { focus: cx.focus_handle(), line }))
+        }
+    };
     let list = sides.filter(|_| route.is_direct()).map(|sides| List {
         view: sides.directs.clone().into(),
         foot: Some(sides.user_panel.clone().into()),
     });
-    Shown { page: Page::new(page), list }
+    Shown { page, list }
 }
 
 struct Empty {

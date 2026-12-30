@@ -8,11 +8,34 @@ import { join } from 'node:path';
 import { startNative } from './drive.mjs';
 import { API } from './today.mjs';
 
+/** What a client says over its websocket, given to `heard` as it's said: from what it sends after its request. */
+function listens(heard) {
+  let rest = Buffer.alloc(0);
+  return (data) => {
+    rest = Buffer.concat([rest, data]);
+    for (;;) {
+      if (rest.length < 2) return;
+      const short = rest[1] & 127;
+      const after = { 126: 4, 127: 10 }[short] ?? 2;
+      if (rest.length < after + 4) return;
+      const length = { 126: () => rest.readUInt16BE(2), 127: () => Number(rest.readBigUInt64BE(2)) }[short]?.() ?? short;
+      const end = after + 4 + length;
+      if (rest.length < end) return;
+      const mask = rest.subarray(after, after + 4);
+      const said = Buffer.from(rest.subarray(after + 4, end)).map((byte, at) => byte ^ mask[at % 4]);
+      if ((rest[0] & 15) === 1) heard(JSON.parse(said));
+      rest = rest.subarray(end);
+    }
+  };
+}
+
 /** Between the app and the server: can be out of reach, and `change(path, answer)` can change an answer. */
 async function relay(change = () => {}) {
   const { port: to, hostname: host } = new URL(API);
   const sockets = new Set();
   const asked = [];
+  /** What it last said of where somebody is. */
+  const told = {};
   const server = http.createServer((request, response) => {
     asked.push(`${request.method} ${request.url}`);
     const on = http.request({ host, port: to, path: request.url, method: request.method, headers: request.headers }, (answer) => {
@@ -44,6 +67,7 @@ async function relay(change = () => {}) {
       on.write(`GET ${request.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`);
       on.write(head);
       on.pipe(socket).pipe(on);
+      socket.on('data', listens((said) => { if (said.type === 'presence') told.presence = said; }));
     });
     for (const [one, other] of [[on, socket], [socket, on]]) { one.on('error', () => other.destroy()); one.on('close', () => other.destroy()); }
   });
@@ -51,7 +75,7 @@ async function relay(change = () => {}) {
   await listen(0);
   const { port } = server.address();
   const close = async () => { const closed = once(server, 'close'); server.close(); for (const socket of sockets) socket.destroy(); await closed; };
-  return { port, asked, close, open: () => listen(port) };
+  return { port, asked, told, close, open: () => listen(port) };
 }
 
 /** A computer of somebody's: what the app keeps stays from one start to the next. */

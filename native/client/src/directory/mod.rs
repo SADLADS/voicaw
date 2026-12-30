@@ -235,6 +235,8 @@ pub struct Directory {
     settings: HashMap<(String, String), Setting>,
     /// Which lists there have been.
     taken: HashSet<List>,
+    /// How often somebody's looked different.
+    faces: u64,
 }
 
 impl Directory {
@@ -258,6 +260,7 @@ impl Directory {
             webhooks: Vec::new(),
             settings: HashMap::new(),
             taken: HashSet::new(),
+            faces: 0,
         }
     }
 
@@ -300,7 +303,9 @@ impl Directory {
             }
             List::Friends => self.friends = Friends::read(answer),
             List::Blocks => {
-                self.blocked = each(&answer["blocked"]).into_iter().collect();
+                let blocked = each(&answer["blocked"]).into_iter().collect();
+                self.faces += u64::from(self.blocked != blocked);
+                self.blocked = blocked;
                 self.webhooks = each(&answer["webhooks"]);
             }
             List::Settings => {
@@ -335,7 +340,10 @@ impl Directory {
     /// Whatever the server says of somebody.
     pub fn meet(&mut self, said: &Value) {
         if let Some(id) = said["id"].as_i64() {
-            self.profiles.entry(id).or_default().merge(said);
+            let known = self.profiles.entry(id).or_default();
+            let before = known.clone();
+            known.merge(said);
+            self.faces += u64::from(*known != before);
         }
     }
 
@@ -562,6 +570,11 @@ impl Directory {
         self.profiles.get(&id)
     }
 
+    /// Another one whenever somebody's called or looks different, or is blocked or not any more.
+    pub fn faces(&self) -> u64 {
+        self.faces
+    }
+
     /// Empty for somebody who isn't known.
     pub fn name(&self, id: i64) -> &str {
         self.profile(id).map_or("", Profile::name)
@@ -699,6 +712,24 @@ impl Directory {
             unread,
         };
         all.into_iter().map(line).collect()
+    }
+
+    /// The people and groups that a message can be sent on to, the latest first: nobody who's blocked, or whose account's
+    /// gone.
+    pub fn destinations(&self) -> Vec<Route> {
+        let is_there = |person: &&Person| {
+            let is_listed =
+                person.last_timestamp.is_some() || self.friends.friends.contains(&person.id);
+            let is_gone = self.profile(person.id).is_some_and(|it| it.deleted_at.is_some());
+            is_listed && person.id != self.me && !is_gone && !self.is_blocked(person.id)
+        };
+        let people = self.people.iter().filter(is_there);
+        let people = people.map(|it| (it.last_timestamp, Route::Direct(it.id)));
+        let groups = self.groups.iter();
+        let groups = groups.map(|it| (it.last_timestamp, Route::Group(it.id.clone())));
+        let mut all: Vec<_> = people.chain(groups).collect();
+        all.sort_by_key(|(at, _)| Reverse(at.unwrap_or(0)));
+        all.into_iter().map(|(_, route)| route).collect()
     }
 
     /// Each chat with something new that isn't muted, the newest first.

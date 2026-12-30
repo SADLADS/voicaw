@@ -158,6 +158,7 @@ impl Directs {
                 });
                 let face = there.picture(person, px(PICTURE), store);
                 let face = avatar(person, profile.username, face, px(PICTURE));
+                drop(directory);
                 let how = Signed {
                     side: PICTURE,
                     mark: Mark::Small,
@@ -180,8 +181,8 @@ impl Directs {
                 let there = home.read(cx);
                 let bot = there.directory().bot(*conversation)?.bot_id;
                 let name: SharedString = there.directory().name(bot).to_owned().into();
-                let profile = there.directory().profile(bot);
-                let username = profile.map(|it| it.username.clone()).unwrap_or_default();
+                let profile = there.directory().profile(bot).cloned();
+                let username = profile.map(|it| it.username).unwrap_or_default();
                 let face = there.picture(bot, px(PICTURE), store);
                 let face = avatar(bot, username, face, px(PICTURE));
                 let face = div().flex_none().opacity(seen).child(face);

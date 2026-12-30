@@ -95,13 +95,14 @@ impl MessageList {
     ) {
         let mut all = with_changes(timeline.messages(), changes, timeline.has_more);
         all.extend_from_slice(unsent);
-        let new = rows(
+        let mut new = rows(
             &all,
             |message| timeline.is_misplaced(message),
             timeline.has_more,
             new_from,
             &TimeZone::system(),
         );
+        self.set_apart(&mut new);
         (self.has_more, self.is_asked) = (timeline.has_more, false);
         for step in steps(&self.rows, &new) {
             match step {
@@ -111,6 +112,19 @@ impl MessageList {
         }
         self.rows = new;
         cx.notify();
+    }
+
+    /// What those say who're blocked is hidden, each on its own.
+    fn set_apart(&self, rows: &mut [Row]) {
+        for at in 0..rows.len() {
+            let message = &rows[at].message;
+            if !message.is_notice() && self.known.is_blocked(&message.by.to_string()) {
+                rows[at].goes_on = false;
+                if let Some(above) = at.checked_sub(1) {
+                    rows[above].is_followed = false;
+                }
+            }
+        }
     }
 
     /// Nothing older came: they may be asked for again.
@@ -160,6 +174,20 @@ impl MessageList {
     /// Nothing can be done with them while only what's kept is shown.
     pub fn set_can_write(&mut self, can_write: bool, cx: &mut Context<Self>) {
         self.set_beside(Beside { can_write, is_kept: !can_write, ..self.around.clone() }, cx);
+    }
+
+    /// Nothing new can be written there.
+    pub fn set_closed(&mut self, is_closed: bool, cx: &mut Context<Self>) {
+        self.set_beside(Beside { is_closed, ..self.around.clone() }, cx);
+    }
+
+    /// Somebody's called something else, or looks different.
+    pub fn faces_changed(&mut self, cx: &mut Context<Self>) {
+        for view in self.views.iter().flatten() {
+            view.update(cx, |view, cx| view.faces_changed(cx));
+        }
+        self.column.all_changed();
+        cx.notify();
     }
 
     fn set_beside(&mut self, around: Beside, cx: &mut Context<Self>) {

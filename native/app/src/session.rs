@@ -14,7 +14,7 @@ use voicaw_client::account::{self, Account, Session, Trouble};
 use voicaw_client::device::{self, Kept, Keyring};
 use voicaw_client::member::Member;
 use voicaw_client::pages::Route;
-use voicaw_client::server::{Config, Ended, Live, News, Place, Presence, Server};
+use voicaw_client::server::{Config, Ended, Live, News, Place, Server};
 
 use crate::connection::Connection;
 use crate::home::Home;
@@ -170,6 +170,11 @@ impl Sessions {
         &self.config
     }
 
+    /// The same, to be held on to.
+    pub fn shared_config(&self) -> Rc<Config> {
+        self.config.clone()
+    }
+
     pub fn take_ended(&mut self) -> Option<Trouble> {
         self.ended.take()
     }
@@ -232,8 +237,9 @@ impl Sessions {
         let Some(server) = self.server.clone() else { return };
         self.ended = None;
         self.state = State::LoggedIn(account);
-        let (live, mut news) = Live::start(&server, Presence::default());
-        Connection::of(cx).update(cx, |connection, _| connection.set_live(Some(Rc::new(live))));
+        let connection = Connection::of(cx);
+        let (live, mut news) = Live::start(&server, connection.read(cx).presence().clone());
+        connection.update(cx, |connection, _| connection.set_live(Some(Rc::new(live))));
         self.open_pages(cx);
         let mut logins = server.logins();
         let asks = server.clone();

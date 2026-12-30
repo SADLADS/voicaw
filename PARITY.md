@@ -35,8 +35,8 @@ app are listed only where the page uses them: also read `electron/` and
 |---|---|---|---|---|
 | `/` | Logged in: the last chat open (`lastChat`), else `/dm`. Logged out: the login page | `App.jsx` | missing | `node e2e/lastchat.mjs`, `node e2e/smoke.mjs` |
 | `/dm` | The DM list; on a computer the newest conversation, else Friends | `components/Dm.jsx` | missing | `node e2e/friends.mjs`, `node e2e/panes.mjs` |
-| `/dm/:id` | A DM with a person | `components/Dm.jsx` | missing | `node e2e/smoke.mjs`, `Dm.test.jsx` |
-| `/dm/notes` | Your notes | `components/Notes.jsx` | missing | `node e2e/notes.mjs` |
+| `/dm/:id` | A DM with a person | `components/Dm.jsx` | partial | `node e2e/smoke.mjs`, `Dm.test.jsx` |
+| `/dm/notes` | Your notes | `components/Notes.jsx` | partial | `node e2e/notes.mjs` |
 | `/dm/friends` | Friends | `components/Friends.jsx` | missing | `node e2e/friends.mjs` |
 | `/dm/g/:groupId` | A group DM | `components/group/GroupDm.jsx` | missing | `node e2e/groups.mjs` |
 | `/dm/b/:dmId` | A conversation with a bot | `components/BotDm.jsx` | missing | `node e2e/botdms.mjs` |
@@ -7277,16 +7277,18 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`; on sc
 
 ### `components/BlockedMessage.jsx`
 
-**missing** · 27 lines · A message from someone you've blocked (utils/blocks.js), in a guild or group: collapsed until you choose to see it, as in Discord, so a conversation still makes sense around it.
+**partial** · 27 lines · A message from someone you've blocked (utils/blocks.js), in a guild or group: collapsed until you choose to see it, as in Discord, so a conversation still makes sense around it.
 
 Needs: `i18n/index.js`
+
+Native: `hidden` in `app/src/messages/row.rs`. `node native/compare/direct.mjs`. Guilds and groups come later.
 
 Verify: `node e2e/blockmenu.mjs`, `node e2e/moderation.mjs`; no test of its own; through `src/components/MessageList.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Hide” | 12 | missing | by hand |
-| click | button “Show” | 21 | missing | blockmenu.mjs |
+| click | button “Hide” | 12 | done | by hand |
+| click | button “Show” | 21 | done | blockmenu.mjs |
 
 ### `components/MessageList.jsx`
 
@@ -7559,15 +7561,17 @@ Verify: `npx vitest run src/services/keyboardContent.test.js`
 
 ### `components/ContactKeyWarning.jsx`
 
-**missing** · 37 lines · Shown instead of a conversation whose keys can't be trusted (see contactKeys.js).
+**done** · 37 lines · Shown instead of a conversation whose keys can't be trusted (see contactKeys.js).
 
 Needs: `i18n/index.js`
+
+Native: `warning` in `app/src/direct/mod.rs`. `node native/compare/direct.mjs`.
 
 Verify: no test of its own; through `src/components/Dm.test.jsx`; on screen through `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Accept the new key” | 31 | missing | by hand |
+| click | button “Accept the new key” | 31 | done | by hand |
 
 ### `components/SafetyNumberDialog.jsx`
 
@@ -9702,15 +9706,17 @@ Verify: `npx vitest run src/hooks/useConversation.test.jsx src/hooks/loadingRace
 
 ### `components/Dm.jsx`
 
-**missing** · 219 lines · A DM conversation: header (with the contact's status and the call button), the call with them if there is one (CallPanel), then the chat itself (ChatPane).
+**partial** · 219 lines · A DM conversation: header (with the contact's status and the call button), the call with them if there is one (CallPanel), then the chat itself (ChatPane).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `utils/privacy.js`, `services/encryptionService.js`, `services/dmService.js`, `voice/callClient.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `hooks/useCall.js`, `utils/blocks.js` and 11 more
+
+Native: `app/src/direct/mod.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`. Calls come with E2; pinned messages, searching and safety numbers later in D5; what asks about notifications with E.
 
 Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`, `node e2e/presence.mjs`, `node e2e/account.mjs` (and 54 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Unblock” | 121 | missing | moderation.mjs |
+| click | button “Unblock” | 121 | done | moderation.mjs |
 | click | button “Call {{name}}” | 126 | missing | by hand |
 | click | button “Pinned messages” | 138 | missing | unit |
 | click | button “Compare safety numbers” | 165 | missing | by hand |
@@ -9718,23 +9724,23 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | Dm > shows the empty state when there is no active conversation | missing | unit |
-| Dm > blocks a conversation whose keys can't be verified, without loading it | missing | unit |
-| Dm > fetches and displays decrypted messages for a valid conversation | missing | unit |
+| Dm > blocks a conversation whose keys can't be verified, without loading it | done | unit |
+| Dm > fetches and displays decrypted messages for a valid conversation | done | unit |
 | Dm > optimistically shows a pending message then marks it sent once the server responds | missing | unit |
 | Dm > keeps a message that could not be sent, also after leaving the chat, and retries it with the same nonce | missing | unit |
 | Dm > stops showing a message as unsent once it turns up after all (the answer was lost) | partial | unit |
 | Dm > deletes a message that could not be sent without asking the server | missing | unit |
-| Dm > appends an incoming new\_dm websocket event for the active conversation | missing | unit |
+| Dm > appends an incoming new\_dm websocket event for the active conversation | done | unit |
 | Dm > saves an edit, encrypted | missing | unit |
 | Dm > saving an edit left empty or only whitespace just cancels it | missing | unit |
 | Dm > on a phone, edits in the message box and saves with Save | missing | unit |
 | Dm > on a phone, the editing bar's × stops editing and empties the box, keeping it focused | missing | unit |
-| Dm > marks messages read for the active conversation | missing | unit |
-| Dm focus > focuses the message box when a conversation opens, and when switching to another | missing | unit |
-| Dm focus > doesn't focus it on a phone (that would open the keyboard) | missing | unit |
+| Dm > marks messages read for the active conversation | done | unit |
+| Dm focus > focuses the message box when a conversation opens, and when switching to another | done | unit |
+| Dm focus > doesn't focus it on a phone (that would open the keyboard) | n/a (phone) | unit |
 | Dm focus > doesn't take the focus from another text box | missing | unit |
 | Dm drafts > keeps what was typed when leaving the page and coming back | missing | unit |
-| Dm drafts > swaps drafts when switching conversation, and sending forgets it | missing | unit |
+| Dm drafts > swaps drafts when switching conversation, and sending forgets it | done | unit |
 | Dm drafts > brings back attachments with the text, in their own conversation only | missing | unit |
 | Dm drafts > doesn't keep attachments past a logout | missing | unit |
 | Dm drafts > putting a draft back doesn't tell the other person you're typing | missing | unit |
@@ -9757,7 +9763,7 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | Dm contact keys > binds sender and recipient when sending and when receiving | missing | unit |
 | Dm contact keys > doesn't show the safety number badge unless Settings → Privacy turns it on | missing | unit |
 | Dm contact keys > with Show safety numbers on, the badge opens the safety number | missing | unit |
-| Dm contact keys > blocks the chat when the key changed, until the user accepts it | missing | unit |
+| Dm contact keys > blocks the chat when the key changed, until the user accepts it | done | unit |
 | Dm emoji > the emoji button opens the picker and does not send the message | missing | unit |
 | Dm emoji > inserts a picked emoji at the cursor | missing | unit |
 | Dm emoji > suggests emoji for ":sm" and inserts the chosen one with Tab or Enter | missing | unit |
@@ -9793,10 +9799,10 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 | Dm mobile message actions > replies, copies (attachments as names) and deletes after confirming | missing | unit |
 | Dm deleting from the hover menu > asks first, showing the message; Cancel keeps it, Delete deletes it | missing | unit |
 | Dm deleting from the hover menu > deletes at once with Shift held | missing | unit |
-| You blocked them (utils/blocks.js): no messages or calls until you unblock. | missing | line 67 |
-| A changed or invalid contact key blocks the conversation until resolved. | missing | line 90 |
-| Banners go under the header (when there is one), so it lines up with the list's. | missing | line 97 |
-| Shrinks (the name cut with …) so a long name never pushes the buttons away. | missing | line 111 |
+| You blocked them (utils/blocks.js): no messages or calls until you unblock. | done | line 67 |
+| A changed or invalid contact key blocks the conversation until resolved. | done | line 90 |
+| Banners go under the header (when there is one), so it lines up with the list's. | partial | line 97 |
+| Shrinks (the name cut with …) so a long name never pushes the buttons away. | done | line 111 |
 | The "Verified / Not verified" badge, opening the safety number: only with Settings → Privacy's Show safety numbers (off by default; the keys are pinned either way). | missing | line 162 |
 
 ### `components/Friends.jsx`
@@ -9827,9 +9833,11 @@ Verify: `npx vitest run src/components/Friends.test.jsx`; `node e2e/friends.mjs`
 
 ### `components/Notes.jsx`
 
-**missing** · 103 lines · Your notes (/dm/notes): a DM to yourself, end-to-end encrypted with a key only your own key pair derives (see useConversation's 'notes').
+**partial** · 103 lines · Your notes (/dm/notes): a DM to yourself, end-to-end encrypted with a key only your own key pair derives (see useConversation's 'notes').
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `services/encryptionService.js`, `services/dmService.js`, `components/Icon.jsx`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `components/ChatSearch.jsx`, `hooks/useConversation.js`
+
+Native: `app/src/direct/mod.rs`. `node native/compare/direct.mjs`. Pinned messages and searching come later in D5.
 
 Verify: `node e2e/dmheader.mjs`, `node e2e/presence.mjs`; no test of its own; through `src/App.test.jsx`
 

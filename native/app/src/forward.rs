@@ -24,7 +24,7 @@ use crate::named::Named;
 use crate::scroll::{Bar, scrolls};
 use crate::ui::{colour, icon, text, tip};
 
-const PICTURE: Pixels = px(30.);
+pub const PICTURE: Pixels = px(30.);
 const ROW: f32 = 42.;
 
 /// A chat that something can be sent to.

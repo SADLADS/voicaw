@@ -363,7 +363,7 @@ async function keyring() {
       await rest(500);
       check(app.has('locked') && !app.has('log-in'), 'without the keyring it says so, and forgets nothing');
       await theirs.open();
-      await until('it to be theirs again', async () => { if (app.has('locked')) await press(app, 'try-again'); await rest(300); return app.has('bird'); });
+      await until('it to be theirs again', async () => { if (app.has('locked')) await app.click('try-again').catch(() => { /* It has just gone, which is what's waited for. */ }); await rest(300); return app.has('bird'); });
       ok('once it opens, they are logged in');
       await app.close();
       await theirs.lock();

@@ -8,7 +8,7 @@ use gpui::{
     Animation, AnimationExt, App, AppContext, Context, Entity, Global, Render, Role, SharedString,
     Subscription, Task, Window, div, ease_in_out, prelude::*, px,
 };
-use voicaw_client::server::{Live, Reach, Server, Socket};
+use voicaw_client::server::{Live, Presence, Reach, Server, Socket};
 use voicaw_client::theme::TEXT_MD;
 
 use crate::button::{Button, Kind, Size};
@@ -27,6 +27,7 @@ pub struct Connection {
     reach: Reach,
     server: Option<Server>,
     live: Option<Rc<Live>>,
+    presence: Presence,
     following: Option<Task<()>>,
 }
 
@@ -77,6 +78,43 @@ impl Connection {
     /// Whoever's logged in is connected with this one, or nobody is.
     pub fn set_live(&mut self, live: Option<Rc<Live>>) {
         self.live = live;
+    }
+
+    /// Where whoever's at this computer is, so far.
+    pub fn presence(&self) -> &Presence {
+        &self.presence
+    }
+
+    fn change_presence(&mut self, change: impl FnOnce(&mut Presence)) {
+        let before = self.presence.clone();
+        change(&mut self.presence);
+        if self.presence != before
+            && let Some(live) = &self.live
+        {
+            live.set_presence(self.presence.clone());
+        }
+    }
+
+    /// Which chat's open, as the server knows it.
+    pub fn set_chat(&mut self, chat: Option<String>) {
+        self.change_presence(|presence| presence.chat = chat);
+    }
+
+    /// Whether the window is.
+    pub fn set_in_front(&mut self, is_in_front: bool) {
+        if is_in_front && let Some(live) = &self.live {
+            live.input();
+            // The computer may have been asleep, or somewhere else.
+            live.check();
+        }
+        self.change_presence(|presence| presence.is_visible = is_in_front);
+    }
+
+    /// Something was pressed, or the mouse moved: somebody's there.
+    pub fn input(&self) {
+        if let Some(live) = &self.live {
+            live.input();
+        }
     }
 
     /// Any answer says that it's back.

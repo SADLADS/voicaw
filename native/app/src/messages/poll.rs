@@ -53,6 +53,8 @@ pub struct PollCard {
     shows_results: bool,
     /// Nothing can be done: only what this device kept is shown.
     is_kept: bool,
+    /// Nothing new can be written in the chat, which an answer would be.
+    is_closed: bool,
     doing: Option<Doing>,
     /// The answer somebody's adding, and why that isn't possible.
     answer: Option<Entity<MessageBox>>,
@@ -76,6 +78,7 @@ impl PollCard {
             chosen: Vec::new(),
             shows_results: false,
             is_kept: false,
+            is_closed: false,
             doing: None,
             answer: None,
             trouble: None,
@@ -117,8 +120,9 @@ impl PollCard {
             || self.answer.as_ref().is_some_and(is_answering)
     }
 
-    pub fn set_kept(&mut self, is_kept: bool, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.is_kept, is_kept) != is_kept {
+    pub fn set_kept(&mut self, is_kept: bool, is_closed: bool, cx: &mut Context<Self>) {
+        if (self.is_kept, self.is_closed) != (is_kept, is_closed) {
+            (self.is_kept, self.is_closed) = (is_kept, is_closed);
             cx.notify();
         }
     }
@@ -566,6 +570,7 @@ impl Render for PollCard {
             .children(answers);
         let can_add =
             can_vote && !shows_results && self.poll.round.is_some() && !self.poll.is_full();
+        let can_add = can_add && !self.is_closed;
         let adding = can_add.then(|| self.adding(window, cx));
 
         let is_mine = self.known.is_me(&self.message.by.to_string());

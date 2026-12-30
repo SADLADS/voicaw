@@ -326,6 +326,11 @@ impl Composer {
         show_poll_dialog(None, self.around.clone(), send, window, cx);
     }
 
+    pub fn set_name(&mut self, name: SharedString, cx: &mut Context<Self>) {
+        self.name = name;
+        cx.notify();
+    }
+
     pub(crate) fn name(&self) -> &SharedString {
         &self.name
     }

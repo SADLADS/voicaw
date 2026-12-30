@@ -51,6 +51,8 @@ pub struct Beside {
     pub can_write: bool,
     /// Nothing at all: only what this device kept is shown.
     pub is_kept: bool,
+    /// Nothing new can be written in the chat.
+    pub is_closed: bool,
 }
 
 /// Where the pointer is, and since then where its buttons are.
@@ -77,6 +79,9 @@ pub struct MessageRow {
     is_beside_edit: bool,
     can_write: bool,
     is_kept: bool,
+    is_closed: bool,
+    /// Whoever wrote it is blocked, but it's wanted.
+    is_unhidden: bool,
     is_edited_now: bool,
     pointed: Pointed,
     pub(super) card: Card,
@@ -106,6 +111,8 @@ impl MessageRow {
             is_beside_edit: false,
             can_write: false,
             is_kept: false,
+            is_closed: false,
+            is_unhidden: false,
             is_edited_now: false,
             pointed: Pointed::default(),
             card: Card::default(),
@@ -116,6 +123,52 @@ impl MessageRow {
 
     pub fn message(&self) -> &Arc<Message> {
         &self.row.message
+    }
+
+    /// Somebody's called something else, or looks different.
+    pub fn faces_changed(&mut self, cx: &mut Context<Self>) {
+        self.text.update(cx, MessageText::changed);
+        if let Some(poll) = &self.poll {
+            poll.update(cx, |_, cx| cx.notify());
+        }
+        cx.notify();
+    }
+
+    fn is_blocked(&self) -> bool {
+        !self.row.message.is_notice() && self.known.is_blocked(&self.row.message.by.to_string())
+    }
+
+    fn unhide(&mut self, is_unhidden: bool, cx: &mut Context<Self>) {
+        self.is_unhidden = is_unhidden;
+        cx.notify();
+    }
+
+    /// Under or in the place of one that's hidden.
+    fn unhides(&self, cx: &mut Context<Self>) -> Button {
+        let (is_unhidden, says) = match self.is_unhidden {
+            true => (false, "chat.blocked.hide"),
+            false => (true, "chat.blocked.show"),
+        };
+        Button::new("unhide", cx.t(says))
+            .kind(Kind::Underlined)
+            .size(Size::Bare)
+            .called("unhide")
+            .on_press(cx.listener(move |this, _, _, cx| this.unhide(is_unhidden, cx)))
+    }
+
+    /// In the place of what somebody says who's blocked (`BlockedMessage.jsx`).
+    fn hidden(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .py(px(4.))
+            .pl(px(COMPACT_GUTTER))
+            .pr(px(16.))
+            .text_size(px(14.))
+            .text_color(colour(cx.colours().fg_muted))
+            .child(text(cx.t("chat.blocked.message")))
+            .child(self.unhides(cx))
     }
 
     /// It can be selected, as `item` in what `selection` is of.
@@ -135,6 +188,9 @@ impl MessageRow {
         into: &mut String,
         cx: &mut Context<Self>,
     ) {
+        if self.is_blocked() && !self.is_unhidden {
+            return;
+        }
         // What's over it, if something above that is copied too.
         if self.row.starts_day && !is_first {
             into.push_str(&cx.dates().long_date(Moment::here(self.row.message.at * 1000)));
@@ -169,7 +225,7 @@ impl MessageRow {
         let busy = beside.reacting.as_ref().or(beside.menu.as_ref());
         let (has_menu, is_quiet) = (busy == Some(id), busy.is_some_and(|busy| busy != id));
         let now = (is_answered, has_menu, is_quiet, beside.can_write);
-        self.is_kept = beside.is_kept;
+        (self.is_kept, self.is_closed) = (beside.is_kept, beside.is_closed);
         self.show_kept(cx);
         let before = (self.is_answered, self.has_menu, self.is_quiet, self.can_write);
         (self.is_answered, self.has_menu, self.is_quiet, self.can_write) = now;
@@ -180,7 +236,7 @@ impl MessageRow {
 
     fn show_kept(&self, cx: &mut Context<Self>) {
         if let Some(poll) = &self.poll {
-            poll.update(cx, |poll, cx| poll.set_kept(self.is_kept, cx));
+            poll.update(cx, |poll, cx| poll.set_kept(self.is_kept, self.is_closed, cx));
         }
     }
 
@@ -210,7 +266,8 @@ impl MessageRow {
     }
 
     pub(super) fn allowed(&self) -> Allowed {
-        Allowed::of(&self.row.message, self.can_write, &*self.known)
+        let allowed = Allowed::of(&self.row.message, self.can_write, &*self.known);
+        allowed.without_reply(self.is_closed)
     }
 
     pub(super) fn has_tools(&self) -> bool {
@@ -434,6 +491,9 @@ impl Render for MessageRow {
         if self.row.message.is_notice() {
             return self.told(reactions, cx);
         }
+        if self.is_blocked() && !self.is_unhidden {
+            return self.over(cx).child(self.hidden(cx));
+        }
         self.dress(cx);
         let (colours, dates) = (cx.colours(), cx.dates());
         let Row { message, goes_on, is_followed, .. } = &self.row;
@@ -536,7 +596,11 @@ impl Render for MessageRow {
                     .children(reactions.map(|it| it.pb(px(4.)))),
             )
             .children(tools);
-        self.over(cx).child(message)
+        let hides = (self.is_blocked()).then(|| {
+            let hides = div().flex().pl(px(COMPACT_GUTTER)).text_size(px(13.));
+            hides.child(self.unhides(cx))
+        });
+        self.over(cx).child(message).children(hides)
     }
 }
 

@@ -14,6 +14,7 @@ pub mod composer;
 mod composer_files;
 pub mod connection;
 pub mod dialog;
+pub mod direct;
 pub mod directs;
 pub mod downloads;
 pub mod emoji_picker;

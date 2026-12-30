@@ -19,6 +19,8 @@ pub enum Kind {
     /// Cancel, Back: nothing that wants attention.
     Secondary,
     Danger,
+    /// What's better thought about first.
+    Warning,
     /// Only its words, until the pointer's on it.
     Quiet,
     /// On something that lies over the page.
@@ -89,6 +91,10 @@ impl Kind {
             }
             Self::Danger => {
                 full(colours.on_accent, colours.danger, colours.danger_hover, colours.danger_hover)
+            }
+            Self::Warning => {
+                let under = colours.warning_hover;
+                full(colours.on_warning, colours.warning, under, under)
             }
             Self::Secondary => Shades {
                 line: colour(colours.border_light),

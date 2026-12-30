@@ -315,7 +315,10 @@ only processes you started, by PID.
         Its "New group" button comes with Groups below; muting and deafening with E2, what waits for an admin on the gear with E5.
   - [x] The menu of whoever's logged in, from their picture under the list (`UserMenu.jsx`): custom status, Copy User ID, Log out.
         Edit Profile, which their picture and names open too, comes with the full profile (E5, `user_menu.rs`).
-  - [ ] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes.
+  - [x] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes. Its call button comes with E2,
+        pins, searching and safety numbers with their lines below, cards of people with E5, the question about notifications with E6.
+  - [ ] Pasted links without their tracking (`services/linkRules.js`, `linkRulesBuiltIn.js`, `GET /link-rules`;
+        `voicaw_client::link_cleaner` cleans, its rules are JavaScript's regexes). `clean_links` in `app/src/direct/around.rs`.
   - [ ] A conversation's menu: read, pin, mute, block, report, copying the id. The rail's unread chats.
   - [ ] Friends: the four lists, asking, answering, taking away.
   - [ ] Groups: their page, making one, who's in it, its name and picture, leaving.
@@ -1005,3 +1008,13 @@ only processes you started, by PID.
   without the server. Different on purpose: a press outside the menu saves the words being changed, then closes it; when it can't be
   saved after that, a toast says so. The emoji people added can't be picked until there are guilds (E3). Fixed on the way: an
   empty list of conversations had a scrollbar.
+- 2026-12-30: D5, a direct message's page and notes (`app/src/direct/`). `node native/compare/direct.mjs <folder> all`: beside today's
+  in the six themes, then used against people in today's app: writing, drafts, what's read, blocking here and elsewhere, a link to one's
+  own page, sending on, a changed and an unsigned key, without the server. The server is told which chat is open and whether the window's
+  in front (`Connection::set_chat`, `set_in_front`), so it knows when not to push. The chat is opened again when the keys change under
+  it. How often emoji are used is saved when the window's left, and isn't waited for when the app quits. Not tried: closing the app
+  while somebody's key is being accepted. Two of these scripts can run at once with other `E2E_WEB_PORT`, `E2E_API_PORT` and display;
+  `home.mjs` and `front.mjs` each had a race that this showed, fixed in the scripts.
+- 2026-12-30: D4, YouTube on Windows: the second run (`ae1b93a8`) failed the same, and says where: making the pictures
+  (`webview2/pictures.rs`), so it wasn't the tool window, or not only. Next: the page in a composition visual, pictured with
+  `GraphicsCaptureItem::CreateFromVisual`, which needs no window that can be seen.

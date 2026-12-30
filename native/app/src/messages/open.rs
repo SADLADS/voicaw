@@ -199,6 +199,14 @@ impl OpenChat {
         self.list.update(cx, |list, cx| list.set_answered(message, cx));
     }
 
+    /// Somebody's called something else, looks different, or is blocked or not any more.
+    pub fn faces_changed(&mut self, cx: &mut Context<Self>) {
+        self.list.update(cx, MessageList::faces_changed);
+        if self.from != From::Nowhere {
+            self.changed(cx);
+        }
+    }
+
     pub fn list(&self) -> &Entity<MessageList> {
         &self.list
     }

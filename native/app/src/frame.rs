@@ -4,13 +4,15 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AnyView, App, Bounds, Context, CursorStyle, Decorations, DismissEvent,
-    DispatchPhase, Entity, FocusHandle, Focusable, MouseButton, MouseUpEvent, NavigationDirection,
-    Pixels, Render, ResizeEdge, Subscription, Window, canvas, deferred, div, prelude::*, px,
-    relative,
+    DispatchPhase, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels, Render, ResizeEdge,
+    ScrollEvent, Subscription, Window, canvas, deferred, div, prelude::*, px, relative,
 };
 
 use crate::assets::FONT;
+use crate::connection::Connection;
 use crate::dialog::Dialog;
+use crate::home::Home;
 use crate::look::{self, Looks};
 use crate::menu::Menu;
 use crate::pages::{Pages, Turned};
@@ -73,11 +75,15 @@ impl Frame {
     pub fn new(page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.observe_window_appearance(|_, cx| look::follow_system(cx)).detach();
         cx.observe_window_activation(window, |_, window, cx| {
-            if window.is_window_active() {
+            let is_in_front = window.is_window_active();
+            if is_in_front {
                 look::check_season(cx);
             }
+            Self::is_in_front(is_in_front, cx);
         })
         .detach();
+        Self::is_in_front(window.is_window_active(), cx);
+        cx.on_release(|_, cx| Self::is_in_front(false, cx)).detach();
         // What had it is gone from the screen: keys would go nowhere.
         cx.on_focus_lost(window, |frame, window, cx| {
             let focus = match frame.dialogs.last() {
@@ -104,6 +110,13 @@ impl Frame {
             toasts: Toasts::of(cx),
             menu: None,
             dialogs: Vec::new(),
+        }
+    }
+
+    fn is_in_front(is_in_front: bool, cx: &mut App) {
+        Connection::of(cx).update(cx, |connection, _| connection.set_in_front(is_in_front));
+        if !is_in_front && let Some(home) = Home::of(cx) {
+            home.read(cx).save_now();
         }
     }
 
@@ -188,6 +201,25 @@ fn side_buttons() -> impl IntoElement {
     canvas(|_, _, _| {}, listen).absolute()
 }
 
+/// Whatever's done with the keyboard or the mouse, wherever it goes: somebody's there.
+fn hears_input() -> impl IntoElement {
+    fn hears<E: MouseEvent>(window: &mut Window) {
+        window.on_mouse_event(|_: &E, phase, _, cx| is_input(phase, cx));
+    }
+    fn is_input(phase: DispatchPhase, cx: &mut App) {
+        if phase == DispatchPhase::Capture {
+            Connection::of(cx).read(cx).input();
+        }
+    }
+    let listen = |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        hears::<MouseMoveEvent>(window);
+        hears::<MouseDownEvent>(window);
+        hears::<ScrollEvent>(window);
+        window.on_key_event(|_: &KeyDownEvent, phase, _, cx| is_input(phase, cx));
+    };
+    canvas(|_, _, _| {}, listen).absolute()
+}
+
 /// Windows has its own edges, outside the window.
 fn edges(window: &Window) -> Vec<AnyElement> {
     let Decorations::Client { tiling } = window.window_decorations() else { return Vec::new() };
@@ -247,6 +279,7 @@ impl Render for Frame {
             .text_size(px(TEXT))
             .line_height(relative(1.5))
             .child(side_buttons())
+            .child(hears_input())
             // What has a use of its own for it doesn't let it get here.
             .on_key_down(|key, window, cx| {
                 if crate::selecting::key(key, window, cx) {

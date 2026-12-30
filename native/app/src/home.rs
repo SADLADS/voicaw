@@ -1,6 +1,7 @@
 //! Whoever's logged in and what the app knows for them: who there is, their chats, the emoji they use and the words
 //! they taught it (`Layout.jsx`). It follows the news, and is gone when they log out.
 
+use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -12,12 +13,14 @@ use voicaw_client::chat::{Chats, Trouble};
 use voicaw_client::device;
 use voicaw_client::directory::{After, Directory, List};
 use voicaw_client::emoji::Used;
+use voicaw_client::gifs::Gifs;
 use voicaw_client::member::Member;
 use voicaw_client::pages::Route;
 use voicaw_client::server::{News, Server};
 use voicaw_client::spelling::OwnWords;
 
 use crate::clock::now;
+use crate::connection::Connection;
 use crate::look::Looks;
 use crate::pages::Pages;
 use crate::pictures::{Small, forget_small, small};
@@ -31,6 +34,7 @@ const LONGEST: Duration = Duration::from_secs(60);
 pub struct Opened {
     pub chats: Chats,
     pub used: Used,
+    pub gifs: Gifs,
     words: OwnWords,
 }
 
@@ -45,6 +49,7 @@ impl Opened {
         Ok(Self {
             chats: Chats::new(server, &session, device, copies)?,
             used: Used::new(server, &session).map_err(|_| Trouble::NoKeys)?,
+            gifs: Gifs::new(server),
             words: OwnWords::new(server, &session).map_err(|_| Trouble::NoKeys)?,
         })
     }
@@ -52,7 +57,8 @@ impl Opened {
 
 /// To be observed. It also gives the news on, once it's taken them itself.
 pub struct Home {
-    directory: Directory,
+    /// Shared with whatever has to know who somebody is while it can't ask this: it only ever reads it.
+    directory: Rc<RefCell<Directory>>,
     opened: Option<Opened>,
     /// Why there's no list of people.
     trouble: Option<Trouble>,
@@ -94,7 +100,10 @@ impl Home {
         let home = cx.new(|cx| {
             cx.observe(&pages, |this: &mut Self, pages, cx| {
                 let now = pages.read(cx).now().cloned();
-                this.directory.open(now);
+                Connection::of(cx).update(cx, |connection, _| {
+                    connection.set_chat(now.as_ref().and_then(|route| this.chat_of(route)));
+                });
+                this.directory.borrow_mut().open(now);
                 cx.notify();
             })
             .detach();
@@ -105,7 +114,7 @@ impl Home {
             })
             .detach();
             Self {
-                directory: Directory::new(account.id),
+                directory: Rc::new(RefCell::new(Directory::new(account.id))),
                 opened: None,
                 trouble: None,
                 asking: HashMap::new(),
@@ -144,8 +153,31 @@ impl Home {
         cx.notify();
     }
 
-    pub fn directory(&self) -> &Directory {
-        &self.directory
+    /// Not to be held on to.
+    pub fn directory(&self) -> Ref<'_, Directory> {
+        self.directory.borrow()
+    }
+
+    pub(crate) fn shared_directory(&self) -> Rc<RefCell<Directory>> {
+        self.directory.clone()
+    }
+
+    /// How the server knows the chat that's open there. None if there's none.
+    pub fn chat_of(&self, route: &Route) -> Option<String> {
+        match route {
+            Route::Direct(person) => Some(person.to_string()),
+            Route::Notes => Some(self.directory().me().to_string()),
+            Route::Group(id) => Some(format!("group-{id}")),
+            Route::Bot(id) => Some(format!("bot-dm-{id}")),
+            Route::Friends | Route::Guild { .. } | Route::Settings => None,
+        }
+    }
+
+    /// The window's out of sight, or closed.
+    pub fn save_now(&self) {
+        if let Some(opened) = &self.opened {
+            opened.used.save_now();
+        }
     }
 
     /// None for a moment after logging in, or if there's [`Self::trouble`].
@@ -165,7 +197,7 @@ impl Home {
 
     /// What the server answered to a change, say.
     pub fn change(&mut self, change: impl FnOnce(&mut Directory), cx: &mut Context<Self>) {
-        change(&mut self.directory);
+        change(&mut self.directory.borrow_mut());
         self.changed(cx);
     }
 
@@ -189,7 +221,7 @@ impl Home {
                 let is_again = this.asking.remove(&list) == Some(true);
                 match answer {
                     Ok((answer, kept)) => {
-                        this.directory.take(list, &answer, kept);
+                        this.directory.borrow_mut().take(list, &answer, kept);
                         match list {
                             List::People => this.trouble = None,
                             List::Groups => this.unnamed.clear(),
@@ -210,7 +242,8 @@ impl Home {
     }
 
     pub fn hear(&mut self, news: &Rc<News>, cx: &mut Context<Self>) {
-        for after in self.directory.hear(news) {
+        let after = self.directory.borrow_mut().hear(news);
+        for after in after {
             match after {
                 After::Ask(list) => self.ask(list, cx),
                 After::OpenGroup(group) => self.open_group(group, cx),
@@ -242,7 +275,7 @@ impl Home {
             let forget = async move { drop(chats.forget_group(&group).await) };
             cx.background_spawn(forget).detach();
         }
-        let first = self.directory.first();
+        let first = self.directory().first();
         Pages::of(cx).update(cx, |pages, cx| {
             if pages.now() == Some(&route) {
                 pages.replace(first, cx);
@@ -256,7 +289,7 @@ impl Home {
         if self.looks.is_some() {
             return;
         }
-        let next = self.directory.unread_looks();
+        let next = self.directory().unread_looks();
         let Some(group) = next.into_iter().find(|group| !self.unnamed.contains(&group.id)) else {
             return;
         };
@@ -265,7 +298,7 @@ impl Home {
             let _ = this.update(cx, |this, cx| {
                 this.looks = None;
                 match look {
-                    Ok(look) => this.directory.set_look(&group, look),
+                    Ok(look) => this.directory.borrow_mut().set_look(&group, look),
                     Err(_) => drop(this.unnamed.insert(group.id)),
                 }
                 this.changed(cx);
@@ -274,7 +307,7 @@ impl Home {
     }
 
     fn wait_for_unmuted(&mut self, cx: &mut Context<Self>) {
-        let next = self.directory.next_unmuted(now() / 1000);
+        let next = self.directory().next_unmuted(now() / 1000);
         if next == self.unmuting.as_ref().map(|(at, _)| *at) {
             return;
         }
@@ -295,18 +328,28 @@ impl Home {
 
     /// Somebody's own picture, `side` across. None if they have none, or it isn't known yet where they are.
     pub fn picture(&self, person: i64, side: Pixels, store: &str) -> Option<ImageSource> {
-        let profile = self.directory.profile(person)?;
-        if profile.deleted_at.is_some() {
-            return Some(small(Small::Nobody, side));
-        }
-        let picture = profile.avatar.as_ref().filter(|_| !store.is_empty())?;
-        let address = format!("{store}/profile-pics/{person}/{picture}.webp");
-        Some(small(Small::Stored(address), side))
+        picture_of(&self.directory(), person, side, store)
     }
 
     pub fn group_picture(&self, group: &str, side: Pixels) -> Option<ImageSource> {
-        let picture = self.directory.group_picture(group)?.clone();
+        let picture = self.directory().group_picture(group)?.clone();
         let chats = self.opened.as_ref()?.chats.clone();
         Some(small(Small::Group(chats, group.to_owned(), picture), side))
     }
+}
+
+/// As [`Home::picture`].
+pub fn picture_of(
+    directory: &Directory,
+    person: i64,
+    side: Pixels,
+    store: &str,
+) -> Option<ImageSource> {
+    let profile = directory.profile(person)?;
+    if profile.deleted_at.is_some() {
+        return Some(small(Small::Nobody, side));
+    }
+    let picture = profile.avatar.as_ref().filter(|_| !store.is_empty())?;
+    let address = format!("{store}/profile-pics/{person}/{picture}.webp");
+    Some(small(Small::Stored(address), side))
 }

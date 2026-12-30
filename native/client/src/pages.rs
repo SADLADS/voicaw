@@ -19,6 +19,26 @@ pub enum Route {
 }
 
 impl Route {
+    /// The page at an address of today's app: `/dm/12`. None for one that isn't any of these, and for `/dm` itself, which
+    /// is wherever somebody starts.
+    pub fn read(path: &str) -> Option<Self> {
+        let path = path.split(['?', '#']).next()?.trim_matches('/');
+        let parts: Vec<_> = path.split('/').collect();
+        Some(match *parts {
+            ["dm", "friends"] => Self::Friends,
+            ["dm", "notes"] => Self::Notes,
+            ["dm", "g", id] => Self::Group(id.to_owned()),
+            ["dm", "b", id] => Self::Bot(id.parse().ok()?),
+            ["dm", id] => Self::Direct(id.parse().ok()?),
+            ["guild", guild] => Self::Guild { guild: guild.parse().ok()?, channel: None },
+            ["guild", guild, channel] => {
+                Self::Guild { guild: guild.parse().ok()?, channel: Some(channel.parse().ok()?) }
+            }
+            ["settings", ..] => Self::Settings,
+            _ => return None,
+        })
+    }
+
     /// On the side of the direct messages, where the bird goes.
     pub fn is_direct(&self) -> bool {
         matches!(
@@ -128,6 +148,26 @@ mod tests {
         assert!(history.go(Route::Settings) && !history.can_go_forward());
         assert!(history.back());
         assert_eq!(history.now(), &Route::Direct(2));
+    }
+
+    #[test]
+    fn reads_addresses_of_todays_app() {
+        let guild = |channel| Some(Route::Guild { guild: 7, channel });
+        for (path, route) in [
+            ("/dm/12", Some(Route::Direct(12))),
+            ("/dm/notes/", Some(Route::Notes)),
+            ("/dm/friends", Some(Route::Friends)),
+            ("/dm/g/aB-3", Some(Route::Group("aB-3".into()))),
+            ("/dm/b/4", Some(Route::Bot(4))),
+            ("/guild/7", guild(None)),
+            ("/guild/7/99?event=3", guild(Some(99))),
+            ("/settings/privacy#keys", Some(Route::Settings)),
+            ("/dm", None),
+            ("/dm/ben", None),
+            ("/invite/abc", None),
+        ] {
+            assert_eq!(Route::read(path), route, "{path}");
+        }
     }
 
     #[test]

@@ -392,6 +392,21 @@ fn a_server_tells_the_same() {
 }
 
 #[test]
+fn a_message_can_go_on_to_whoever_can_be_written_to() {
+    let mut directory = directory();
+    let all = [Route::Direct(3), a_group("g"), Route::Direct(4), a_group("old"), Route::Direct(2)];
+    assert_eq!(directory.destinations(), all);
+    let faces = directory.faces();
+    directory.hear(&news("blocks", json!({ "blocked": [3], "webhooks": [] })));
+    directory.meet(&json!({ "id": 4, "deleted_at": 900 }));
+    assert_eq!(directory.destinations(), [a_group("g"), a_group("old"), Route::Direct(2)]);
+    assert_eq!(directory.faces(), faces + 2);
+    // Nothing that wasn't known.
+    directory.meet(&json!({ "id": 4, "deleted_at": 900 }));
+    assert_eq!(directory.faces(), faces + 2);
+}
+
+#[test]
 fn says_what_somebody_is_doing_in_a_line() {
     let line = |activity: Value| {
         let activity: Activity = serde_json::from_value(activity).unwrap();

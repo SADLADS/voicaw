@@ -14,9 +14,11 @@ use crate::messages::kept_picture;
 use crate::pictures::{Small, small};
 use crate::ui::{colour, icon, text, tip, with_bold};
 
-/// Which of the two sizes there are.
+/// Which of the sizes there are.
 #[derive(Clone, Copy)]
 pub enum Mark {
+    /// Over a chat.
+    Tiny,
     /// Beside a name in a list.
     Small,
     /// Whoever's logged in.
@@ -29,6 +31,7 @@ impl Mark {
     /// How far its middle is from the picture's right and bottom, and how wide it and the hole are.
     fn sizes(self) -> (f32, f32, f32) {
         match self {
+            Self::Tiny => (4., 10., 16.),
             Self::Small => (5., 12., 18.),
             Self::Large => (5.5, 13., 19.),
             Self::Menu => (8., 16., 26.),
@@ -37,6 +40,7 @@ impl Mark {
 
     fn icons(self) -> (&'static str, &'static str) {
         match self {
+            Self::Tiny => (icon::STATUS_TINY, icon::STATUS_TINY_HOLE),
             Self::Small => (icon::STATUS_SMALL, icon::STATUS_SMALL_HOLE),
             Self::Large => (icon::STATUS_LARGE, icon::STATUS_LARGE_HOLE),
             Self::Menu => (icon::STATUS_MENU, icon::STATUS_MENU_HOLE),
@@ -46,6 +50,7 @@ impl Mark {
     /// How wide and high a phone is instead, and how far from it the picture begins.
     fn phone(self) -> (f32, f32, f32) {
         match self {
+            Self::Tiny => (8., 11., 2.),
             Self::Small | Self::Large => (10., 14., 2.),
             Self::Menu => (13., 17., 3.),
         }

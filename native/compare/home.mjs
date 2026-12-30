@@ -48,8 +48,6 @@ try {
   });
   await dan.page.goto(`${WEB}/dm/friends`);
   await dan.page.waitForFunction(() => window.connection?.readyState === 1);
-  await rest(500);
-  await dan.page.evaluate(() => window.connection.send(JSON.stringify({ type: 'activity', activities: [{ name: 'Hades', type: 0, start: Date.now() }] })));
   await asked(ben.page, 'PUT', 'profile', { displayName: 'Ben & Jerry', customStatus: 'Out walking until it gets dark, then home', customStatusEmoji: '🥾' });
   await asked(ann.page, 'PUT', 'profile', { customStatus: 'Here 🎉' });
   await asked(fay.page, 'PUT', `friends/${ann.id}`);
@@ -76,6 +74,11 @@ try {
   const page = ann.page;
   await page.goto(`${WEB}/dm/friends`);
   await page.waitForSelector(`.dm-user:not(.dm-group):has-text("${cat.name}") .status-icon.offline`, { timeout: 60000 });
+  // The server only hears it once it knows whose connection it is.
+  await until("what dan's playing", async () => {
+    await dan.page.evaluate(() => window.connection.send(JSON.stringify({ type: 'activity', activities: [{ name: 'Hades', type: 0, start: Date.now() }] })));
+    return page.waitForSelector('.activity-line', { timeout: 2000 }).then(() => true, () => false);
+  }, 20000);
   await page.setViewportSize({ width: SIZE.width, height: SIDE.height });
   for (const theme of themes) {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('theme', name); }, theme);

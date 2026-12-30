@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyView, App, Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter,
-    ExternalPaths, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role, SharedString,
-    Task, Window, div, prelude::*, px,
+    ExternalPaths, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role,
+    SharedString, Task, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{Chat, Id, Message, Onward, Poll, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
@@ -47,6 +47,10 @@ pub struct ChatPane {
     reacting: Option<Reacting>,
     /// Files are dragged over the window.
     is_dropping: bool,
+    /// Why nothing can be written there, if nothing can.
+    closed: Option<SharedString>,
+    /// Has the keyboard while there's nothing to write in.
+    focus: FocusHandle,
 }
 
 struct Reacting {
@@ -65,6 +69,16 @@ struct Editing {
 
 /// What the page has to do something about.
 impl EventEmitter<Told> for ChatPane {}
+
+impl Focusable for ChatPane {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if self.why_closed(cx).is_none() {
+            self.composer.focus_handle(cx)
+        } else {
+            self.focus.clone()
+        }
+    }
+}
 
 impl ChatPane {
     /// `name`: of the chat. `empty`: what's said when there's nothing in it. `longest`: how long a message may be.
@@ -97,6 +111,43 @@ impl ChatPane {
             editing: None,
             reacting: None,
             is_dropping: false,
+            closed: None,
+            focus: cx.focus_handle(),
+        }
+    }
+
+    /// `why`: nothing can be written there.
+    pub fn set_closed(&mut self, why: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.closed == why {
+            return;
+        }
+        let list = self.messages.read(cx).list().clone();
+        list.update(cx, |list, cx| list.set_closed(why.is_some(), cx));
+        self.closed = why;
+        cx.notify();
+    }
+
+    fn why_closed(&self, cx: &App) -> Option<SharedString> {
+        match self.messages.read(cx).is_kept() {
+            true => Some(cx.t("app.offline.chatNotice")),
+            false => self.closed.clone(),
+        }
+    }
+
+    /// Somebody's called something else, looks different, or is blocked or not any more. `name`: of the chat.
+    pub fn faces_changed(&self, name: SharedString, cx: &mut Context<Self>) {
+        self.messages.update(cx, OpenChat::faces_changed);
+        self.typing.update(cx, |_, cx| cx.notify());
+        self.composer.update(cx, |composer, cx| composer.set_name(name, cx));
+    }
+
+    /// It's with what can be written in, or with what's in its place.
+    fn keep_keyboard(&self, is_closed: bool, window: &mut Window, cx: &mut App) {
+        let composer = self.composer.focus_handle(cx);
+        if is_closed && composer.is_focused(window) {
+            window.focus(&self.focus, cx);
+        } else if !is_closed && self.focus.is_focused(window) {
+            window.focus(&composer, cx);
         }
     }
 
@@ -323,6 +374,7 @@ impl ChatPane {
     ) {
         let can_write = !self.messages.read(cx).is_kept();
         let allowed = Allowed::of(message, can_write, &*self.around);
+        let allowed = allowed.without_reply(self.closed.is_some());
         let (this, of) = (cx.weak_entity(), message.clone());
         let entries = allowed.menu(message, &*self.around, at, cx, move |act, cx| {
             let _ = this.update(cx, |this, cx| this.does(of.clone(), act, cx));
@@ -519,7 +571,7 @@ impl ChatPane {
     /// Not while there's something else to answer, or nothing can be written.
     fn takes_files(&self, window: &Window, cx: &App) -> bool {
         let frame = window.root::<Frame>().flatten();
-        !self.messages.read(cx).is_kept() && !frame.is_some_and(|frame| frame.read(cx).has_dialog())
+        self.why_closed(cx).is_none() && !frame.is_some_and(|frame| frame.read(cx).has_dialog())
     }
 
     fn dragged_over(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -566,10 +618,14 @@ impl Render for ChatPane {
         });
         // Not drawn again whenever something's typed or somebody else is typing.
         let messages = cached(self.messages.clone());
-        let under = if self.messages.read(cx).is_kept() {
+        let closed = self.why_closed(cx);
+        let is_closed = closed.is_some();
+        self.keep_keyboard(is_closed, window, cx);
+        let under = if let Some(why) = closed {
             div()
-                .id("only-kept")
+                .id("closed")
                 .role(Role::Status)
+                .aria_label(why.clone())
                 .flex_none()
                 .flex()
                 .items_center()
@@ -586,7 +642,7 @@ impl Render for ChatPane {
                 .text_size(px(14.))
                 .line_height(px(21.))
                 .text_color(colour(colours.fg_muted))
-                .child(text(cx.t("app.offline.chatNotice")))
+                .child(text(why))
                 .into_any_element()
         } else {
             self.composer.clone().into_any_element()
@@ -595,6 +651,7 @@ impl Render for ChatPane {
             .size_full()
             .flex()
             .flex_col()
+            .when(is_closed, |it| it.track_focus(&self.focus))
             .on_key_down(cx.listener(Self::key))
             // Wherever the keyboard is.
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {

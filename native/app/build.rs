@@ -44,6 +44,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Whether somebody's here (STATUS ICONS in voicaw.css), and what's cut out of their picture round it: a square on its
     // corner, so and so wide, in the middle of as many whole pixels.
     for (name, side, room) in [
+        ("status-tiny", 7., 10),
+        ("status-tiny-hole", 11., 16),
         ("status-small", 8., 12),
         ("status-small-hole", 12., 18),
         ("status-large", 9., 13),

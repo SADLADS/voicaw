@@ -72,6 +72,11 @@ impl Allowed {
         }
     }
 
+    /// In a chat that nothing can be written in.
+    pub fn without_reply(self, is_closed: bool) -> Self {
+        Self { reply: self.reply && !is_closed, ..self }
+    }
+
     /// Beside it. One that couldn't be sent can only go.
     fn beside(self) -> bool {
         self.react || self.delete
