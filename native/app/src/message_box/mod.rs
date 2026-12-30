@@ -314,6 +314,13 @@ impl MessageBox {
         self.placeholder = placeholder;
     }
 
+    /// Of a field: what it's for, which it says until something's typed.
+    pub fn rename(&mut self, label: SharedString, cx: &mut Context<Self>) {
+        self.set_placeholder(label.clone());
+        self.set_label(label);
+        cx.notify();
+    }
+
     pub fn padding(&self) -> Size<Pixels> {
         self.padding
     }

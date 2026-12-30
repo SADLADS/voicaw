@@ -70,6 +70,19 @@ impl Moment {
         Self::within(at, &TimeZone::system())
     }
 
+    /// Midnight of that day.
+    pub fn on(day: civil::Date) -> Self {
+        Self {
+            year: i64::from(day.year()),
+            month: day.month().unsigned_abs(),
+            day: day.day().unsigned_abs(),
+            hour: 0,
+            minute: 0,
+            second: 0,
+            weekday: day.weekday().to_sunday_zero_offset().unsigned_abs(),
+        }
+    }
+
     pub fn within(at: i64, zone: &TimeZone) -> Self {
         // Years with more digits than the library has are those of another cycle.
         let cycles = if at.unsigned_abs() < 7000 * 365 * 86_400_000 {

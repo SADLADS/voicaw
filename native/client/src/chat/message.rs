@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::changes::Members;
 use super::files::Attached;
+use super::kept::Found;
 use super::reader::Sealed;
 use crate::encryption::Embed;
 
@@ -95,6 +96,13 @@ pub struct Message {
 }
 
 impl Message {
+    /// One that was found in a search, with only what it says.
+    pub fn found(found: &Found) -> Self {
+        let Found { id, by, at, .. } = *found;
+        let body = Body::Text(found.text.clone());
+        Self { is_unsigned: found.is_unsigned, ..Self::notice(Id::Stored(id), by, at, body) }
+    }
+
     /// Something that's told of between the messages.
     pub(super) fn notice(id: Id, by: i64, at: i64, body: Body) -> Self {
         Self {

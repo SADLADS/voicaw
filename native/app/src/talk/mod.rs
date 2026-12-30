@@ -2,8 +2,10 @@
 //! with what's pressed there that the chat can't do itself.
 
 mod around;
+mod days;
 mod panel;
 mod pins;
+mod search;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,11 +35,13 @@ use crate::ui::{colour, text};
 
 use around::Between;
 use pins::Pins;
+use search::Finder;
 
 pub struct Talk {
     around: Rc<Between>,
     pane: Entity<ChatPane>,
     pins: Entity<Pins>,
+    finder: Entity<Finder>,
 }
 
 impl Talk {
@@ -67,13 +71,19 @@ impl Talk {
         });
         let empty = move |cx: &App| cx.t(empty);
         let known = around.clone();
-        let pane = cx.new(|cx| ChatPane::new(chat, known, name, empty, longest, window, cx));
+        let pane =
+            cx.new(|cx| ChatPane::new(chat, known, name.clone(), empty, longest, window, cx));
         let does = Rc::new(Does { home: home.clone(), of, around: around.clone() });
         let messages = pane.read(cx).messages().clone();
-        let pins = cx.new(|cx| Pins::new(messages, around.clone(), cx));
+        let pins = cx.new(|cx| Pins::new(messages.clone(), around.clone(), cx));
         let also = does.clone();
         window
             .subscribe(&pins, cx, move |_, told, window, cx| also.told(told, window, cx))
+            .detach();
+        let finder = cx.new(|cx| Finder::new(messages, around.clone(), &name, window, cx));
+        let also = does.clone();
+        window
+            .subscribe(&finder, cx, move |_, told, window, cx| also.told(told, window, cx))
             .detach();
         // The page has both.
         let weak = pins.downgrade();
@@ -85,7 +95,7 @@ impl Talk {
                 told => does.told(told, window, cx),
             })
             .detach();
-        Some(Self { around, pane, pins })
+        Some(Self { around, pane, pins, finder })
     }
 
     pub fn pane(&self) -> &Entity<ChatPane> {
@@ -95,6 +105,11 @@ impl Talk {
     /// The button for the header, with what's pinned under it.
     pub fn pins(&self) -> &Entity<Pins> {
         &self.pins
+    }
+
+    /// The box for the header that searches it, after its buttons, with what's found under it.
+    pub fn finder(&self) -> &Entity<Finder> {
+        &self.finder
     }
 
     /// Whatever the server tells.
@@ -113,6 +128,7 @@ impl Talk {
     pub fn faces_changed(&self, name: SharedString, closed: Option<SharedString>, cx: &mut App) {
         let label = cx.t_with("chat.composer.messagePlaceholder", &[("name", &name)]);
         self.around.label.replace(label);
+        self.finder.update(cx, |finder, cx| finder.faces_changed(&name, cx));
         self.pane.update(cx, |pane, cx| {
             pane.faces_changed(name, cx);
             pane.set_closed(closed, cx);

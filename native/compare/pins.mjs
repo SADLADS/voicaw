@@ -82,8 +82,8 @@ try {
   ok('a chat with three pinned messages, a group and notes with one');
 
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
-  // Its call and search aren't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.pins-button), .chat-recipient-header .guild-search { display: none !important; } .pins-button { margin-left: auto !important; }';
+  // Its call isn't there yet.
+  const hides = '.chat-recipient-header .chat-call-button:not(.pins-button) { display: none !important; } .pins-button { margin-left: auto !important; }';
   const drawn = async (theme) => {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await openChat(page, ben.id);

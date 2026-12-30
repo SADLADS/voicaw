@@ -3227,24 +3227,26 @@ In Rust: splitting what's typed, quoting a value, what's being typed at the care
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`
 
+Native: `client/src/search_box.rs`. `in:` and `has:embed` come with guilds (E3).
+
 Verify: `cargo test -p voicaw-core search`; `npx vitest run src/utils/searchQuery.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| parseSearch > turns filters into ids and leaves the words | missing | unit |
-| parseSearch > finds people by display name when only one has it, quoted with spaces | missing | unit |
-| parseSearch > reports what it doesn't know | missing | unit |
-| parseSearch > keeps quoted phrases and ignores empty filters | partial | unit |
-| parseSearch > turns before: and after: into times, that day left out | missing | unit |
-| parseSearch > doesn't take a word that only contains a filter | partial | unit |
-| suggestions > offers the filters in an empty box or for a word that starts one | partial | unit |
+| parseSearch > turns filters into ids and leaves the words | partial | unit |
+| parseSearch > finds people by display name when only one has it, quoted with spaces | done | unit |
+| parseSearch > reports what it doesn't know | partial | unit |
+| parseSearch > keeps quoted phrases and ignores empty filters | done | unit |
+| parseSearch > turns before: and after: into times, that day left out | done | unit |
+| parseSearch > doesn't take a word that only contains a filter | done | unit |
+| suggestions > offers the filters in an empty box or for a word that starts one | done | unit |
 | suggestions > offers values for the filter at the caret | partial | unit |
-| fewer filters (DMs and groups) > leaves out in: and has:embed | missing | unit |
-| How a value is written in the box (quoted if it has spaces or quotes). | missing | line 19 |
-| The member called 'name': by username, else by display name if only one has it. | missing | line 24 |
-| What picking 'day' in before:'s or after:'s calendar writes: the date as dates are shown (Settings → Date & time), or 2026-10-27 if that wouldn't read back as the same day. | missing | line 35 |
-| What to suggest for the word the caret is at the end of: { kind: 'keys', prefix } (the filters, for an empty box or a word that starts one), { kind: 'from' \| 'mentions' \| 'in' \|… | partial | line 89 |
-| Dates are picked from a calendar instead (SearchDatePicker, dateInsert). | missing | line 115 |
+| fewer filters (DMs and groups) > leaves out in: and has:embed | done | unit |
+| How a value is written in the box (quoted if it has spaces or quotes). | done | line 19 |
+| The member called 'name': by username, else by display name if only one has it. | done | line 24 |
+| What picking 'day' in before:'s or after:'s calendar writes: the date as dates are shown (Settings → Date & time), or 2026-10-27 if that wouldn't read back as the same day. | done | line 35 |
+| What to suggest for the word the caret is at the end of: { kind: 'keys', prefix } (the filters, for an empty box or a word that starts one), { kind: 'from' \| 'mentions' \| 'in' \|… | done | line 89 |
+| Dates are picked from a calendar instead (SearchDatePicker, dateInsert). | done | line 115 |
 
 ### `hooks/useOfflineChat.js`
 
@@ -6201,7 +6203,7 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 
 ### `components/YouTubeViewer.jsx`
 
-**missing** · 64 lines · A phone's YouTube player (UrlPreviews.jsx): full screen over the app, like the image viewer, so the chat itself never holds YouTube's frame (touches on it would never reach our page, and swipes starting on it couldn't move the panes).
+**n/a (phone)** · 64 lines · A phone's YouTube player (UrlPreviews.jsx): full screen over the app, like the image viewer, so the chat itself never holds YouTube's frame (touches on it would never reach our page, and swipes starting on it couldn't move the panes).
 
 Needs: `i18n/index.js`, `utils/saveFile.js`, `components/Icon.jsx`
 
@@ -6209,15 +6211,15 @@ Verify: `node e2e/youtubeviewer.mjs`, `node e2e/docs.mjs`, `node e2e/draftviewer
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Open on YouTube” | 42 | missing | by hand |
-| click | button “Close” | 45 | missing | youtubeviewer.mjs |
-| click | div `.youtube-viewer-stage` | 50 | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “Open on YouTube” | 42 | n/a (phone) | by hand |
+| click | button “Close” | 45 | n/a (phone) | youtubeviewer.mjs |
+| click | div `.youtube-viewer-stage` | 50 | n/a (phone) | by hand |
+| listens | `keydown` on window |  | n/a (phone) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Keys go to the viewer only, before the composer's Escape-cancels-reply sees them. | missing | line 16 |
-| Focus moves into the viewer (so typing doesn't go to the message box) and back after. | missing | line 28 |
+| Keys go to the viewer only, before the composer's Escape-cancels-reply sees them. | n/a (phone) | line 16 |
+| Focus moves into the viewer (so typing doesn't go to the message box) and back after. | n/a (phone) | line 28 |
 
 ### `components/LinkMedia.jsx`
 
@@ -6252,7 +6254,7 @@ Uses, from later phases: `components/guild/InviteEmbed.jsx` (8), `components/eve
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `components/Icon.jsx`, `hooks/useBackCloses.js`, `utils/inviteLinks.js`, `hooks/useMediaCover.js`, `components/MediaCover.jsx`, `utils/youtube.js`, `utils/linkPreviews.js`, `components/YouTubeViewer.jsx`, `components/LinkMedia.jsx` and 1 more
 
-Native: YouTube: `app/src/web_player.rs`, `node native/compare/playing.mjs`; a thumbnail until it's pressed, and on Windows it opens the browser so far.
+Native: YouTube: `app/src/web_player.rs`, `node native/compare/playing.mjs`; a thumbnail until it's pressed. On Windows its helper is tested by GitHub; nobody has seen it in the app there.
 
 Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedprivacy.mjs`, `node e2e/youtubeviewer.mjs`, `node e2e/linkpreviews.mjs`, `node e2e/previewprivacy.mjs` (and 1 more scripts that touch it)
 
@@ -8123,72 +8125,78 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 
 ### `components/SearchDatePicker.jsx`
 
-**missing** · 68 lines · The calendar before: and after: open under the search box (MessageSearch): a month, Monday first (as the events calendar), 'day' (a Date: the typed date, or where the arrow keys or the month buttons moved to) marked and today outlined.
+**done** · 68 lines · The calendar before: and after: open under the search box (MessageSearch): a month, Monday first (as the events calendar), 'day' (a Date: the typed date, or where the arrow keys or the month buttons moved to) marked and today outlined.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `utils/eventCalendar.js`
+
+Native: `app/src/talk/search.rs`, `days.rs`, `client/src/search_box.rs`. `node native/compare/search.mjs <folder> all`.
 
 Verify: `node e2e/search.mjs`; no test of its own; through `src/components/Dm.test.jsx`, `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| mousedown, click | button “Previous month” | 30 | missing | by hand |
-| mousedown, click | button “Next month” | 34 | missing | by hand |
-| mousedown | button `.classes` | 51 | missing | by hand |
+| mousedown, click | button “Previous month” | 30 | done | by hand |
+| mousedown, click | button “Next month” | 34 | done | by hand |
+| mousedown | button `.classes` | 51 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The same day of another month (or its last, if shorter). | missing | line 20 |
+| The same day of another month (or its last, if shorter). | done | line 20 |
 
 ### `components/MessageSearch.jsx`
 
-**missing** · 463 lines · What each filter takes (the has: values are what's typed, so they stay as they are).
+**partial** · 463 lines · What each filter takes (the has: values are what's typed, so they stay as they are).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/MessageList.jsx`, `utils/searchQuery.js`, `components/SearchDatePicker.jsx`
+
+Native: `app/src/talk/search.rs`, `days.rs`, `client/src/search_box.rs`. `node native/compare/search.mjs <folder> all`. In guilds (E3): `in:`, `has:embed`, a result's channel, webhooks, and those of NSFW channels.
 
 Verify: `node e2e/dmsearch.mjs`, `node e2e/search.mjs`, `node e2e/dmheader.mjs`, `node e2e/pins.mjs`; no test of its own; through `src/components/Dm.test.jsx`, `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change, select, keydown, focus, blur | search `.guild-search-input` | 269 | missing | dmsearch.mjs |
-| mousedown, click | button “Clear search” | 285 | missing | by hand |
-| mousedown, mouseenter | div `.emoji-suggestion` | 307 | missing | by hand |
-| click | button “Close search” | 342 | missing | by hand |
-| click | button “Close” | 350 | missing | by hand |
-| click | button `.btn` | 361 | missing | by hand |
-| click | button “Jump” | 399 | missing | dmsearch.mjs |
-| click | button “Load more” | 430 | missing | dmsearch.mjs |
-| click | button “Search” | 440 | missing | dmsearch.mjs |
-| key | `ArrowDown` |  | missing | by hand |
-| key | `Tab` |  | missing | by hand |
-| key | `Enter` |  | missing | by hand |
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
+| change, select, keydown, focus, blur | search `.guild-search-input` | 269 | done | dmsearch.mjs |
+| mousedown, click | button “Clear search” | 285 | done | by hand |
+| mousedown, mouseenter | div `.emoji-suggestion` | 307 | done | by hand |
+| click | button “Close search” | 342 | n/a (phone) | by hand |
+| click | button “Close” | 350 | done | by hand |
+| click | button `.btn` | 361 | done | by hand |
+| click | button “Jump” | 399 | done | dmsearch.mjs |
+| click | button “Load more” | 430 | done | dmsearch.mjs |
+| click | button “Search” | 440 | n/a (phone) | dmsearch.mjs |
+| key | `ArrowDown` |  | done | by hand |
+| key | `Tab` |  | done | by hand |
+| key | `Enter` |  | done | by hand |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A search box and its results, Discord's: words plus the filters in 'keys' (from:, mentions:, in:, has:, before:, after:; utils/searchQuery.js), with suggestions for them while… | missing | line 29 |
-| Mobile: the full-screen panel is open (with or without results). | missing | line 72 |
-| Messages read so far by a search that reads history first (null: not reading). | missing | line 79 |
-| before:/after:'s calendar: the day it shows follows what's typed once that's a date, and the arrow keys and month buttons move it. | missing | line 93 |
-| Something else to search: start again. | missing | line 104 |
-| Runs 'search' (first page), and again whenever it changes. | missing | line 113 |
-| After a pick, the caret goes after what it wrote (once the new text is in the box). | missing | line 173 |
-| Enter searches once the word is already what the highlighted suggestion would write. | missing | line 198 |
-| The calendar's keys: up and down a week, left and right a day (in an empty value: otherwise they move the caret), Tab writes the day shown, and so does Enter unless what's typed… | missing | line 222 |
-| Desktop: a click elsewhere (not in the box, the results or a dialog) closes the results. | missing | line 252 |
+| A search box and its results, Discord's: words plus the filters in 'keys' (from:, mentions:, in:, has:, before:, after:; utils/searchQuery.js), with suggestions for them while… | partial | line 29 |
+| Mobile: the full-screen panel is open (with or without results). | n/a (phone) | line 72 |
+| Messages read so far by a search that reads history first (null: not reading). | done | line 79 |
+| before:/after:'s calendar: the day it shows follows what's typed once that's a date, and the arrow keys and month buttons move it. | done | line 93 |
+| Something else to search: start again. | done | line 104 |
+| Runs 'search' (first page), and again whenever it changes. | done | line 113 |
+| After a pick, the caret goes after what it wrote (once the new text is in the box). | done | line 173 |
+| Enter searches once the word is already what the highlighted suggestion would write. | done | line 198 |
+| The calendar's keys: up and down a week, left and right a day (in an empty value: otherwise they move the caret), Tab writes the day shown, and so does Enter unless what's typed… | done | line 222 |
+| Desktop: a click elsewhere (not in the box, the results or a dialog) closes the results. | done | line 252 |
 
 ### `components/ChatSearch.jsx`
 
-**missing** · 38 lines · Searching a DM, group DM or your notes, which only this device can read: the chat hook's 'searchMessages' (services/searchIndex.js) reads and keeps an encrypted copy of the history first, showing how far it's got.
+**done** · 38 lines · Searching a DM, group DM or your notes, which only this device can read: the chat hook's 'searchMessages' (services/searchIndex.js) reads and keeps an encrypted copy of the history first, showing how far it's got.
 
 Needs: `i18n/index.js`, `utils/messageSearch.js`, `components/MessageSearch.jsx`
+
+Native: `app/src/talk/search.rs`, `days.rs`, `client/src/search_box.rs`. `node native/compare/search.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/Dm.test.jsx`; on screen through `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Pages are counted from the start each time (the device's copy is read again, not the server). | missing | line 14 |
+| Pages are counted from the start each time (the device's copy is read again, not the server). | done | line 14 |
 
 ## Phase 9: Voice and calls
 
@@ -9877,7 +9885,7 @@ Verify: `npx vitest run src/components/Friends.test.jsx`; `node e2e/friends.mjs`
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `services/encryptionService.js`, `services/dmService.js`, `components/Icon.jsx`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `components/ChatSearch.jsx`, `hooks/useConversation.js`
 
-Native: `app/src/direct.rs`. `node native/compare/direct.mjs`. Searching comes later in D5.
+Native: `app/src/direct.rs`. `node native/compare/direct.mjs`.
 
 Verify: `node e2e/dmheader.mjs`, `node e2e/presence.mjs`; no test of its own; through `src/App.test.jsx`
 

@@ -80,8 +80,8 @@ try {
   ok('some people and a group');
 
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
-  // Its call and search aren't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.group-members-button, .pins-button), .chat-recipient-header .guild-search, .rail-separator, .nav-item:has(.rail-add) { display: none !important; } .pins-button { margin-left: auto !important; }';
+  // Its call isn't there yet.
+  const hides = '.chat-recipient-header .chat-call-button:not(.group-members-button, .pins-button), .rail-separator, .nav-item:has(.rail-add) { display: none !important; } .pins-button { margin-left: auto !important; }';
   const AWAY = [600, 300];
   const drawn = async (theme) => {
     const shot = async (what) => {
@@ -178,6 +178,8 @@ try {
       await shot('leave');
       await closes();
     };
+    /** Until every chat's there, they move. */
+    const again = async () => { app = await start(); await app.place(row('Climbers')); await rest(700); };
     if (draws) for (const theme of themes) {
       if (theme !== themes[0]) { mine.wear(theme); app = await start(); }
       // Both at once: neither changes anything.
@@ -195,6 +197,7 @@ try {
     const before = await list(ben);
     await opens('new-group', `pick ${ben.name}`);
     await app.click(`pick ${ben.name}`);
+    await rest(300);
     await app.click('confirm');
     await rest(300);
     if ((await list(ben)).length !== before.length) throw new Error('Not so: one other is not enough');
@@ -228,6 +231,7 @@ try {
     await opens('add-people', `pick ${dan.name}`);
     if (app.has(`pick ${ben.name}`)) throw new Error("Not so: only those who aren't in it");
     await app.click(`pick ${dan.name}`);
+    await rest(300);
     await app.click('confirm');
     await app.gone('dialog');
     await app.place(member(dan));
@@ -340,7 +344,7 @@ try {
 
     await app.click('show-members');
     await app.gone('rename-group');
-    app = await start();
+    await again();
     await app.click(row('Divers'));
     await app.place('show-members');
     await app.place('message-box');
@@ -360,12 +364,12 @@ try {
 
     // Another key of cat's is taken for theirs, and then they have their own again.
     keys = 'another';
-    app = await start();
+    await again();
     await app.click(row(cat));
     await app.click('accept');
     await app.place('message-box');
     keys = 'own';
-    app = await start();
+    await again();
     await app.click(row('Climbers'));
     await app.place('key-warning');
     await app.place('add-people');

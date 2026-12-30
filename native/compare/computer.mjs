@@ -29,19 +29,21 @@ function listens(heard) {
   };
 }
 
-/** Between the app and the server: can be out of reach, and `change(path, answer)` can change an answer. */
+/** Between the app and the server: can be out of reach, can take `slows(ms)` for an answer, and `change(path, answer)` can change an answer. */
 async function relay(change = () => {}) {
   const { port: to, hostname: host } = new URL(API);
   const sockets = new Set();
   const asked = [];
   /** What it last said of where somebody is. */
   const told = {};
+  let slow = 0;
   const server = http.createServer((request, response) => {
     asked.push(`${request.method} ${request.url}`);
     const on = http.request({ host, port: to, path: request.url, method: request.method, headers: request.headers }, (answer) => {
       const parts = [];
       answer.on('data', (part) => parts.push(part));
-      answer.on('end', () => {
+      answer.on('end', async () => {
+        await new Promise((done) => { setTimeout(done, slow); });
         let body = Buffer.concat(parts);
         const headers = { ...answer.headers };
         if (headers['content-type']?.includes('json')) {
@@ -75,7 +77,7 @@ async function relay(change = () => {}) {
   await listen(0);
   const { port } = server.address();
   const close = async () => { const closed = once(server, 'close'); server.close(); for (const socket of sockets) socket.destroy(); await closed; };
-  return { port, asked, told, close, open: () => listen(port) };
+  return { port, asked, told, close, open: () => listen(port), slows: (ms) => { slow = ms; } };
 }
 
 /** A computer of somebody's: what the app keeps stays from one start to the next. */

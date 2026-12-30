@@ -24,7 +24,7 @@ use crate::title_bar;
 use crate::ui::{colour, icon, lifted, text, with_bold};
 
 /// Of what's before a name.
-const SIDE: Pixels = px(22.);
+pub const SIDE: Pixels = px(22.);
 
 pub struct Suggestions {
     message_box: Entity<MessageBox>,
@@ -277,7 +277,7 @@ pub(crate) fn style_name(style: char) -> &'static str {
 }
 
 /// At the end of a row.
-fn note(words: &str, shade: Hsla) -> Div {
+pub fn note(words: &str, shade: Hsla) -> Div {
     let words = text(words.to_owned());
     div()
         .ml_auto()
@@ -289,7 +289,7 @@ fn note(words: &str, shade: Hsla) -> Div {
         .child(words)
 }
 
-fn title_of(words: AnyElement, cx: &App) -> Div {
+pub fn title_of(words: AnyElement, cx: &App) -> Div {
     div()
         .px(px(6.))
         .pt(px(2.))

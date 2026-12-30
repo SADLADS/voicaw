@@ -272,7 +272,10 @@ impl GroupPage {
             div().flex_none().mr(px(8.)).child(picture.object_fit(ObjectFit::Cover))
         });
         let members = self.members.is_some().then(|| self.members_button(window, cx));
-        let pins = if let Now::Open(talk) = &self.now { Some(talk.pins().clone()) } else { None };
+        let (pins, finder) = match &self.now {
+            Now::Open(talk) => (Some(talk.pins().clone()), Some(talk.finder().clone())),
+            _ => (None, None),
+        };
         div()
             .id("header")
             .named("chat-header")
@@ -294,6 +297,7 @@ impl GroupPage {
             .child(div().min_w_0().truncate().child(text(name)))
             .children(pins.map(|pins| div().flex_none().ml_auto().child(pins)))
             .children(members.map(|it| it.ml(px(4.))))
+            .children(finder.map(|it| div().flex_none().ml(px(6.)).child(it)))
     }
 
     /// Shows who's in it, or not.

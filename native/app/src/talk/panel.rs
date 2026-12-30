@@ -5,24 +5,26 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, FontWeight, MouseDownEvent,
-    Pixels, Role, ScrollHandle, SharedString, Stateful, Subscription, Window, anchored, canvas,
-    deferred, div, point, prelude::*, px, relative,
+    Anchor, AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight,
+    MouseDownEvent, Pixels, Role, ScrollHandle, SharedString, Stateful, Subscription, Window,
+    anchored, canvas, deferred, div, point, prelude::*, px, relative,
 };
 use voicaw_client::chat::Message;
 use voicaw_client::dates::Moment;
 
 use super::around::Between;
+use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{own_focus, ring};
 use crate::frame::Frame;
 use crate::known::Known;
 use crate::look::Looks;
-use crate::messages::MessageAlone;
+use crate::message_text::Pressed;
+use crate::messages::{MessageAlone, Told};
 use crate::named::Named;
 use crate::scroll::{Bar, scrolls};
 use crate::title_bar;
-use crate::ui::{TEXT, colour, falls, placed, text, tip};
+use crate::ui::{TEXT, colour, falls, icon, placed, text, tip, trouble};
 
 const WIDTH: f32 = 420.;
 const HEIGHT: f32 = 640.;
@@ -127,6 +129,61 @@ pub fn head(cx: &App) -> Div {
         .border_color(colour(cx.colours().border_dark))
 }
 
+/// What the panel's called, in its head.
+pub fn title(words: SharedString) -> Div {
+    div()
+        .flex_1()
+        .text_size(px(16.))
+        .line_height(relative(1.2))
+        .font_weight(FontWeight::MEDIUM)
+        .child(text(words))
+}
+
+/// There are none, and `how` there would be.
+pub fn nothing(id: &'static str, words: SharedString, how: SharedString, cx: &App) -> Div {
+    div()
+        .named(id)
+        .px(px(12.))
+        .py(px(24.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .text_center()
+        .child(div().mb(px(4.)).child(text(words)))
+        .child(
+            div()
+                .mb(px(4.))
+                .text_size(px(13.))
+                .line_height(px(19.5))
+                .text_color(colour(cx.colours().fg_muted))
+                .child(text(how)),
+        )
+}
+
+/// Why it can't be shown.
+pub fn failed(why: &SharedString, cx: &App) -> Stateful<Div> {
+    trouble(why.clone(), cx).m(px(8.)).text_color(colour(cx.colours().fg_muted))
+}
+
+/// A message, and what's drawn of it.
+pub type Alone = (Arc<Message>, Entity<MessageAlone>);
+
+/// What's pressed in it is told of by `V`.
+pub fn alone<V: EventEmitter<Told>>(
+    message: Arc<Message>,
+    known: &Rc<Between>,
+    cx: &mut Context<V>,
+) -> Alone {
+    let known = known.clone() as Rc<_>;
+    let said = cx.new(|cx| MessageAlone::new(&message, &known, cx));
+    let of = message.clone();
+    cx.subscribe(&said, move |_, _, Pressed(target), cx| {
+        cx.emit(Told::Pressed(of.clone(), target.clone()));
+    })
+    .detach();
+    (message, said)
+}
+
 /// Something said in it instead of messages.
 pub fn note(words: SharedString, cx: &App) -> Div {
     div().m(px(8.)).text_color(colour(cx.colours().fg_muted)).child(text(words))
@@ -159,6 +216,40 @@ pub fn small_button(
         .on_click(press)
         .child(text(label))
         .children(ring(&focus, 8., 1., window, cx))
+}
+
+/// A × of the panel's.
+pub fn small(
+    id: &'static str,
+    label: SharedString,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let colours = cx.colours();
+    let focus = own_focus(id.into(), window, cx).tab_stop(true);
+    let (front, under) = (colour(colours.fg_muted), colour(colours.fg));
+    let behind = colour(colours.bg_hover);
+    let sign = icon(icon::XMARK).size(px(TEXT)).text_color(front);
+    div()
+        .id(id)
+        .group(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .tooltip(tip(label))
+        .track_focus(&focus)
+        .relative()
+        .flex_none()
+        .size(px(28.))
+        .rounded(px(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(move |it| it.bg(behind))
+        .on_click(press)
+        .child(sign.group_hover(id, move |it| it.text_color(under)))
+        .children(ring(&focus, 4., 0., window, cx))
 }
 
 /// To the message in its chat.

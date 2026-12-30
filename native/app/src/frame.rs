@@ -91,6 +91,8 @@ impl Frame {
                 None => frame.page.focus(cx),
             };
             focus.focus(window, cx);
+            // This is told of while it's drawn, and what changes then isn't drawn by itself.
+            cx.defer_in(window, |_, window, _| window.refresh());
         })
         .detach();
         window.focus(&page.focus(cx), cx);

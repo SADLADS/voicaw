@@ -264,7 +264,10 @@ impl Direct {
             .line_height(relative(1.2))
             .font_weight(FontWeight::SEMIBOLD);
         let pins = match &self.now {
-            Now::Open(talk) => Some(div().flex_none().ml_auto().child(talk.pins().clone())),
+            Now::Open(talk) => {
+                let tools = div().flex_none().ml_auto().flex().items_center().gap(px(6.));
+                Some(tools.child(talk.pins().clone()).child(talk.finder().clone()))
+            }
             _ => None,
         };
         let Some(person) = self.person else {

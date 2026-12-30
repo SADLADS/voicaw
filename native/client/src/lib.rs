@@ -24,6 +24,7 @@ pub mod pages;
 pub mod permissions;
 pub mod problem;
 pub mod reports;
+pub mod search_box;
 pub mod segment;
 pub mod server;
 pub mod settings;

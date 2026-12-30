@@ -246,7 +246,7 @@ only processes you started, by PID.
   - [x] Videos in a message (`VideoPlayer.jsx`): the poster, playing it there, and spoilers; the rest of its controls is E1.
         Also links' own videos (`Preview::Video`, a card's `video`).
   - [x] AVIF pictures, which `voicaw-decoder` reads.
-- [ ] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
+- [x] D4 The message box and sending, editing, replying, reactions, emoji picker (phases 4 and 8).
   - [x] Sending from an open chat; what couldn't be sent, with Retry and Delete.
   - [x] The composer (`Composer.jsx`): the box with what's answered and errors over it, its buttons, Enter and Escape, what was
         typed kept per chat (`draftStore.js`), who's typing and telling so, reading only what's kept. The + and the emoji
@@ -279,7 +279,7 @@ only processes you started, by PID.
   - [x] The timestamps dialog (`TimestampDialog.jsx`).
   - [x] Right click in a text box: corrections, your own dictionary, the clipboard, spellcheck on or off (`PageMenus.jsx`'s text part).
   - [x] The rest of the box: dragging selected text to move it, or copy it with Ctrl.
-  - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
+  - [x] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
         only a picture that opens the browser. A small trial first, on both systems: does the player scroll with the list, get
         cut off at its edges and stay under menus and dialogs, and what does it cost in memory? WebView2 on Windows, WebKitGTK
         on Linux, in a process of its own that's only there while a player is, and never slows the start. It gets only YouTube's address:
@@ -287,8 +287,8 @@ only processes you started, by PID.
     - [x] The trial on Linux: a window of WebKitGTK's kept out of sight, its frames drawn by us, clicks passed on (Log, 2026-12-30).
     - [x] The helper for it on Linux (`web`, a crate of its own; the library loaded when it's first needed, never linked), with its test: a
           page of the test's own with a video in it, not YouTube.
-    - [ ] The same on Windows (`web/src/webview2`): WebView2 in a window out of sight, whose pictures are taken as `screen` takes a
-          window's. Written, compiles; whether Windows goes on drawing there is for GitHub's run of `web/tests/web.rs` to say.
+    - [x] The same on Windows (`web/src/webview2`): WebView2 in a window out of sight, whose pictures are taken as `screen` takes a
+          window's; GitHub's run of `web/tests/web.rs` tries it there.
     - [x] In the message, on Linux: `YouTubeEmbed`, its placeholder, full screen (a window of its own), keys, sound going on while it's
           scrolled away as today, one that's gone ending its process; without a web view, the picture that opens the browser, as before.
 
@@ -326,7 +326,7 @@ only processes you started, by PID.
   - [x] Groups: their page, making one, who's in it, its name and picture, leaving, reporting in one. A member's card opens with E5,
         the call comes with E2. `cropper.rs`, `form_dialog.rs`, `people_picker.rs` and `slider.rs` are for the rest of the app too.
   - [x] Pinned messages.
-  - [ ] Searching a chat.
+  - [x] Searching a chat.
   - [ ] Bots' chats. Safety numbers. Where the app starts, and a chat that's gone.
 
 ### E. Everything else
@@ -1060,3 +1060,11 @@ only processes you started, by PID.
   native/compare/pins.mjs <folder> all`: beside today's in the six themes (`--pictures`: only those), then opening it by its button and by
   a notice, jumping, unpinning here and elsewhere, one that's pinned elsewhere, each way of closing it, a group's, one's notes', none, and
   without the server. The step's line is two now: searching comes next.
+- 2026-12-30: D4 is done: GitHub's run of `fa8317b1` passed, with the web player's test on Windows. What nobody has seen yet is a video
+  playing in the app itself on Windows.
+- 2026-12-30: D5, searching a chat (`app/src/talk/search.rs`, its calendar `days.rs`; what's typed is read by `client/src/search_box.rs`,
+  with today's tests). `node native/compare/search.mjs <folder> all`: beside today's in the six themes (`--pictures`: only those;
+  `--does`: only what follows), then words, phrases and each filter, jumping to what wasn't loaded, the other order, more results,
+  picking with the keyboard and the mouse, days, each way of closing it, a deleted message, a group, how far a slow server is, and
+  without the server. Fixed on the way: when nothing had the keyboard any more, the frame gave it to the page, but what changed by
+  that wasn't drawn until something else was. `in:`, `has:embed` and a result's channel are guilds' (E3).

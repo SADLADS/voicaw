@@ -53,14 +53,8 @@ impl Focusable for When {
     }
 }
 
-/// Noon of that day, to say when it is.
-fn moment(day: civil::Date) -> Moment {
-    let there = day.at(12, 0, 0, 0).to_zoned(TimeZone::UTC);
-    let at = there.map_or(0, |there| there.timestamp().as_millisecond());
-    Moment::within(at, &TimeZone::UTC)
-}
-
-fn today() -> civil::Date {
+/// By this computer's clock.
+pub fn today() -> civil::Date {
     let there = Moment::here(now());
     let small = |it: u8| i8::try_from(it).unwrap_or(1);
     let year = i16::try_from(there.year).unwrap_or(1970);
@@ -109,7 +103,7 @@ impl When {
         let chosen = self.typed.time();
         let entries = (0..48_i8).map(|half| {
             let time = civil::time(half / 2, half % 2 * 30, 0, 0);
-            let at = moment(civil::date(2000, 1, 1));
+            let at = Moment::on(civil::date(2000, 1, 1));
             let at = Moment {
                 hour: time.hour().unsigned_abs(),
                 minute: time.minute().unsigned_abs(),
@@ -375,7 +369,7 @@ impl When {
                 .text_size(px(TEXT_SM))
                 .line_height(px(24.))
                 .text_color(muted)
-                .child(text(dates.short_weekday(moment(*day))))
+                .child(text(dates.short_weekday(Moment::on(*day))))
         });
         let names = div().flex().children(names);
         let weeks = days.chunks(7).enumerate().map(|(week, days)| {
@@ -388,8 +382,8 @@ impl When {
                     .role(Role::Button)
                     .aria_label(format!(
                         "{} {}",
-                        dates.weekday(moment(day)),
-                        dates.long_date(moment(day))
+                        dates.weekday(Moment::on(day)),
+                        dates.long_date(Moment::on(day))
                     ))
                     .aria_selected(is_chosen)
                     .size(px(DAY))
@@ -424,7 +418,7 @@ impl When {
         let month = div()
             .text_size(px(TEXT_MD))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(text(dates.month_and_year(moment(at))));
+            .child(text(dates.month_and_year(Moment::on(at))));
         let head = div().flex().items_center().justify_between().mb(px(4.));
         let inside = div()
             .id("calendar")
