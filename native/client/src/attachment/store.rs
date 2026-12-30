@@ -304,16 +304,22 @@ impl Part {
         self.file.take().map(|file| file.sync_all()).transpose()?;
         fs::rename(&self.path, to)?;
         self.path = PathBuf::new();
-        // As browsers mark what came from the internet: Windows then asks before it runs or trusts it. A drive that can't
-        // have that has none.
-        #[cfg(windows)]
-        {
-            let mut mark = to.as_os_str().to_owned();
-            mark.push(":Zone.Identifier");
-            let _ = fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
-        }
+        mark(to);
         Ok(())
     }
+}
+
+/// As browsers mark what came from the internet: Windows then asks before it runs or trusts it. A drive that can't have
+/// that has none. Other systems don't know it.
+pub fn mark(file: &Path) {
+    #[cfg(windows)]
+    {
+        let mut mark = file.as_os_str().to_owned();
+        mark.push(":Zone.Identifier");
+        let _ = fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    #[cfg(not(windows))]
+    let _ = file;
 }
 
 impl Write for Part {

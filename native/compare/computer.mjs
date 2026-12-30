@@ -105,9 +105,14 @@ export async function desktop() {
   const bus = spawn('dbus-daemon', ['--session', '--nofork', '--print-address'], { stdio: ['ignore', 'pipe', 'ignore'] });
   const [address] = await once(createInterface({ input: bus.stdout }), 'line');
   const portal = spawn('python3', [fileURLToPath(new URL('portal.py', import.meta.url))], { env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: address }, stdio: ['pipe', 'pipe', 'inherit'] });
-  await once(createInterface({ input: portal.stdout }), 'line');
+  const lines = createInterface({ input: portal.stdout });
+  await once(lines, 'line');
+  /** What it was asked. */
+  const said = [];
+  lines.on('line', (line) => said.push(line));
   return {
     address,
+    said,
     answer: (path) => portal.stdin.write(`${path}\n`),
     close: async () => { for (const child of [portal, bus]) { const ended = once(child, 'exit'); child.kill(); await ended; } },
   };

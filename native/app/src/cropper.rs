@@ -9,9 +9,8 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, Bounds, Context, CursorStyle, DismissEvent, DispatchPhase, Div, EventEmitter,
     FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ObjectFit, PathPromptOptions, PinchEvent, Pixels, Point, Render, RenderImage,
-    Role, ScrollEvent, ScrollHandle, SharedString, Stateful, Task, Window, canvas, div, img,
-    prelude::*, px, rgba,
+    MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Render, RenderImage, Role, ScrollEvent,
+    ScrollHandle, SharedString, Stateful, Task, Window, canvas, div, img, prelude::*, px, rgba,
 };
 use image::{RgbaImage, imageops};
 use voicaw_client::attachment::kind_of;
@@ -85,9 +84,7 @@ pub fn pick_picture(
     window: &Window,
     cx: &mut App,
 ) {
-    let wanted =
-        PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
-    let picked = cx.prompt_for_paths(wanted);
+    let picked = crate::file_dialog::which(false, cx);
     window
         .spawn(cx, async move |cx| {
             let paths = match picked.await {

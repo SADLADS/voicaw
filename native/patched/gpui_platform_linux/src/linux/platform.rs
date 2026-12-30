@@ -830,16 +830,17 @@ impl Platform for LinuxPlatform {
         #[cfg(any(feature = "wayland", feature = "x11"))]
         self.foreground_executor()
             .spawn(async move {
+                // Voicaw: in the app's language.
                 let title = if options.directories {
-                    "Open Folder"
+                    "Open Folder".to_owned()
                 } else {
-                    "Open File"
+                    dialog_titles().0
                 };
 
                 let request = match ashpd::desktop::file_chooser::OpenFileRequest::default()
                     .identifier(identifier.await)
                     .modal(true)
-                    .title(title)
+                    .title(title.as_str())
                     .accept_label(options.prompt.as_ref().map(gpui::SharedString::as_str))
                     .multiple(options.multiple)
                     .directory(options.directories)
@@ -899,7 +900,8 @@ impl Platform for LinuxPlatform {
                         ashpd::desktop::file_chooser::SaveFileRequest::default()
                             .identifier(identifier.await)
                             .modal(true)
-                            .title("Save File")
+                            // Voicaw: in the app's language.
+                            .title(dialog_titles().1.as_str())
                             .current_folder(directory)
                             .expect("pathbuf should not be nul terminated");
 
@@ -1243,6 +1245,22 @@ pub(super) fn open_uri_internal(
             })
             .detach();
     }
+}
+
+/// Voicaw: what the dialogs for opening and for saving a file are called.
+static DIALOG_TITLES: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// Voicaw: from the next one on.
+pub fn set_dialog_titles(open: String, save: String) {
+    *DIALOG_TITLES.lock().unwrap_or_else(|it| it.into_inner()) = Some((open, save));
+}
+
+#[cfg(any(feature = "x11", feature = "wayland"))]
+fn dialog_titles() -> (String, String) {
+    let titles = DIALOG_TITLES.lock().unwrap_or_else(|it| it.into_inner());
+    titles
+        .clone()
+        .unwrap_or_else(|| ("Open File".to_owned(), "Save File".to_owned()))
 }
 
 #[cfg(any(feature = "x11", feature = "wayland"))]

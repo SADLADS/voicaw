@@ -30,7 +30,7 @@ pub(crate) use remote::Remote;
 pub use remote::{Stream, Want, Wanted, wanted};
 pub use sealing::Sealer;
 pub use shown::{Shown, shown, shown_here};
-pub use store::{Failed, Progress, Store, Stored, safe_name};
+pub use store::{Failed, Progress, Store, Stored, mark, safe_name};
 pub use upload::{Known, NotSent, Outgoing, Source, largest_file};
 pub use uploads::uploads_in;
 

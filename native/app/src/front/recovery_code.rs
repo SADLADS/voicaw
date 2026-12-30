@@ -15,6 +15,7 @@ use crate::form::Check;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::ui::{TEXT, colour, text, with_bold};
+use crate::{file_dialog, saved};
 
 use super::other_way;
 
@@ -82,12 +83,17 @@ impl NewCode {
             &[("username", &self.username), ("code", &self.code.shown().as_str())],
         );
         let home = std::env::home_dir().unwrap_or_default();
-        let asking = cx.prompt_for_new_path(&home, Some(FILE));
+        let asking = file_dialog::where_to(&home, FILE, cx);
         cx.spawn(async move |this, cx| {
             let saved = match asking.await {
                 Ok(Ok(Some(path))) => {
-                    let write = async move { std::fs::write(path, words.as_bytes()).is_ok() };
-                    cx.background_spawn(write).await
+                    let to = path.clone();
+                    let write = async move { std::fs::write(to, words.as_bytes()).is_ok() };
+                    let is_saved = cx.background_spawn(write).await;
+                    if is_saved {
+                        cx.update(|cx| saved::add(path, cx));
+                    }
+                    is_saved
                 }
                 // They'd rather not.
                 Ok(Ok(None)) => return,

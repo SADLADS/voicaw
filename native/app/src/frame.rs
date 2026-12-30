@@ -16,6 +16,7 @@ use crate::home::Home;
 use crate::look::{self, Looks};
 use crate::menu::Menu;
 use crate::pages::{Pages, Turned, Uncover};
+use crate::saved::SavedFiles;
 use crate::title_bar::TitleBar;
 use crate::toast::Toasts;
 use crate::ui::{TEXT, colour};
@@ -63,6 +64,7 @@ pub struct Frame {
     bar: Entity<TitleBar>,
     page: Page,
     toasts: Entity<Toasts>,
+    saved: Entity<SavedFiles>,
     menu: Option<OpenMenu>,
     /// The last one's on top.
     over: Vec<OpenOver>,
@@ -130,6 +132,7 @@ impl Frame {
             bar: cx.new(|cx| TitleBar::new(window, cx)),
             page,
             toasts: Toasts::of(cx),
+            saved: SavedFiles::of(cx),
             menu: None,
             over: Vec::new(),
             covered_at: Point::default(),
@@ -379,6 +382,9 @@ impl Render for Frame {
                     .w_full()
                     .child(self.page.view.clone())
                     // Over whatever the page itself puts on top.
+                    .children(
+                        (!self.saved.read(cx).is_empty()).then(|| deferred(self.saved.clone())),
+                    )
                     .children(self.over.iter().map(|open| deferred(open.view.clone()))),
             )
             .children(self.menu.as_ref().map(|open| open.menu.clone()))

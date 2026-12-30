@@ -2190,24 +2190,26 @@ Verify: no test of its own; through `src/components/AccountSecuritySettings.test
 
 ### `utils/saveFile.js`
 
-**missing** · 95 lines · The Android app's WebView can't save files itself: they go into Downloads (and with 'open' are opened from there), with a notification that opens the file when tapped (a toast if notifications are off, or if it couldn't be opened).
+**partial** · 95 lines · The Android app's WebView can't save files itself: they go into Downloads (and with 'open' are opened from there), with a notification that opens the file when tapped (a toast if notifications are off, or if it couldn't be opened).
 
 Needs: `i18n/index.js`, `utils/presence.js`, `utils/android.js`
+
+Native: `native/app/src/downloads.rs`, `picture_menu.rs`, `saved.rs`: always asks where to, as the desktop app does
 
 Verify: `npx vitest run src/utils/saveFile.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| triggerDownload > downloads the file everywhere but iOS | missing | unit |
-| triggerDownload > opens the share sheet for a picture on an iPhone, where Save Image reaches Photos | missing | unit |
-| triggerDownload > does nothing more when the share sheet is closed | missing | unit |
-| triggerDownload > downloads after all when the share sheet is refused | missing | unit |
-| triggerDownload > downloads other files on an iPhone | missing | unit |
+| triggerDownload > downloads the file everywhere but iOS | done | unit |
+| triggerDownload > opens the share sheet for a picture on an iPhone, where Save Image reaches Photos | n/a (phone) | unit |
+| triggerDownload > does nothing more when the share sheet is closed | n/a (phone) | unit |
+| triggerDownload > downloads after all when the share sheet is refused | n/a (phone) | unit |
+| triggerDownload > downloads other files on an iPhone | n/a (phone) | unit |
 | openInNewTab > opens a decrypted picture in a tab | missing | unit |
 | openInNewTab > downloads a blob that could hold script instead of opening it | missing | unit |
 | openInNewTab > opens other addresses with noopener | missing | unit |
-| iOS saves a download into Files, and a web page can't reach the photo library: only the share sheet can, so pictures and videos go there (its Save Image / Save Video). | missing | line 20 |
-| AbortError: closed without saving | missing | line 33 |
+| iOS saves a download into Files, and a web page can't reach the photo library: only the share sheet can, so pictures and videos go there (its Save Image / Save Video). | n/a (phone) | line 20 |
+| AbortError: closed without saving | n/a (phone) | line 33 |
 | What a blob: URL may be opened as in a tab: a page made of it runs in the app's own origin, so only types that can't hold script (pictures, videos, sound). | missing | line 54 |
 | Decrypted attachments are blob: URLs, which only resolve in a page from the same origin and browsing-context group, so those can't be opened with noopener. | missing | line 71 |
 | Attachments are already blob: URLs. Other images (legacy uploads, external links) are fetched first, since browsers ignore 'download' on cross-origin links; when the server… | missing | line 76 |
@@ -3023,8 +3025,8 @@ Verify: `npx vitest run src/services/attachmentSave.test.js`
 | saveAttachment > saves what is already decrypted straight away | missing | unit |
 | saveAttachment > downloads small files and old v1 ones whole | partial | unit |
 | saveAttachment > saves a big one into Downloads on Android, as it decrypts | n/a (phone) | unit |
-| saveAttachment > writes a big one piece by piece in the desktop app, deleting it if the download fails | partial | unit |
-| saveAttachment > does nothing when the Save dialog is cancelled | partial | unit |
+| saveAttachment > writes a big one piece by piece in the desktop app, deleting it if the download fails | done | unit |
+| saveAttachment > does nothing when the Save dialog is cancelled | done | unit |
 | saveAttachment > falls back to the whole file in a browser without a worker that can save | n/a (browser) | unit |
 | From this size, a v2 file is saved as it downloads; smaller ones are kept decrypted (opened again at once) and show their progress in the app. | missing | line 18 |
 | The browser keeps downloading once it has the response; the frame only has to last till then. | n/a (browser) | line 82 |
@@ -5495,39 +5497,43 @@ Verify: `npx vitest run src/components/UpdateBanner.test.jsx`
 
 ### `hooks/useDesktopDownloads.js`
 
-**missing** · 75 lines · How long the download popup stays after the last file finished, unless the pointer or focus is on it.
+**done** · 75 lines · How long the download popup stays after the last file finished, unless the pointer or focus is on it.
 
 Needs: `utils/desktop.js`
+
+Native: `native/app/src/saved.rs`
 
 Verify: no test of its own; through `src/components/DownloadsPopup.test.jsx`; on screen through `node e2e/downloads.mjs`, `node e2e/desktopdownloads.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The desktop app's finished downloads (electron/downloads.js), newest first, for the popup: [{ id, name, folder, error }]. | missing | line 10 |
+| The desktop app's finished downloads (electron/downloads.js), newest first, for the popup: [{ id, name, folder, error }]. | done | line 10 |
 
 ### `components/DownloadsPopup.jsx`
 
-**missing** · 59 lines · The desktop app's "Download complete" popup in the top corner, as a browser shows one: each file just saved with Open file, Show in folder and Delete.
+**done** · 59 lines · The desktop app's "Download complete" popup in the top corner, as a browser shows one: each file just saved with Open file, Show in folder and Delete.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `hooks/useDesktopDownloads.js`
+
+Native: `native/app/src/saved.rs`, checked by `node native/compare/saved.mjs`; opening and the bin are `native/desktop/src/files.rs`
 
 Verify: `npx vitest run src/components/DownloadsPopup.test.jsx`; `node e2e/downloads.mjs`, `node e2e/desktopdownloads.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerenter, pointerleave, focus, blur | div “Downloads” | 16 | missing | unit |
-| click | button “Close” | 28 | missing | unit |
-| click | button “Open file” | 44 | missing | unit |
-| click | button “Show in folder” | 47 | missing | unit |
-| click | button “Delete” | 50 | missing | unit |
+| pointerenter, pointerleave, focus, blur | div “Downloads” | 16 | done | unit |
+| click | button “Close” | 28 | done | unit |
+| click | button “Open file” | 44 | done | unit |
+| click | button “Show in folder” | 47 | done | unit |
+| click | button “Delete” | 50 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| DownloadsPopup > shows each finished file, newest first, and goes by itself | missing | unit |
-| DownloadsPopup > stays while the pointer is on it | missing | unit |
-| DownloadsPopup > opens, shows and deletes the file by its id | missing | unit |
-| DownloadsPopup > says when the file can't be opened or is gone | missing | unit |
-| DownloadsPopup > closes with × | missing | unit |
+| DownloadsPopup > shows each finished file, newest first, and goes by itself | done | unit |
+| DownloadsPopup > stays while the pointer is on it | done | unit |
+| DownloadsPopup > opens, shows and deletes the file by its id | done | unit |
+| DownloadsPopup > says when the file can't be opened or is gone | done | unit |
+| DownloadsPopup > closes with × | done | unit |
 
 ### `components/OfflineBanner.jsx`
 

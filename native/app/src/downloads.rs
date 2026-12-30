@@ -9,6 +9,7 @@ use tokio::sync::watch;
 use voicaw_client::attachment::{Address, Failed, Store, safe_name};
 
 use crate::look::Looks;
+use crate::{file_dialog, saved};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Status {
@@ -48,13 +49,18 @@ pub fn save(of: &Arc<Address>, name: &str, cx: &mut App) {
     if matches!(status(of, cx), Some(Status::Asking | Status::Coming(_))) {
         return;
     }
-    let folder = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
-    let asked = cx.prompt_for_new_path(&folder, Some(&safe_name(name)));
+    let asked = file_dialog::where_to(&file_dialog::downloads(), &safe_name(name), cx);
     tell(&of.url, Some(Status::Asking), cx);
     let of = of.clone();
     cx.spawn(async move |cx| {
         let status = match asked.await {
-            Ok(Ok(Some(to))) => fetch(of.clone(), to, cx).await.err().map(|_| Status::Failed),
+            Ok(Ok(Some(to))) => match fetch(of.clone(), to.clone(), cx).await {
+                Ok(()) => {
+                    cx.update(|cx| saved::add(to, cx));
+                    None
+                }
+                Err(_) => Some(Status::Failed),
+            },
             Ok(Ok(None)) | Err(_) => None,
             Ok(Err(_)) => Some(Status::Failed),
         };

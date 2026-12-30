@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use gpui::{
     Animation, AnimationExt, App, ClipboardEntry, ClipboardItem, Context, FontWeight, Image,
-    ImageFormat, PathPromptOptions, Role, SharedString, Window, anchored, deferred, div, point,
-    prelude::*, px, relative,
+    ImageFormat, Role, SharedString, Window, anchored, deferred, div, point, prelude::*, px,
+    relative,
 };
 use voicaw_client::attachment::{Source, kind_of, largest_file};
 use voicaw_client::chat::Attached;
@@ -54,9 +54,7 @@ impl Given {
 
 impl Composer {
     pub(crate) fn pick_files(&self, cx: &mut Context<Self>) {
-        let wanted =
-            PathPromptOptions { files: true, directories: false, multiple: true, prompt: None };
-        let picked = cx.prompt_for_paths(wanted);
+        let picked = crate::file_dialog::which(true, cx);
         cx.spawn(async move |this, cx| {
             let picked = picked.await;
             // Fails when the chat's been left.

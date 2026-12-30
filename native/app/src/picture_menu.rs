@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{App, ClipboardItem, Image, ImageFormat, Pixels, Point, SharedString, Task, Window};
-use voicaw_client::attachment::safe_name;
+use voicaw_client::attachment::{mark, safe_name};
 use voicaw_client::problem::Problem;
 
 use crate::assets::icon;
@@ -15,7 +15,7 @@ use crate::form::open_link;
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item, Picked};
 use crate::pictures::{Shot, decode::still, file};
-use crate::toast;
+use crate::{file_dialog, saved, toast};
 
 /// Where it's opened in the browser, if it can be. `place`: a link to its message in the web app, with a query.
 pub fn opens(shot: &Shot, place: Option<&str>) -> Option<String> {
@@ -110,14 +110,18 @@ pub fn save(shot: &Shot, cx: &mut App) -> Picked {
 }
 
 fn write(file: Arc<Vec<u8>>, name: &str, failed: SharedString, cx: &mut App) -> Task<()> {
-    let folder = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
     let name = safe_name(name);
-    let asked = cx.prompt_for_new_path(&folder, Some(&name));
+    let asked = file_dialog::where_to(&file_dialog::downloads(), &name, cx);
     cx.spawn(async move |cx| {
         let is_saved = match asked.await {
             Ok(Ok(Some(to))) => {
-                let write = async move { std::fs::write(to, &*file).is_ok() };
-                cx.background_executor().spawn(write).await
+                let path = to.clone();
+                let write = async move { std::fs::write(&to, &*file).map(|()| mark(&to)).is_ok() };
+                let is_saved = cx.background_executor().spawn(write).await;
+                if is_saved {
+                    cx.update(|cx| saved::add(path, cx));
+                }
+                is_saved
             }
             Ok(Ok(None)) | Err(_) => true,
             Ok(Err(_)) => false,

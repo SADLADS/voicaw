@@ -331,12 +331,12 @@ only processes you started, by PID.
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
       Piece by piece:
       - [x] Pictures by themselves, and their menu (`app/src/viewer`, `picture_menu.rs`).
-      - [ ] Saving: that it's saved, and what can be done with it.
+      - [x] Saving: that it's saved, and what can be done with it (`app/src/saved.rs`).
       - [ ] Videos: the controls, full screen, the corner and a window of its own.
       - [ ] The PDF reader.
       - [ ] The book reader (EPUB). It needs a real parser for HTML.
-      `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. `downloads.rs` saves; still to do there: saying that
-      it's saved, with Open, Show in folder and Delete (`DownloadsPopup.jsx`), and the dialog's title, which GPUI writes in English.
+      `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. Whatever saves a file asks
+      with `file_dialog.rs` and then tells `saved::add`.
       Videos: `app/src/clip.rs` plays them in messages; still to do there: the controls (`VideoControls.jsx`: the bar, the
       time, the volume that's kept, hiding them and the pointer), full screen (also by double click), and the corner and
       window of its own. The sender's own, before it's sent, comes with sending (D4).
@@ -1100,3 +1100,10 @@ only processes you started, by PID.
 - 2026-12-30: The call test passes on GitHub's Windows computers with its server at the computer's own address (run of `2294f855`).
   The scripts that play videos or AVIF need `source env.sh` first: without it `voicaw-decoder` doesn't find FFmpeg, and they only
   say that they waited.
+- 2026-12-30: E1, that a file is saved, with Open file, Show in folder and Delete (`app/src/saved.rs`, `desktop/src/files.rs`): `node
+  native/compare/saved.mjs <folder> all`: beside today's in the six themes (`--pictures`: only those; `--does`: only what follows),
+  then with a stand-in for the desktop's dialogs, file manager and bin (`compare/portal.py`): each button, a file that's gone, one that
+  nothing opens, a program (only shown in its folder, as today), no bin, and how long it stays. The recovery code says so too. The
+  dialogs on Linux have the app's words instead of GPUI's English ones (`patched/README.md`); Windows has its own. No library for the
+  bin: `trash` calls itself unmaintained, and it's one call to the desktop's portal or the Windows shell. Not tried: any of it on Windows but the
+  bin, which has a test there; a real desktop's portal.
