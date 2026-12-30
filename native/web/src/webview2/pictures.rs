@@ -1,6 +1,6 @@
 //! Pictures of what Windows would draw for us, without it being anywhere on the screen.
 
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::Arc;
 
 use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{
@@ -29,13 +29,54 @@ pub struct Pictures {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     shared: IDirect3DDevice,
-    frames: Direct3D11CaptureFramePool,
-    _session: GraphicsCaptureSession,
-    changed: Receiver<()>,
-    /// Of the textures.
-    size: SizeInt32,
+    visual: Visual,
+    on_change: OnChange,
+    taken: Taken,
     /// The last one's copy, where the processor can read it.
     here: Option<(ID3D11Texture2D, u32, u32)>,
+}
+
+/// On another thread, whenever there's another picture.
+type OnChange = Arc<dyn Fn() + Send + Sync>;
+
+/// Pictures of one size.
+struct Taken {
+    frames: Direct3D11CaptureFramePool,
+    session: GraphicsCaptureSession,
+    size: SizeInt32,
+}
+
+impl Taken {
+    fn start(
+        shared: &IDirect3DDevice,
+        visual: &Visual,
+        size: SizeInt32,
+        on_change: OnChange,
+    ) -> std::result::Result<Self, String> {
+        let item =
+            GraphicsCaptureItem::CreateFromVisual(visual).map_err(during("a visual's pictures"))?;
+        let frames = Direct3D11CaptureFramePool::CreateFreeThreaded(shared, FORMAT, WAITING, size)
+            .map_err(during("room for them"))?;
+        frames
+            .FrameArrived(&TypedEventHandler::new(move |_, _| {
+                on_change();
+                Ok(())
+            }))
+            .map_err(during("hearing of them"))?;
+        let session = frames.CreateCaptureSession(&item).map_err(during("taking them"))?;
+        // Older ones than Windows 11 always have a yellow line round it: out of sight too.
+        let _ = session.SetIsBorderRequired(false);
+        let _ = session.SetIsCursorCaptureEnabled(false);
+        session.StartCapture().map_err(during("starting to"))?;
+        Ok(Self { frames, session, size })
+    }
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        let _ = self.session.Close();
+        let _ = self.frames.Close();
+    }
 }
 
 fn made<T>(thing: Option<T>) -> Result<T> {
@@ -43,10 +84,10 @@ fn made<T>(thing: Option<T>) -> Result<T> {
 }
 
 impl Pictures {
-    /// `on_change` is called on another thread whenever there's another.
     pub fn of(
         visual: &Visual,
-        on_change: impl Fn() + Send + 'static,
+        size: SizeInt32,
+        on_change: impl Fn() + Send + Sync + 'static,
     ) -> std::result::Result<Self, String> {
         let begun = |kind| {
             let (mut device, mut context) = (None, None);
@@ -73,52 +114,34 @@ impl Pictures {
             .cast::<IDXGIDevice>()
             .and_then(|device| unsafe { CreateDirect3D11DeviceFromDXGIDevice(&device) }?.cast())
             .map_err(during("sharing Direct3D"))?;
-        let item =
-            GraphicsCaptureItem::CreateFromVisual(visual).map_err(during("a visual's pictures"))?;
-        let size = item.Size().map_err(during("its size"))?;
-        let frames = Direct3D11CaptureFramePool::CreateFreeThreaded(&shared, FORMAT, WAITING, size)
-            .map_err(during("room for them"))?;
-        let (tell, changed) = channel();
-        frames
-            .FrameArrived(&TypedEventHandler::new(move |_, _| {
-                if tell.send(()).is_ok() {
-                    on_change();
-                }
-                Ok(())
-            }))
-            .map_err(during("hearing of them"))?;
-        let session = frames.CreateCaptureSession(&item).map_err(during("taking them"))?;
-        // Older ones than Windows 11 always have a yellow line round it: out of sight too.
-        let _ = session.SetIsBorderRequired(false);
-        let _ = session.SetIsCursorCaptureEnabled(false);
-        session.StartCapture().map_err(during("starting to"))?;
-        Ok(Self { device, context, shared, frames, _session: session, changed, size, here: None })
+        let on_change: OnChange = Arc::new(on_change);
+        let taken = Taken::start(&shared, visual, size, on_change.clone())?;
+        Ok(Self { device, context, shared, visual: visual.clone(), on_change, taken, here: None })
+    }
+
+    /// From now on they're of another size. They're begun again, as what's taken doesn't grow with the visual.
+    pub fn resize(&mut self, size: SizeInt32) -> std::result::Result<(), String> {
+        if size != self.taken.size {
+            self.taken = Taken::start(&self.shared, &self.visual, size, self.on_change.clone())?;
+        }
+        Ok(())
     }
 
     /// The newest, if there's one that wasn't given yet: its pixels, blue, green, red and one more, and its size.
     pub fn newest(&mut self) -> Result<Option<(Vec<u8>, u16, u16)>> {
-        while self.changed.try_recv().is_ok() {}
         let mut newest: Option<Direct3D11CaptureFrame> = None;
         // The ones before go back to Windows, to be used again.
-        while let Ok(frame) = self.frames.TryGetNextFrame() {
+        while let Ok(frame) = self.taken.frames.TryGetNextFrame() {
             newest = Some(frame);
         }
         let Some(frame) = newest else { return Ok(None) };
-        let size = frame.ContentSize()?;
-        if size != self.size {
-            // It doesn't fit the texture. Another comes in one that does.
-            drop(frame);
-            self.size = SizeInt32 { Width: size.Width.max(1), Height: size.Height.max(1) };
-            self.frames.Recreate(&self.shared, FORMAT, WAITING, self.size)?;
-            return Ok(None);
-        }
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
         let texture: ID3D11Texture2D = unsafe { access.GetInterface() }?;
         self.read(&texture).map(Some)
     }
 
     fn read(&mut self, texture: &ID3D11Texture2D) -> Result<(Vec<u8>, u16, u16)> {
-        let (width, height) = (self.size.Width as u32, self.size.Height as u32);
+        let (width, height) = (self.taken.size.Width as u32, self.taken.size.Height as u32);
         let here = match self.here.take() {
             Some((here, wide, high)) if (wide, high) == (width, height) => here,
             _ => {

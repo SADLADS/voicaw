@@ -563,7 +563,8 @@ impl Render for FriendsPage {
             Tab::People(which) => self.people(which, window, cx),
             Tab::Add => self.asking(window, cx),
         };
-        let inside = div().id("inside").size_full().child(div().px(px(20.)).py(px(16.)).child(inside));
+        let inside =
+            div().id("inside").size_full().child(div().px(px(20.)).py(px(16.)).child(inside));
         div()
             .size_full()
             .track_focus(&self.focus)

@@ -22,6 +22,7 @@ use webview2_com::{
     PermissionRequestedEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler,
     take_pwstr,
 };
+use windows::Graphics::SizeInt32;
 use windows::System::DispatcherQueueController;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -186,7 +187,7 @@ fn begin(address: &str, referer: &str, size: Size, asked: Receiver<Ask>) -> Resu
 
         let to = window.0 as isize;
         let drawn = visual.cast().map_err(during("what's drawn"))?;
-        let pictures = Pictures::of(&drawn, move || post(to, DRAWN))?;
+        let pictures = Pictures::of(&drawn, pixels(size), move || post(to, DRAWN))?;
         let page = Page {
             window,
             visual,
@@ -219,6 +220,10 @@ unsafe fn compositor() -> windows::core::Result<(Compositor, DispatcherQueueCont
 
 fn area(size: Size) -> Vector2 {
     Vector2 { X: size.width.max(1).into(), Y: size.height.max(1).into() }
+}
+
+fn pixels(size: Size) -> SizeInt32 {
+    SizeInt32 { Width: size.width.max(1).into(), Height: size.height.max(1).into() }
 }
 
 unsafe fn environment() -> Result<ICoreWebView2Environment, Error> {
@@ -436,6 +441,7 @@ impl Page {
             let _ = self.visual.SetSize(area(size));
             let _ = self.controller.SetBounds(inside);
         }
+        let _ = self.pictures.borrow_mut().resize(pixels(size));
     }
 
     /// The newest picture, if the app has drawn the one before.

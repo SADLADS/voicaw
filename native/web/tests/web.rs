@@ -101,10 +101,11 @@ impl Shown {
     /// The first news that `is` wanted.
     fn wait<T>(&mut self, what: &str, is: impl Fn(&News, &[u8]) -> Option<T>) -> T {
         let until = Instant::now() + Duration::from_secs(15);
+        let mut last = None;
         loop {
             let left = until.saturating_duration_since(Instant::now());
             let (news, pixels) =
-                self.news.recv_timeout(left).unwrap_or_else(|_| panic!("no {what}"));
+                self.news.recv_timeout(left).unwrap_or_else(|_| panic!("no {what}, but {last:?}"));
             if let News::Unavailable(why) = &news {
                 panic!("WebKitGTK (libwebkit2gtk-4.1-0) or WebView2 isn't there: {why}");
             }
@@ -114,6 +115,7 @@ impl Shown {
             if let Some(found) = is(&news, &pixels) {
                 return found;
             }
+            last = Some((news, pixels.first_chunk::<4>().copied()));
         }
     }
 

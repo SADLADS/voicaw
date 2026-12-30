@@ -1042,3 +1042,6 @@ only processes you started, by PID.
   the list and in the menu, by keyboard, and without the server. Fixed on the way: icons wider than high were too small in every
   menu; `icon::wide` now knows how wide each is. That script has seven people on seven pages: two such at once filled the
   chats' 8 GB, so it runs alone. Names are sorted without accents and case, not by each language's own rules.
+- 2026-12-30: D4, YouTube on Windows: the fourth run (`846608e8`) has the page's address, and its pictures, video, mouse, keys and links
+  all work. No picture came of the page's new size: a visual's capture seems to stay as large as it began, so now it's begun again
+  for each size. GitHub is to try it.
