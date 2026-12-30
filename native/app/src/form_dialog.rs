@@ -1,0 +1,122 @@
+//! A dialog with something to fill in: Cancel, and a button that does it. It closes once it's done, or says why it isn't.
+
+use gpui::{
+    AnyElement, App, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Render,
+    ScrollHandle, SharedString, Task, Window, div, prelude::*, px, relative,
+};
+
+use crate::button::{Button, Kind, Size};
+use crate::dialog::{self, Dialog, actions, body};
+use crate::look::Looks;
+use crate::menu::Picked;
+use crate::ui::{TEXT, colour, text, trouble};
+
+/// What's to be filled in, and what's done with it.
+pub trait Form: Sized + 'static {
+    /// On the button. `is_busy`: it's being done.
+    fn button(&self, is_busy: bool, cx: &App) -> SharedString;
+    fn is_ready(&self, cx: &App) -> bool;
+    fn parts(
+        &self,
+        is_busy: bool,
+        window: &mut Window,
+        cx: &mut Context<FormDialog<Self>>,
+    ) -> Vec<AnyElement>;
+    fn act(&mut self, cx: &mut App) -> Picked;
+}
+
+pub struct FormDialog<F> {
+    pub form: F,
+    acting: Option<Task<()>>,
+    pub trouble: Option<SharedString>,
+    scroll: ScrollHandle,
+    focus: FocusHandle,
+}
+
+impl<F: Form> EventEmitter<DismissEvent> for FormDialog<F> {}
+
+impl<F: Form> Focusable for FormDialog<F> {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl<F: Form> FormDialog<F> {
+    fn act(&mut self, cx: &mut Context<Self>) {
+        if self.acting.is_some() || !self.form.is_ready(cx) {
+            return;
+        }
+        self.trouble = None;
+        let acting = self.form.act(cx);
+        self.acting = Some(cx.spawn(async move |this, cx| {
+            let done = acting.await;
+            // It may have been closed meanwhile.
+            let _ = this.update(cx, |this, cx| {
+                this.acting = None;
+                match done {
+                    Ok(()) => cx.emit(DismissEvent),
+                    Err(why) => this.trouble = Some(why),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+}
+
+impl<F: Form> Render for FormDialog<F> {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_busy = self.acting.is_some();
+        let cancel = Button::new("cancel", cx.t("common.cancel"))
+            .kind(Kind::Secondary)
+            .size(Size::Small)
+            .called("cancel")
+            .on_press(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)));
+        let act = Button::new("confirm", self.form.button(is_busy, cx))
+            .size(Size::Small)
+            .called("confirm")
+            .disabled(is_busy || !self.form.is_ready(cx))
+            .on_press(cx.listener(|this, _, _, cx| this.act(cx)));
+        let parts = self.form.parts(is_busy, window, cx);
+        let trouble = self.trouble.clone().map(|why| trouble(why, cx));
+        let inside = div().flex().flex_col().gap(px(10.)).children(parts).children(trouble);
+        div()
+            .track_focus(&self.focus)
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .text_size(px(TEXT))
+            .line_height(relative(1.5))
+            .child(body(&self.scroll, [inside.into_any_element()], window, cx))
+            .child(actions(cx).child(cancel).child(act))
+    }
+}
+
+/// Opens one. `make`: what changes in the entities it has should be observed in there, for it to be drawn again.
+pub fn fill_in<F: Form>(
+    title: SharedString,
+    make: impl FnOnce(&mut Window, &mut Context<FormDialog<F>>) -> F,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let inside = cx.new(|cx| FormDialog {
+        form: make(window, cx),
+        acting: None,
+        trouble: None,
+        scroll: ScrollHandle::new(),
+        focus: cx.focus_handle(),
+    });
+    let dialog = cx.new(|cx| Dialog::new(title, inside, cx));
+    dialog::open(dialog, window, cx);
+}
+
+/// Something small that's said in one (`.vc-hint`).
+pub fn hint(words: SharedString, cx: &App) -> AnyElement {
+    div()
+        .my(px(4.))
+        .text_size(px(13.))
+        .line_height(px(19.5))
+        .text_color(colour(cx.colours().fg_muted))
+        .child(text(words))
+        .into_any_element()
+}

@@ -19,6 +19,8 @@ pub enum Kind {
     /// Cancel, Back: nothing that wants attention.
     Secondary,
     Danger,
+    /// The same, but less of it: a line round its words.
+    DangerLine,
     /// What's better thought about first.
     Warning,
     /// Only its words, until the pointer's on it.
@@ -55,6 +57,7 @@ struct Shades {
     front: Hsla,
     behind: Hsla,
     line: Hsla,
+    line_under: Hsla,
     behind_under: Hsla,
     behind_pressed: Hsla,
     line_pressed: Hsla,
@@ -68,6 +71,7 @@ impl Kind {
             front: colour(front),
             behind: colour(behind),
             line: colour(behind),
+            line_under: colour(behind),
             behind_under: colour(under),
             behind_pressed: colour(pressed),
             line_pressed: colour(pressed),
@@ -77,6 +81,7 @@ impl Kind {
             front: colour(front),
             behind: none,
             line: none,
+            line_under: none,
             behind_under: under,
             behind_pressed: under,
             line_pressed: none,
@@ -92,12 +97,20 @@ impl Kind {
             Self::Danger => {
                 full(colours.on_accent, colours.danger, colours.danger_hover, colours.danger_hover)
             }
+            Self::DangerLine => Shades {
+                front: colour(colours.danger_text),
+                behind: none,
+                line: colour(colours.danger_text),
+                line_under: colour(colours.danger),
+                ..full(colours.on_accent, colours.danger, colours.danger, colours.danger_hover)
+            },
             Self::Warning => {
                 let under = colours.warning_hover;
                 full(colours.on_warning, colours.warning, under, under)
             }
             Self::Secondary => Shades {
                 line: colour(colours.border_light),
+                line_under: colour(colours.border_light),
                 line_pressed: colour(colours.fg_muted),
                 ..raised(if is_disabled { colours.fg_muted } else { colours.fg })
             },
@@ -284,7 +297,10 @@ impl RenderOnce for Button {
             .when(self.is_disabled, |it| it.opacity(0.65))
             .when_some(self.press.filter(|_| !self.is_disabled), |it, press| {
                 it.cursor_pointer()
-                    .hover(|it| it.bg(shades.behind_under).text_color(shades.front_under))
+                    .hover(|it| {
+                        let it = it.bg(shades.behind_under).text_color(shades.front_under);
+                        it.border_color(shades.line_under)
+                    })
                     .active(|it| it.bg(shades.behind_pressed).border_color(shades.line_pressed))
                     .on_click(move |click, window, cx| press(click, window, cx))
             })

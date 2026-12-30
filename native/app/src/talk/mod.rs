@@ -1,0 +1,224 @@
+//! What's said with somebody or in a group, inside its page (`Dm.jsx`, `GroupDm.jsx`): the chat, who's in it, and what's done
+//! with what's pressed there that the chat can't do itself.
+
+mod around;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, App, Div, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString, Window,
+    div, prelude::*, px,
+};
+use voicaw_client::chat::{Chat, Group, Message, Onward};
+use voicaw_client::pages::Route;
+use voicaw_client::server::{Config, News};
+use voicaw_client::theme::RADIUS_MD;
+
+use crate::chat_pane::ChatPane;
+use crate::form::open_link;
+use crate::forward::{self, Picture, Place, forward};
+use crate::home::Home;
+use crate::look::Looks;
+use crate::message_text::Target;
+use crate::messages::Told;
+use crate::named::Named;
+use crate::pages::go;
+use crate::report_dialog::{self, show_report_dialog};
+use crate::session::Sessions;
+use crate::ui::{colour, text};
+
+use around::Between;
+
+pub struct Talk {
+    around: Rc<Between>,
+    pane: Entity<ChatPane>,
+}
+
+impl Talk {
+    /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it.
+    pub fn new(
+        home: &Entity<Home>,
+        of: Route,
+        chat: Chat,
+        name: SharedString,
+        empty: &'static str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Self> {
+        let sessions = Sessions::of(cx);
+        let (there, sessions) = (home.read(cx), sessions.read(cx));
+        let (opened, server) = (there.chats()?, sessions.server()?);
+        let config = sessions.shared_config();
+        let longest = config.longest_message;
+        let around = Rc::new(Between {
+            directory: there.shared_directory(),
+            of: of.clone(),
+            place: server.place().clone(),
+            used: opened.used.clone(),
+            gifs: opened.gifs.clone(),
+            config: RefCell::new(config),
+            label: RefCell::default(),
+        });
+        let empty = move |cx: &App| cx.t(empty);
+        let known = around.clone();
+        let pane = cx.new(|cx| ChatPane::new(chat, known, name, empty, longest, window, cx));
+        let does = Does { home: home.clone(), of, around: around.clone() };
+        window
+            .subscribe(&pane, cx, move |_, told, window, cx| does.told(told, window, cx))
+            .detach();
+        Some(Self { around, pane })
+    }
+
+    pub fn pane(&self) -> &Entity<ChatPane> {
+        &self.pane
+    }
+
+    /// Whatever the server tells.
+    pub fn hear(&self, news: &Rc<News>, cx: &mut App) {
+        self.pane.update(cx, |pane, cx| pane.told(news, cx));
+    }
+
+    /// Says whether pictures are somewhere else now.
+    pub fn set_config(&self, config: &Rc<Config>) -> bool {
+        let before = self.around.config.replace(config.clone());
+        before.s3_endpoint != config.s3_endpoint
+    }
+
+    /// Somebody's called something else or looks different, or it's another chat to write in. `closed`: why nothing can be
+    /// written there.
+    pub fn faces_changed(&self, name: SharedString, closed: Option<SharedString>, cx: &mut App) {
+        let label = cx.t_with("chat.composer.messagePlaceholder", &[("name", &name)]);
+        self.around.label.replace(label);
+        self.pane.update(cx, |pane, cx| {
+            pane.faces_changed(name, cx);
+            pane.set_closed(closed, cx);
+        });
+    }
+
+    /// None if it isn't a group.
+    pub fn group(&self, cx: &App) -> Option<Arc<Group>> {
+        self.pane.read(cx).messages().read(cx).chat().as_group()
+    }
+}
+
+/// What the chat asks its page for.
+struct Does {
+    home: Entity<Home>,
+    /// Which conversation it is.
+    of: Route,
+    around: Rc<Between>,
+}
+
+impl Does {
+    fn told(&self, told: &Told, window: &mut Window, cx: &mut App) {
+        match told {
+            Told::Read => {
+                self.home.update(cx, |home, cx| home.change(|it| it.read(&self.of), cx));
+            }
+            Told::Forward(what) => self.forward(what, window, cx),
+            Told::Report(message) => self.report(message, window, cx),
+            Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
+            Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
+            // Cards of people, pictures, documents and what's pinned aren't there yet; the chat has done the rest.
+            _ => {}
+        }
+    }
+
+    /// `path`: of the app's own pages, as a link has it.
+    fn go_to(&self, path: &str, cx: &mut App) {
+        if path.trim_end_matches('/') == "/dm" {
+            let first = self.home.read(cx).directory().first();
+            return go(first, cx);
+        }
+        if let Some(route) = Route::read(path) {
+            return go(route, cx);
+        }
+        // It's only in today's app so far.
+        let origin = self.around.place.api().origin().ascii_serialization();
+        open_link(&format!("{origin}{path}"), cx);
+    }
+
+    fn forward(&self, what: &Onward, window: &mut Window, cx: &mut App) {
+        let home = self.home.read(cx);
+        let Some(opened) = home.chats() else { return };
+        let (chats, store) =
+            (opened.chats.clone(), self.around.config.borrow().s3_endpoint.clone());
+        let directory = home.directory();
+        let mut all = vec![Route::Notes];
+        all.extend(directory.destinations());
+        let place = |route: &Route| {
+            let (name, username, picture) = match route {
+                Route::Direct(id) => {
+                    let profile = directory.profile(*id)?;
+                    let face = home.picture(*id, forward::PICTURE, &store);
+                    let username = Some(profile.username.clone());
+                    (profile.name().to_owned().into(), username, Picture::Person(*id, face))
+                }
+                Route::Group(id) => {
+                    let group = directory.group(id)?;
+                    let face = home.group_picture(id, forward::PICTURE);
+                    let name = directory.group_title(group, cx.language()).into();
+                    (name, None, Picture::Group(face, group.members.len()))
+                }
+                _ => (cx.t("chat.notes.title"), None, Picture::Notes),
+            };
+            Some(Place { chat: home.chat_of(route)?, name, username, guild: None, picture })
+        };
+        let places = all.iter().filter_map(place).collect();
+        let routes: Vec<_> =
+            all.iter().filter_map(|it| Some((home.chat_of(it)?, it.clone()))).collect();
+        drop(directory);
+        let pick = move |chat: &str, what: Onward, _: &mut Window, cx: &mut App| {
+            let route = routes.iter().find(|(id, _)| id == chat);
+            let Some((_, route)) = route else { return };
+            chats.set_onward(chat, Some(what));
+            go(route.clone(), cx);
+        };
+        forward(what.clone(), true, &*self.around, places, pick, window, cx);
+    }
+
+    /// To whoever runs the server.
+    fn report(&self, message: &Message, window: &mut Window, cx: &mut App) {
+        let Some(id) = message.id.stored() else { return };
+        let text = message.body.text().cloned().unwrap_or_default();
+        let group = if let Route::Group(id) = &self.of { Some(Arc::from(&**id)) } else { None };
+        let target = report_dialog::Target::Message { group, message: id, by: message.by, text };
+        let name = self.home.read(cx).directory().name(message.by).to_owned();
+        show_report_dialog(target, name, window, cx);
+    }
+}
+
+impl Focusable for Talk {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.pane.focus_handle(cx)
+    }
+}
+
+/// Above a chat, or in its place: somebody's keys aren't what they were. `more`: what can be done about it.
+pub fn key_warning(
+    title: Option<SharedString>,
+    body: SharedString,
+    more: Option<AnyElement>,
+    cx: &App,
+) -> Div {
+    let colours = cx.colours();
+    let label = title.clone().unwrap_or_else(|| body.clone());
+    let title = title.map(|title| div().font_weight(FontWeight::BOLD).child(text(title)));
+    let warning = div()
+        .id("key-warning")
+        .role(Role::Alert)
+        .aria_label(label)
+        .aria_description(body.clone())
+        .p(px(16.))
+        .border_1()
+        .border_color(colour(colours.danger))
+        .rounded(px(RADIUS_MD))
+        .bg(colour(colours.bg_elevated))
+        .text_color(colour(colours.fg))
+        .children(title)
+        .child(div().my(px(8.)).text_color(colour(colours.fg_muted)).child(text(body)))
+        .children(more);
+    div().flex_none().m(px(16.)).child(warning.named("key-warning"))
+}

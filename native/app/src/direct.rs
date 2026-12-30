@@ -1,43 +1,32 @@
 //! The chat with somebody, or one's own notes: who it's with, and what was said (`Dm.jsx`, `Notes.jsx`,
 //! `ContactKeyWarning.jsx`).
 
-mod around;
-
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
     SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
 };
-use voicaw_client::chat::{Chat, Message, Onward, Person, Trouble, Trust};
+use voicaw_client::chat::{Chat, Person, Trouble, Trust};
 use voicaw_client::directory::Status;
 use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
-use voicaw_client::theme::{HEADER_HEIGHT, RADIUS_MD, TEXT_LG};
+use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG};
 
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{Button, Kind, Size};
-use crate::chat_pane::ChatPane;
 use crate::failed::Failed;
-use crate::form::open_link;
-use crate::forward::{self, Picture, Place, forward};
 use crate::home::Home;
 use crate::look::Looks;
-use crate::message_text::Target;
-use crate::messages::Told;
 use crate::named::Named;
 use crate::notices::NoRecoveryCode;
-use crate::pages::go;
 use crate::presence::{Behind, Mark, Signed, sign_of, status_words, with_sign};
-use crate::report_dialog::{self, show_report_dialog};
 use crate::safety::set_blocked;
 use crate::session::Sessions;
+use crate::talk::{Talk, key_warning};
 use crate::ui::{TEXT, colour, icon, text};
-
-use around::Between;
 
 const PICTURE: f32 = 24.;
 
@@ -50,7 +39,6 @@ pub struct Direct {
     /// What it's opened with, or being opened.
     with: Option<With>,
     opening: Option<Task<()>>,
-    around: Option<Rc<Between>>,
     /// How everybody looked when it was last drawn (`Directory::faces`).
     faces: u64,
     no_code: Entity<NoRecoveryCode>,
@@ -61,7 +49,7 @@ pub struct Direct {
 enum Now {
     /// For a moment.
     Nothing,
-    Open(Entity<ChatPane>),
+    Open(Talk),
     /// Their keys can't be trusted so far.
     Refused(Trust),
     Failed(Entity<Failed>),
@@ -96,8 +84,8 @@ impl Direct {
         cx.observe_in(&home, window, |this, _, window, cx| this.look(window, cx)).detach();
         cx.observe_in(&sessions, window, |this, _, window, cx| this.look(window, cx)).detach();
         cx.subscribe(&home, |this, _, news: &Rc<News>, cx| {
-            if let Now::Open(pane) = &this.now {
-                pane.update(cx, |pane, cx| pane.told(news, cx));
+            if let Now::Open(talk) = &this.now {
+                talk.hear(news, cx);
             }
         })
         .detach();
@@ -108,7 +96,6 @@ impl Direct {
             now: Now::Nothing,
             with: None,
             opening: None,
-            around: None,
             faces: 0,
             no_code: cx.new(NoRecoveryCode::new),
             focus: cx.focus_handle(),
@@ -162,23 +149,16 @@ impl Direct {
             self.with = Some(with);
             self.open(window, cx);
         }
-        let has_other_files = self.around.as_ref().is_some_and(|around| {
-            let before = around.config.replace(config.clone());
-            before.s3_endpoint != config.s3_endpoint
-        });
+        let has_other_files = matches!(&self.now, Now::Open(talk) if talk.set_config(&config));
         if std::mem::replace(&mut self.faces, faces) != faces || has_other_files {
             self.faces_changed(cx);
         }
     }
 
     fn faces_changed(&self, cx: &mut Context<Self>) {
-        let (Now::Open(pane), Some(around)) = (&self.now, &self.around) else { return };
-        let (name, closed) = (self.name(cx), self.closed(cx));
-        around.label.replace(cx.t_with("chat.composer.messagePlaceholder", &[("name", &name)]));
-        pane.update(cx, |pane, cx| {
-            pane.faces_changed(name, cx);
-            pane.set_closed(closed, cx);
-        });
+        if let Now::Open(talk) = &self.now {
+            talk.faces_changed(self.name(cx), self.closed(cx), cx);
+        }
     }
 
     /// With the keys that they have now.
@@ -213,27 +193,11 @@ impl Direct {
                 return self.failed(Problem::chat(&trouble, cx.language()), window, cx);
             }
         };
-        let (home, sessions) = (self.home.read(cx), self.sessions.read(cx));
-        let (Some(opened), Some(server)) = (home.chats(), sessions.server()) else { return };
-        let config = sessions.shared_config();
-        let longest = config.longest_message;
-        let around = Rc::new(Between {
-            directory: home.shared_directory(),
-            with: self.person.unwrap_or(chat.me()),
-            place: server.place().clone(),
-            used: opened.used.clone(),
-            gifs: opened.gifs.clone(),
-            config: RefCell::new(config),
-            label: RefCell::default(),
-        });
-        self.around = Some(around.clone());
+        let of = self.person.map_or(Route::Notes, Route::Direct);
         let empty = if self.person.is_some() { "chat.pane.empty" } else { "chat.notes.empty" };
-        let empty = move |cx: &App| cx.t(empty);
-        let name = self.name(cx);
-        let pane = cx.new(|cx| ChatPane::new(chat, around, name, empty, longest, window, cx));
-        cx.subscribe_in(&pane, window, |this, _, told, window, cx| this.told(told, window, cx))
-            .detach();
-        self.now = Now::Open(pane);
+        let talk = Talk::new(&self.home, of, chat, self.name(cx), empty, window, cx);
+        let Some(talk) = talk else { return };
+        self.now = Now::Open(talk);
         self.faces_changed(cx);
     }
 
@@ -247,87 +211,6 @@ impl Direct {
             )
         });
         self.now = Now::Failed(failed);
-    }
-
-    fn told(&mut self, told: &Told, window: &mut Window, cx: &mut Context<Self>) {
-        match told {
-            Told::Read => {
-                if let Some(person) = self.person {
-                    let read = Route::Direct(person);
-                    self.home.update(cx, |home, cx| home.change(|it| it.read(&read), cx));
-                }
-            }
-            Told::Forward(what) => self.forward(what, window, cx),
-            Told::Report(message) => self.report(message, window, cx),
-            Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
-            Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
-            // Cards of people, pictures, documents and what's pinned aren't there yet; the chat has done the rest.
-            _ => {}
-        }
-    }
-
-    /// `path`: of the app's own pages, as a link has it.
-    fn go_to(&self, path: &str, cx: &mut Context<Self>) {
-        if path.trim_end_matches('/') == "/dm" {
-            let first = self.home.read(cx).directory().first();
-            return go(first, cx);
-        }
-        match (Route::read(path), &self.around) {
-            (Some(route), _) => go(route, cx),
-            // It's only in today's app so far.
-            (None, Some(around)) => {
-                let origin = around.place.api().origin().ascii_serialization();
-                open_link(&format!("{origin}{path}"), cx);
-            }
-            (None, None) => {}
-        }
-    }
-
-    fn forward(&self, what: &Onward, window: &mut Window, cx: &mut Context<Self>) {
-        let home = self.home.read(cx);
-        let (Some(opened), Some(around)) = (home.chats(), &self.around) else { return };
-        let (chats, store) = (opened.chats.clone(), around.config.borrow().s3_endpoint.clone());
-        let directory = home.directory();
-        let mut all = vec![Route::Notes];
-        all.extend(directory.destinations());
-        let place = |route: &Route| {
-            let (name, username, picture) = match route {
-                Route::Direct(id) => {
-                    let profile = directory.profile(*id)?;
-                    let face = home.picture(*id, forward::PICTURE, &store);
-                    let username = Some(profile.username.clone());
-                    (profile.name().to_owned().into(), username, Picture::Person(*id, face))
-                }
-                Route::Group(id) => {
-                    let group = directory.group(id)?;
-                    let face = home.group_picture(id, forward::PICTURE);
-                    let name = directory.group_title(group, cx.language()).into();
-                    (name, None, Picture::Group(face, group.members.len()))
-                }
-                _ => (cx.t("chat.notes.title"), None, Picture::Notes),
-            };
-            Some(Place { chat: home.chat_of(route)?, name, username, guild: None, picture })
-        };
-        let places = all.iter().filter_map(place).collect();
-        let routes: Vec<_> =
-            all.iter().filter_map(|it| Some((home.chat_of(it)?, it.clone()))).collect();
-        drop(directory);
-        let pick = move |chat: &str, what: Onward, _: &mut Window, cx: &mut App| {
-            let route = routes.iter().find(|(id, _)| id == chat);
-            let Some((_, route)) = route else { return };
-            chats.set_onward(chat, Some(what));
-            go(route.clone(), cx);
-        };
-        forward(what.clone(), true, &**around, places, pick, window, cx);
-    }
-
-    /// To whoever runs the server.
-    fn report(&self, message: &Message, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = message.id.stored() else { return };
-        let text = message.body.text().cloned().unwrap_or_default();
-        let target = report_dialog::Target::Direct { message: id, by: message.by, text };
-        let name = self.home.read(cx).directory().name(message.by).to_owned();
-        show_report_dialog(target, name, window, cx);
     }
 
     /// The key they have now is used from here on.
@@ -441,7 +324,7 @@ impl Direct {
 
     /// In the place of a chat that can't be trusted.
     fn warning(&self, trust: Trust, cx: &mut Context<Self>) -> AnyElement {
-        let (colours, name) = (cx.colours(), self.name(cx));
+        let name = self.name(cx);
         let name: &[(&str, &dyn std::fmt::Display)] = &[("name", &name)];
         let is_changed = trust == Trust::Changed;
         let (title, body) = match is_changed {
@@ -454,30 +337,16 @@ impl Direct {
             let accept = accept.kind(Kind::Warning).size(Size::Small).called("accept");
             let accept = accept.disabled(self.opening.is_some());
             let press = cx.listener(|this, _, window, cx| this.accept(window, cx));
-            div().flex().child(accept.on_press(press))
+            div().flex().child(accept.on_press(press)).into_any_element()
         });
-        let warning = div()
-            .id("key-warning")
-            .role(Role::Alert)
-            .aria_label(title.clone())
-            .aria_description(body.clone())
-            .p(px(16.))
-            .border_1()
-            .border_color(colour(colours.danger))
-            .rounded(px(RADIUS_MD))
-            .bg(colour(colours.bg_elevated))
-            .text_color(colour(colours.fg))
-            .child(div().font_weight(FontWeight::BOLD).child(text(title)))
-            .child(div().my(px(8.)).text_color(colour(colours.fg_muted)).child(text(body)))
-            .children(accept);
-        div().m(px(16.)).child(warning.named("key-warning")).into_any_element()
+        key_warning(Some(title), body, accept, cx).into_any_element()
     }
 }
 
 impl Focusable for Direct {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.now {
-            Now::Open(pane) => pane.focus_handle(cx),
+            Now::Open(talk) => talk.focus_handle(cx),
             _ => self.focus.clone(),
         }
     }
@@ -487,7 +356,7 @@ impl Render for Direct {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let inside = match &self.now {
             Now::Nothing => div().into_any_element(),
-            Now::Open(pane) => pane.clone().into_any_element(),
+            Now::Open(talk) => talk.pane().clone().into_any_element(),
             Now::Refused(trust) => self.warning(*trust, cx),
             Now::Failed(failed) => failed.clone().into_any_element(),
         };

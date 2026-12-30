@@ -1,4 +1,4 @@
-//! Who there is and what they're called, for the messages and the message box of a chat with one person.
+//! Who there is and what they're called, for the messages and the message box of a direct chat, one's own notes or a group.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -8,6 +8,7 @@ use voicaw_client::directory::Directory;
 use voicaw_client::editor::Names;
 use voicaw_client::emoji::Used;
 use voicaw_client::gifs::Gifs;
+use voicaw_client::pages::Route;
 use voicaw_client::server::{Config, Place};
 use voicaw_client::suggestions::{Mentionable, Person};
 use voicaw_client::theme::Colour;
@@ -23,8 +24,7 @@ const EMOJI: f32 = 24.;
 
 pub struct Between {
     pub directory: Rc<RefCell<Directory>>,
-    /// Oneself, in one's own notes.
-    pub with: i64,
+    pub of: Route,
     pub place: Place,
     pub used: Used,
     pub gifs: Gifs,
@@ -61,7 +61,11 @@ impl Known for Between {
         id.parse().is_ok_and(|id| self.directory.borrow().is_blocked(id))
     }
     fn other(&self) -> Option<i64> {
-        Some(self.with)
+        match self.of {
+            Route::Direct(person) => Some(person),
+            Route::Notes => Some(self.directory.borrow().me()),
+            _ => None,
+        }
     }
     fn username(&self, id: &str) -> Option<String> {
         let directory = self.directory.borrow();
@@ -86,9 +90,15 @@ impl Known for Between {
     fn mentionable(&self) -> Mentionable {
         let directory = self.directory.borrow();
         let me = directory.me();
-        let both = [self.with, me];
-        let both = if self.with == me { &both[..1] } else { &both[..] };
-        let people = both.iter().filter_map(|id| {
+        let all = match &self.of {
+            Route::Direct(person) => vec![*person, me],
+            Route::Group(id) => {
+                let group = directory.group(id);
+                group.into_iter().flat_map(|it| &it.members).map(|member| member.id).collect()
+            }
+            _ => vec![me],
+        };
+        let people = all.iter().filter_map(|id| {
             let profile = directory.profile(*id)?;
             let (name, username) = (profile.name().to_owned(), profile.username.clone());
             Some(Person { id: *id, name, username })

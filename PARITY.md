@@ -2701,7 +2701,9 @@ Verify: `npx vitest run src/utils/guildDisplay.test.js`
 
 ### `services/groupPictures.js`
 
-**missing** · 22 lines · Group pictures as the page shows them: fetched (encrypted), decrypted with the key from the group's checked name record, and kept as blob URLs for as long as the page is open.
+**done** · 22 lines · Group pictures as the page shows them: fetched (encrypted), decrypted with the key from the group's checked name record, and kept as blob URLs for as long as the page is open.
+
+Native: `app/src/group/`, with the pictures of everything else. `node native/compare/groups.mjs`.
 
 Needs: `services/groupService.js`, `services/groupCrypto.js`
 
@@ -4283,19 +4285,23 @@ Verify: no test of its own; through `src/components/guild/ListChannelView.test.j
 
 ### `utils/imageCrop.js`
 
-**missing** · 57 lines · The cropper's maths (components/ImageCropper.jsx).
+**done** · 57 lines · The cropper's maths (components/ImageCropper.jsx).
+
+Native: `client/src/crop.rs`, with its tests. `node native/compare/groups.mjs`.
 
 Verify: `npx vitest run src/utils/imageCrop.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| imageCrop > starts with the middle square of the picture filling the frame | missing | unit |
-| imageCrop > never leaves a gap in the frame, nor zooms out past filling it | missing | unit |
-| imageCrop > zooms around a point, keeping it over the same spot of the picture | missing | unit |
+| imageCrop > starts with the middle square of the picture filling the frame | done | unit |
+| imageCrop > never leaves a gap in the frame, nor zooms out past filling it | done | unit |
+| imageCrop > zooms around a point, keeping it over the same spot of the picture | done | unit |
 
 ### `components/ImageCropper.jsx`
 
-**missing** · 194 lines · Before a profile picture, a bot's or webhook's picture, a guild icon or a group DM's picture is uploaded: the picked 'file' in a round frame, to drag into place and zoom (slider, wheel, pinch, or arrows and +/- on the frame).
+**partial** · 194 lines · Before a profile picture, a bot's or webhook's picture, a guild icon or a group DM's picture is uploaded: the picked 'file' in a round frame, to drag into place and zoom (slider, wheel, pinch, or arrows and +/- on the frame).
+
+Native: `app/src/cropper.rs`, `slider.rs`. `node native/compare/groups.mjs`. So far for groups; profiles (E5), guilds and bots use it later. Not tried: pinching, and a picture that can't be read.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `components/guild/Modal.jsx`, `utils/imageCrop.js`
 
@@ -4303,28 +4309,28 @@ Verify: `npx vitest run src/components/ImageCropper.test.jsx`; `node e2e/userpro
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 139 | missing | unit |
-| click | button “Apply” | 140 | missing | unit |
-| pointerdown, pointermove, pointerup, pointercancel, keydown | div “Image position: drag or use the arrow keys to move it, + and - to zoom” | 150 | missing | by hand |
-| load, error | img | 164 | missing | by hand |
-| click | button “Zoom out” | 178 | missing | by hand |
-| change | range “Zoom” | 179 | missing | unit |
-| click | button “Zoom in” | 186 | missing | by hand |
-| key | `+` |  | missing | by hand |
-| key | `=` |  | missing | by hand |
-| key | `-` |  | missing | by hand |
-| listens | `keydown` on window |  | missing | unit |
-| listens | `wheel` on el |  | missing | by hand |
+| click | button “Cancel” | 139 | partial | unit |
+| click | button “Apply” | 140 | done | unit |
+| pointerdown, pointermove, pointerup, pointercancel, keydown | div “Image position: drag or use the arrow keys to move it, + and - to zoom” | 150 | done | by hand |
+| load, error | img | 164 | partial | by hand |
+| click | button “Zoom out” | 178 | done | by hand |
+| change | range “Zoom” | 179 | done | unit |
+| click | button “Zoom in” | 186 | done | by hand |
+| key | `+` |  | done | by hand |
+| key | `=` |  | partial | by hand |
+| key | `-` |  | done | by hand |
+| listens | `keydown` on window |  | done | unit |
+| listens | `wheel` on el |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ImageCropper > waits for the picture before Apply | missing | unit |
-| ImageCropper > applies the zoomed and moved square | missing | unit |
-| ImageCropper > closes on Escape before anything it opened over sees it | missing | unit |
-| the picture's { width, height } once loaded | missing | line 18 |
-| Changes the view from the latest one: several pointer or wheel events can arrive before the next render (a pinch moves both fingers at once), and each builds on the one before. | missing | line 25 |
-| Escape closes only this, not what it opened over (Guild Settings, Settings): caught first. | missing | line 35 |
-| The wheel listener can't be passive (it stops the page scrolling), so not React's. | missing | line 48 |
+| ImageCropper > waits for the picture before Apply | partial | unit |
+| ImageCropper > applies the zoomed and moved square | done | unit |
+| ImageCropper > closes on Escape before anything it opened over sees it | done | unit |
+| the picture's { width, height } once loaded | done | line 18 |
+| Changes the view from the latest one: several pointer or wheel events can arrive before the next render (a pinch moves both fingers at once), and each builds on the one before. | partial | line 25 |
+| Escape closes only this, not what it opened over (Guild Settings, Settings): caught first. | done | line 35 |
+| The wheel listener can't be passive (it stops the page scrolling), so not React's. | n/a | line 48 |
 
 ### `services/gifService.js`
 
@@ -4693,14 +4699,16 @@ Verify: `npx vitest run src/components/ErrorState.test.jsx`; `node e2e/errors.mj
 
 ### `utils/pictureData.js`
 
-**missing** · 60 lines · Pictures sent as data: URIs (Discord's way, for webhooks and bots), shrunk in the browser first so the request stays small (nginx takes 1 MB; the server makes them 256×256 anyway).
+**partial** · 60 lines · Pictures sent as data: URIs (Discord's way, for webhooks and bots), shrunk in the browser first so the request stays small (nginx takes 1 MB; the server makes them 256×256 anyway).
+
+Native: `app/src/cropper.rs` (`Cut`). `node native/compare/groups.mjs`. Pictures sent as data come with webhooks and bots (E).
 
 Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`, `src/components/guild/ChannelWebhooks.test.jsx`; on screen through `node e2e/login.mjs`, `node e2e/avatarcrop.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | What the server takes before shrinking (avatarImage.js). | missing | line 4 |
-| What 'crop' of the picture looks like, as a blob URL at most 256 px across (a preview before saving; the server makes the real one, animated if the picture is). | missing | line 36 |
+| What 'crop' of the picture looks like, as a blob URL at most 256 px across (a preview before saving; the server makes the real one, animated if the picture is). | done | line 36 |
 | The crop drawn on a canvas at most 'max' px across (never enlarged), as a data: URI. | missing | line 49 |
 
 ### `components/guild/ChannelIcon.jsx`
@@ -6804,7 +6812,7 @@ Verify: no test of its own; through `src/components/ShareDialog.test.jsx`, `src/
 
 ### `hooks/useGroupPicture.js`
 
-**partial** · 20 lines · The blob URL of a group's picture ('picture': { id, key } from its name record), or null while it loads, when it has none or when it can't be read.
+**done** · 20 lines · The blob URL of a group's picture ('picture': { id, key } from its name record), or null while it loads, when it has none or when it can't be read.
 
 Needs: `services/groupPictures.js`
 
@@ -6812,7 +6820,7 @@ Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`
 
 ### `components/group/GroupPicture.jsx`
 
-**partial** · 10 lines · A group DM's picture ('picture' from its name record, see useGroupList), or 'children' (the members' pictures, say) when it has none or it hasn't loaded.
+**done** · 10 lines · A group DM's picture ('picture' from its name record, see useGroupList), or 'children' (the members' pictures, say) when it has none or it hasn't loaded.
 
 Needs: `hooks/useGroupPicture.js`
 
@@ -9561,7 +9569,9 @@ Verify: `npx vitest run src/components/DmMenu.test.jsx`
 
 ### `components/group/UserPicker.jsx`
 
-**missing** · 49 lines · A searchable list of people to tick (new group, adding members).
+**done** · 49 lines · A searchable list of people to tick (new group, adding members).
+
+Native: `app/src/people_picker.rs`. `node native/compare/groups.mjs`.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/voice/UserAvatar.jsx`
 
@@ -9569,12 +9579,14 @@ Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | search “Search people” | 21 | missing | by hand |
-| change | checkbox | 35 | missing | by hand |
+| change | search “Search people” | 21 | done | by hand |
+| change | checkbox | 35 | done | by hand |
 
 ### `components/group/NewGroupDialog.jsx`
 
-**missing** · 66 lines · Pick two or more people (and optionally a name) for a new group DM.
+**partial** · 66 lines · Pick two or more people (and optionally a name) for a new group DM.
+
+Native: `app/src/group/dialogs.rs`, `form_dialog.rs`. `node native/compare/groups.mjs`. Cancel wasn't pressed, only Escape.
 
 Needs: `utils/mobilePanes.js`, `i18n/index.js`, `utils/errors.js`, `services/groupCrypto.js`, `services/groupKeys.js`, `components/guild/Modal.jsx`, `components/group/UserPicker.jsx`
 
@@ -9582,9 +9594,9 @@ Verify: no test of its own; through `src/components/DmSidebar.test.jsx`; on scre
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 43 | missing | by hand |
-| click | button “Creating… / Create Group” | 44 | missing | by hand |
-| change | input “Group name” | 53 | missing | by hand |
+| click | button “Cancel” | 43 | partial | by hand |
+| click | button “Creating… / Create Group” | 44 | done | by hand |
+| change | input “Group name” | 53 | done | by hand |
 
 ### `components/DmSidebar.jsx`
 
@@ -9596,7 +9608,7 @@ Verify: `npx vitest run src/components/DmSidebar.test.jsx`; `node e2e/notes.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “New group” | 106 | missing | account.mjs |
+| click | button “New group” | 106 | done | account.mjs |
 | touchstart | div `.dm-user-list-container` | 124 | missing | notes.mjs |
 
 | Behaviour or edge case | Status | From |
@@ -9732,7 +9744,7 @@ Verify: `npx vitest run src/hooks/useConversation.test.jsx src/hooks/loadingRace
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `utils/privacy.js`, `services/encryptionService.js`, `services/dmService.js`, `voice/callClient.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `hooks/useCall.js`, `utils/blocks.js` and 11 more
 
-Native: `app/src/direct/mod.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`. Calls come with E2; pinned messages, searching and safety numbers later in D5; what asks about notifications with E.
+Native: `app/src/direct.rs`, with `chat_pane.rs`. `node native/compare/direct.mjs`. Calls come with E2; pinned messages, searching and safety numbers later in D5; what asks about notifications with E.
 
 Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `node e2e/moderation.mjs`, `node e2e/presence.mjs`, `node e2e/account.mjs` (and 54 more scripts that touch it)
 
@@ -9861,7 +9873,7 @@ Verify: `npx vitest run src/components/Friends.test.jsx`; `node e2e/friends.mjs`
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `services/encryptionService.js`, `services/dmService.js`, `components/Icon.jsx`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `components/ChatSearch.jsx`, `hooks/useConversation.js`
 
-Native: `app/src/direct/mod.rs`. `node native/compare/direct.mjs`. Pinned messages and searching come later in D5.
+Native: `app/src/direct.rs`. `node native/compare/direct.mjs`. Pinned messages and searching come later in D5.
 
 Verify: `node e2e/dmheader.mjs`, `node e2e/presence.mjs`; no test of its own; through `src/App.test.jsx`
 
@@ -9871,7 +9883,9 @@ Verify: `node e2e/dmheader.mjs`, `node e2e/presence.mjs`; no test of its own; th
 
 ### `components/group/GroupMembers.jsx`
 
-**missing** · 286 lines · A group DM's members (from its checked membership log), with the owner's crown.
+**partial** · 286 lines · A group DM's members (from its checked membership log), with the owner's crown.
+
+Native: `app/src/group/` (`members.rs`, `dialogs.rs`, `picture.rs`). `node native/compare/groups.mjs`. Somebody's card opens with E5; the dialogs' Cancel wasn't pressed, only Escape.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `utils/errors.js`, `services/groupCrypto.js`, `services/groupKeys.js`, `components/Icon.jsx`, `hooks/useGroupPicture.js`, `components/guild/Modal.jsx`, `components/guild/ConfirmDialog.jsx`, `components/ImageCropper.jsx` and 10 more
 
@@ -9881,27 +9895,27 @@ Verify: `npx vitest run src/components/group/GroupMembers.test.jsx`; `node e2e/g
 |---|---|---|---|---|
 | click | button “Close” | 128 | missing | groupcard.mjs |
 | click | button “{{name}} (you) / Someone” | 138 | missing | by hand |
-| click | button “Remove {{name}}” | 147 | missing | by hand |
-| click | button “Add people” | 168 | missing | grouppictures.mjs |
-| click | button “Rename” | 171 | missing | grouppictures.mjs |
-| click | button “Change picture” | 174 | missing | grouppictures.mjs |
-| click | button “Leave group” | 177 | missing | groups.mjs |
-| click | button “Cancel” | 189 | missing | by hand |
-| click | button “Adding… / Add” | 190 | missing | grouppictures.mjs |
-| click | button “Cancel” | 208 | missing | by hand |
-| click | button “Save” | 209 | missing | grouppictures.mjs |
-| change | input “Group name” | 213 | missing | groupcard.mjs |
-| click | button “Cancel” | 232 | missing | by hand |
-| click | button “Saving… / Save” | 233 | missing | grouppictures.mjs |
-| click | button “Upload picture” | 244 | missing | by hand |
-| click | button “Remove” | 248 | missing | grouppictures.mjs |
-| change | file “Choose a picture for the group” | 252 | missing | grouppictures.mjs |
+| click | button “Remove {{name}}” | 147 | done | by hand |
+| click | button “Add people” | 168 | done | grouppictures.mjs |
+| click | button “Rename” | 171 | done | grouppictures.mjs |
+| click | button “Change picture” | 174 | done | grouppictures.mjs |
+| click | button “Leave group” | 177 | done | groups.mjs |
+| click | button “Cancel” | 189 | partial | by hand |
+| click | button “Adding… / Add” | 190 | done | grouppictures.mjs |
+| click | button “Cancel” | 208 | partial | by hand |
+| click | button “Save” | 209 | done | grouppictures.mjs |
+| change | input “Group name” | 213 | done | groupcard.mjs |
+| click | button “Cancel” | 232 | partial | by hand |
+| click | button “Saving… / Save” | 233 | done | grouppictures.mjs |
+| click | button “Upload picture” | 244 | done | by hand |
+| click | button “Remove” | 248 | done | grouppictures.mjs |
+| change | file “Choose a picture for the group” | 252 | done | grouppictures.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | GroupMembers > opens someone's profile card over the chat, closed by Escape | missing | unit |
-| The picture dialog: a picked file in the cropper, then the cropped one ({ file, crop, preview (blob URL) }) or null to remove the picture, until saved. | missing | line 47 |
-| A name from someone who has left that this device never saw isn't shown (groupKeys readName). | missing | line 59 |
+| The picture dialog: a picked file in the cropper, then the cropped one ({ file, crop, preview (blob URL) }) or null to remove the picture, until saved. | done | line 47 |
+| A name from someone who has left that this device never saw isn't shown (groupKeys readName). | partial | line 59 |
 
 ### `hooks/useGroupConversation.js`
 
@@ -9919,7 +9933,7 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 | The group with fresh keys (after a membership change or a new epoch). | partial | line 103 |
 | A message's link previews (services/linkPreviewCrypto.js), for its stored 'content' and text, if its sender signed them: the embeds to show, or null. | missing | line 142 |
 | Skip one that doesn't open. | missing | line 170 |
-| A rename: the name it set ('renamedTo'; null if it doesn't check out against its sender), or a new picture ('pictureChange': 'set' or 'removed'). | missing | line 193 |
+| A rename: the name it set ('renamedTo'; null if it doesn't check out against its sender), or a new picture ('pictureChange': 'set' or 'removed'). | done | line 193 |
 | A pin (server pins.js): only who pinned which message, no content of its own. | missing | line 215 |
 | The quoted message is checked against its author's signature too (the server sends what it was signed with: what it replied to, whether it's an edit); a quote that doesn't check… | missing | line 219 |
 | Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | partial | line 340 |
@@ -9931,7 +9945,9 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 
 ### `components/group/GroupDm.jsx`
 
-**missing** · 201 lines · A group DM (/dm/g/:groupId): header (name, call, members), the group's call, key problems (someone's security key changed), and the chat (ChatPane over useGroupConversation).
+**partial** · 201 lines · A group DM (/dm/g/:groupId): header (name, call, members), the group's call, key problems (someone's security key changed), and the chat (ChatPane over useGroupConversation).
+
+Native: `app/src/group/mod.rs`, with what direct messages share in `app/src/talk/`. `node native/compare/groups.mjs`. Calls come with E2, pinned messages and searching later in D5.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `services/groupKeys.js`, `voice/callClient.js`, `components/Icon.jsx`, `components/group/GroupPicture.jsx`, `utils/groupDisplay.js`, `hooks/useCall.js`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `components/ChatSearch.jsx` and 3 more
 
@@ -9941,8 +9957,8 @@ Verify: `node e2e/grouppictures.mjs`, `node e2e/groupcard.mjs`, `node e2e/groupn
 |---|---|---|---|---|
 | click | button “Start a group call” | 97 | missing | by hand |
 | click | button “Pinned messages” | 109 | missing | by hand |
-| click | button “Hide members / Show members” | 121 | missing | by hand |
-| click | button “Accept the new keys” | 152 | missing | by hand |
+| click | button “Hide members / Show members” | 121 | done | by hand |
+| click | button “Accept the new keys” | 152 | done | by hand |
 
 ### `hooks/useBotDm.js`
 

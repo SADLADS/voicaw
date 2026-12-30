@@ -23,6 +23,7 @@ use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::look::Looks;
 use crate::spaced::spaced;
 use crate::ui::{colour, ease, falls, icon, text, tip, under_pointer};
+pub use decode::still;
 use decode::{Drawn, Extent, Opened, fit};
 pub use files::{Source, file, keep, keep_sent, want};
 pub use small::{Small, forget_small, small};

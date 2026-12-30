@@ -227,6 +227,34 @@ impl Home {
         })
     }
 
+    /// Does something with this device's chats, and `then` something with what comes of it.
+    pub fn change_chats<T: 'static, F: Future<Output = Result<T, Trouble>> + 'static>(
+        does: impl FnOnce(Chats) -> F,
+        then: impl FnOnce(T, &mut App) + 'static,
+        cx: &mut App,
+    ) -> Picked {
+        let opened = Self::of(cx).and_then(|home| home.read(cx).opened.clone());
+        let Some(Opened { chats, .. }) = opened else { return Task::ready(Ok(())) };
+        let doing = does(chats);
+        cx.spawn(async move |cx| {
+            let done = doing.await;
+            cx.update(|cx| match done {
+                Ok(done) => {
+                    then(done, cx);
+                    Ok(())
+                }
+                Err(trouble) => Err(Problem::chat(&trouble, cx.language()).text.into()),
+            })
+        })
+    }
+
+    /// We aren't in it any more.
+    pub fn left(&mut self, group: &str, cx: &mut Context<Self>) {
+        let gone = self.directory.borrow_mut().left(group);
+        self.gone(gone, cx);
+        self.changed(cx);
+    }
+
     fn changed(&mut self, cx: &mut Context<Self>) {
         self.read_looks(cx);
         self.wait_for_unmuted(cx);

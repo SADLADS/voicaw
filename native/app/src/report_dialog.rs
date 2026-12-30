@@ -25,8 +25,9 @@ use crate::ui::{TEXT, colour, text, trouble};
 /// Who, or what.
 pub enum Target {
     Person(i64),
-    /// A direct message, who wrote it, and what it says, which only goes along if that's ticked.
-    Direct {
+    /// A direct message, or one in a group, who wrote it, and what it says, which only goes along if that's ticked.
+    Message {
+        group: Option<Arc<str>>,
         message: i64,
         by: i64,
         text: Arc<str>,
@@ -63,7 +64,7 @@ impl Focusable for ReportDialog {
 pub fn show_report_dialog(target: Target, name: String, window: &mut Window, cx: &mut App) {
     let title = match &target {
         Target::Person(_) => cx.t_with("chat.report.userTitle", &[("name", &name)]),
-        Target::Direct { .. } => cx.t("chat.report.messageTitle"),
+        Target::Message { .. } => cx.t("chat.report.messageTitle"),
     };
     let label = cx.t("chat.report.note");
     let note = field(Field::Lines, label, Some(LONGEST_NOTE), window, cx);
@@ -93,7 +94,7 @@ pub fn show_report_dialog(target: Target, name: String, window: &mut Window, cx:
 impl ReportDialog {
     fn person(&self) -> i64 {
         match &self.target {
-            Target::Person(person) | Target::Direct { by: person, .. } => *person,
+            Target::Person(person) | Target::Message { by: person, .. } => *person,
         }
     }
 
@@ -109,7 +110,8 @@ impl ReportDialog {
         }
         let what = match &self.target {
             Target::Person(person) => Reported::Person(*person),
-            Target::Direct { message, text, .. } => Reported::Direct {
+            Target::Message { group, message, text, .. } => Reported::Message {
+                group: group.clone(),
                 message: *message,
                 text: self.is_shared.then(|| text.to_string()),
             },
@@ -222,7 +224,7 @@ impl ReportDialog {
                     });
                 div().child(check).named(id).into_any_element()
             };
-        if matches!(self.target, Target::Direct { .. }) {
+        if matches!(self.target, Target::Message { .. }) {
             let words = cx.t("chat.report.share");
             parts.push(ticked("share", self.is_shared, &words, |this| &mut this.is_shared));
             let says = if self.is_shared { "chat.report.shareOn" } else { "chat.report.shareOff" };

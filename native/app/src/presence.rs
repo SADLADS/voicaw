@@ -2,7 +2,7 @@
 //! corner in the status's colour, or a phone. And what they say or do, in a line (`CustomStatus.jsx`, `ActivityLine.jsx`).
 
 use gpui::{
-    AnyElement, App, Div, FontWeight, Hsla, ImageSource, Pixels, Role, SharedString, div,
+    AnyElement, App, Div, FontWeight, Hsla, ImageSource, Pixels, Role, SharedString, Svg, div,
     prelude::*, px,
 };
 use voicaw_client::directory::{Activity, Profile, Status};
@@ -166,9 +166,14 @@ pub fn own_status(profile: &Profile, size: f32, store: &str) -> Option<Div> {
 
 /// An icon as high as letters of `size`, in the room that every icon has beside them.
 pub fn sign_in_line(path: &'static str, size: f32, shade: Hsla) -> Div {
+    changing_sign_in_line(path, size, |it| it.text_color(shade))
+}
+
+/// One whose looks aren't always the same.
+pub fn changing_sign_in_line(path: &'static str, size: f32, looks: impl FnOnce(Svg) -> Svg) -> Div {
     let place = div().flex_none().w(px(size * 1.25)).h(px(size)).flex();
     let place = place.items_center().justify_center();
-    place.child(icon(path).size(px(size * icon::wide(path))).text_color(shade))
+    place.child(looks(icon(path).size(px(size * icon::wide(path)))))
 }
 
 /// What they're doing, "Playing **Hades**": the latest of it. `shade`: of its sign.

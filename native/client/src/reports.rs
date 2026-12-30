@@ -1,5 +1,7 @@
 //! Telling whoever runs the server about somebody, or about a message (`services/reportService.js`).
 
+use std::sync::Arc;
+
 use serde_json::json;
 
 use crate::server::{Failure, Server};
@@ -23,8 +25,9 @@ pub const LONGEST_NOTE: usize = 1000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reported {
     Person(i64),
-    /// One of a direct message's. The server can't read it: `text` only if whoever reports it shares it.
-    Direct {
+    /// A direct one, or in `group`. The server can't read it: `text` only if whoever reports it shares it.
+    Message {
+        group: Option<Arc<str>>,
         message: i64,
         text: Option<String>,
     },
@@ -38,8 +41,12 @@ pub async fn report(
 ) -> Result<(), Failure> {
     let mut body = match what {
         Reported::Person(person) => json!({ "kind": "user", "userId": person }),
-        Reported::Direct { message, text } => {
-            let mut body = json!({ "kind": "message", "place": "dm", "messageId": message });
+        Reported::Message { group, message, text } => {
+            let place = if group.is_some() { "group" } else { "dm" };
+            let mut body = json!({ "kind": "message", "place": place, "messageId": message });
+            if let Some(group) = group {
+                body["groupId"] = json!(group);
+            }
             if let Some(text) = text {
                 body["sharedText"] = json!(text);
             }

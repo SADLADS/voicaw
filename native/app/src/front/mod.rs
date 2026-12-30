@@ -18,6 +18,7 @@ use crate::direct::Direct;
 use crate::directs::Directs;
 use crate::frame::Page;
 use crate::friends::FriendsPage;
+use crate::group::GroupPage;
 use crate::home::Home;
 use crate::layout::{Layout, List, Shown};
 use crate::look::Looks;
@@ -121,6 +122,9 @@ fn shows(route: &Route, sides: Option<&Sides>, window: &mut Window, cx: &mut App
         }
         (None, Some(Sides { home, .. })) if *route == Route::Friends => {
             Page::new(cx.new(|cx| FriendsPage::new(home.clone(), window, cx)))
+        }
+        (None, Some(Sides { home, .. })) if let Route::Group(id) = route => {
+            Page::new(cx.new(|cx| GroupPage::new(home.clone(), id.clone(), window, cx)))
         }
         _ => {
             let line = route.is_direct().then(|| cx.new(NoRecoveryCode::new));

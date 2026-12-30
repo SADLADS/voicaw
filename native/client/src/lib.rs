@@ -5,6 +5,7 @@ pub mod account;
 pub mod attachment;
 pub mod book;
 pub mod chat;
+pub mod crop;
 pub mod dates;
 pub mod device;
 pub mod directory;

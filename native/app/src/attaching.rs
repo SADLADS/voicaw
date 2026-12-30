@@ -161,7 +161,7 @@ fn smaller(
 }
 
 /// What isn't seen has no colour to give to what's beside it.
-fn smaller_with_holes(mut image: RgbaImage, size: (u32, u32)) -> RgbaImage {
+pub(crate) fn smaller_with_holes(mut image: RgbaImage, size: (u32, u32)) -> RgbaImage {
     let each = |image: &mut RgbaImage, change: fn(u32, u32) -> u32| {
         for pixel in image.pixels_mut().filter(|pixel| pixel.0[3] < 255) {
             let [shades @ .., seen] = &mut pixel.0;

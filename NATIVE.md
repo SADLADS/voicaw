@@ -312,7 +312,7 @@ only processes you started, by PID.
   - [x] It in the app: made on logging in with `Chats`, `Used` and `OwnWords`, following the news, gone on logging out.
         "Last seen 5 minutes ago" says "yesterday" as well (`Dates::last_seen`).
   - [x] The list of conversations beside the rail, with Friends and Notes above it, and who's logged in under it.
-        Its "New group" button comes with Groups below; muting and deafening with E2, what waits for an admin on the gear with E5.
+        Muting and deafening with E2, what waits for an admin on the gear with E5.
   - [x] The menu of whoever's logged in, from their picture under the list (`UserMenu.jsx`): custom status, Copy User ID, Log out.
         Edit Profile, which their picture and names open too, comes with the full profile (E5, `user_menu.rs`).
   - [x] A direct message's page: its header, a changed key, somebody who's blocked or gone; notes. Its call button comes with E2,
@@ -320,11 +320,11 @@ only processes you started, by PID.
   - [x] Pasted links without their tracking (`client/src/links.rs`), once `privacy.clean_links` is on. Its setting is E5's, which
         also has to ask for the newest list at once when it's turned on.
   - [x] A conversation's menu (`DmMenu.jsx`): read, pin, mute, block, report, copying the id; a direct message can be reported too.
-        The rail's unread chats. Its call comes with E2, what admins can do to somebody (`adminItems`) with E5, reporting in
-        groups with those (`Reported`).
+        The rail's unread chats. Its call comes with E2, what admins can do to somebody (`adminItems`) with E5.
   - [x] Friends (`Friends.jsx`): the four lists, asking, answering, taking away; the menu of somebody (`personMenu.js`), so far
         only there. On people in messages it comes with their cards (E5), as do admins' items; guilds' with E3.
-  - [ ] Groups: their page, making one, who's in it, its name and picture, leaving.
+  - [x] Groups: their page, making one, who's in it, its name and picture, leaving, reporting in one. A member's card opens with E5,
+        the call comes with E2. `cropper.rs`, `form_dialog.rs`, `people_picker.rs` and `slider.rs` are for the rest of the app too.
   - [ ] Pinned messages, and searching a chat.
   - [ ] Bots' chats. Safety numbers. Where the app starts, and a chat that's gone.
 
@@ -1045,3 +1045,13 @@ only processes you started, by PID.
 - 2026-12-30: D4, YouTube on Windows: the fourth run (`846608e8`) has the page's address, and its pictures, video, mouse, keys and links
   all work. No picture came of the page's new size: a visual's capture seems to stay as large as it began, so now it's begun again
   for each size. GitHub is to try it.
+- 2026-12-30: D4, YouTube on Windows: the fifth run (`aa6d7b6e`) didn't get to the larger picture: the test heard of no `Referer`, as in
+  the third, though the fourth had it. A guess: browsers open connections that they ask nothing with, and the test's site took such a
+  one for the page's. It now only counts requests for the page itself, and answers each on its own; GitHub is to say.
+  The call test timed out connecting to its LiveKit again (as in `b20d5230`, but in the other of the two tests), after a minute of
+  trying. Nothing of calls had changed. It isn't tried again in the test, as it may be real: it now shows what the server said.
+- 2026-12-30: D5, groups (`app/src/group/`). What a direct message and a group share moved to `talk/`. `node native/compare/groups.mjs
+  <folder> all`: beside today's in the six themes (`--pictures`: only those; `--does`: only what follows), then making one, renaming,
+  adding, cutting and taking away its picture, removing somebody, hiding who's in it, leaving, a changed key, a report, and without the
+  server, with others reading along in today's app. Fixed on the way: the list of people to tick was made once, and stayed empty if
+  friends weren't known yet; it follows them now. Not tried: pinching a picture, one that can't be read, the dialogs' Cancel.

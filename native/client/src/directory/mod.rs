@@ -429,9 +429,7 @@ impl Directory {
             // Only up to an older one: it's counted again.
             "group_dm_read" => return vec![After::Ask(List::Groups)],
             "group_dm_remove" => {
-                self.groups.retain(|group| group.id != id);
-                self.looks.remove(id);
-                return vec![After::Gone(Route::Group(id.to_owned()))];
+                return vec![After::Gone(self.left(id))];
             }
             "group_dm_message_new" => {
                 let message = &body["message"];
@@ -454,6 +452,13 @@ impl Directory {
             _ => {}
         }
         Vec::new()
+    }
+
+    /// We aren't in it any more. Gives where it was.
+    pub fn left(&mut self, group: &str) -> Route {
+        self.groups.retain(|known| known.id != group);
+        self.looks.remove(group);
+        Route::Group(group.to_owned())
     }
 
     /// As the server tells of it, or as it's just been made.

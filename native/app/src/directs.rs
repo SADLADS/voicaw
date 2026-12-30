@@ -19,6 +19,7 @@ use crate::button::{own_focus, ring};
 use crate::clock::now;
 use crate::conversation_menu::show_menu;
 use crate::failed::Failed;
+use crate::group::new_group;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -53,7 +54,7 @@ impl Directs {
         Self { home, pages, sessions, scroll: ScrollHandle::new(), failed: None }
     }
 
-    fn head(cx: &App) -> Stateful<Div> {
+    fn head(window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let title = cx.t("chat.dmList.title");
         div()
             .id("title")
@@ -72,6 +73,7 @@ impl Directs {
             .text_size(px(TEXT_LG))
             .font_weight(FontWeight::SEMIBOLD)
             .child(div().truncate().child(text(title)))
+            .child(new_group_button(window, cx))
     }
 
     /// Friends and notes, which don't scroll with the rest.
@@ -277,6 +279,48 @@ impl Directs {
     }
 }
 
+/// In the list's header: two people and a plus.
+fn new_group_button(window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    const SIDE: f32 = 32.;
+    let colours = cx.side_colours();
+    let label = cx.t("chat.dmList.newGroup");
+    let focus = own_focus("new-group".into(), window, cx).tab_stop(true);
+    let (behind, front) = (colour(colours.bg_hover), colour(colours.fg));
+    let sign = icon(icon::USER_GROUP).size(px(15. * icon::wide(icon::USER_GROUP)));
+    let muted = colour(colours.fg_muted);
+    let plus = div()
+        .absolute()
+        .right(px(2.))
+        .top_0()
+        .text_size(px(13.))
+        .line_height(relative(1.2))
+        .font_weight(FontWeight::BOLD)
+        .child("+");
+    div()
+        .id("new-group")
+        .named("new-group")
+        .group("new-group")
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .tooltip(tip(label))
+        .track_focus(&focus)
+        .relative()
+        .flex_none()
+        .ml_auto()
+        .size(px(SIDE))
+        .rounded(px(6.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(muted)
+        .hover(move |it| it.bg(behind).text_color(front))
+        .cursor_pointer()
+        .on_click(|_, window, cx| new_group(window, cx))
+        .child(sign.text_color(muted).group_hover("new-group", move |it| it.text_color(front)))
+        .child(plus)
+        .children(ring(&focus, 6., 0., window, cx))
+}
+
 /// What the parts of a row know by that the pointer's on it.
 fn group_of(route: &Route) -> SharedString {
     format!("{route:?}").into()
@@ -412,7 +456,7 @@ impl Render for Directs {
             .flex_col()
             .text_size(px(TEXT))
             .line_height(relative(1.5))
-            .child(Self::head(cx))
+            .child(Self::head(window, cx))
             .child(self.own(window, cx))
             .child(rows.flex_1())
     }
