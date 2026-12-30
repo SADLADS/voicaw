@@ -34,9 +34,9 @@ export async function pair(port, display) {
   }).listen(port + 2, '127.0.0.1');
   const folder = mkdtempSync(join(tmpdir(), 'voicaw-chat-'));
   const server = spawn('node', ['e2e/start-api.mjs'], { cwd: root, env: { ...env, E2E_API_PORT: `${port}`, E2E_S3_PORT: `${port + 1}` }, stdio: 'ignore' });
-  let ben;
+  const todays = [];
   const close = async () => {
-    ben?.kill();
+    for (const one of todays) one.kill();
     server.kill();
     line.cut();
     between.close();
@@ -49,12 +49,17 @@ export async function pair(port, display) {
       execFileSync('node', [helper('today.mjs'), api, 'register', JSON.stringify({ username, password: PASSWORD, terms: config.termsVersion })], { env, stdio: 'ignore' });
     }
     const { id: ann } = JSON.parse(execFileSync('node', [helper('today.mjs'), api, 'login', JSON.stringify({ username: 'ann', password: PASSWORD })], { env }).toString().trim().split('\n').pop());
-    ben = spawn('node', [helper('chats.mjs'), api, 'ben', PASSWORD], { env, stdio: ['pipe', 'pipe', 'inherit'] });
-    const answers = [];
-    createInterface({ input: ben.stdout }).on('line', (said) => { if (said.startsWith('\u0001')) answers.shift()(JSON.parse(said.slice(1))); });
-    const answer = () => new Promise((done, failed) => { answers.push(({ ok, error }) => (error ? failed(new Error(error)) : done(ok))); });
-    const id = await answer();
-    const does = (...what) => { ben.stdin.write(`${JSON.stringify(what)}\n`); return answer(); };
+    // Somebody in today's app: what they do there, and who they are.
+    const today = async (username) => {
+      const one = spawn('node', [helper('chats.mjs'), api, username, PASSWORD], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+      todays.push(one);
+      const answers = [];
+      createInterface({ input: one.stdout }).on('line', (said) => { if (said.startsWith('\u0001')) answers.shift()(JSON.parse(said.slice(1))); });
+      const answer = () => new Promise((done, failed) => { answers.push(({ ok, error }) => (error ? failed(new Error(error)) : done(ok))); });
+      const id = await answer();
+      return { id, does: (...what) => { one.stdin.write(`${JSON.stringify(what)}\n`); return answer(); } };
+    };
+    const { id, does } = await today('ben');
     // `kept`: which of ann's devices it is. `more`: what else it finds in its environment.
     const open = async (kept, theme = 'dark', isStill = '', more = {}, size = { width: 620, height: 632 }) => {
       const app = await startNative({ program: 'examples/chat', args: [api, near, 'ann', PASSWORD, `${id}`, join(folder, kept)], size, env: { THEME: theme, STILL: isStill, STORE: `http://localhost:${port + 1}`, ...more }, display });
@@ -66,7 +71,7 @@ export async function pair(port, display) {
         .then(() => console.log(`  ok   ${what}`));
       return app;
     };
-    return { ann, does, line, open, close, store: `http://localhost:${port + 1}` };
+    return { ann, does, today, line, open, close, store: `http://localhost:${port + 1}` };
   } catch (error) {
     await close();
     throw error;

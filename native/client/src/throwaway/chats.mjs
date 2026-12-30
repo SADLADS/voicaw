@@ -45,6 +45,13 @@ const doings = {
     const poster = Buffer.from(await app.decryptPoster(await get(posterUrl), key)).toString('base64');
     return { type, size, width, height, sha256: createHash('sha256').update(file).digest('base64'), poster };
   },
+  // ---- the words added to the dictionary
+  async words(...now) {
+    const key = await app.deriveDictionaryKey(await app.loadEncryptionKey(), (await app.loadOwnPublicKeys()).encryptionKey);
+    const { data } = await app.default.get('/dictionary');
+    if (!now.length) return data.dictionary ? app.decryptDictionary(data.dictionary, key, me.id) : [];
+    return (await app.default.put('/dictionary', { dictionary: await app.encryptDictionary(now[0], key, me.id), version: data.version })).data.version;
+  },
   // ---- how often each emoji is used
   async emoji(...usage) {
     const key = await app.deriveEmojiUsageKey(await app.loadEncryptionKey(), (await app.loadOwnPublicKeys()).encryptionKey);

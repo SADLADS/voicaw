@@ -1428,7 +1428,9 @@ Verify: `npx vitest run src/utils/timestamps.test.js`
 
 ### `utils/spellcheck.js`
 
-**missing** · 113 lines · Spellcheck while typing, per device: on or off (localStorage 'spellcheck': 'off' turns it off; on by default) and which language (localStorage 'spellcheckLanguage': 'auto', the default, picks from the browser's languages, else one of SPELLCHECK\_LANGUAGES).
+**partial** · 113 lines · Spellcheck while typing, per device: on or off (localStorage 'spellcheck': 'off' turns it off; on by default) and which language (localStorage 'spellcheckLanguage': 'auto', the default, picks from the browser's languages, else one of SPELLCHECK\_LANGUAGES).
+
+Native: `spelling::Choice` in `client/src/spelling.rs`, kept in `settings.rs`; `Spelling::follow_settings`. Its page isn't there (E).
 
 Verify: `npx vitest run src/utils/spellcheck.test.js`
 
@@ -3924,19 +3926,21 @@ Verify: no test of its own; through `src/components/EmojiPicker.test.jsx`, `src/
 
 ### `spellcheck/personalDictionary.js`
 
-**missing** · 149 lines · Your own words for the spellchecker ("Add to Dictionary"), following your account to every device: encrypted here with a key only your key pair derives (deriveDictionaryKey) and kept by the server as one envelope it can't read (server/dictionary.js).
+**partial** · 149 lines · Your own words for the spellchecker ("Add to Dictionary"), following your account to every device: encrypted here with a key only your key pair derives (deriveDictionaryKey) and kept by the server as one envelope it can't read (server/dictionary.js).
 
 Needs: `utils/api.js`, `utils/desktop.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`
+
+Native: `client/src/spelling/own_words.rs`, `synced.rs`. `cargo test -p voicaw-client own_words` (with today's app), `node native/compare/correcting.mjs`. Not on a page yet (D5), so logging out doesn't forget it.
 
 Verify: `npx vitest run src/spellcheck/personalDictionary.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the personal dictionary > loads, adds and removes words (any case), saving them encrypted | missing | unit |
-| the personal dictionary > pads what it saves, and only opens with the same account | missing | unit |
-| the personal dictionary > adds its change on top of a newer copy saved by another device | missing | unit |
+| the personal dictionary > loads, adds and removes words (any case), saving them encrypted | done | unit |
+| the personal dictionary > pads what it saves, and only opens with the same account | done | unit |
+| the personal dictionary > adds its change on top of a newer copy saved by another device | done | unit |
 | the personal dictionary > takes your other devices' changes, and forgets it all on logging out | missing | unit |
-| Kept on this device until the next change or reconnect. | missing | line 108 |
+| Kept on this device until the next change or reconnect. | done | line 108 |
 | Loads it for 'userId' and keeps it current (the 'dictionary' event, and again after a reconnect); -> a function that stops and forgets it (logging out). | missing | line 115 |
 
 ### `spellcheck/dictionaries.js`
@@ -3954,33 +3958,33 @@ Native: the same files in `native/assets/dictionaries`, part of the program.
 
 Needs: `utils/spellcheck.js`, `spellcheck/personalDictionary.js`, `spellcheck/dictionaries.js`
 
-Verify: `npx vitest run src/spellcheck/checker.test.js`
+Native: `app/src/spelling.rs`. Checking is quick enough to do at once, so nothing is batched or remembered. Choosing the language is there (`settings.spelling`), its page isn't (E).
 
-Native: `app/src/spelling.rs`. Checking is quick enough to do at once, so nothing is batched or remembered. Not there: your dictionary, corrections, choosing the language.
+Verify: `npx vitest run src/spellcheck/checker.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | the spellchecker > answers once the engine has checked, in one batch, and tells listeners | missing | unit |
-| the spellchecker > never flags a word in your dictionary, and suggests corrections | missing | unit |
+| the spellchecker > never flags a word in your dictionary, and suggests corrections | done | unit |
 | the spellchecker > flags nothing when spellcheck is off | done | unit |
 | Without a dictionary (offline the first time...) nothing is underlined. | missing | line 66 |
 | Whether 'word' is misspelled: true / false, or undefined until the checker knows (listeners are told then). | missing | line 89 |
 
 ### `spellcheck/words.js`
 
-**partial** · 43 lines · Which words in a piece of text are spellchecked, with where they are.
+**done** · 43 lines · Which words in a piece of text are spellchecked, with where they are.
+
+Native: `client/src/spelling.rs` `words` and `word_beside`, checked by `native/vectors/spelling.mjs`.
 
 Verify: `npx vitest run src/spellcheck/words.test.js`
-
-Native: `client/src/spelling.rs` `words`, checked by `native/vectors/spelling.mjs`. Not there: the word at a place, for the right-click menu.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | spellchecked words > finds words and where they are, apostrophes and accents included | done | unit |
 | spellchecked words > leaves out links, mentions, emoji codes, digits, acronyms and mixed case | done | unit |
-| spellchecked words > finds the word at an offset | missing | unit |
+| spellchecked words > finds the word at an offset | done | unit |
 | Letters (with accents), joined by apostrophes: don't, o’clock. | done | line 6 |
-| The word at 'offset' in 'text' (inside it or just after it), or null: what a right-click in a plain text box is on. | missing | line 38 |
+| The word at 'offset' in 'text' (inside it or just after it), or null: what a right-click in a plain text box is on. | done | line 38 |
 
 ### `spellcheck/spellcheckPlugin.js`
 
@@ -4059,9 +4063,11 @@ Verify: `npx vitest run src/emoji/rehypeTwemoji.test.js`
 
 ### `hooks/useDictionarySync.js`
 
-**missing** · 9 lines · Keeps the logged-in user's spellcheck dictionary loaded and current (Layout); forgotten on logging out.
+**partial** · 9 lines · Keeps the logged-in user's spellcheck dictionary loaded and current (Layout); forgotten on logging out.
 
 Needs: `spellcheck/personalDictionary.js`
+
+Native: `OwnWords::new` and `Spelling::set_words`. Not on a page yet (D5).
 
 Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
@@ -4083,23 +4089,25 @@ Verify: no test of its own; through `src/App.test.jsx`; on screen through `node 
 
 ### `spellcheck/rankSuggestions.js`
 
-**missing** · 33 lines · nspell lists its suggestions in no useful order ("wrold": wold before world).
+**done** · 33 lines · nspell lists its suggestions in no useful order ("wrold": wold before world).
+
+Native: `rank` in `client/src/spelling.rs`, checked by `native/vectors/spelling.mjs`.
 
 Verify: `npx vitest run src/spellcheck/rankSuggestions.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| spelling suggestions > come closest first: swapped letters, then same letters, then same length | missing | unit |
+| spelling suggestions > come closest first: swapped letters, then same letters, then same length | done | unit |
 
 ### `spellcheck/spellWorker.js`
 
-**partial** · 34 lines · The spellchecker itself (nspell: Hunspell in JavaScript), off the main thread: reading a dictionary takes a moment.
+**done** · 34 lines · The spellchecker itself (nspell: Hunspell in JavaScript), off the main thread: reading a dictionary takes a moment.
 
 Needs: `spellcheck/rankSuggestions.js`
 
-Verify: by hand: nothing automatic covers it
+Native: `Speller` in `client/src/spelling.rs`, off the window's thread.
 
-Native: `Speller`, with the `spellbook` crate; no corrections yet.
+Verify: by hand: nothing automatic covers it
 
 ## Phase 5: Shared pieces of interface
 
@@ -5002,18 +5010,20 @@ Verify: `npx vitest run src/components/CodeBlock.test.jsx`; `node e2e/codecopy.m
 
 ### `utils/editActions.js`
 
-**missing** · 162 lines · What the text box menu (PageMenus) does: where a right-click in a text box is ('textBoxAt'), and cut, copy, paste, select all and spelling corrections there.
+**done** · 162 lines · What the text box menu (PageMenus) does: where a right-click in a text box is ('textBoxAt'), and cut, copy, paste, select all and spelling corrections there.
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `utils/spellcheck.js`, `spellcheck/personalDictionary.js`, `spellcheck/checker.js`, `spellcheck/words.js`, `spellcheck/spellcheckPlugin.js`
+
+Native: `app/src/message_box/right_click.rs`. `node native/compare/correcting.mjs`.
 
 Verify: no test of its own; through `src/components/PageMenus.test.jsx`; on screen through `node e2e/logoutoffline.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A right-click at (x, y) on 'element', a text box: { box, view, start, end, hasSelection, readOnly, secret, word } ('word' { word, from, to } is the word clicked on, if any). | missing | line 26 |
-| The browser puts the caret where it was right-clicked (unless that was in the selection). | missing | line 47 |
-| As if typed: the field's own undo and its onChange both see it. | missing | line 145 |
-| Whether 'word' is misspelled and what could replace it: { suggestions } or null. | missing | line 149 |
+| A right-click at (x, y) on 'element', a text box: { box, view, start, end, hasSelection, readOnly, secret, word } ('word' { word, from, to } is the word clicked on, if any). | done | line 26 |
+| The browser puts the caret where it was right-clicked (unless that was in the selection). | done | line 47 |
+| As if typed: the field's own undo and its onChange both see it. | done | line 145 |
+| Whether 'word' is misspelled and what could replace it: { suggestions } or null. | done | line 149 |
 
 ### `utils/imageActions.js`
 
@@ -5517,35 +5527,37 @@ Verify: no test of its own; through `src/components/ImageViewer.test.jsx`; on sc
 
 ### `components/PageMenus.jsx`
 
-**missing** · 132 lines · Our menus in place of the browser's, wherever a right-click has nothing of its own (channels, messages... handle theirs first): a picture (ImageMenu), a text box (spelling corrections, Add to Dictionary, Cut / Copy / Paste / Select All, and Spellcheck on or off), a link to another site (Copy Link, Open Link), selected text (Copy), a person (anything marked 'data-user-id': the person's menu, utils/personMenu.js) and…
+**partial** · 132 lines · Our menus in place of the browser's, wherever a right-click has nothing of its own (channels, messages... handle theirs first): a picture (ImageMenu), a text box (spelling corrections, Add to Dictionary, Cut / Copy / Paste / Select All, and Spellcheck on or off), a link to another site (Copy Link, Open Link), selected text (Copy), a person (anything marked 'data-user-id': the person's menu, utils/personMenu.js) and…
 
 Needs: `hooks/useAuth.js`, `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/saveFile.js`, `utils/copyId.js`, `components/ContextMenu.jsx`, `utils/safetyDialogs.js`, `utils/personMenu.js`, `utils/spellcheck.js`, `spellcheck/personalDictionary.js`, `utils/editActions.js` and 2 more
+
+Native: only a text box's: `app/src/message_box/right_click.rs`. `node native/compare/correcting.mjs`.
 
 Verify: `npx vitest run src/components/PageMenus.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Add to Dictionary” |  | missing | unit |
-| menu item | “Cut” |  | missing | unit |
+| menu item | “Add to Dictionary” |  | done | unit |
+| menu item | “Cut” |  | done | unit |
 | menu item | “Copy” |  | missing | unit |
-| menu item | “Paste” |  | missing | unit |
-| menu item | “Select All” |  | missing | unit |
-| menu item | “Spellcheck” |  | missing | unit |
+| menu item | “Paste” |  | done | unit |
+| menu item | “Select All” |  | done | unit |
+| menu item | “Spellcheck” |  | done | unit |
 | menu item | “Copy Link” |  | missing | unit |
 | menu item | “Open Link” |  | missing | unit |
 | listens | `contextmenu` on document |  | missing | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| our right-click menus > in a text box: spelling fixes for the word clicked, then the usual edit items | missing | unit |
-| our right-click menus > turns spellcheck off and on from the menu | missing | unit |
-| our right-click menus > offers Cut and Copy only with something selected, and neither in a password | missing | unit |
+| our right-click menus > in a text box: spelling fixes for the word clicked, then the usual edit items | done | unit |
+| our right-click menus > turns spellcheck off and on from the menu | done | unit |
+| our right-click menus > offers Cut and Copy only with something selected, and neither in a password | done | unit |
 | our right-click menus > on another site's link: Copy Link and Open Link | missing | unit |
 | our right-click menus > leaves Shift+right-click, and phones, to the browser | missing | unit |
 | our right-click menus > on a person (a message's author, a mention...): Copy User ID | missing | unit |
 | our right-click menus > on someone else: Block (asking first) and Report, then Copy User ID; none of those on yourself | missing | unit |
 | our right-click menus > on a webhook's name: Block Webhook (asking first) and Copy Webhook ID | missing | unit |
-| How long the menu waits for spelling suggestions before opening without them. | missing | line 33 |
+| How long the menu waits for spelling suggestions before opening without them. | done | line 33 |
 | A person held on a phone: their menu as a sheet. | missing | line 91 |
 
 ### `components/SafetyDialogs.jsx`

@@ -158,7 +158,8 @@ impl Element for Area {
                 this.update(cx, |this, cx| match event.button {
                     MouseButton::Left => this.mouse_down(event, window, cx),
                     MouseButton::Middle => this.paste_selected(event.position, window, cx),
-                    _ => {}
+                    MouseButton::Right => this.right_click(event, window, cx),
+                    MouseButton::Navigate(_) => {}
                 });
             }
         });

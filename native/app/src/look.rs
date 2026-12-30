@@ -11,6 +11,8 @@ use voicaw_client::settings::{Keeping, Settings};
 use voicaw_client::theme::{Colours, Theme};
 use voicaw_desktop::{Place, motion};
 
+use crate::spelling::Spelling;
+
 /// How often it's looked whether October or December has begun, or is over.
 const SEASONS: Duration = Duration::from_secs(60 * 60);
 
@@ -162,6 +164,7 @@ impl Looks for App {
         if let Some(saving) = saving {
             // Without room on the disk it's as chosen until the app's closed.
             self.background_spawn(async move { drop(saving.save()) }).detach();
+            Spelling::follow_settings(self);
             self.refresh_windows();
         }
     }

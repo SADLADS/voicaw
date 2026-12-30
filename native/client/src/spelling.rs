@@ -4,13 +4,50 @@
 use std::{ops::Range, sync::LazyLock};
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 
 use crate::editor::preview::{Block, Line, Style};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+mod own_words;
+pub use own_words::OwnWords;
+
+/// How many corrections are offered.
+const OFFERED: usize = 5;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub enum Language {
+    #[serde(rename = "en-GB")]
     British,
+    #[serde(rename = "en-US")]
     American,
+}
+
+/// Settings -> Spellcheck.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(default)]
+pub struct Choice {
+    pub is_off: bool,
+    /// None: by the system's languages.
+    pub language: Option<Language>,
+}
+
+impl Choice {
+    /// Which one's checked, if any. `system`: the languages the computer's set to, the first one first. English other
+    /// than American is British.
+    pub fn resolve<'a>(self, system: impl IntoIterator<Item = &'a str>) -> Option<Language> {
+        let of_system = || {
+            system.into_iter().find_map(|tag| {
+                // Linux has them as `en_GB.UTF-8`.
+                let tag = tag.split('.').next()?.replace('_', "-").to_lowercase();
+                match &*tag {
+                    "en-us" => Some(Language::American),
+                    "en" => Some(Language::British),
+                    other => other.starts_with("en-").then_some(Language::British),
+                }
+            })
+        };
+        if self.is_off { None } else { self.language.or_else(of_system) }
+    }
 }
 
 /// A language's dictionary, read. Making one takes a few milliseconds.
@@ -34,6 +71,80 @@ impl Speller {
     pub fn is_right(&self, word: &str) -> bool {
         self.0.check(word)
     }
+
+    /// What it may have been meant to be, the nearest first. It can take longer than a frame.
+    pub fn corrections(&self, word: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        self.0.suggest(word, &mut found);
+        // Letters that are doubled and shouldn't be, or the other way round: the likeliest mistake, and in two places it
+        // doesn't look for it.
+        let mut likely = Vec::new();
+        for one in doubled(word).into_iter().flat_map(|one| [doubled(&one), vec![one]].concat()) {
+            if one != word && self.is_right(&one) && !likely.contains(&one) {
+                likely.push(one);
+            }
+        }
+        found.retain(|one| !likely.contains(one));
+        found.splice(0..0, likely);
+        // Of those as near, one that starts the same is likelier.
+        let start = |word: &str| word.chars().next().map(|first| first.to_lowercase().to_string());
+        found.sort_by_key(|one| start(one) != start(word));
+        rank(word, &mut found);
+        found.truncate(OFFERED);
+        found
+    }
+}
+
+/// The word with a letter doubled, or one of two the same taken out, wherever that can be.
+fn doubled(word: &str) -> Vec<String> {
+    let letters: Vec<char> = word.chars().collect();
+    let mut all = Vec::with_capacity(letters.len());
+    for (at, letter) in letters.iter().enumerate() {
+        let mut other = letters.clone();
+        if letters.get(at + 1) == Some(letter) {
+            other.remove(at);
+        } else {
+            other.insert(at, *letter);
+        }
+        all.push(other.into_iter().collect());
+    }
+    all
+}
+
+/// How many letters are to be put in, taken out, changed, or swapped with the one beside them.
+fn distance(a: &[char], b: &[char]) -> usize {
+    let mut table = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for (row, cells) in table.iter_mut().enumerate() {
+        cells[0] = row;
+    }
+    table[0] = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let changed = table[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]);
+            let mut least = changed.min(table[i - 1][j] + 1).min(table[i][j - 1] + 1);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                least = least.min(table[i - 2][j - 2] + 1);
+            }
+            table[i][j] = least;
+        }
+    }
+    table[a.len()][b.len()]
+}
+
+/// The fewest changes first, then those of the same letters, then those as long (`rankSuggestions.js`).
+fn rank(word: &str, found: &mut [String]) {
+    let letters = |word: &str| word.to_lowercase().chars().collect::<Vec<_>>();
+    let sorted = |mut letters: Vec<char>| {
+        letters.sort_unstable();
+        letters
+    };
+    let own = letters(word);
+    let (same, long) = (sorted(own.clone()), word.chars().count());
+    found.sort_by_cached_key(|one| {
+        let its = letters(one);
+        let distance = distance(&own, &its);
+        (distance, sorted(its) != same, one.chars().count() != long)
+    });
 }
 
 fn pattern(pattern: &str) -> Regex {
@@ -70,6 +181,11 @@ pub fn words(line: &str) -> Vec<Range<usize>> {
             || rest != rest.to_lowercase())
     };
     WORD.find_iter(line).map(|word| word.range()).filter(is_checked).collect()
+}
+
+/// The word that `at` is in or beside.
+pub fn word_beside(line: &str, at: usize) -> Option<Range<usize>> {
+    words(line).into_iter().find(|word| word.start <= at && at <= word.end)
 }
 
 struct Mark {
@@ -117,15 +233,15 @@ impl Misspelled {
 
     /// Checks every word outside code. `lines`: how each line of the text shows. The word the
     /// `cursor` is right after is still being typed: only underlined if it already was. Says whether
-    /// anything changed. Without a speller nothing is underlined.
+    /// anything changed. Without anything that says what `is_right` nothing is underlined.
     pub fn check<'a>(
         &mut self,
         lines: impl Iterator<Item = &'a Line>,
         cursor: Option<usize>,
-        speller: Option<&Speller>,
+        is_right: Option<&dyn Fn(&str) -> bool>,
     ) -> bool {
         let mut marks = Vec::new();
-        if let Some(speller) = speller {
+        if let Some(is_right) = is_right {
             let mut start = 0;
             for (text, line) in self.text.split('\n').zip(lines) {
                 if !matches!(line.block, Some(Block::Code { .. })) {
@@ -140,7 +256,7 @@ impl Misspelled {
                             let was = |mark: &Mark| mark.range == range && *mark.word == *word;
                             cursor == Some(range.end) && !self.marks.iter().any(was)
                         };
-                        if !is_code && !speller.is_right(word) && !is_typed() {
+                        if !is_code && !is_right(word) && !is_typed() {
                             marks.push(Mark { range, word: word.into() });
                         }
                     }
@@ -193,6 +309,7 @@ mod tests {
     #[test]
     fn underlines_what_isnt_being_typed() {
         let speller = Speller::new(Language::British);
+        let is_right = |word: &str| speller.is_right(word);
         let mut misspelled = Misspelled::default();
         // The text, where the cursor is, and what's underlined before and after it's checked.
         for (text, cursor, before, after) in [
@@ -213,13 +330,54 @@ mod tests {
             };
             misspelled.follow(text);
             assert_eq!(shown(&misspelled), before, "{text:?} before");
-            misspelled.check(preview(text).iter(), cursor, Some(&speller));
+            misspelled.check(preview(text).iter(), cursor, Some(&is_right));
             assert_eq!(shown(&misspelled), after, "{text:?} after");
         }
         // Turned off.
         misspelled.follow("teh");
-        assert!(misspelled.check(preview("teh").iter(), None, Some(&speller)));
+        assert!(misspelled.check(preview("teh").iter(), None, Some(&is_right)));
         assert!(misspelled.check(preview("teh").iter(), None, None));
         assert_eq!(misspelled.ranges().count(), 0);
+    }
+
+    #[test]
+    fn corrections_come_as_today() {
+        let vectors: Value = serde_json::from_str(VECTORS).unwrap();
+        let words = |of: &Value| -> Vec<String> {
+            of.as_array().unwrap().iter().map(|it| it.as_str().unwrap().to_owned()).collect()
+        };
+        for case in vectors["ranked"].as_array().unwrap() {
+            let mut found = words(&case[1]);
+            rank(case[0].as_str().unwrap(), &mut found);
+            assert_eq!(found, words(&case[2]), "{}", case[0]);
+        }
+        // Which ones there are is another checker's: what was meant is among them, at least wherever it is in today's.
+        let speller = Speller::new(Language::British);
+        let mut missing = Vec::new();
+        for case in vectors["offered"].as_array().unwrap() {
+            let (word, meant) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
+            let (ours, todays) = (speller.corrections(word), words(&case[2]));
+            assert!(ours.len() <= OFFERED);
+            let has = |all: &[String]| all.iter().any(|one| one == meant);
+            if !has(&ours) {
+                missing.push((word, has(&todays), ours));
+            }
+        }
+        assert!(missing.iter().all(|(_, is_in_todays, _)| !is_in_todays), "{missing:#?}");
+        assert!(missing.len() <= 3, "{missing:#?}");
+    }
+
+    #[test]
+    fn the_language_is_the_systems_unless_its_chosen() {
+        let auto = |tags: &[&str]| Choice::default().resolve(tags.iter().copied());
+        assert_eq!(auto(&["ru-RU", "en-US"]), Some(Language::American));
+        assert_eq!(auto(&["en_AU.UTF-8"]), Some(Language::British));
+        assert_eq!(auto(&["en"]), Some(Language::British));
+        assert_eq!(auto(&["ja", "C"]), None);
+        let chosen = Choice { language: Some(Language::American), ..Choice::default() };
+        assert_eq!(chosen.resolve(["ja"]), Some(Language::American));
+        assert_eq!(Choice { is_off: true, ..chosen }.resolve(["en"]), None);
+        assert_eq!(word_beside("a wrold b", 7), Some(2..7));
+        assert_eq!(word_beside("a @wrold b", 5), None);
     }
 }

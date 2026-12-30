@@ -21,6 +21,7 @@ use voicaw_app::{
     messages::{OpenChat, Told},
     named::Named,
     pictures,
+    spelling::Spelling,
     ui::colour,
 };
 use voicaw_client::{
@@ -31,6 +32,7 @@ use voicaw_client::{
     emoji::Used,
     gifs::Gifs,
     server::{Live, News, Place, Presence, Server},
+    spelling::{Language, OwnWords},
     suggestions::{Mentionable, Person},
     theme::{Colour, Theme},
 };
@@ -165,7 +167,7 @@ fn place(at: &str) -> Place {
 }
 
 /// The chat, once it's there: the first time that takes the server.
-async fn open(given: &[String]) -> (Server, Used, Chat) {
+async fn open(given: &[String]) -> (Server, Used, OwnWords, Chat) {
     let [server, between, username, password, id, folder] = given else { panic!("six are needed") };
     let server = Server::new(place(server), None).expect("certificates");
     let LogIn::Done(session) = log_in(&server, username, password).await.expect("a login") else {
@@ -187,7 +189,8 @@ async fn open(given: &[String]) -> (Server, Used, Chat) {
     let chats = Chats::new(&server, &session, &device, (true, true)).expect("chats");
     let chat = chats.direct(person).await.expect("a chat");
     let used = Used::new(&server, &session).expect("keys");
-    (server, used, chat.unwrap_or_else(|_| panic!("their key")))
+    let words = OwnWords::new(&server, &session).expect("keys");
+    (server, used, words, chat.unwrap_or_else(|_| panic!("their key")))
 }
 
 fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<ChatPane> {
@@ -268,11 +271,16 @@ fn main() -> ExitCode {
         look::start_with(theme.unwrap_or_default(), cx);
         cx.set_reduce_motion(std::env::var("STILL").is_ok_and(|still| !still.is_empty()));
         cx.spawn(async move |cx| {
-            let (server, used, chat) = open(&given).await;
+            let (server, used, words, chat) = open(&given).await;
             let (live, mut news) = Live::start(&server, Presence::default());
             let (tell, told) = futures::channel::oneshot::channel();
             let window = cx.update(|cx| {
                 start_gifs(&server, cx);
+                let taught = Some(words.clone());
+                Spelling::shared(cx).update(cx, |it, cx| it.set_words(taught, cx));
+                if std::env::var("SPELLING").is_ok() {
+                    cx.change_settings(|it| it.spelling.language = Some(Language::British));
+                }
                 let options = WindowOptions {
                     window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::centered(
                         None,
@@ -298,6 +306,7 @@ fn main() -> ExitCode {
                 let news: Rc<News> = Rc::new(news);
                 shown.update(cx, |shown, cx| {
                     shown.1.hear(&news);
+                    words.hear(&news);
                     shown.0.update(cx, |pane, cx| pane.told(&news, cx));
                 });
             }

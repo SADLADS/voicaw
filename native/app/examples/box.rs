@@ -14,9 +14,9 @@ use gpui::{
 use voicaw_app::{
     assets::{self, Assets, FONT, icon},
     known::Known,
+    look::Looks,
     message_box::{Around, BoxEvent, MessageBox},
     named::Named,
-    spelling::Spelling,
     ui::colour,
 };
 use voicaw_client::{
@@ -105,8 +105,7 @@ fn main() {
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
         assets::load_fonts(cx).expect("the fonts are part of the program");
         voicaw_app::look::start_with(theme, cx);
-        let spelling = Spelling::shared(cx);
-        spelling.update(cx, |it, cx| it.set_language(Some(Language::British), cx));
+        cx.change_settings(|settings| settings.spelling.language = Some(Language::British));
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions { title: Some("Voicaw".into()), ..Default::default() }),
             ..Default::default()

@@ -36,6 +36,7 @@ use crate::{
 
 mod area;
 pub mod look;
+mod right_click;
 mod spoken;
 
 const MAX_HEIGHT: Pixels = px(200.);
@@ -156,6 +157,8 @@ pub struct MessageBox {
     counting: Option<Task<()>>,
     misspelled: Misspelled,
     checking: Option<Task<()>>,
+    /// Until it's known what a word may have been meant to be.
+    right_clicked: Option<Task<()>>,
     rows: spoken::Rows,
     _spelling: Subscription,
     /// The window it's in, and what it's told by it.
@@ -242,6 +245,7 @@ impl MessageBox {
             counting: None,
             misspelled: Misspelled::default(),
             checking: None,
+            right_clicked: None,
             rows: spoken::Rows::default(),
             _spelling: checked,
             window: None,
@@ -445,11 +449,13 @@ impl MessageBox {
         if !self.checks_spelling() {
             return;
         }
-        let speller = Spelling::shared(cx).update(cx, |spelling, cx| spelling.speller(cx));
+        let checker = Spelling::shared(cx).update(cx, |spelling, cx| spelling.checker(cx));
+        let is_right = checker.map(|checker| move |word: &str| checker.is_right(word));
+        let is_right = is_right.as_ref().map(|is_right| is_right as &dyn Fn(&str) -> bool);
         let selection = self.editor.selection();
         let cursor = selection.is_empty().then_some(selection.head);
         let lines = self.lines.iter().map(|shown| &shown.line);
-        if self.misspelled.check(lines, cursor, speller.as_deref()) {
+        if self.misspelled.check(lines, cursor, is_right) {
             cx.notify();
         }
     }
@@ -648,11 +654,7 @@ impl MessageBox {
                 self.changed(true, window, cx);
             }
             ("a", true, false) => {
-                self.editor.select_all();
-                self.changed(false, window, cx);
-                // The whole of it is selected: nothing to scroll to.
-                self.reveal = false;
-                self.keep_selected(cx);
+                self.select_all(window, cx);
             }
             ("z", true, false) => {
                 self.editor.undo();
@@ -707,6 +709,14 @@ impl MessageBox {
             _ => self.editor.move_by(to, by, extend),
         }
         self.changed(false, window, cx);
+        self.keep_selected(cx);
+    }
+
+    fn select_all(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.editor.select_all();
+        self.changed(false, window, cx);
+        // The whole of it is selected: nothing to scroll to.
+        self.reveal = false;
         self.keep_selected(cx);
     }
 

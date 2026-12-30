@@ -277,7 +277,8 @@ only processes you started, by PID.
   - [x] Polls: voting, answers of anybody's, ending one, who voted.
   - [x] Making and editing a poll (`PollDialog.jsx`).
   - [x] The timestamps dialog (`TimestampDialog.jsx`).
-  - [ ] The rest of the box, below.
+  - [x] Right click in a text box: corrections, your own dictionary, the clipboard, spellcheck on or off (`PageMenus.jsx`'s text part).
+  - [ ] The rest of the box: dragging selected text to move it.
   - [ ] YouTube videos play in the message (Answered), as `UrlPreviews.jsx` has them: YouTube's own player in a web view, for now
         only a picture that opens the browser. A small trial first, on both systems: does the player scroll with the list, get
         cut off at its edges and stay under menus and dialogs, and what does it cost in memory? WebView2 on Windows, WebKitGTK
@@ -288,10 +289,9 @@ only processes you started, by PID.
       Polls: `Target::Vote`, `EndPoll` (after asking) and `Voters` (who chose what, `PollVoters`) are only told so far; adding an
       answer, taking one out, and not pressing twice while a vote is on its way are still to do.
       `message_box` `Around` is given how times are written (`utils/dateFormat.js`), emoji pictures and
-      cleaned links (`linkRules.js`). Still to do in the box: relative times that count (the chat's clock
-      redraws it), dragging selected text to move it, files that are pasted, the spelling language that's
-      chosen, your own dictionary and corrections on right click (`voicaw_client::spelling`, `Spelling`).
+      cleaned links (`linkRules.js`).
 - [ ] D5 DMs, friends, notes and groups complete (phase 10). **Then tell the user it can be tried.**
+      On logging in: `Used::new`, and `OwnWords::new` given to `Spelling::set_words`; both hear all news. On logging out: `set_words(None)`.
       `notices::NoRecoveryCode` goes under a direct message's header, on top of the page without one; its button, and the wrong
       codes' one, go to their part of Settings once there is one (E).
       The rail's chats with something unread, the last chat and the last direct message kept between starts
@@ -932,3 +932,10 @@ only processes you started, by PID.
   arrow keys didn't scroll a long menu, nor suggestions: the toolkit's `scroll_to_item` does nothing for what `scrolls` scrolls. Use
   `scroll::show_row`. A long menu now begins at what's chosen. Different: the fields follow Settings -> Date & time, where Chrome's
   follow its own language; the list of times has half hours, Chrome's has every hour and minute; the calendar has no "Today" or "Clear".
+- 2026-12-30: D4, right click in a text box (`message_box/right_click.rs`), with corrections and your own dictionary. What an account keeps
+  sealed for its own devices (emoji counts, words) goes through `client/src/synced.rs` now: a third kind is an `Own` of its own. The
+  corrections are another checker's (`spellbook`), put in order as today's; what was meant is offered wherever today's offers it, for
+  72 common mistakes. It missed letters doubled in two places ("dissapear"): `doubled` looks for those. `compare/correcting.mjs` has a
+  second today's app logged in as ann (`pair.mjs` `today`). The spelling language is the system's until Settings has its page.
+- 2026-12-30: GitHub's Windows run 52686347958 (`b20d5230`) failed: the call test timed out connecting to its own LiveKit ("wait_pc_connection
+  timed out"). Nothing of calls had changed and the run before passed; the cause isn't known. If it comes back, look into it.

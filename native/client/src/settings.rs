@@ -15,6 +15,7 @@ use crate::dates;
 use crate::device::files;
 use crate::i18n::Language;
 use crate::server;
+use crate::spelling;
 use crate::theme::{Theme, ThemeChoice};
 
 pub(crate) const FILE: &str = "settings.json";
@@ -39,6 +40,8 @@ pub struct Settings {
     pub dates: dates::Choice,
     #[serde(deserialize_with = "or_usual")]
     pub messages: Display,
+    #[serde(deserialize_with = "or_usual")]
+    pub spelling: spelling::Choice,
     /// None until there's been one.
     #[serde(deserialize_with = "or_usual")]
     pub window: Option<Place>,

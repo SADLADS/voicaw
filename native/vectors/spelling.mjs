@@ -5,7 +5,7 @@ import nspell from 'nspell';
 import { DICTIONARIES } from '../assets/dictionaries.mjs';
 import { load } from './app.mjs';
 
-const { wordsIn } = await load(['spellcheck/words']);
+const { wordsIn, rankSuggestions } = await load(['spellcheck/words', 'spellcheck/rankSuggestions']);
 
 let seed = 7;
 const random = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -45,4 +45,21 @@ for (const [language, files] of Object.entries(DICTIONARIES)) {
   const all = [...asked];
   checked[language] = { right: all.filter((word) => speller.correct(word)), wrong: all.filter((word) => !speller.correct(word)) };
 }
-writeFileSync(new URL('data/spelling.json', import.meta.url), `${JSON.stringify({ found, checked })}\n`);
+
+// How corrections are put in order, and the first one of common mistakes.
+const british = nspell(...DICTIONARIES['en-GB'].map(([, copy]) => readFileSync(copy, 'utf8')));
+// Each with what was meant.
+const meant = Object.fromEntries(`wrold:world teh:the recieve:receive seperate:separate definately:definitely occured:occurred untill:until tommorow:tomorrow alot:allot freind:friend beleive:believe wierd:weird goverment:government adress:address begining:beginning calender:calendar
+ collegue:colleague comming:coming commitee:committee concious:conscious dissapear:disappear embarass:embarrass enviroment:environment existance:existence familar:familiar finaly:finally foriegn:foreign grammer:grammar harrass:harass immediatly:immediately independant:independent
+ knowlege:knowledge liason:liaison libary:library lisence:licence maintainance:maintenance neccessary:necessary noticable:noticeable occassion:occasion paralel:parallel persue:pursue posession:possession prefered:preferred privelege:privilege probaly:probably publically:publicly
+ reccomend:recommend refered:referred relevent:relevant religous:religious remeber:remember resistence:resistance sieze:seize succesful:successful suprise:surprise tendancy:tendency therefor:therefore threshhold:threshold truely:truly unforseen:unforeseen
+ whereever:wherever writting:writing mesage:message misspeled:misspelled secnd:second Thsi:This Amercia:America langauge:language becuase:because wich:which peopel:people shoud:should thier:their`.split(/\s+/).map((one) => one.split(':')));
+const mistakes = Object.keys(meant);
+const ranked = mistakes.map((word) => { const some = british.suggest(word); return [word, some, rankSuggestions(word, some)]; });
+for (let n = 0; n < 200; n += 1) {
+  const word = pick(mistakes);
+  const some = Array.from({ length: 2 + random(8) }, () => { const one = pick(mistakes); const at = random(3); return random(2) ? word.slice(0, at) + pick(['a', 'E', 'é', '']) + word.slice(at + random(2)) : one; });
+  ranked.push([word, some, rankSuggestions(word, some)]);
+}
+const offered = mistakes.filter((word) => !british.correct(word)).map((word) => [word, meant[word], rankSuggestions(word, british.suggest(word)).slice(0, 5)]);
+writeFileSync(new URL('data/spelling.json', import.meta.url), `${JSON.stringify({ found, checked, ranked, offered })}\n`);
