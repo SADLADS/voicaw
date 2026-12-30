@@ -285,7 +285,7 @@ only processes you started, by PID.
         on Linux, in a process of its own that's only there while a player is, and never slows the start. It gets only YouTube's address:
         nothing of ours, no keys, no login. The privacy setting goes as today. E8's installers need the web view.
     - [x] The trial on Linux: a window of WebKitGTK's kept out of sight, its frames drawn by us, clicks passed on (Log, 2026-12-30).
-    - [ ] The helper for it on Linux (a crate of its own; the library loaded when it's first needed, never linked), with its test: a
+    - [x] The helper for it on Linux (`web`, a crate of its own; the library loaded when it's first needed, never linked), with its test: a
           page of the test's own with a video in it, not YouTube.
     - [ ] The trial on Windows, by GitHub: WebView2 in a window out of sight, its picture taken as `screen` takes a window's. Does it
           go on drawing there, and how many frames come? Then the same helper on it.
@@ -956,3 +956,8 @@ only processes you started, by PID.
   picture of ours at each "draw": 30 frames a second, half a core, 375 MB in three processes, first picture after 1.7 s. Made up
   `GdkEvent`s given to `gtk_main_do_event` press its buttons. YouTube wants a Referer: today's `https://app.voicaw.com/`
   (`electron/youtube.js`). Not tried: Wayland (it needs XWayland, `GDK_BACKEND=x11`), a real graphics card, keys, sound.
+- 2026-12-30: D4, YouTube, the helper on Linux: `native/web` (`Player`, `Hearing`; the app is to call `voicaw_web::serve` for its
+  `ARGUMENT`, as for PDFs). A picture is sent only once the app has asked for the next, so a slow window gets fewer, not late ones. The
+  page keeps nothing (no cookies after it closes), and what's pressed that leads to another site comes back as a link. `cargo test -p
+  voicaw-web` starts its own Xvfb. Not done: WebKit's sandbox (it needs `bwrap` and `xdg-dbus-proxy` installed, and WebKit ends the
+  program without them), the mouse pointer's shape, Wayland tried for real.

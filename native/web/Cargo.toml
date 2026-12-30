@@ -1,0 +1,21 @@
+[package]
+name = "voicaw-web"
+description = "Another site's player (YouTube's), drawn out of sight in a process of its own"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# The process alone, for the tests: the app starts itself instead.
+[[bin]]
+name = "voicaw-web"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+voicaw-helper.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading.workspace = true
+
+[lints]
+workspace = true

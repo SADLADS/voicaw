@@ -8976,6 +8976,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "voicaw-web"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "serde",
+ "voicaw-helper",
+]
+
+[[package]]
 name = "voprf"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

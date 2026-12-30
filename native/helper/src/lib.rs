@@ -85,4 +85,34 @@ impl Helper {
     pub fn stopper(&self) -> Stopper {
         self.process.0.clone()
     }
+
+    /// For one that also says things without being asked.
+    pub fn split(self) -> (Talking, Hearing) {
+        (Talking { process: self.process, to: self.to }, Hearing(self.from))
+    }
+}
+
+/// What's said to a [`Helper`]. It ends with this.
+pub struct Talking {
+    process: Process,
+    to: BufWriter<ChildStdin>,
+}
+
+impl Talking {
+    pub fn say(&mut self, message: &impl Serialize, bytes: &[u8]) -> io::Result<()> {
+        say(&mut self.to, message, bytes)
+    }
+
+    pub fn id(&self) -> u32 {
+        self.process.0.child().id()
+    }
+}
+
+/// What a [`Helper`] says, until it's over: an error then.
+pub struct Hearing(BufReader<ChildStdout>);
+
+impl Hearing {
+    pub fn hear<Message: DeserializeOwned>(&mut self) -> io::Result<(Message, Vec<u8>)> {
+        hear(&mut self.0)
+    }
 }

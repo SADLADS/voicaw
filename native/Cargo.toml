@@ -2,7 +2,7 @@
 [workspace]
 exclude = ["patched"]
 resolver = "3"
-members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "call", "decoder", "app"]
+members = ["client", "desktop", "sound", "helper", "pdf", "video", "screen", "call", "decoder", "web", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -53,6 +53,7 @@ pulseaudio = "=0.3.2"
 raw-window-handle = "0.6"
 jiff = "0.2"
 jpeg-encoder = "0.7"
+libloading = "0.8"
 regress = "0.11"
 redb = "5"
 sys-locale = "0.3"
