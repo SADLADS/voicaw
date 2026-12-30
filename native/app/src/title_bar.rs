@@ -47,6 +47,11 @@ impl TitleBar {
         Self { only: Some(name.clone()), called: name, closes, ..Self::new(window, cx) }
     }
 
+    /// The system hears of it when it's next drawn.
+    pub fn rename(&mut self, name: SharedString) {
+        self.only = Some(name);
+    }
+
     /// Back and forward, on every page.
     fn moves(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (back, forward) = self.pages.read(cx).can_go();

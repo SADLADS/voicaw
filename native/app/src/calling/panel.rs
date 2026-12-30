@@ -19,7 +19,7 @@ use super::controls::{HoldToTalk, Shades, Size, button, sign, toggles};
 use super::face::{Face, face};
 use super::room::{self, Now};
 use super::show::Show;
-use super::stage::StageView;
+use super::stage::{Spot, StageView};
 use super::stage_bar::live;
 use super::volume::VolumeMenu;
 use super::{Calling, name_of, route_of, streams};
@@ -95,7 +95,12 @@ impl Panel {
         let hold_to_talk = cx.new(|cx| HoldToTalk::new(calling.clone(), Size::Round, window, cx));
         let others = HashMap::new();
         cx.observe_keystrokes(Self::key).detach();
-        cx.on_release(|this, cx| this.leaves_full(cx)).detach();
+        let id = cx.entity_id();
+        cx.on_release(move |this, cx| {
+            this.leaves_full(cx);
+            this.calling.update(cx, |calling, cx| calling.on_page(id, false, cx));
+        })
+        .detach();
         let mut this = Self {
             home,
             calling,
@@ -167,6 +172,8 @@ impl Panel {
                 Other { focus, place: Rc::default() }
             });
         }
+        let (id, is_here) = (cx.entity_id(), self.call(cx).is_some());
+        self.calling.clone().update(cx, |calling, cx| calling.on_page(id, is_here, cx));
         self.watches(cx);
         self.shows(window, cx);
         cx.notify();
@@ -198,12 +205,13 @@ impl Panel {
     fn shows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.there(cx);
         let looking = self.calling.read(cx).looking().clone();
-        let stage = looking.stage().filter(|_| now.is_some());
-        if stage != self.stage.as_ref().map(|it| it.read(cx).of()) {
+        let is_large = looking.stage().is_some() && now.is_some();
+        let is_here = is_large && !self.calling.read(cx).is_in_window();
+        if is_here != self.stage.is_some() {
             self.leaves_full(cx);
-            self.stage = stage.map(|(what, who)| {
+            self.stage = is_here.then(|| {
                 let (home, calling) = (self.home.clone(), self.calling.clone());
-                cx.new(|cx| StageView::new(home, calling, (who.to_owned(), what), window, cx))
+                cx.new(|cx| StageView::new(home, calling, Spot::Page, window, cx))
             });
         }
         let small = looking.watching().filter(|_| now.is_some() && looking.focused().is_some());
@@ -655,8 +663,6 @@ impl Panel {
             Err(_) => cx.t("calls.group.someone"),
         };
         let stage = self.stage.as_ref().map(|stage| {
-            let name = called(stage.read(cx).of().1, cx);
-            stage.update(cx, |it, _| it.called(name));
             let is_full = stage.read(cx).is_full();
             let room = window.viewport_size().height - px(title_bar::HEIGHT);
             // As wide as there is, also when it can't be as high as that would make it; and as large while it's elsewhere.
@@ -668,17 +674,23 @@ impl Panel {
         let small = self.small.as_ref().map(|(who, show)| {
             streams::small(show, &called(who, cx), &self.calling, window, cx).into_any_element()
         });
-        let watching = self.calling.read(cx).looking().watching().map(str::to_owned);
+        let calling = self.calling.read(cx);
+        let looking = calling.looking().clone();
+        let away = looking.stage().filter(|_| calling.is_in_window()).map(|(what, who)| {
+            let of = (what, &called(who, cx));
+            streams::away(of, &self.calling, window, cx).into_any_element()
+        });
+        let watching = looking.watching();
         let others = now
             .others
             .iter()
-            .filter(|one| one.shares_screen && Some(&one.id) != watching.as_ref())
+            .filter(|one| one.shares_screen && Some(one.id.as_str()) != watching)
             .map(|one| {
                 let name = called(&one.id, cx);
                 streams::offered(&one.id, &name, &self.calling, window, cx).into_any_element()
             });
         let others: Vec<_> = others.collect();
-        stage.into_iter().chain(small).chain(others).collect()
+        stage.into_iter().chain(away).chain(small).chain(others).collect()
     }
 
     fn name(&self, id: i64, call: &Call, cx: &App) -> SharedString {

@@ -14,11 +14,13 @@ use voicaw_client::zoom::{MOST, STEP, Screen};
 use super::controls::sign;
 use super::face::{Face, face};
 use super::room::Now;
-use super::stage::{Popup, StageView};
+use super::route_of;
+use super::stage::{Popup, Spot, StageView};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::look::Looks;
 use crate::named::Named;
+use crate::pages;
 use crate::scroll::{Bar, scrolls};
 use crate::slider::Slider;
 use crate::spaced::spaced;
@@ -27,8 +29,10 @@ use crate::voice::tabular;
 
 /// Of a round button.
 const SIDE: f32 = 32.;
+const SMALL_SIDE: f32 = 28.;
 /// How long a slider is once it's there.
 const LONG: f32 = 90.;
+const SMALL_LONG: f32 = 70.;
 /// How many who watch are shown on the button.
 const PICTURES: usize = 3;
 /// How far the zoom's slider goes for each time it's twice as large.
@@ -57,7 +61,7 @@ pub fn live(cx: &App) -> Div {
 
 /// One of the round ones.
 fn round(
-    (id, path): (&'static str, &'static str),
+    (id, path, side): (&'static str, &'static str, f32),
     says: SharedString,
     is_disabled: bool,
     focus: Option<&FocusHandle>,
@@ -75,7 +79,7 @@ fn round(
         .track_focus(&focus)
         .relative()
         .flex_none()
-        .size(px(SIDE))
+        .size(px(side))
         .rounded_full()
         .flex()
         .items_center()
@@ -85,7 +89,7 @@ fn round(
         .map(|it| if is_disabled { it.opacity(0.5) } else { it.cursor_pointer() })
         .child(under_pointer())
         .child(sign(path, TEXT).text_color(gpui::white()))
-        .children(ring(&focus, SIDE / 2., 0., window, cx))
+        .children(ring(&focus, side / 2., 0., window, cx))
 }
 
 /// Something in it has the keyboard.
@@ -94,8 +98,13 @@ fn is_used(within: &FocusHandle, window: &Window, cx: &App) -> bool {
 }
 
 /// A slider beside its button, as long as `open` says, from 0 to 1.
-fn beside(slider: Slider, says: SharedString, id: &'static str, open: f32) -> Stateful<Div> {
-    let place = div().id(id).tooltip(tip(says)).flex_none().w(px(LONG * open)).flex();
+fn beside(
+    slider: Slider,
+    says: SharedString,
+    id: &'static str,
+    (open, long): (f32, f32),
+) -> Stateful<Div> {
+    let place = div().id(id).tooltip(tip(says)).flex_none().w(px(long * open)).flex();
     place.opacity(open).when(open > 0., |it| it.child(slider))
 }
 
@@ -134,6 +143,16 @@ impl StageView {
     fn toggle(&mut self, popup: Popup, cx: &mut Context<Self>) {
         self.open = if self.open == Some(popup) { None } else { Some(popup) };
         cx.notify();
+    }
+
+    /// There's less room in the corner.
+    fn is_small(&self) -> bool {
+        self.spot == Spot::Corner
+    }
+
+    /// Of its round buttons.
+    fn side(&self) -> f32 {
+        if self.is_small() { SMALL_SIDE } else { SIDE }
     }
 
     fn is_deafened(cx: &App) -> bool {
@@ -182,10 +201,11 @@ impl StageView {
                 this.set_volume(if volume == 0. { this.loud } else { 0. }, cx);
             }
         });
-        let button = round(("stage-mute", path), says, is_deafened, None, window, cx)
+        let button = round(("stage-mute", path, self.side()), says, is_deafened, None, window, cx)
             .aria_label(cx.t(toggles))
             .aria_toggled(if volume == 0. { Toggled::True } else { Toggled::False })
             .on_click(press);
+        let long = if self.is_small() { SMALL_LONG } else { LONG };
         let within_it = own_focus("stage-sound".into(), window, cx);
         let is_open = self.is_over_volume || is_used(&within_it, window, cx);
         let open =
@@ -211,7 +231,7 @@ impl StageView {
                 cx.notify();
             }))
             .child(button)
-            .child(beside(slider.disabled(is_deafened), says, "stage-volume-place", open))
+            .child(beside(slider.disabled(is_deafened), says, "stage-volume-place", (open, long)))
     }
 
     /// Shows how large it is, and shows all of it again.
@@ -260,7 +280,7 @@ impl StageView {
                     this.zoom_to(this.view.scale * by, true, cx);
                 }
             });
-            round((id, path), cx.t(says), is_disabled, None, window, cx).on_click(press)
+            round((id, path, SIDE), cx.t(says), is_disabled, None, window, cx).on_click(press)
         };
         let out = step(
             "stage-smaller",
@@ -300,7 +320,7 @@ impl StageView {
                 cx.notify();
             }))
             .child(out)
-            .child(beside(slider, says, "stage-scale-place", open))
+            .child(beside(slider, says, "stage-scale-place", (open, LONG)))
             .child(into)
             .children(self.percent(window, cx))
     }
@@ -312,14 +332,7 @@ impl StageView {
             .others
             .iter()
             .filter(|one| one.id != self.who && one.watches.as_deref() == Some(&self.who))
-            .filter_map(|one| {
-                let id = one.id.parse().ok()?;
-                let name = match home.read(cx).directory().name(id) {
-                    "" => one.name.clone(),
-                    name => name.to_owned(),
-                };
-                Some((id, name.into()))
-            })
+            .filter_map(|one| Some((one.id.parse().ok()?, self.name_of(one, cx))))
             .collect();
         if watching.is_empty() {
             return None;
@@ -330,9 +343,10 @@ impl StageView {
                 let how = Face { side, ring: 0., is_speaking: false };
                 home.update(cx, |home, cx| face(*id, name, how, home, window, cx))
             };
+        let is_small = self.is_small();
         let pictures: Vec<_> = watching
             .iter()
-            .take(PICTURES)
+            .take(if is_small { 0 } else { PICTURES })
             .enumerate()
             .map(|(at, one)| {
                 let line = div().absolute().inset(px(-2.)).rounded_full();
@@ -381,12 +395,12 @@ impl StageView {
             .tooltip(tip(label))
             .track_focus(&self.watchers)
             .relative()
-            .h(px(SIDE))
-            .px(px(10.))
+            .h(px(self.side()))
+            .px(px(if is_small { 8. } else { 10. }))
             .rounded(px(SIDE / 2.))
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(if is_small { 4. } else { 6. }))
             .bg(gpui::black().opacity(0.5))
             .hover(|it| it.bg(gpui::black().opacity(0.8)))
             .text_size(px(13.6))
@@ -399,7 +413,7 @@ impl StageView {
             .child(under_pointer())
             .child(sign(icon::EYE, 13.6).text_color(gpui::white()))
             .child(text(count.to_string()))
-            .child(div().flex().children(pictures))
+            .when(!is_small, |it| it.child(div().flex().children(pictures)))
             .children(ring(&self.watchers, SIDE / 2., 0., window, cx));
         Some(div().relative().flex_none().child(button).children(list))
     }
@@ -408,7 +422,7 @@ impl StageView {
         let is_camera = self.what == What::Camera;
         let label = cx.t(if is_camera { "voice.camera.quality" } else { "voice.stream.quality" });
         let list = (self.open == Some(Popup::Quality)).then(|| self.qualities(label.clone(), cx));
-        let button = ("stage-quality", icon::SLIDERS);
+        let button = ("stage-quality", icon::SLIDERS, SIDE);
         let button = round(button, label, false, Some(&self.quality), window, cx)
             .aria_expanded(list.is_some())
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -519,6 +533,61 @@ impl StageView {
             )
     }
 
+    /// To the call from the corner, to where else it can be, and out of it.
+    fn ways(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        type Press = fn(&mut StageView, &mut Window, &mut Context<StageView>);
+        let to_call: Press = |this, _, cx| {
+            let call = this.calling.read(cx).calls().now();
+            if let Some(call) = call {
+                pages::go(route_of(&call.with), cx);
+            }
+        };
+        let out: Press = |this, _, cx| {
+            this.calling.update(cx, |calling, cx| calling.set_in_window(true, cx));
+        };
+        let close: Press = |this, _, cx| {
+            let is_camera = this.what == What::Camera;
+            this.calling.update(cx, |calling, cx| match is_camera {
+                true => calling.focus(None, cx),
+                false => calling.watch(None, cx),
+            });
+        };
+        let closes = match self.what {
+            What::Camera if self.spot == Spot::Page => "voice.camera.backToEveryone",
+            What::Camera => "voice.camera.close",
+            _ => "voice.stream.stopWatching",
+        };
+        let there: (_, _, _, Press) = match self.spot {
+            Spot::Window => (
+                "stage-back",
+                icon::DOWN_LEFT_AND_UP_RIGHT_TO_CENTER,
+                "voice.stream.bringBack",
+                |this, _, cx| {
+                    this.calling.update(cx, |calling, cx| calling.set_in_window(false, cx));
+                },
+            ),
+            _ => ("stage-out", icon::UP_RIGHT_FROM_SQUARE, "voice.stream.popOut", out),
+        };
+        let open = ("stage-open", icon::ARROW_RIGHT, "voice.stream.openCall", to_call);
+        let full: (_, _, _, Press) =
+            ("stage-full", icon::EXPAND, "voice.stream.fullScreen", Self::toggle_full);
+        let (first, last) = if self.is_small() { (Some(open), None) } else { (None, Some(full)) };
+        first
+            .into_iter()
+            .chain([there])
+            .chain(last)
+            .chain([("stage-close", icon::XMARK, closes, close)])
+            .map(|(id, path, says, press)| {
+                round((id, path, self.side()), cx.t(says), false, None, window, cx).on_click(
+                    cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        press(this, window, cx);
+                    }),
+                )
+            })
+            .collect()
+    }
+
     /// What's along its bottom, and fades while nothing's done with it.
     pub(super) fn controls(
         &mut self,
@@ -541,25 +610,6 @@ impl StageView {
                 .flex_none()
                 .child(sign(icon::MICROPHONE_SLASH, TEXT).text_color(gpui::white()))
         });
-        let full = cx.t("voice.stream.fullScreen");
-        let full = round(("stage-full", icon::EXPAND), full, false, None, window, cx).on_click(
-            cx.listener(|this, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                this.toggle_full(window, cx);
-            }),
-        );
-        let close = match is_camera {
-            true => "voice.camera.backToEveryone",
-            false => "voice.stream.stopWatching",
-        };
-        let close = round(("stage-close", icon::XMARK), cx.t(close), false, None, window, cx)
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                cx.stop_propagation();
-                this.calling.update(cx, |calling, cx| match is_camera {
-                    true => calling.focus(None, cx),
-                    false => calling.watch(None, cx),
-                });
-            }));
         let whole = self.percent(window, cx).filter(|_| is_camera);
         let whole = whole.map(|it| div().absolute().right(px(10.)).bottom_full().child(it));
         let shade = linear_gradient(
@@ -567,20 +617,39 @@ impl StageView {
             linear_color_stop(gpui::black().opacity(0.7), 0.),
             linear_color_stop(gpui::black().opacity(0.), 1.),
         );
-        let name = div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD);
-        let row = div()
+        let is_small = self.is_small();
+        let name = self.name(Some(now), cx);
+        let called = div()
+            .id("stage-name")
+            .when(is_small, |it| it.tooltip(tip(name.clone())).text_size(px(13.6)))
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(text(name));
+        let gap = px(if is_small { 4. } else { 8. });
+        let buttons = div()
             .flex()
+            .flex_none()
             .items_center()
-            .gap(px(8.))
-            .when(!is_camera, |it| it.child(live(cx)))
-            .child(name.child(text(self.name.clone())))
+            .gap(gap)
             .children(muted)
             .children(self.others(now, window, cx).filter(|_| !is_camera))
             .child(self.sound(window, cx))
-            .when(!is_camera, |it| it.child(self.zoom(window, cx)))
-            .child(self.quality(window, cx))
-            .child(full)
-            .child(close);
+            .when(!is_camera && !is_small, |it| it.child(self.zoom(window, cx)))
+            .when(!is_small, |it| it.child(self.quality(window, cx)))
+            .children(self.ways(window, cx))
+            // The corner isn't dragged by them.
+            .when(is_small, |it| {
+                it.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            });
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(gap)
+            .when(!is_camera && !is_small, |it| it.child(live(cx)))
+            .child(called)
+            .child(buttons);
         div()
             .id("stage-bar")
             .track_focus(&self.bar)
@@ -588,11 +657,12 @@ impl StageView {
             .bottom_0()
             .left_0()
             .right_0()
-            .pt(px(24.))
-            .px(px(10.))
-            .pb(px(8.))
+            .map(|it| match is_small {
+                true => it.pt(px(16.)).px(px(6.)).pb(px(6.)),
+                false => it.pt(px(24.)).px(px(10.)).pb(px(8.)),
+            })
             .bg(shade)
-            .cursor_default()
+            .when(!is_small, |it| it.cursor_default())
             .opacity(seen)
             .on_hover(cx.listener(|this, is_over, _, cx| {
                 this.is_over_bar = *is_over;

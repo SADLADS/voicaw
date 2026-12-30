@@ -3,6 +3,7 @@
 
 pub mod bar;
 pub(crate) mod controls;
+pub mod elsewhere;
 mod face;
 pub mod looking;
 mod microphone;
@@ -18,7 +19,7 @@ mod streams;
 mod volume;
 pub mod ways;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -70,6 +71,10 @@ pub struct Calling {
     looking: Looking,
     /// Where cameras are shown, by whose and what shows them, and how large in pixels.
     cameras: HashMap<(String, EntityId), (u32, u32)>,
+    /// What's large has a window of its own.
+    is_in_window: bool,
+    /// The panels over the chat it's in.
+    pages: HashSet<EntityId>,
     /// In which session the others were last told whose screen we watch, and whose.
     told: (String, Option<String>),
     _follows: Vec<Task<()>>,
@@ -148,6 +153,8 @@ impl Calling {
                 before: None,
                 looking: Looking::default(),
                 cameras: HashMap::new(),
+                is_in_window: false,
+                pages: HashSet::new(),
                 told: Default::default(),
                 _follows: follows,
             }
@@ -175,6 +182,31 @@ impl Calling {
     /// Somebody's camera is to be large, or everybody's as before.
     pub fn focus(&mut self, who: Option<&str>, cx: &mut Context<Self>) {
         self.looks(|looking| looking.focus(who), cx);
+    }
+
+    pub fn is_in_window(&self) -> bool {
+        self.is_in_window
+    }
+
+    /// What's large goes into a window of its own, or back to where it was.
+    pub fn set_in_window(&mut self, is_in_window: bool, cx: &mut Context<Self>) {
+        let is_in_window = is_in_window && self.looking.stage().is_some();
+        if std::mem::replace(&mut self.is_in_window, is_in_window) != is_in_window {
+            cx.notify();
+        }
+    }
+
+    /// The chat that the call's in is open.
+    pub fn is_on_page(&self) -> bool {
+        !self.pages.is_empty()
+    }
+
+    /// `panel` is over that chat, or not any more.
+    fn on_page(&mut self, panel: EntityId, is_there: bool, cx: &mut Context<Self>) {
+        let is_new = if is_there { self.pages.insert(panel) } else { self.pages.remove(&panel) };
+        if is_new {
+            cx.notify();
+        }
     }
 
     /// It's shown there from now on, or as large as this.
@@ -220,6 +252,8 @@ impl Calling {
             is_new
         });
         self.tell_who_is_watched();
+        // Its window goes with it.
+        self.is_in_window &= self.looking.stage().is_some();
         if self.looking != before {
             cx.notify();
         }

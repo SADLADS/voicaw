@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { SIZE, sideBySide, until } from './drive.mjs';
 import { used } from './computer.mjs';
 import { quietRoom } from './room.mjs';
-import { WEB, startToday } from './today.mjs';
+import { LONG, camera, climbers, joins, shares, stops, watched } from './sharing.mjs';
+import { startToday } from './today.mjs';
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'voicaw-watching-'));
 mkdirSync(out, { recursive: true });
@@ -22,59 +23,16 @@ const themes = process.argv[3] === 'all' ? THEMES : process.argv.slice(3).length
 const ok = (what) => console.log(`  ok   ${what}`);
 const check = (is, what) => { if (!is) throw new Error(`Not so: ${what}`); ok(what); };
 const rest = (ms) => new Promise((done) => { setTimeout(done, ms); });
-const { fakeMicArgs, makeFriends, openChat, signUp } = await import('../../e2e/helpers.mjs');
+const { fakeMicArgs, openChat } = await import('../../e2e/helpers.mjs');
 const folder = mkdtempSync(join(tmpdir(), 'voicaw-watching-room-'));
 const HEIGHT = SIZE.height - 32;
 const SHOTS = ['offers', 'watched', 'watchers', 'quality', 'large'];
-const LONG = { timeout: 20000 };
-/** What's shared, instead of the screen: still but for a small part, and with a sound. */
-const films = () => {
-  navigator.mediaDevices.getDisplayMedia = async () => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
-    const pen = canvas.getContext('2d');
-    let at = 0;
-    const draws = () => {
-      pen.fillStyle = '#224466'; pen.fillRect(0, 0, 1280, 720);
-      pen.fillStyle = '#bb5522'; pen.fillRect(0, 360, 640, 360);
-      pen.fillStyle = '#fff'; pen.font = '60px sans-serif'; pen.fillText('What is shared', 80, 120);
-      at += 1; pen.fillStyle = at % 2 ? '#fff' : '#000'; pen.fillRect(1220, 0, 60, 60);
-    };
-    draws();
-    setInterval(draws, 200);
-    const sound = new AudioContext();
-    const [tone, loud, all] = [sound.createOscillator(), sound.createGain(), sound.createMediaStreamDestination()];
-    loud.gain.value = 0.2;
-    tone.connect(loud).connect(all);
-    tone.start();
-    return new MediaStream([...canvas.captureStream(15).getTracks(), ...all.stream.getTracks()]);
-  };
-};
 const today = await startToday(fakeMicArgs());
 let room;
 let manager;
 try {
   room = await quietRoom(folder);
-  const [ann, ben, cat] = await Promise.all(['ann', 'ben', 'cat'].map((name) => signUp(today.browser, name)));
-  await makeFriends(ann, ben, cat);
-  await makeFriends(ben, cat);
-  await ben.page.addInitScript(films);
-  await ben.page.goto(`${WEB}/dm/friends`);
-  await ben.page.click('button[aria-label="New group"]');
-  await ben.page.fill('input[aria-label="Group name"]', 'Climbers');
-  for (const other of [ann, cat]) await ben.page.check(`.user-picker-row:has-text("${other.name}") input`);
-  await ben.page.click('button:has-text("Create Group")');
-  await ben.page.waitForURL('**/dm/g/**');
-  const url = ben.page.url();
-  await cat.page.goto(url);
-  const joins = async ({ page }) => { await page.click('.incoming-call button[aria-label="Accept"], .group-call-panel button:has-text("Join call")', LONG); await page.waitForSelector('.group-call-panel .voice-view-controls', LONG); };
-  const shares = async ({ page }) => {
-    await page.click('.call-panel button[aria-label="Share your screen"]', LONG);
-    await page.click('.go-live-dialog button:has-text("Go Live")');
-    await page.waitForSelector('.call-panel button[aria-label="Stop sharing your screen"]', LONG);
-  };
-  const camera = ({ page }) => page.click('.call-panel button[aria-label="Turn on camera"]', LONG);
-  const stops = ({ page }) => page.click('.call-panel button[aria-label="Stop sharing your screen"]', LONG);
-  const watched = (page) => page.evaluate(() => document.querySelector('.stream-view .stream-watchers-button')?.getAttribute('aria-label') ?? '');
+  const { ann, ben, cat, url } = await climbers(today.browser);
   await ben.page.click('button[aria-label="Start a group call"]:not([disabled])', LONG);
   await joins(cat);
   await shares(ben);
@@ -86,8 +44,8 @@ try {
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
   await page.evaluate(() => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); });
   await page.goto(url);
-  // Our own aren't there yet, nor what's apart from the page, nor what guilds have on the rail.
-  await page.addStyleTag({ content: '.voice-bar-actions, .voice-view-button:is([aria-label*="amera"], [aria-label*="creen"]), .stream-button[aria-label="Pop out"], .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
+  // Our own aren't there yet, nor what guilds have on the rail.
+  await page.addStyleTag({ content: '.voice-bar-actions, .voice-view-button:is([aria-label*="amera"], [aria-label*="creen"]), .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
   await joins(ann);
   await page.waitForFunction(() => document.querySelector('.call-panel-video video')?.videoWidth > 0, null, LONG);
   const drawn = async (what, first = async () => {}) => {

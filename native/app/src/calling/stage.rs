@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, Corners, CursorStyle, DispatchPhase, Entity,
+    AnyElement, App, Bounds, ClickEvent, Context, Corners, CursorStyle, DispatchPhase, Entity,
     EventEmitter, FocusHandle, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, PinchEvent, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle, SharedString,
     Task, Window, canvas, div, prelude::*, px,
@@ -23,6 +23,7 @@ use crate::full::{self, Fills, Leave};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
+use crate::own_window::OwnWindow;
 use crate::ui::{colour, ease_out, placed, text, zooms};
 
 /// Its corners.
@@ -33,13 +34,24 @@ const STAYS: Duration = Duration::from_secs(3);
 const GLIDES: f32 = 0.15;
 /// Somebody's picture before their camera comes, and while it's paused.
 const PICTURE: f32 = 96.;
+const SMALL_PICTURE: f32 = 56.;
+
+/// Where it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Spot {
+    /// Over the chat that the call's in.
+    Page,
+    Corner,
+    /// One of its own.
+    Window,
+}
 
 pub struct StageView {
     pub(super) home: Entity<Home>,
     pub(super) calling: Entity<Calling>,
     pub(super) who: String,
     pub(super) what: What,
-    pub(super) name: SharedString,
+    pub(super) spot: Spot,
     show: Entity<Show>,
     /// How large it comes, once that's known.
     pub(super) natural: Option<(u32, u32)>,
@@ -78,25 +90,31 @@ pub enum Popup {
 
 impl EventEmitter<Leave> for StageView {}
 
+/// What's large just now.
+fn stage_of(calling: &Entity<Calling>, cx: &App) -> Option<(String, What)> {
+    let looking = calling.read(cx).looking();
+    looking.stage().map(|(what, who)| (who.to_owned(), what))
+}
+
 impl StageView {
+    /// Of what's large just now, and of whatever is after that.
     pub fn new(
         home: Entity<Home>,
         calling: Entity<Calling>,
-        (who, what): (String, What),
+        spot: Spot,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let show = cx.new(|cx| Show::new(calling.clone(), (who.clone(), what), false, cx));
-        // It tells of every picture.
-        cx.observe(&show, |this, show, cx| {
-            let natural = show.read(cx).natural();
-            if this.natural != natural {
-                this.natural = natural;
-                cx.notify();
+        let (who, what) = stage_of(&calling, cx).unwrap_or((String::new(), What::Screen));
+        let show = Self::show(&calling, (&who, what), cx);
+        cx.observe(&home, |_, _, cx| cx.notify()).detach();
+        cx.observe(&calling, |this, calling, cx| {
+            if let Some(stage) = stage_of(&calling, cx) {
+                this.turn_to(stage, cx);
             }
+            cx.notify();
         })
         .detach();
-        cx.observe(&calling, |_, _, cx| cx.notify()).detach();
         let [watchers, quality] = [(); 2].map(|()| cx.focus_handle().tab_stop(true));
         for (button, popup) in [(&watchers, Popup::Watchers), (&quality, Popup::Quality)] {
             cx.on_blur(button, window, move |this, _, cx| {
@@ -111,7 +129,7 @@ impl StageView {
             calling,
             who,
             what,
-            name: SharedString::default(),
+            spot,
             natural: show.read(cx).natural(),
             show,
             view: Screen::WHOLE,
@@ -138,17 +156,58 @@ impl StageView {
         this
     }
 
-    pub fn of(&self) -> (What, &str) {
-        (self.what, &self.who)
+    fn show(
+        calling: &Entity<Calling>,
+        (who, what): (&str, What),
+        cx: &mut Context<Self>,
+    ) -> Entity<Show> {
+        let (calling, of) = (calling.clone(), (who.to_owned(), what));
+        let show = cx.new(|cx| Show::new(calling, of, false, cx));
+        // It tells of every picture.
+        cx.observe(&show, |this, show, cx| {
+            let natural = show.read(cx).natural();
+            if this.show == show && this.natural != natural {
+                this.natural = natural;
+                cx.notify();
+            }
+        })
+        .detach();
+        show
+    }
+
+    /// Something else is large.
+    fn turn_to(&mut self, (who, what): (String, What), cx: &mut Context<Self>) {
+        if (&self.who, self.what) == (&who, what) {
+            return;
+        }
+        if self.is_full && self.spot != Spot::Window {
+            cx.emit(Leave);
+        }
+        self.show = Self::show(&self.calling, (&who, what), cx);
+        (self.who, self.what, self.natural) = (who, what, self.show.read(cx).natural());
+        (self.view, self.glide, self.held, self.open) = (Screen::WHOLE, None, None, None);
+    }
+
+    /// Whose it is, as whoever's logged in knows them.
+    pub(super) fn name(&self, now: Option<&Now>, cx: &App) -> SharedString {
+        match now.and_then(|now| self.person(now)) {
+            Some(one) => self.name_of(one, cx),
+            None => cx.t("calls.group.someone"),
+        }
+    }
+
+    pub(super) fn name_of(&self, one: &Person, cx: &App) -> SharedString {
+        let home = self.home.read(cx);
+        let directory = home.directory();
+        match one.id.parse().map_or("", |id| directory.name(id)) {
+            "" => one.name.clone().into(),
+            name => name.to_owned().into(),
+        }
     }
 
     /// Over all of the screen.
     pub fn is_full(&self) -> bool {
         self.is_full
-    }
-
-    pub fn called(&mut self, name: SharedString) {
-        self.name = name;
     }
 
     /// Something was just done with it: its bar is there for a while.
@@ -168,10 +227,10 @@ impl StageView {
         cx.notify();
     }
 
-    pub(super) fn has_bar(&self, window: &Window, cx: &gpui::App) -> bool {
+    pub(super) fn has_bar(&self, window: &Window, cx: &App) -> bool {
         // Its own focus is only from a press beside its buttons.
         let is_used = self.bar.contains_focused(window, cx) && !self.bar.is_focused(window);
-        !self.is_idle || self.is_over_bar || is_used
+        !self.is_idle || self.is_over_bar || is_used || self.spot == Spot::Corner
     }
 
     fn screen(&self) -> Screen {
@@ -248,6 +307,9 @@ impl StageView {
     }
 
     pub fn toggle_full(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.spot == Spot::Window {
+            return window.toggle_fullscreen();
+        }
         full::toggle(cx.entity(), self.is_full, window, cx);
     }
 
@@ -313,9 +375,10 @@ impl StageView {
             });
         }
         let who = self.who.parse().ok().filter(|_| is_paused || self.natural.is_none())?;
-        let how = Face { side: PICTURE, ring: 0., is_speaking: false };
-        let home = self.home.clone();
-        let face = home.update(cx, |home, cx| face(who, &self.name, how, home, window, cx));
+        let side = if self.spot == Spot::Corner { SMALL_PICTURE } else { PICTURE };
+        let how = Face { side, ring: 0., is_speaking: false };
+        let (home, name) = (self.home.clone(), self.name(Some(now), cx));
+        let face = home.update(cx, |home, cx| face(who, &name, how, home, window, cx));
         let paused = is_paused.then(|| text(cx.t("voice.camera.paused")));
         Some(middle().child(face).children(paused).into_any_element())
     }
@@ -332,8 +395,25 @@ impl Fills for StageView {
     }
 }
 
+impl OwnWindow for StageView {
+    fn title(&self, cx: &App) -> SharedString {
+        let name = self.name(self.calling.read(cx).now().as_ref(), cx);
+        match self.what {
+            What::Camera => cx.t_with("voice.camera.windowTitle", &[("name", &name)]),
+            _ => cx.t_with("voice.stream.windowTitle", &[("name", &name)]),
+        }
+    }
+
+    fn bring_back(_: &mut Window, cx: &mut App) {
+        let calling = Home::of(cx).and_then(|home| home.read(cx).calling().cloned());
+        if let Some(calling) = calling {
+            calling.update(cx, |calling, cx| calling.set_in_window(false, cx));
+        }
+    }
+}
+
 impl Focusable for StageView {
-    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
@@ -347,7 +427,8 @@ impl Render for StageView {
         if self.glide.is_some_and(|(_, since)| since.elapsed().as_secs_f32() < GLIDES) {
             window.request_animation_frame();
         }
-        let round = if self.is_full { px(0.) } else { px(ROUND) };
+        let is_edged = self.is_full || self.spot == Spot::Window;
+        let round = if is_edged { px(0.) } else { px(ROUND) };
         self.show.update(cx, |show, _| {
             show.look(seen);
             show.set_corners(Corners::all(round));
@@ -357,9 +438,10 @@ impl Render for StageView {
         let is_paused = is_camera && person.is_none_or(|one| one.camera != Camera::On);
         let is_muted = person.is_some_and(|one| one.is_muted);
         let is_speaking = is_camera && !is_muted && now.speaking.contains(&self.who);
+        let name = self.name(Some(&now), cx);
         let label = match self.what {
-            What::Camera => cx.t_with("voice.camera.cameraOf", &[("name", &self.name)]),
-            _ => cx.t_with("voice.stream.screenOf", &[("name", &self.name)]),
+            What::Camera => cx.t_with("voice.camera.cameraOf", &[("name", &name)]),
+            _ => cx.t_with("voice.stream.screenOf", &[("name", &name)]),
         };
         let picture = div()
             .id("stage-picture")
@@ -385,9 +467,12 @@ impl Render for StageView {
             .bg(gpui::black())
             .text_color(gpui::white())
             .on_hover(cx.listener(|this, is_over, _, _| this.is_over = *is_over))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
-            .on_scroll(cx.listener(Self::wheel))
-            .on_pinch(cx.listener(Self::pinch))
+            // In the corner it's dragged itself.
+            .when(self.spot != Spot::Corner, |it| {
+                it.on_mouse_down(MouseButton::Left, cx.listener(Self::press))
+                    .on_scroll(cx.listener(Self::wheel))
+                    .on_pinch(cx.listener(Self::pinch))
+            })
             .on_click(cx.listener(|this, click: &ClickEvent, window, cx| {
                 if click.click_count() == 2 {
                     this.toggle_full(window, cx);
@@ -396,7 +481,7 @@ impl Render for StageView {
             .child(placed(&self.place))
             .child(div().size_full().named(known_as).child(picture))
             .children(self.waits(&now, is_paused, window, cx))
-            .child(self.follows(cx))
+            .when(self.spot != Spot::Corner, |it| it.child(self.follows(cx)))
             .child(self.controls(&now, window, cx))
             .when(is_speaking, |it| {
                 let ring = div().absolute().inset_0().rounded(round);

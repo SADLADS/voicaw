@@ -1,37 +1,29 @@
 //! A video that goes on away from its message (`FloatingVideo.jsx`): in a corner of the page once its chat's left, or in a
 //! window of its own. There's one at a time, as only one plays. Its message has it back once it's seen again.
 
-use std::cell::Cell;
 use std::collections::VecDeque;
-use std::rc::Rc;
 
 use gpui::{
-    AnyWindowHandle, App, Bounds, ClickEvent, Context, DispatchPhase, Div, Entity, EntityId,
-    FontWeight, Global, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Render, Role, SharedString, Stateful, WeakEntity, Window, canvas,
-    div, point, prelude::*, px, relative,
+    AnyWindowHandle, App, ClickEvent, Context, Div, Entity, EntityId, FontWeight, Global, Render,
+    Role, SharedString, Stateful, WeakEntity, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::server::News;
-use voicaw_client::settings::Corner;
-use voicaw_client::theme::HEADER_HEIGHT;
 
-use super::{Film, Spot, window};
+use super::{Film, Spot};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clip::{Clip, Place};
+use crate::corner_slot::{self, CornerSlot, Player, ROUND, WIDE};
 use crate::look::Looks;
 use crate::named::Named;
+use crate::own_window::{self, OwnWindow};
 use crate::pages::{self, Pages};
-use crate::ui::{colour, falls, icon, placed, text, tip, under_pointer};
+use crate::ui::{colour, icon, text, tip, under_pointer};
 use crate::video::Plays;
 
-const WIDEST: f32 = 320.;
 const HIGHEST: f32 = 240.;
 const NARROWEST: f32 = 120.;
-const MARGIN: Pixels = px(16.);
-/// Moved less than this, it was pressed, not dragged.
-const DRAGS: f64 = 6.;
 /// How many deleted messages are remembered.
 const GONE: usize = 500;
 
@@ -90,13 +82,6 @@ impl Gone {
     }
 }
 
-struct Dragged {
-    from: Point<Pixels>,
-    was_at: Bounds<Pixels>,
-    /// Its top left corner by now, once it's moved.
-    at: Option<Point<Pixels>>,
-}
-
 /// To be observed. It's also what's in the corner.
 pub struct Away {
     going: Option<Going>,
@@ -105,9 +90,7 @@ pub struct Away {
     clips: Vec<(EntityId, WeakEntity<Clip>, Place)>,
     /// The newest last. A message that's deleted goes like one that was left, and its video mustn't go on.
     gone: VecDeque<Gone>,
-    room: Rc<Cell<Bounds<Pixels>>>,
-    place: Rc<Cell<Bounds<Pixels>>>,
-    dragged: Option<Dragged>,
+    slot: Entity<CornerSlot>,
 }
 
 struct Shared(Entity<Away>);
@@ -119,8 +102,9 @@ impl Away {
         if let Some(Shared(away)) = cx.try_global() {
             return away.clone();
         }
-        let pages = Pages::of(cx);
+        let (pages, slot) = (Pages::of(cx), CornerSlot::of(cx));
         let away = cx.new(|cx| {
+            cx.observe(&slot, |_, _, cx| cx.notify()).detach();
             // Another one was started.
             cx.observe_global::<Plays>(|this: &mut Self, cx| {
                 let is_other = |it: &Going| !it.film.read(cx).is_the_one(cx);
@@ -136,15 +120,7 @@ impl Away {
                 }
             })
             .detach();
-            Self {
-                going: None,
-                window: None,
-                clips: Vec::new(),
-                gone: VecDeque::new(),
-                room: Rc::default(),
-                place: Rc::default(),
-                dragged: None,
-            }
+            Self { going: None, window: None, clips: Vec::new(), gone: VecDeque::new(), slot }
         });
         cx.set_global(Shared(away.clone()));
         away
@@ -190,11 +166,23 @@ impl Away {
         }
     }
 
-    /// Into the corner, or a window.
+    /// Whether it could be in the corner. If something else is, it doesn't wait for it.
+    fn has_room(&self, cx: &App) -> bool {
+        self.slot.read(cx).is_free_for(Player::Video)
+    }
+
+    fn claim(&self, cx: &mut Context<Self>) {
+        let is_there =
+            self.going.as_ref().is_some_and(|it| it.film.read(cx).spot() == Spot::Corner);
+        self.slot.update(cx, |slot, cx| slot.want(Player::Video, is_there, cx));
+    }
+
+    /// Into the corner, if there's room, or a window.
     pub fn goes(&mut self, going: Going, to: Spot, cx: &mut Context<Self>) {
         let is_gone =
             |origin: &Origin| to == Spot::Corner && self.gone.iter().any(|it| it.is_of(origin));
-        if going.origin.as_ref().is_some_and(is_gone) {
+        let is_full = to == Spot::Corner && !self.has_room(cx);
+        if is_full || going.origin.as_ref().is_some_and(is_gone) {
             return;
         }
         if self.going.as_ref().is_some_and(|now| now.film != going.film) {
@@ -203,6 +191,7 @@ impl Away {
         let film = going.film.clone();
         self.going = Some(going);
         film.update(cx, |film, cx| film.goes_to(to, cx));
+        self.claim(cx);
         if to == Spot::Window {
             self.open_window(film, cx);
         }
@@ -210,7 +199,8 @@ impl Away {
     }
 
     fn open_window(&mut self, film: Entity<Film>, cx: &mut Context<Self>) {
-        let opened = window::open(film.clone(), cx);
+        let (title, view) = (film.read(cx).title(cx), film.clone());
+        let opened = own_window::open(title, |_, _| view, cx);
         cx.spawn(async move |this, cx| {
             let window = opened.await;
             // It may have been brought back before it was there.
@@ -236,10 +226,7 @@ impl Away {
 
     fn close_window(&mut self, cx: &mut App) {
         if let Some(window) = self.window.take() {
-            // Not while it's being drawn. It may be closed already.
-            cx.defer(move |cx| {
-                let _ = window.update(cx, |_, window, _| window.remove_window());
-            });
+            own_window::close(window, cx);
         }
     }
 
@@ -248,20 +235,24 @@ impl Away {
         if let Some(going) = self.going.take() {
             going.film.update(cx, |film, cx| film.goes_to(Spot::Message, cx));
             self.close_window(cx);
-            self.dragged = None;
+            self.claim(cx);
             cx.notify();
         }
     }
 
-    /// To its message if that's on the page, or else into the corner.
+    /// To its message if that's on the page, or else into the corner. If something else is there, that's the end of it.
     pub fn bring_back(&mut self, cx: &mut Context<Self>) {
         let Some(going) = &self.going else { return };
         let mut clips = self.clips.iter().filter(|(.., file)| *file == going.file);
         if clips.any(|(_, clip, _)| clip.upgrade().is_some()) {
             return self.back(cx);
         }
+        if !self.has_room(cx) {
+            return self.close(cx);
+        }
         going.film.update(cx, |film, cx| film.goes_to(Spot::Corner, cx));
         self.close_window(cx);
+        self.claim(cx);
         cx.notify();
     }
 
@@ -310,42 +301,6 @@ impl Away {
         if let Some(id) = body["messageId"].as_i64() {
             self.is_gone(Gone::Message(kind, id), cx);
         }
-    }
-
-    fn press(&mut self, event: &MouseDownEvent) {
-        let (from, was_at) = (event.position, self.place.get());
-        self.dragged = Some(Dragged { from, was_at, at: None });
-    }
-
-    /// Whether it's dragged.
-    fn drag(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) -> bool {
-        // Let go where nobody told us.
-        if event.pressed_button != Some(MouseButton::Left) {
-            self.let_go(cx);
-            return false;
-        }
-        let room = self.room.get();
-        let Some(dragged) = &mut self.dragged else { return false };
-        let by = event.position - dragged.from;
-        if dragged.at.is_none() && by.magnitude() < DRAGS {
-            return false;
-        }
-        let to = dragged.was_at.origin + by;
-        let last =
-            room.bottom_right() - point(dragged.was_at.size.width, dragged.was_at.size.height);
-        dragged.at = Some(to.min(&last).max(&room.origin));
-        cx.notify();
-        true
-    }
-
-    /// Into the nearest corner. Whether it was dragged.
-    fn let_go(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(Dragged { was_at, at: Some(at), .. }) = self.dragged.take() else { return false };
-        let (middle, room) = (Bounds::new(at, was_at.size).center(), self.room.get().center());
-        let corner = Corner::of(middle.x < room.x, middle.y < room.y);
-        cx.change_settings(|settings| settings.pip.corner = corner);
-        cx.notify();
-        true
     }
 
     fn bar(&self, going: &Going, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -429,92 +384,34 @@ fn tool(
 fn fitted(shape: Option<(u32, u32)>) -> (f32, f32) {
     let shape = shape.filter(|(width, height)| *width > 0 && *height > 0);
     let ratio = shape.map_or(16. / 9., |(width, height)| width as f32 / height as f32);
-    if ratio >= WIDEST / HIGHEST {
-        (WIDEST, (WIDEST / ratio).round())
+    if ratio >= WIDE / HIGHEST {
+        (WIDE, (WIDE / ratio).round())
     } else {
         ((HIGHEST * ratio).round().max(NARROWEST), HIGHEST)
     }
 }
 
-/// It's dragged by whatever of it isn't a button. Its first child, so that this hears of the mouse before what's in it.
-fn drags(away: Entity<Away>) -> impl IntoElement {
-    let listen = move |_: Bounds<Pixels>, area: Hitbox, window: &mut Window, _: &mut App| {
-        let pressed = away.clone();
-        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-            let is_it = event.button == MouseButton::Left && area.is_hovered(window);
-            if phase == DispatchPhase::Bubble && is_it {
-                pressed.update(cx, |away, _| away.press(event));
-            }
-        });
-        let moved = away.clone();
-        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-            let is_held = moved.read(cx).dragged.is_some();
-            if phase == DispatchPhase::Capture
-                && is_held
-                && moved.update(cx, |away, cx| away.drag(event, cx))
-            {
-                cx.stop_propagation();
-            }
-        });
-        let let_go = away.clone();
-        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-            // It isn't a click on what's under it then.
-            if phase == DispatchPhase::Capture
-                && event.button == MouseButton::Left
-                && let_go.update(cx, Away::let_go)
-            {
-                cx.stop_propagation();
-            }
-        });
-    };
-    canvas(|bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal), listen)
-        .absolute()
-        .inset_0()
-}
-
 impl Render for Away {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let all = div().absolute().inset_0().child(placed(&self.room));
         let is_here = |it: &&Going| {
             let film = it.film.read(cx);
             film.spot() == Spot::Corner && !film.is_full()
         };
-        let Some(going) = self.going.as_ref().filter(is_here) else { return all };
+        let Some(going) = self.going.as_ref().filter(is_here) else { return div() };
         let film = going.film.clone();
         let colours = cx.colours();
         let (width, height) = fitted(going.shape.or(film.read(cx).shape(cx)));
-        let top = px(HEADER_HEIGHT) + MARGIN;
-        let to = self.dragged.as_ref().and_then(|it| it.at);
-        let corner = div().absolute().w(px(width));
-        let corner = match (to, cx.settings().pip.corner) {
-            (Some(at), _) => {
-                let at = at - self.room.get().origin;
-                corner.left(at.x).top(at.y).cursor_grabbing()
-            }
-            (None, Corner::TopLeft) => corner.top(top).left(MARGIN),
-            (None, Corner::TopRight) => corner.top(top).right(MARGIN),
-            (None, Corner::BottomLeft) => corner.bottom(MARGIN).left(MARGIN),
-            (None, Corner::BottomRight) => corner.bottom(MARGIN).right(MARGIN),
-        };
         let label = cx.t_with("media.video.floatingLabel", &[("name", film.read(cx).name())]);
-        all.child(
-            corner
-                .id("corner")
-                .role(Role::Region)
-                .aria_label(label)
-                .occlude()
-                .when(to.is_none(), |it| it.cursor_grab())
-                .rounded(px(8.))
-                .bg(colour(colours.popup))
-                .text_color(colour(colours.fg))
-                .shadow(vec![falls(colours.popup_shadow, 2., 8.)])
-                .child(placed(&self.place))
-                // Naming it would take it out of its corner.
-                .child(div().absolute().inset_0().child(div().size_full().named("corner")))
-                .child(drags(cx.entity()))
-                .child(self.bar(going, window, cx))
-                .child(div().w_full().h(px(height)).child(film)),
-        )
+        let player = div()
+            .id("floating-video")
+            .role(Role::Region)
+            .aria_label(label)
+            .rounded(px(ROUND))
+            .bg(colour(colours.popup))
+            .text_color(colour(colours.fg))
+            .child(self.bar(going, window, cx))
+            .child(div().w_full().h(px(height)).child(film));
+        corner_slot::show(&self.slot, width, player, cx)
     }
 }
 

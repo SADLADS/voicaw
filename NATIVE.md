@@ -369,7 +369,8 @@ only processes you started, by PID.
       - [x] The same on the page: cameras in place of pictures, the stage with its bar, zoomed, over all of the screen, Watch Stream, who else watches.
             Somebody's screen opens by itself in a call with them. A camera that isn't shown any more is only let go a moment later
             (`calling/show.rs`, `stage.rs`, `stage_bar.rs`, `streams.rs`; full screen is `full.rs`, for videos too).
-      - [ ] And away from it: in the corner (with videos: first come, first served), in a window.
+      - [x] And away from it: in the corner (with videos: first come, first served), in a window (`calling/elsewhere.rs`; `corner_slot.rs` and
+            `own_window.rs`, for videos too).
       - [ ] One's own screen and camera, with a program's sound, and games on Windows.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
@@ -1262,3 +1263,12 @@ only processes you started, by PID.
   as today's: while a camera has all of the screen, the arrow keys don't go to the next one (there, that ends full screen). With the
   pinned messages open, Escape closes them and also goes back from a large camera (there only the first). Not tried: a camera that's paused, as phones do, a
   real screen or a large one's cost, two fingers on a touchpad, more than three who watch, and Wayland.
+- 2026-12-30: E2, eighth piece: a call's screen or camera while its chat isn't open: in the corner of whatever page is, or in a window of its own.
+  The corner and that window were the videos' own and are for both now (`corner_slot.rs`, `own_window.rs`): whoever wants the corner first has
+  it, a screen that waits is still heard, and a video doesn't wait. `compare/elsewhere.mjs` has all of it in the real program, in a group's
+  call with two people in today's app: dragged into another corner, silenced there, over all of the screen and back, beside a video both
+  ways round, and its window as it's brought back, closed, turned from a screen to a camera, and gone once they stop or we hang up. Beside
+  today's it's the same in the six themes but for letters' edges, what moves and who's just talking; what the window has was looked at in
+  the dark one. `corner.mjs`, `film.mjs` and `watching.mjs` pass as before. Not as today's: a window that's over all of the screen stays
+  so when it turns to something else. Not tried: a video brought back from its window while a screen has the corner (it's to stop), the
+  app's window closed to the tray and opened again during a call, a call that's lost and comes back meanwhile, Wayland.

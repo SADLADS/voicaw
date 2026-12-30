@@ -9,6 +9,7 @@ use gpui::{
 use voicaw_client::pages::Route;
 use voicaw_client::theme::SIDEBAR_WIDTH;
 
+use crate::calling::elsewhere::Elsewhere;
 use crate::calling::ringing::Ringing;
 use crate::connection::Strip;
 use crate::film::Away;
@@ -55,6 +56,7 @@ pub struct Layout {
     corner: Entity<Away>,
     /// Once there can be calls.
     ringing: Option<Entity<Ringing>>,
+    elsewhere: Option<Entity<Elsewhere>>,
     edge: FocusHandle,
     /// While the list's edge is dragged. It's kept once it's let go.
     dragged: Option<Dragged>,
@@ -90,6 +92,7 @@ impl Layout {
             wrong_codes: cx.new(WrongCodes::new),
             corner: Away::of(cx),
             ringing: None,
+            elsewhere: None,
             edge: cx.focus_handle().tab_stop(true),
             dragged: None,
         }
@@ -314,7 +317,8 @@ impl Render for Layout {
             && let Some(home) = Home::of(cx)
             && let Some(calling) = home.read(cx).calling().cloned()
         {
-            self.ringing = Some(cx.new(|cx| Ringing::new(home, calling, cx)));
+            self.ringing = Some(cx.new(|cx| Ringing::new(home.clone(), calling.clone(), cx)));
+            self.elsewhere = Some(cx.new(|cx| Elsewhere::new(home, calling, cx)));
         }
         let page = self.shown.as_ref().map(|(_, shown)| shown.page.view().clone());
         div()
@@ -336,6 +340,7 @@ impl Render for Layout {
             .child(Self::follow(cx))
             .child(self.wrong_codes.clone())
             .child(deferred(self.corner.clone()))
+            .children(self.elsewhere.clone().map(deferred))
             .children(self.ringing.clone().map(deferred))
             // The pointer stays the arrows it was, wherever it goes, and nothing under it lights up.
             .when(self.dragged.is_some_and(|it| it.width != it.width_before), |it| {

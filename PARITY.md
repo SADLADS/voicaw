@@ -3419,17 +3419,19 @@ Verify: `npx vitest run src/services/pushSecret.test.js`
 
 ### `services/cornerSlot.js`
 
-**missing** · 63 lines · The corner (Layout's .corner-players) shows one small player at a time: a watched stream or focused camera (StreamCorner), Watch Together's mini player, or a video from a message (VideoCorner).
+**partial** · 63 lines · The corner (Layout's .corner-players) shows one small player at a time: a watched stream or focused camera (StreamCorner), Watch Together's mini player, or a video from a message (VideoCorner).
+
+Native: `app/src/corner_slot.rs`, its own test and `node native/compare/elsewhere.mjs`. Watch Together's place in it comes with guilds (E3).
 
 Verify: `npx vitest run src/services/cornerSlot.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the corner, one player at a time > is free until someone wants it, then theirs | missing | with calls (E2) |
-| the corner, one player at a time > goes to whoever wanted it first, and the next in line gets it once they let go | missing | with calls (E2) |
-| the corner, one player at a time > doesn't queue the same player twice, nor move it back in line | missing | with calls (E2) |
-| Whether 'kind' could take the corner now (it's free, or already its own). | missing | with calls (E2) |
-| For a player that wants the corner while 'wants': whether it has it. | missing | with calls (E2) |
+| the corner, one player at a time > is free until someone wants it, then theirs | done | with calls (E2) |
+| the corner, one player at a time > goes to whoever wanted it first, and the next in line gets it once they let go | done | with calls (E2) |
+| the corner, one player at a time > doesn't queue the same player twice, nor move it back in line | done | with calls (E2) |
+| Whether 'kind' could take the corner now (it's free, or already its own). | done | with calls (E2) |
+| For a player that wants the corner while 'wants': whether it has it. | done | with calls (E2) |
 
 ### `utils/videoPlayer.js`
 
@@ -3464,14 +3466,14 @@ Verify: `npx vitest run src/services/floatingVideo.test.js`
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | a video playing on outside its message > goes to the corner (taking it) and waits in the page, playing, until the corner holds it | done | `compare/corner.mjs` |
-| a video playing on outside its message > is refused the corner while a stream or Watch Together has it (first come, first served) | missing | with calls (E2) |
-| a video playing on outside its message > gives the corner up when it moves to a window, and back only if still free | missing | with calls (E2) |
+| a video playing on outside its message > is refused the corner while a stream or Watch Together has it (first come, first served) | done | with calls (E2) |
+| a video playing on outside its message > gives the corner up when it moves to a window, and back only if still free | partial (written, not tried) | with calls (E2) |
 | a video playing on outside its message > is taken back by its own player only | done | `compare/corner.mjs` |
 | a video playing on outside its message > closing stops it and frees what it held | done | `compare/corner.mjs` |
 | a video playing on outside its message > another video starting replaces it; playing it again does not | done | `compare/corner.mjs` |
 | a video playing on outside its message > a second video floating closes the first | done | `compare/corner.mjs` |
 | a video playing on outside its message > Bring back hands it to its message's player if one is on the page, else the corner | done | `compare/corner.mjs` |
-| a video playing on outside its message > Bring back with nowhere to go (no player, corner taken) stops it | missing | with calls (E2) |
+| a video playing on outside its message > Bring back with nowhere to go (no player, corner taken) stops it | partial (written, not tried) | with calls (E2) |
 | a deleted message\'s video > stops in the corner (or its window) when its message is deleted | done | `compare/corner.mjs` |
 | a deleted message\'s video > isn't handed to the corner once deleted (its player going with the message) | partial | written, not tried |
 | a deleted message\'s video > stops when its whole thread or bot conversation is deleted | partial | bots' chats are written, not tried; threads come with guilds (E3) |
@@ -5199,7 +5201,7 @@ Verify: `npx vitest run src/utils/imageZoom.test.js`
 
 Needs: `utils/swallowNextClick.js`
 
-Native: `native/app/src/film/away.rs`
+Native: `app/src/corner_slot.rs`
 
 Verify: `npx vitest run src/hooks/useCornerDrag.test.jsx`
 
@@ -6066,7 +6068,7 @@ Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on 
 
 **partial** · 158 lines · A window of its own (Pop out, like Discord's) that this page draws into with a portal: the watched screen share (streamWindow.js) or Watch Together's player (watchPartyWindow.js).
 
-Native: `native/app/src/film/window.rs`; a stream's and Watch Together's come with E2
+Native: `app/src/own_window.rs`; Watch Together's comes with guilds (E3)
 
 Verify: `npx vitest run src/voice/popoutWindow.test.js`
 
@@ -6441,11 +6443,11 @@ Verify: `npx vitest run src/services/linkRules.test.js`
 
 ### `components/FloatingVideo.jsx`
 
-**partial** · 267 lines · The corner's size for a video of this shape: as wide as the other corner players, never taller than a 4:3 one.
+**done** · 267 lines · The corner's size for a video of this shape: as wide as the other corner players, never taller than a 4:3 one.
 
 Needs: `contexts.js`, `i18n/index.js`, `services/cornerSlot.js`, `utils/videoPlayer.js`, `services/floatingVideo.js`, `components/Icon.jsx`, `components/VideoControls.jsx`, `hooks/useMediaState.js`, `services/videoWindow.js`
 
-Native: `native/app/src/film/away.rs`, `film/window.rs`; calls' streams share the corner from E2
+Native: `native/app/src/film/away.rs`, `own_window.rs`, `corner_slot.rs`
 
 Verify: `npx vitest run src/components/FloatingVideo.test.jsx`; `node e2e/videocorner.mjs`, `node e2e/video.mjs`, `node e2e/webviewposter.mjs`
 
@@ -6468,7 +6470,7 @@ Verify: `npx vitest run src/components/FloatingVideo.test.jsx`; `node e2e/videoc
 | a video playing on in the corner > Close stops it and lets go of its file | done | `compare/corner.mjs` |
 | a video playing on in the corner > a paused video just stops, as before | done | `compare/corner.mjs` |
 | a video playing on in the corner > stops instead with the setting off | done | `compare/corner.mjs` |
-| a video playing on in the corner > stops while a stream or Watch Together has the corner (first come, first served) | missing | with calls (E2) |
+| a video playing on in the corner > stops while a stream or Watch Together has the corner (first come, first served) | done | with calls (E2) |
 | a video playing on in the corner > starting another video replaces it | done | `compare/corner.mjs` |
 | A video from a message playing on away from it (services/floatingVideo.js): 'corner' small in the corner, with its name, Go to message, Pop out and Close; 'popout' filling its own… | done | `compare/corner.mjs` |
 | The corner holds the element itself; a window shows a copy of its picture, or, when the browser won't copy it (another site's video), holds it too (it reloads there, carrying on… | done | one player, drawn wherever it is |
@@ -8631,7 +8633,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | LiveKit set the encodings for the frames' own size: keep the chosen resolution instead. | missing | line 1410 |
 | Can this browser share a screen at all? (Phones' browsers can't; they can still watch.) | missing | line 1452 |
 | Shows 'identity''s stream on this device (null: stop watching). | done | line 1457 |
-| The name 'identity' joined with (from their token), for places drawn without a member list (the corner, a pop-out window): their profile may not have reached this device. | missing | line 1467 |
+| The name 'identity' joined with (from their token), for places drawn without a member list (the corner, a pop-out window): their profile may not have reached this device. | done | line 1467 |
 | Your camera: on while 'cameraWanted' (kept through a rejoin of a lost connection, not past leaving). | missing | line 1500 |
 | A phone's other camera (front ↔ back) while yours is on: the same track, restarted on the other one (the old one is let go first, as phones open one camera at a time), so it isn't… | missing | line 1544 |
 | Back to the one we had, so the camera isn't left stopped. | missing | line 1566 |
@@ -9063,39 +9065,45 @@ Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls
 
 ### `voice/streamWindow.js`
 
-**missing** · 22 lines · The watched screen share in a window of its own (popoutWindow.js): a blank window that StreamPopout draws the stream into (same origin, so the &lt;video> plays the same LiveKit track).
+**done** · 22 lines · The watched screen share in a window of its own (popoutWindow.js): a blank window that StreamPopout draws the stream into (same origin, so the &lt;video> plays the same LiveKit track).
 
 Needs: `i18n/index.js`, `voice/popoutWindow.js`
+
+Native: `app/src/own_window.rs`, `calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`.
 
 Verify: `npx vitest run src/voice/streamWindow.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the popped-out stream window > opens a named window with the page's styles and theme, to draw into | missing | unit |
-| the popped-out stream window > follows theme changes and styles added later | missing | unit |
-| the popped-out stream window > says so when the browser blocks it | missing | unit |
-| the popped-out stream window > brings the open one forward rather than opening another | missing | unit |
-| the popped-out stream window > notices it being closed, by us or by the person | missing | unit |
-| the popped-out stream window > closes when this page goes, and starts afresh in a window left from before | missing | unit |
-| The element the popped-out stream is drawn into, or null when it isn't popped out. | missing | line 19 |
+| the popped-out stream window > opens a named window with the page's styles and theme, to draw into | done | unit |
+| the popped-out stream window > follows theme changes and styles added later | partial (drawn as everything else is; not tried) | unit |
+| the popped-out stream window > says so when the browser blocks it | n/a (browser) | unit |
+| the popped-out stream window > brings the open one forward rather than opening another | n/a (there is no button for it while it is open) | unit |
+| the popped-out stream window > notices it being closed, by us or by the person | done | unit |
+| the popped-out stream window > closes when this page goes, and starts afresh in a window left from before | done | unit |
+| The element the popped-out stream is drawn into, or null when it isn't popped out. | done | line 19 |
 
 ### `hooks/useStreamWindow.js`
 
-**missing** · 8 lines · Where the popped-out screen share is drawn (voice/streamWindow.js), or null when it isn't.
+**done** · 8 lines · Where the popped-out screen share is drawn (voice/streamWindow.js), or null when it isn't.
 
 Needs: `voice/streamWindow.js`
+
+Native: `Calling::is_in_window`. `node native/compare/elsewhere.mjs`.
 
 Verify: no test of its own; through `src/components/voice/StreamCorner.test.jsx`; on screen through `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`
 
 ### `hooks/useStreamOnPage.js`
 
-**missing** · 30 lines · Whether a page (a voice channel's, a call panel) is showing the watched stream.
+**done** · 30 lines · Whether a page (a voice channel's, a call panel) is showing the watched stream.
+
+Native: `Calling::is_on_page`. `node native/compare/elsewhere.mjs`.
 
 Verify: no test of its own; through `src/components/Layout.test.jsx`, `src/components/voice/StreamCorner.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Called by a StreamView drawn on a page (not the corner's, nor a popped-out one). | missing | line 22 |
+| Called by a StreamView drawn on a page (not the corner's, nor a popped-out one). | done | line 22 |
 
 ### `hooks/useStreamZoom.js`
 
@@ -9133,7 +9141,7 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/userVolumes.js`, `voice/streamViewSettings.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `components/voice/UserAvatar.jsx`, `components/voice/VoiceIcons.jsx`, `voice/streamWindow.js`, `hooks/useStreamOnPage.js` and 3 more
 
-Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`. The corner, a window of its own and one's own come with the next pieces of E2.
+Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`. One's own comes with the next piece of E2.
 
 Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/camerafocus.mjs`, `node e2e/streamzoom.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streamvolume.mjs` (and 9 more scripts that touch it)
 
@@ -9141,8 +9149,8 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 |---|---|---|---|---|
 | doubleclick | div `.stream-view` | 87 | done | unit |
 | click | button `.stream-button` | 121 | done | streampopout.mjs |
-| click | button “Bring back” | 126 | missing | camerafocus.mjs |
-| click | button “Pop out” | 130 | missing | unit |
+| click | button “Bring back” | 126 | done | camerafocus.mjs |
+| click | button “Pop out” | 130 | done | unit |
 | click | button “Full screen” | 135 | done | unit |
 | click | button `.stream-button` | 139 | done | streampopout.mjs |
 | click, blur, doubleclick | button `.stream-watchers-button` | 186 | done | streamwatchers.mjs |
@@ -9170,18 +9178,18 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 | StreamView with a camera > shows the camera, not a screen: no Live, nobody watching, no zoom buttons | done | unit |
 | StreamView with a camera > sets the person’s volume, not a stream’s, and mutes back to what it was | done | unit |
 | StreamView with a camera > ✕ goes back to everyone and leaves a watched stream alone | done | unit |
-| StreamView with a camera > is called Close where going back to everyone means nothing | missing | unit |
+| StreamView with a camera > is called Close where going back to everyone means nothing | done | unit |
 | StreamView with a camera > rings them while they talk, and says when their mic is off | done | unit |
 | StreamView with a camera > says so while the camera is paused | partial (not checked with a real one) | unit |
 | StreamView with a camera > has no volume or quality for your own, mirrored, also while zoomed | missing | unit |
 | StreamView watchers > shows how many others watch, and lists them on a click | done | unit |
 | StreamView watchers > shows nothing when nobody else watches | done | unit |
 | StreamView quality > picks which copy of others’ streams this device downloads, and shows the size arriving | done | unit |
-| StreamView quality > isn’t offered for our own stream or in the corner | missing | unit |
+| StreamView quality > isn’t offered for our own stream or in the corner | partial (without one's own) | unit |
 | StreamView zoom > zooms in and out with the buttons, and the percentage fits it again | done | unit |
 | StreamView zoom > moves in powers of two along the slider, up to 800% | done | unit |
 | StreamView zoom > zooms on the point under the wheel, and drags around inside the picture | done | unit |
-| StreamView zoom > isn’t in the corner | missing | unit |
+| StreamView zoom > isn’t in the corner | done | unit |
 | The bar fades after a few seconds without the pointer moving over the stage (with a mouse: fingers have no pointer to move), unless the pointer is on it or something in it has the… | done | line 147 |
 | How many others watch ('watchers': [{ id, username }], voiceClient), with their pictures (not in the corner or on a phone: no room); a click lists their names. | done | line 173 |
 | Zoom out, a slider and zoom in, then (while zoomed) the percentage, which fits it again. | done | line 219 |
@@ -9190,7 +9198,7 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 
 **partial** · 17 lines · What a voice page shows big, on this device: the focused camera, else the watched stream.
 
-Native: `app/src/calling/looking.rs`. `node native/compare/watching.mjs`. The corner, and one's own, come with the next pieces of E2.
+Native: `app/src/calling/looking.rs`, `elsewhere.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`. One's own comes with the next piece of E2.
 
 Verify: `npx vitest run src/voice/stage.test.js`
 
@@ -9202,28 +9210,32 @@ Verify: `npx vitest run src/voice/stage.test.js`
 
 ### `components/voice/StreamCorner.jsx`
 
-**missing** · 49 lines · Someone else's screen share you're watching or camera you've focused, small in a corner while no page shows it (you went to another channel or conversation), as Watch Together's player does: it keeps playing, with its volume, a way back to its channel or call, pop out and stop watching.
+**partial** · 49 lines · Someone else's screen share you're watching or camera you've focused, small in a corner while no page shows it (you went to another channel or conversation), as Watch Together's player does: it keeps playing, with its volume, a way back to its channel or call, pop out and stop watching.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `services/cornerSlot.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `hooks/useCall.js`, `hooks/useStreamWindow.js`, `hooks/useStreamOnPage.js`, `components/voice/StreamView.jsx`, `voice/stage.js`
+
+Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`. Voice channels' come with guilds (E3), and never one's own with sharing.
 
 Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | StreamCorner > shows a stream no page shows, small, and goes back to its voice channel | missing | unit |
-| StreamCorner > goes back to the call it's from | missing | unit |
-| StreamCorner > carries a focused camera on, over a stream you watch; never your own | missing | unit |
-| StreamCorner > waits, sound only, while another player has the corner, and comes once it's free | missing | unit |
-| StreamCorner > keeps the corner from a video that comes after it | missing | unit |
-| StreamCorner > steps aside while a page shows the stream | missing | unit |
-| StreamCorner > isn't for your own stream, one popped out, or nothing watched | missing | unit |
-| One player in the corner at a time: while another has it, the stream keeps its sound only. | missing | line 29 |
+| StreamCorner > goes back to the call it's from | done | unit |
+| StreamCorner > carries a focused camera on, over a stream you watch; never your own | partial (without one's own) | unit |
+| StreamCorner > waits, sound only, while another player has the corner, and comes once it's free | done | unit |
+| StreamCorner > keeps the corner from a video that comes after it | done | unit |
+| StreamCorner > steps aside while a page shows the stream | done | unit |
+| StreamCorner > isn't for your own stream, one popped out, or nothing watched | partial (without one's own) | unit |
+| One player in the corner at a time: while another has it, the stream keeps its sound only. | done | line 29 |
 
 ### `components/voice/StreamPopout.jsx`
 
-**missing** · 37 lines · What's on the stage (the watched screen share or the focused camera) in its own window (voice/streamWindow.js), drawn from Layout so it carries on whichever page you're on.
+**partial** · 37 lines · What's on the stage (the watched screen share or the focused camera) in its own window (voice/streamWindow.js), drawn from Layout so it carries on whichever page you're on.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`
+
+Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`. One's own comes with sharing.
 
 Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
@@ -9478,14 +9490,14 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/camer
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`, `components/voice/StreamTile.jsx`
 
-Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`. The note while it's in a window of its own comes with that.
+Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`. One's own comes with the next piece of E2.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamecapture.mjs`, `node e2e/screenshare.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Bring back” | 36 | missing | camerafocus.mjs |
-| click | button “Back to everyone / Stop watching” | 37 | missing | camerafocus.mjs |
+| click | button “Bring back” | 36 | done | camerafocus.mjs |
+| click | button “Back to everyone / Stop watching” | 37 | done | camerafocus.mjs |
 | click | button “Watch Stream” | 51 | done | camerafocus.mjs |
 
 ### `components/call/CallPanel.jsx`
@@ -12846,7 +12858,7 @@ Verify: `npx vitest run src/components/Layout.test.jsx`; `node e2e/streamcorner.
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerdown | div `.corner-players` | 429 | missing | streamcorner.mjs |
+| pointerdown | div `.corner-players` | 429 | done | `compare/elsewhere.mjs` |
 | listens | `resize` on window |  | missing | by hand |
 
 | Behaviour or edge case | Status | From |
@@ -12872,7 +12884,7 @@ Verify: `npx vitest run src/components/Layout.test.jsx`; `node e2e/streamcorner.
 | On a computer the column beside the rail (DM list, channel list, Settings) is one width, dragged by its edge and remembered per device (utils/sidebarWidth.js). | done | line 91 |
 | The width saved on a wide window can be too much for a narrow one: what's shown is fitted to the window (the page keeps its minimum), and the saved width comes back when it's wide… | done | line 100 |
 | Phone: the list and the chat (or Settings' column and page) are two panes, swiped between (hooks/useSwipePanes.js). /settings alone opens on the list (My Account behind it). | missing | line 111 |
-| The corner players, dragged to any corner (bottom right, on a phone top right, until then). | missing | line 120 |
+| The corner players, dragged to any corner (bottom right, on a phone top right, until then). | done | line 120 |
 | Conversations with bots: /dm/b/:dmId (not end-to-end encrypted; BotDm). | missing | line 137 |
 | The chat the app reopens on, and the DM page the rail goes back to (utils/lastChat.js). | missing | line 144 |
 | Your pins and mutes for DMs and groups. Muted ones don't light the rail or the desktop app. | missing | line 174 |

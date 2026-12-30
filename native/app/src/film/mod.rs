@@ -4,7 +4,6 @@
 mod away;
 mod controls;
 mod save;
-mod window;
 
 use std::cell::Cell;
 use std::f32::consts::TAU;
@@ -27,6 +26,7 @@ use crate::downloads::{self, Downloads};
 use crate::full::{self, Fills, Leave};
 use crate::look::Looks;
 use crate::named::Named;
+use crate::own_window::OwnWindow;
 use crate::pictures::PictureView;
 use crate::ui::{colour, icon, placed, text, under_pointer};
 use crate::video::{Changed, Opens, VideoView};
@@ -453,6 +453,16 @@ impl Fills for Film {
     fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>) {
         self.is_full = is_full;
         cx.notify();
+    }
+}
+
+impl OwnWindow for Film {
+    fn title(&self, cx: &App) -> SharedString {
+        cx.t_with("media.video.windowTitleOf", &[("name", &self.name)])
+    }
+
+    fn bring_back(_: &mut Window, cx: &mut App) {
+        Away::of(cx).update(cx, Away::bring_back);
     }
 }
 
