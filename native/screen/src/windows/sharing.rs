@@ -21,8 +21,8 @@ use windows::Win32::System::WinRT::Direct3D11::{
 };
 use windows::core::{Interface, Result};
 
-use crate::drawing::Drawing;
-use crate::{Error, Id, Picture, Quality};
+use super::drawing::Drawing;
+use crate::{AGAIN, ENDING, Error, Id, Picture, Quality, fitted};
 
 /// Pictures come until this is dropped.
 pub struct Sharing {
@@ -40,10 +40,6 @@ enum Said {
 /// leaves changes out, and the last one has to be seen.
 const WAITING: i32 = 3;
 const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
-/// A picture that doesn't change is given again this often, for those who've just started watching.
-const AGAIN: Duration = Duration::from_secs(1);
-/// How long the end may take.
-const ENDING: Duration = Duration::from_millis(500);
 
 impl Sharing {
     /// `on_picture` is called on a thread of its own, which may take its time: pictures it's too slow for are
@@ -69,7 +65,7 @@ impl Sharing {
             }
         };
         let thread = thread::Builder::new().name("screen".into()).spawn(body);
-        thread.map_err(|error| Error::Other(error.into()))?;
+        thread.map_err(|error| Error::Other(error.to_string()))?;
         wait.recv().unwrap_or(Err(Error::Gone))?;
         Ok(Self { says, over })
     }
@@ -192,26 +188,5 @@ impl Watch {
             self.frames.Recreate(&self.device, FORMAT, WAITING, size)?;
         }
         Ok(())
-    }
-}
-
-/// The size to send: the same shape, no higher than `height`, and even.
-fn fitted((width, height): (u32, u32), limit: Option<u32>) -> (u32, u32) {
-    let smaller = limit.map_or(1., |limit| (f64::from(limit) / f64::from(height)).min(1.));
-    let even = |length: u32| ((f64::from(length) * smaller / 2.).round() as u32 * 2).max(2);
-    (even(width), even(height))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fits() {
-        assert_eq!(fitted((3840, 2160), Some(1080)), (1920, 1080));
-        assert_eq!(fitted((3440, 1440), Some(720)), (1720, 720));
-        assert_eq!(fitted((800, 601), Some(1080)), (800, 602));
-        assert_eq!(fitted((801, 600), None), (802, 600));
-        assert_eq!(fitted((1, 1), None), (2, 2));
     }
 }

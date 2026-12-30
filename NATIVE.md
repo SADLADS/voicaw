@@ -377,8 +377,10 @@ only processes you started, by PID.
             that's gone, and why there's none (`Now::camera_trouble`).
       - [x] The same in the window: its button under the list and in the call (`calling/controls.rs`), ourselves among the cameras, large and in a
             window too, but never in the corner, and what went wrong.
-      - [ ] One's own screen or a window, without a window: which there are and their pictures on Linux too (X11, and Wayland's portal), sent as large
-            and as often as chosen and as the server allows.
+      - [x] Pictures of a screen or a window on Linux with X11, as `native/screen` has them on Windows: which there are, the pointer in them, no
+            more often than asked, only when something changed (`screen/src/x11`, `screen/tests/x11.rs`).
+      - [ ] The same on Wayland: the portal's own dialog asks which, and PipeWire brings the pictures. The app has to start without PipeWire too.
+      - [ ] One's own screen or a window, without a window: sent into the call as large and as often as chosen and as the server allows.
       - [ ] The same in the window: its button, choosing what and how, ourselves as Live, stopping.
       - [ ] With its sound, never with the app's own: a program's, or all others'.
       - [ ] Games on Windows, as `electron/game-capture` does.
@@ -1302,3 +1304,11 @@ only processes you started, by PID.
   `watching.mjs`, `elsewhere.mjs`, `calls.mjs` and `groupCalls.mjs` no longer hide today's camera button, and pass one at a time: two of them at once take
   the chats' service over its memory limit, and then what they wait for comes too late. `call/tests/call.rs` once got a first picture in another
   colour than was sent, among all the checks, and not in 20 runs since: not explained. Not tried: a real camera, our own zoomed.
+- 2026-12-30: E2, eleventh piece: screens and windows on X11 (`screen/src/x11`); what was planned as one piece is three now. Windows are listed as Chrome does:
+  the window manager's list, the ones in front first, without minimised ones, panels and our own. A window is taken from its own picture
+  (Composite), so what's in front of it isn't in it, and minimised it stays as it was; the pointer is drawn in, over a window only while nothing
+  is between them. X tells what changed (Damage): a screen that's still costs next to nothing. `pic-scale` (already there, for PDFs) makes it
+  smaller and `yuv` changes its colours (both BSD-3 or Apache). `screen/tests/x11.rs` has an X server of its own: colours, sizes, how often, painted
+  under another window, the pointer, resized, hidden, closed, two monitors. For each picture on this N100: 2 ms for 1080p, 11 ms for 4K made
+  1080p, and as much as 9 more for the server to give 4K. Found on the way: a window an odd pixel wide would be made a pixel wider, and
+  nothing in it sharp; here the odd row is left out (Windows still does that). Not tried: a real desktop and its window manager, a remote X server.

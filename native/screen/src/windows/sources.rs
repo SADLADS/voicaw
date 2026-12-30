@@ -17,23 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, factory};
 
-use crate::Error;
-
-/// Good for as long as it's there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Id {
-    Screen(isize),
-    Window(isize),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Source {
-    pub id: Id,
-    /// A window's title. Screens have none: they're told apart by their place in the list.
-    pub name: String,
-    /// Whose it is, for sharing its sound as well. 0 for a screen.
-    pub process: u32,
-}
+use crate::{Error, Id, Source};
 
 /// Screens, the main one first, then windows, the ones in front first. Not this program's own.
 pub fn sources() -> Vec<Source> {

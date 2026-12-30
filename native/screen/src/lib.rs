@@ -1,18 +1,38 @@
 //! Screens and windows to share: which there are, and pictures of one as it changes, already the size and
 //! colours a call sends.
 //!
-//! Only Windows so far. (Linux comes with calls, step E2 of NATIVE.md.)
-#![cfg(windows)]
+//! Windows, and Linux with X11. (Wayland, where a dialog of the desktop's own asks what to share, comes next: step E2 of NATIVE.md.)
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::fmt;
 use std::time::Duration;
 
-mod drawing;
-mod sharing;
-mod sources;
+#[cfg(target_os = "linux")]
+mod nv12;
+#[cfg(windows)]
+#[path = "windows/mod.rs"]
+mod system;
+#[cfg(target_os = "linux")]
+#[path = "x11/mod.rs"]
+mod system;
 
-pub use sharing::Sharing;
-pub use sources::{Id, Source, sources};
+pub use system::{Sharing, sources};
+
+/// Good for as long as it's there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Id {
+    Screen(isize),
+    Window(isize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Source {
+    pub id: Id,
+    /// A window's title. Screens have none: they're told apart by their place in the list.
+    pub name: String,
+    /// Whose it is, for sharing its sound as well. 0 for a screen, and for a window that doesn't say.
+    pub process: u32,
+}
 
 /// What to share, and how much of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,23 +63,43 @@ pub struct Picture<'a> {
 pub enum Error {
     /// The window's closed, or the screen's gone.
     Gone,
-    /// This Windows can't, or its graphics can't.
-    Other(windows::core::Error),
+    /// This system can't, or its graphics can't.
+    Other(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Gone => f.write_str("it's gone"),
-            Self::Other(error) => error.fmt(f),
+            Self::Other(why) => f.write_str(why),
         }
     }
 }
 
 impl std::error::Error for Error {}
 
-impl From<windows::core::Error> for Error {
-    fn from(error: windows::core::Error) -> Self {
-        Self::Other(error)
+/// A picture that doesn't change is given again this often, for those who've just started watching.
+const AGAIN: Duration = Duration::from_secs(1);
+/// How long the end may take.
+const ENDING: Duration = Duration::from_millis(500);
+
+/// The size to send: the same shape, no higher than `height`, and even.
+fn fitted((width, height): (u32, u32), limit: Option<u32>) -> (u32, u32) {
+    let smaller = limit.map_or(1., |limit| (f64::from(limit) / f64::from(height)).min(1.));
+    let even = |length: u32| ((f64::from(length) * smaller / 2.).round() as u32 * 2).max(2);
+    (even(width), even(height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fits() {
+        assert_eq!(fitted((3840, 2160), Some(1080)), (1920, 1080));
+        assert_eq!(fitted((3440, 1440), Some(720)), (1720, 720));
+        assert_eq!(fitted((800, 601), Some(1080)), (800, 602));
+        assert_eq!(fitted((801, 600), None), (802, 600));
+        assert_eq!(fitted((1, 1), None), (2, 2));
     }
 }

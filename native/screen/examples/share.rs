@@ -3,10 +3,10 @@
 //!   share <file> [height] [a second] [name]
 #![allow(clippy::print_stdout)]
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn main() {}
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;

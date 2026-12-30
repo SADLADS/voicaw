@@ -5,6 +5,12 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+pic-scale = "0.7"
+rustix = { workspace = true, features = ["fs", "mm"] }
+x11rb = { version = "0.13", features = ["composite", "damage", "randr", "shm", "xfixes"] }
+yuv = "0.8.24"
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
   "Foundation", "Graphics_Capture", "Graphics_DirectX_Direct3D11",
