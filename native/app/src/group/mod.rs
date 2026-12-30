@@ -18,16 +18,17 @@ use voicaw_client::server::News;
 use voicaw_client::theme::{HEADER_HEIGHT, TEXT_LG};
 
 use crate::assets::icon;
-use crate::button::{Button, Kind, Size, own_focus, ring};
+use crate::button::{Button, Kind, Size};
 use crate::failed::Failed;
 use crate::form_dialog::hint;
+use crate::header_button::header_button;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::notices::NoRecoveryCode;
 use crate::session::Sessions;
 use crate::talk::{Talk, key_warning};
-use crate::ui::{TEXT, colour, icon, text, tip};
+use crate::ui::{TEXT, colour, text};
 
 pub use dialogs::new_group;
 use members::MemberList;
@@ -271,6 +272,7 @@ impl GroupPage {
             div().flex_none().mr(px(8.)).child(picture.object_fit(ObjectFit::Cover))
         });
         let members = self.members.is_some().then(|| self.members_button(window, cx));
+        let pins = if let Now::Open(talk) = &self.now { Some(talk.pins().clone()) } else { None };
         div()
             .id("header")
             .named("chat-header")
@@ -290,46 +292,20 @@ impl GroupPage {
             .font_weight(FontWeight::SEMIBOLD)
             .children(picture)
             .child(div().min_w_0().truncate().child(text(name)))
-            .children(members)
+            .children(pins.map(|pins| div().flex_none().ml_auto().child(pins)))
+            .children(members.map(|it| it.ml(px(4.))))
     }
 
     /// Shows who's in it, or not.
-    fn members_button(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        const SIDE: f32 = 34.;
-        let colours = cx.colours();
+    fn members_button(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
         let is_shown = !cx.settings().hides_members;
         let label = cx.t(if is_shown { "groups.dm.hideMembers" } else { "groups.dm.showMembers" });
-        let focus = own_focus("show-members".into(), window, cx).tab_stop(true);
-        let front = colour(if is_shown { colours.fg } else { colours.fg_muted });
-        let (behind, under) = (colour(colours.bg_hover), colour(colours.online));
-        let sign = icon(icon::USERS).size(px(17. * icon::wide(icon::USERS))).text_color(front);
-        div()
-            .id("show-members")
-            .named("show-members")
-            .group("show-members")
-            .role(Role::Button)
-            .aria_label(label.clone())
-            .aria_selected(is_shown)
-            .tooltip(tip(label))
-            .track_focus(&focus)
-            .relative()
-            .flex_none()
-            .ml_auto()
-            .size(px(SIDE))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .hover(move |it| it.bg(behind))
-            .cursor_pointer()
-            .on_click(cx.listener(|_, _, _, cx| {
-                cx.change_settings(|settings| settings.hides_members = !settings.hides_members);
-                cx.notify();
-            }))
-            .child(sign.when(!is_shown, |it| {
-                it.group_hover("show-members", move |it| it.text_color(under))
-            }))
-            .children(ring(&focus, SIDE / 2., 0., window, cx))
+        let under = colour(cx.colours().online);
+        let press = cx.listener(|_, _, _, cx| {
+            cx.change_settings(|settings| settings.hides_members = !settings.hides_members);
+            cx.notify();
+        });
+        header_button(("show-members", icon::USERS), label, is_shown, under, press, window, cx)
     }
 }
 

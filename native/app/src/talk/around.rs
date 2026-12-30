@@ -60,6 +60,9 @@ impl Known for Between {
     fn is_blocked(&self, id: &str) -> bool {
         id.parse().is_ok_and(|id| self.directory.borrow().is_blocked(id))
     }
+    fn tells_of_pins(&self) -> bool {
+        self.of != Route::Notes
+    }
     fn other(&self) -> Option<i64> {
         match self.of {
             Route::Direct(person) => Some(person),

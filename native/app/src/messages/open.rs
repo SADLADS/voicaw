@@ -60,6 +60,8 @@ pub enum Told {
     NotTimed,
     /// A message somebody wanted to be brought to isn't there.
     NotFound,
+    /// Something was pinned, or isn't any more.
+    PinsChanged,
 }
 
 /// What voting is made of.
@@ -283,9 +285,7 @@ impl OpenChat {
                 for change in all {
                     match change {
                         Ok(change) => {
-                            if this.timeline.apply(change) {
-                                this.changed(cx);
-                            }
+                            this.apply(change, cx);
                         }
                         Err(trouble) => {
                             let title = cx.t("chat.reactions.updateFailed");
@@ -326,9 +326,7 @@ impl OpenChat {
                 match change {
                     // Fails when the chat's been left. It still goes on.
                     Ok(change) => drop(this.update(cx, |this, cx| {
-                        if this.timeline.apply(change) {
-                            this.changed(cx);
-                        }
+                        this.apply(change, cx);
                     })),
                     Err(trouble) => {
                         result = Err(trouble);
@@ -427,6 +425,16 @@ impl OpenChat {
         cx.spawn(async move |_, _| is_done.await.unwrap_or(Ok(())))
     }
 
+    fn apply(&mut self, change: Change, cx: &mut Context<Self>) {
+        // It may be of one that isn't here.
+        if matches!(change, Change::Pinned { .. }) {
+            cx.emit(Told::PinsChanged);
+        }
+        if self.timeline.apply(change) {
+            self.changed(cx);
+        }
+    }
+
     /// Something that's shown once the server did it. It goes on when nobody waits for it.
     fn make(
         &self,
@@ -438,9 +446,7 @@ impl OpenChat {
             let made = making.await.map(|change| {
                 // Fails when the chat's been left.
                 let _ = this.update(cx, |this, cx| {
-                    if this.timeline.apply(change) {
-                        this.changed(cx);
-                    }
+                    this.apply(change, cx);
                 });
             });
             let _ = done.send(made);
@@ -791,9 +797,7 @@ async fn heard(this: &WeakEntity<OpenChat>, news: &News, cx: &mut AsyncApp) -> R
     let Ok(Some((heard, chat))) = heard else { return Ok(()) };
     if let Some(change) = chat.open(heard).await? {
         let _ = this.update(cx, |this, cx| {
-            if this.timeline.apply(change) {
-                this.changed(cx);
-            }
+            this.apply(change, cx);
         });
     }
     Ok(())
@@ -827,9 +831,7 @@ async fn preview(chat: &Chat, message: &Message, this: &WeakEntity<OpenChat>, cx
     let Ok(Some(change)) = chat.preview(message).await else { return };
     // Fails when the chat's been left.
     let _ = this.update(cx, |this, cx| {
-        if this.timeline.apply(change) {
-            this.changed(cx);
-        }
+        this.apply(change, cx);
     });
 }
 

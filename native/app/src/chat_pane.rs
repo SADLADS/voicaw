@@ -196,6 +196,7 @@ impl ChatPane {
             Told::Forward(what) => return cx.emit(Told::Forward(what.clone())),
             Told::Report(message) => return cx.emit(Told::Report(message.clone())),
             Told::Read => return cx.emit(Told::Read),
+            Told::PinsChanged => return,
         };
         self.composer.update(cx, |composer, cx| composer.say(said, cx));
     }

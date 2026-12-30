@@ -25,6 +25,10 @@ pub trait Known: Names {
     fn is_blocked(&self, _id: &str) -> bool {
         false
     }
+    /// What says that something was pinned also leads to all that is.
+    fn tells_of_pins(&self) -> bool {
+        true
+    }
     /// Who a chat with one person is with. None if it's with several.
     fn other(&self) -> Option<i64> {
         None

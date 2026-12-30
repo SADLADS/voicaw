@@ -243,8 +243,12 @@ fn told(_: &mut ChatPane, _: Entity<OpenChat>, told: &Told, _: &mut Context<Chat
         Told::Read => println!("read"),
         Told::NotFound => println!("not found"),
         Told::NotSent(_) => println!("not sent"),
-        Told::Sending | Told::NotTimed | Told::Pressed(..) | Told::Forward(_) | Told::Report(_) => {
-        }
+        Told::Sending
+        | Told::NotTimed
+        | Told::PinsChanged
+        | Told::Pressed(..)
+        | Told::Forward(_)
+        | Told::Report(_) => {}
     }
 }
 

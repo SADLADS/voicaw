@@ -6986,21 +6986,23 @@ Verify: `node e2e/pollendreplies.mjs`, `node e2e/hiddenpolls.mjs`, `node e2e/pol
 
 ### `components/PinNotice.jsx`
 
-**partial** · 41 lines · A "pinned a message" row (server pins.js, system 'pin'), as Discord's: who pinned which message.
+**done** · 41 lines · A "pinned a message" row (server pins.js, system 'pin'), as Discord's: who pinned which message.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `components/Icon.jsx`
+
+Native: `app/src/messages/notice.rs`. `node native/compare/pins.mjs`.
 
 Verify: `npx vitest run src/components/PinNotice.test.jsx`; `node e2e/pins.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.pin-notice-link` | 25 | partial | by hand |
-| click | button “See all pinned messages.” | 31 | partial | unit |
+| click | button `.pin-notice-link` | 25 | done | by hand |
+| click | button “See all pinned messages.” | 31 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| PinNotice > says who pinned a message, jumps to it and opens the pinned list | partial | unit |
-| PinNotice > has no buttons where there is nothing to open | partial | unit |
+| PinNotice > says who pinned a message, jumps to it and opens the pinned list | done | unit |
+| PinNotice > has no buttons where there is nothing to open | done | unit |
 
 ### `utils/callLog.js`
 
@@ -7943,25 +7945,27 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 
 ### `components/PinnedMessages.jsx`
 
-**missing** · 139 lines · The chat's pinned messages, most recently pinned first: floating under the header's pin button ('anchor', its rect) on a computer, over the whole screen on a phone.
+**done** · 139 lines · The chat's pinned messages, most recently pinned first: floating under the header's pin button ('anchor', its rect) on a computer, over the whole screen on a phone.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/MessageList.jsx`
+
+Native: `app/src/talk/pins.rs`, `app/src/talk/panel.rs`. `node native/compare/pins.mjs <folder> all`.
 
 Verify: `node e2e/pins.mjs`, `node e2e/dmsearch.mjs`, `node e2e/search.mjs`; no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Close” | 88 | missing | by hand |
-| click | button “Jump” | 115 | missing | pins.mjs |
-| click | button “Unpin” | 117 | missing | pins.mjs |
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “Close” | 88 | done | by hand |
+| click | button “Jump” | 115 | done | pins.mjs |
+| click | button “Unpin” | 117 | done | pins.mjs |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| loadPins is a new function every render; pinsVersion says when to load again. | missing | line 41 |
+| loadPins is a new function every render; pinsVersion says when to load again. | done | line 41 |
 
 ### `components/EditHistoryDialog.jsx`
 
@@ -9752,7 +9756,7 @@ Verify: `npx vitest run src/components/Dm.test.jsx`; `node e2e/dmheader.mjs`, `n
 |---|---|---|---|---|
 | click | button “Unblock” | 121 | done | moderation.mjs |
 | click | button “Call {{name}}” | 126 | missing | by hand |
-| click | button “Pinned messages” | 138 | missing | unit |
+| click | button “Pinned messages” | 138 | done | unit |
 | click | button “Compare safety numbers” | 165 | missing | by hand |
 
 | Behaviour or edge case | Status | From |
@@ -9873,13 +9877,13 @@ Verify: `npx vitest run src/components/Friends.test.jsx`; `node e2e/friends.mjs`
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `services/encryptionService.js`, `services/dmService.js`, `components/Icon.jsx`, `components/PaneBackButton.jsx`, `components/ChatPane.jsx`, `components/ChatSearch.jsx`, `hooks/useConversation.js`
 
-Native: `app/src/direct.rs`. `node native/compare/direct.mjs`. Pinned messages and searching come later in D5.
+Native: `app/src/direct.rs`. `node native/compare/direct.mjs`. Searching comes later in D5.
 
 Verify: `node e2e/dmheader.mjs`, `node e2e/presence.mjs`; no test of its own; through `src/App.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Pinned messages” | 57 | missing | by hand |
+| click | button “Pinned messages” | 57 | done | by hand |
 
 ### `components/group/GroupMembers.jsx`
 
@@ -9956,7 +9960,7 @@ Verify: `node e2e/grouppictures.mjs`, `node e2e/groupcard.mjs`, `node e2e/groupn
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Start a group call” | 97 | missing | by hand |
-| click | button “Pinned messages” | 109 | missing | by hand |
+| click | button “Pinned messages” | 109 | done | by hand |
 | click | button “Hide members / Show members” | 121 | done | by hand |
 | click | button “Accept the new keys” | 152 | done | by hand |
 

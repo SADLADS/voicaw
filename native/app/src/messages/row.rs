@@ -416,11 +416,11 @@ fn is_for_me(message: &Message, known: &dyn Known) -> bool {
     mentioned(text).any(|person| known.is_me(person))
 }
 
-fn show_previews(
+pub(super) fn show_previews(
     text: &Entity<MessageText>,
     message: &Message,
     known: &dyn Known,
-    cx: &mut Context<MessageRow>,
+    cx: &mut App,
 ) {
     let Body::Text(words) = &message.body else { return };
     // Most have none, and never had.
@@ -430,12 +430,23 @@ fn show_previews(
     }
 }
 
+/// What shows a message, with what it says in a text of its own.
+pub(super) trait Shows: EventEmitter<Pressed> + Sized + 'static {
+    fn text(&self) -> &Entity<MessageText>;
+}
+
+impl Shows for MessageRow {
+    fn text(&self) -> &Entity<MessageText> {
+        &self.text
+    }
+}
+
 /// The poll it is, if it's one: the one that was drawn `before`, for what's chosen in it.
-fn polled(
+pub(super) fn polled<V: Shows>(
     message: &Arc<Message>,
     before: Option<Entity<PollCard>>,
     known: &Rc<dyn Known>,
-    cx: &mut Context<MessageRow>,
+    cx: &mut Context<V>,
 ) -> Option<Entity<PollCard>> {
     let poll = Poll::read(message.body.text()?)?;
     if let Some(card) = before {
@@ -446,18 +457,18 @@ fn polled(
     cx.subscribe(&card, |_, _, Pressed(target), cx| cx.emit(Pressed(target.clone()))).detach();
     // What's said above it changes too.
     cx.subscribe(&card, |this, _, _: &Closed, cx| {
-        this.text.update(cx, |text, cx| text.changed(cx));
+        this.text().clone().update(cx, |text, cx| text.changed(cx));
     })
     .detach();
     Some(card)
 }
 
 /// What it says, opened or not.
-fn said(
+pub(super) fn said<V: Shows>(
     message: &Arc<Message>,
     poll: Option<&Entity<PollCard>>,
     known: &Rc<dyn Known>,
-    cx: &mut Context<MessageRow>,
+    cx: &mut Context<V>,
 ) -> Entity<MessageText> {
     if message.is_notice() {
         let (message, of) = (message.clone(), known.clone());
@@ -479,7 +490,7 @@ fn said(
 }
 
 /// What's pressed in it is told on.
-fn heard(text: Entity<MessageText>, cx: &mut Context<MessageRow>) -> Entity<MessageText> {
+fn heard<V: Shows>(text: Entity<MessageText>, cx: &mut Context<V>) -> Entity<MessageText> {
     cx.subscribe(&text, |_, _, Pressed(target), cx| cx.emit(Pressed(target.clone()))).detach();
     text
 }

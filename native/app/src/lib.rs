@@ -29,6 +29,7 @@ mod friends;
 pub mod front;
 mod gif_picker;
 mod group;
+mod header_button;
 pub mod home;
 pub mod known;
 pub mod layout;

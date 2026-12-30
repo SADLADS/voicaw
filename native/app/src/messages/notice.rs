@@ -78,8 +78,10 @@ impl Told<'_> {
             _ => Part::Plain(piece.text),
         };
         let mut parts: Vec<_> = pieces.into_iter().map(part).collect();
-        parts.push(Part::Plain(" ".into()));
-        parts.push(Part::Does(self.cx.t("chat.pinNotice.seeAll").to_string(), Target::Pins));
+        if self.known.tells_of_pins() {
+            parts.push(Part::Plain(" ".into()));
+            parts.push(Part::Does(self.cx.t("chat.pinNotice.seeAll").to_string(), Target::Pins));
+        }
         (Kind::Usual, parts)
     }
 

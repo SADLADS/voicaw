@@ -68,8 +68,8 @@ try {
     change('today')('/dms-list', said);
     await route.fulfill({ response: answer, json: said });
   });
-  // Its call, pins and search aren't there yet.
-  const hides = '.chat-recipient-header .chat-call-button, .chat-recipient-header .guild-search { display: none !important; }';
+  // Its call and search aren't there yet.
+  const hides = '.chat-recipient-header .chat-call-button:not(.pins-button), .chat-recipient-header .guild-search { display: none !important; } .pins-button { margin-left: auto !important; }';
   const pages = [
     ['ben', `/dm/${ben.id}`, '.message-scroller :text("I would")'],
     ['blocked', `/dm/${cat.id}`, '.blocked-message'],

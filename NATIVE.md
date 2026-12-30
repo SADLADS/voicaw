@@ -325,7 +325,8 @@ only processes you started, by PID.
         only there. On people in messages it comes with their cards (E5), as do admins' items; guilds' with E3.
   - [x] Groups: their page, making one, who's in it, its name and picture, leaving, reporting in one. A member's card opens with E5,
         the call comes with E2. `cropper.rs`, `form_dialog.rs`, `people_picker.rs` and `slider.rs` are for the rest of the app too.
-  - [ ] Pinned messages, and searching a chat.
+  - [x] Pinned messages.
+  - [ ] Searching a chat.
   - [ ] Bots' chats. Safety numbers. Where the app starts, and a chat that's gone.
 
 ### E. Everything else
@@ -1055,3 +1056,7 @@ only processes you started, by PID.
   adding, cutting and taking away its picture, removing somebody, hiding who's in it, leaving, a changed key, a report, and without the
   server, with others reading along in today's app. Fixed on the way: the list of people to tick was made once, and stayed empty if
   friends weren't known yet; it follows them now. Not tried: pinching a picture, one that can't be read, the dialogs' Cancel.
+- 2026-12-30: D5, pinned messages (`app/src/talk/pins.rs`; the panel under the header, `talk/panel.rs`, is for searching too). `node
+  native/compare/pins.mjs <folder> all`: beside today's in the six themes (`--pictures`: only those), then opening it by its button and by
+  a notice, jumping, unpinning here and elsewhere, one that's pinned elsewhere, each way of closing it, a group's, one's notes', none, and
+  without the server. The step's line is two now: searching comes next.

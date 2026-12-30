@@ -80,8 +80,8 @@ try {
   ok('some people and a group');
 
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
-  // Its call, pins and search aren't there yet.
-  const hides = '.chat-recipient-header .chat-call-button:not(.group-members-button), .chat-recipient-header .guild-search, .rail-separator, .nav-item:has(.rail-add) { display: none !important; } .group-members-button { margin-left: auto !important; }';
+  // Its call and search aren't there yet.
+  const hides = '.chat-recipient-header .chat-call-button:not(.group-members-button, .pins-button), .chat-recipient-header .guild-search, .rail-separator, .nav-item:has(.rail-add) { display: none !important; } .pins-button { margin-left: auto !important; }';
   const AWAY = [600, 300];
   const drawn = async (theme) => {
     const shot = async (what) => {

@@ -2,6 +2,8 @@
 //! with what's pressed there that the chat can't do itself.
 
 mod around;
+mod panel;
+mod pins;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,10 +32,12 @@ use crate::session::Sessions;
 use crate::ui::{colour, text};
 
 use around::Between;
+use pins::Pins;
 
 pub struct Talk {
     around: Rc<Between>,
     pane: Entity<ChatPane>,
+    pins: Entity<Pins>,
 }
 
 impl Talk {
@@ -64,15 +68,33 @@ impl Talk {
         let empty = move |cx: &App| cx.t(empty);
         let known = around.clone();
         let pane = cx.new(|cx| ChatPane::new(chat, known, name, empty, longest, window, cx));
-        let does = Does { home: home.clone(), of, around: around.clone() };
+        let does = Rc::new(Does { home: home.clone(), of, around: around.clone() });
+        let messages = pane.read(cx).messages().clone();
+        let pins = cx.new(|cx| Pins::new(messages, around.clone(), cx));
+        let also = does.clone();
         window
-            .subscribe(&pane, cx, move |_, told, window, cx| does.told(told, window, cx))
+            .subscribe(&pins, cx, move |_, told, window, cx| also.told(told, window, cx))
             .detach();
-        Some(Self { around, pane })
+        // The page has both.
+        let weak = pins.downgrade();
+        window
+            .subscribe(&pane, cx, move |_, told, window, cx| match told {
+                Told::Pressed(_, Target::Pins) => {
+                    let _ = weak.update(cx, Pins::show);
+                }
+                told => does.told(told, window, cx),
+            })
+            .detach();
+        Some(Self { around, pane, pins })
     }
 
     pub fn pane(&self) -> &Entity<ChatPane> {
         &self.pane
+    }
+
+    /// The button for the header, with what's pinned under it.
+    pub fn pins(&self) -> &Entity<Pins> {
+        &self.pins
     }
 
     /// Whatever the server tells.
@@ -95,6 +117,7 @@ impl Talk {
             pane.faces_changed(name, cx);
             pane.set_closed(closed, cx);
         });
+        self.pins.update(cx, Pins::faces_changed);
     }
 
     /// None if it isn't a group.
@@ -121,7 +144,7 @@ impl Does {
             Told::Report(message) => self.report(message, window, cx),
             Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
             Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
-            // Cards of people, pictures, documents and what's pinned aren't there yet; the chat has done the rest.
+            // Cards of people, pictures and documents aren't there yet; the chat has done the rest.
             _ => {}
         }
     }

@@ -263,6 +263,10 @@ impl Direct {
             .text_size(px(TEXT_LG))
             .line_height(relative(1.2))
             .font_weight(FontWeight::SEMIBOLD);
+        let pins = match &self.now {
+            Now::Open(talk) => Some(div().flex_none().ml_auto().child(talk.pins().clone())),
+            _ => None,
+        };
         let Some(person) = self.person else {
             let sign = icon(icon::NOTE_STICKY).size(px(TEXT_LG));
             // The icon's box is wider than high.
@@ -273,12 +277,15 @@ impl Direct {
                 .flex()
                 .justify_center()
                 .child(sign.text_color(colour(colours.fg_muted)));
-            return header.child(sign).child(text(name)).child(small(cx.t("chat.notes.onlyYou")));
+            let only = small(cx.t("chat.notes.onlyYou"));
+            return header.child(sign).child(text(name)).child(only).children(pins);
         };
         let store = self.sessions.read(cx).config().s3_endpoint.clone();
         let home = self.home.read(cx);
         let directory = home.directory();
-        let Some(profile) = directory.profile(person) else { return header.child(text(name)) };
+        let Some(profile) = directory.profile(person) else {
+            return header.child(text(name));
+        };
         let (status, last_online) = (directory.status(person), directory.last_online(person));
         let is_blocked = directory.is_blocked(person);
         let face = home.picture(person, px(PICTURE), &store);
@@ -319,7 +326,7 @@ impl Direct {
             let place = div().flex_none().ml_auto().line_height(relative(1.5));
             place.child(unblock.on_press(press))
         });
-        header.child(face).child(title).children(unblock)
+        header.child(face).child(title).children(unblock).children(pins)
     }
 
     /// In the place of a chat that can't be trusted.
