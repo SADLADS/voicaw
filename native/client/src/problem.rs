@@ -89,6 +89,8 @@ mod tests {
             chat::Trouble::CantReadName,
             chat::Trouble::KeepsChanging,
             chat::Trouble::Refused,
+            chat::Trouble::NotUploaded(None),
+            chat::Trouble::NotUploaded(Some(403)),
         ];
         for trouble in ours {
             let problem = Problem::chat(&trouble, english);

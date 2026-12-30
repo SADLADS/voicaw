@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
 
+use super::files::{Attached, Uploads};
 use super::message::{Id, Message};
 
 /// A message that's to be sent, or was.
@@ -19,6 +20,7 @@ pub struct Outgoing {
     after: i64,
     /// Which of all that were to be sent.
     order: usize,
+    uploads: Arc<Uploads>,
 }
 
 impl Outgoing {
@@ -26,7 +28,8 @@ impl Outgoing {
     pub(super) fn new(message: Message, nonce: Arc<str>, newest: i64) -> Self {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         let order = COUNT.fetch_add(1, Ordering::Relaxed);
-        Self { message: Arc::new(message), nonce, after: newest, order }
+        let uploads = Arc::new(Uploads::new(&message.files));
+        Self { message: Arc::new(message), nonce, after: newest, order, uploads }
     }
 
     /// As it's shown while it's on its way, from `now`.
@@ -43,10 +46,26 @@ impl Outgoing {
         &self.nonce
     }
 
+    pub(super) fn uploads(&self) -> &Uploads {
+        &self.uploads
+    }
+
+    /// Its files that are uploaded, and where: whoever has them needn't fetch them.
+    pub fn uploaded(&self) -> Vec<(Attached, Arc<str>)> {
+        self.uploads.done()
+    }
+
+    /// With its files' addresses. None until they have them.
+    pub(super) fn sent_text(&self) -> Option<String> {
+        self.uploads.sent_text(self.message.body.text().map_or("", |text| text))
+    }
+
     /// Whether this is it: only the answer may have been lost on the way.
     fn is_stored_as(&self, one: &Message) -> bool {
         let is_after = one.id.stored().is_some_and(|id| id > self.after);
-        is_after && one.by == self.message.by && one.body == self.message.body
+        is_after
+            && one.by == self.message.by
+            && one.body.text().is_some_and(|text| self.sent_text().is_some_and(|it| *it == **text))
     }
 }
 

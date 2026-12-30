@@ -11,6 +11,7 @@ use tokio::time::timeout;
 use super::group::Detail;
 use super::message::Row;
 use super::*;
+use crate::attachment::{Known, Source};
 use crate::device::Keyring;
 use crate::encryption::{Embed, Kind};
 use crate::server::{Live, News, Presence, wait_for};
@@ -790,4 +791,82 @@ fn a_server_that_lies() {
         let has = |text: &str| bytes.windows(text.len()).any(|part| part == text.as_bytes());
         assert!(!has("After") && !has(his.identity_key.as_deref().unwrap()));
     }
+}
+
+#[test]
+fn files_go_with_a_message() {
+    let throwaway = Throwaway::start();
+    for name in ["ann", "ben"] {
+        throwaway.register(name, PASSWORD);
+    }
+    let (ann, mut ben) = (Native::new(&throwaway, "ann"), throwaway.todays_app("ben", PASSWORD));
+    let me = ann.session.account.id;
+    ann.befriend(&mut ben);
+    let chat = ann.direct(ben.id);
+
+    let path = ann.folder.join("a [b].txt");
+    let write = || fs::write(&path, "some text").unwrap();
+    write();
+    let changed = path.metadata().unwrap().modified().unwrap();
+    let (text, looking) =
+        Attached::new("a [b].txt", "text/plain", Source::file(path.clone()).unwrap());
+    // Nobody finds out anything about it.
+    drop(looking);
+    let (mut picture, looking) = Attached::new("p.png", "image/png", Source::memory(*b"a picture"));
+    picture.is_spoiler = true;
+    let files = [text.clone(), picture.clone()];
+    let typed = format!(
+        r"see ![a \[b\].txt](attachment:{}) ![p.png](attachment:{})",
+        text.number, picture.number
+    );
+
+    // They stay with what's typed, and only there.
+    chat.keep_typed(&typed);
+    assert!(!chat.typed().contains("attachment:"));
+    chat.keep_files(files.to_vec());
+    assert_eq!((ann.direct(ben.id).typed(), chat.files()), (typed.clone(), files.to_vec()));
+    assert!(ann.chats.notes().unwrap().files().is_empty());
+    chat.keep_files(Vec::new());
+
+    // The first file's gone when it's sent: the message stays, with both.
+    fs::remove_file(&path).unwrap();
+    let (one, shown) = chat.outgoing(&typed, &files, None, 0);
+    assert_eq!((&*shown.files, shown.body.text().map(|it| &**it)), (&files[..], Some(&*typed)));
+    let mut told = chat.uploaded_changes();
+    assert_eq!(chat.uploaded(), None);
+    let sent = wait_for(chat.send_or_keep(one));
+    assert!(matches!(sent, Err(Trouble::NotUploaded(None))), "{sent:?}");
+    assert!(told.has_changed().unwrap() && chat.uploaded().is_none());
+    told.mark_unchanged();
+    let unsent = chat.unsent(&[]);
+    let Id::Unsent(nonce) = &unsent[0].id else { panic!() };
+    assert_eq!(*unsent[0].files, files);
+
+    // It's back, and it's sent once more, with what was found out about the other meanwhile.
+    write();
+    fs::File::options().write(true).open(&path).unwrap().set_modified(changed).unwrap();
+    let small = Some(b"small"[..].into());
+    looking.found(Known { shape: Some((30, 20)), small, ..Known::default() });
+    let (one, _) = chat.take_unsent(nonce).unwrap();
+    let kept = one.clone();
+    let message = wait_for(chat.send_or_keep(one)).unwrap();
+    assert!(message.files.is_empty() && chat.uploaded().is_none());
+    let said = message.body.text().unwrap();
+    let there = kept.uploaded();
+    let [(_, first), (_, second)] = &there[..] else { panic!() };
+    assert_eq!(**said, format!(r"see ![a \[b\].txt]({first}) ![p.png]({second})"));
+    assert_eq!(ben.texts(&json!(me)), [json!([message.id.stored(), &**said])]);
+    let read = ben.does(json!(["file", &**second]));
+    assert_eq!(
+        (&read["size"], &read["width"], &read["height"]),
+        (&json!(9), &json!(30), &json!(20))
+    );
+    assert!(second.ends_with("&sp=1") && !first.contains("&sp="));
+
+    // Nothing's uploaded twice; and if only the answer was lost, it's known to have arrived.
+    wait_for(chat.upload(kept.uploads())).unwrap();
+    assert_eq!(kept.uploaded(), there);
+    ann.chats.0.unsent.keep(&chat.id(), kept);
+    assert_eq!(chat.unsent(&[]).len(), 1);
+    assert!(chat.unsent(&[Arc::new(message)]).is_empty());
 }

@@ -288,7 +288,8 @@ impl OpenChat {
         let newest = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
         // Without the server nobody knows what's in it: nothing that's found later passes for this one.
         let newest = if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX };
-        let all = all.iter().map(|(text, reply_to)| self.chat.outgoing(text, *reply_to, newest));
+        let all =
+            all.iter().map(|(text, reply_to)| self.chat.outgoing(text, &[], *reply_to, newest));
         self.send_all(all.collect(), cx);
     }
 

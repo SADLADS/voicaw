@@ -14,7 +14,7 @@ use image::{
     ImageReader, Rgb, RgbImage, RgbaImage,
 };
 use jpeg_encoder::{ChromaSubsamplingMethod, ColorType, SamplingFactor};
-use voicaw_client::attachment::{Source, is_book, is_pdf};
+use voicaw_client::attachment::{Known, Source, is_book, is_pdf};
 use voicaw_client::book::Book;
 use voicaw_pdf::{Document, Part};
 use voicaw_video::{Size, Video};
@@ -36,19 +36,6 @@ const QUALITY: u8 = 85;
 const STILL_QUALITY: u8 = 80;
 /// A profile of colours is hardly ever larger.
 const MOST_PROFILE: usize = 64 * 1024;
-
-/// What's known of one. Nothing, if it can't be read: it's sent all the same.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Known {
-    /// Width and height.
-    pub shape: Option<(u32, u32)>,
-    /// Of a video, in seconds.
-    pub length: Option<f64>,
-    /// Of a PDF.
-    pub pages: Option<u32>,
-    /// A smaller picture of it, as a file.
-    pub small: Option<Arc<[u8]>>,
-}
 
 /// `kind`: its type.
 pub fn look(file: &Source, kind: &str, name: &str) -> Known {

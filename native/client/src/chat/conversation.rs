@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::brief::Onward;
+use super::files::{Attached, without_lost};
 use super::kept::Following;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
 use super::reader::{Reader, Sealed};
@@ -224,6 +225,7 @@ impl Chat {
             is_misplaced: false,
             is_unsigned: false,
             sent_id: None,
+            files: Arc::default(),
             content: "".into(),
             epoch: None,
         }
@@ -289,10 +291,11 @@ impl Chat {
         self.chats.0.unsent.changes()
     }
 
-    /// What was typed in it when it was last left.
+    /// What was typed in it when it was last left, with the files that are still there.
     pub fn typed(&self) -> String {
         let typed = self.chats.0.typed.lock().unwrap_or_else(PoisonError::into_inner);
-        typed.get(&self.id()).cloned().unwrap_or_default()
+        let typed = typed.get(&self.id()).cloned().unwrap_or_default();
+        without_lost(&typed, &self.files())
     }
 
     pub fn keep_typed(&self, text: &str) {
@@ -334,11 +337,13 @@ impl Chat {
     pub fn outgoing(
         &self,
         text: &str,
+        files: &[Attached],
         reply_to: Option<&Message>,
         newest: i64,
     ) -> (Outgoing, Message) {
         let nonce: Arc<str> = nonce().into();
-        let message = self.draft(&nonce, text, reply_to);
+        let mut message = self.draft(&nonce, text, reply_to);
+        message.files = files.into();
         (Outgoing::new(message.clone(), nonce, newest), message)
     }
 
@@ -349,12 +354,15 @@ impl Chat {
         Some((one, message))
     }
 
-    /// Sends it, or keeps it as one that couldn't be.
+    /// Sends it once its files are uploaded, or keeps it as one that couldn't be.
     pub async fn send_or_keep(&self, one: Outgoing) -> Result<Message> {
-        let message = one.message();
-        let text = message.body.text().cloned().unwrap_or_default();
-        let reply_to = message.parent.as_ref().map(|parent| parent.id);
-        let sent = self.send(one.nonce(), &text, reply_to).await;
+        let reply_to = one.message().parent.as_ref().map(|parent| parent.id);
+        let sent = async {
+            self.upload(one.uploads()).await?;
+            let text = one.sent_text().ok_or(Trouble::Refused)?;
+            self.send(one.nonce(), &text, reply_to).await
+        };
+        let sent = sent.await;
         if sent.is_err() {
             self.chats.0.unsent.keep(&self.id(), one);
         }

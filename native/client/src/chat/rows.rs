@@ -213,6 +213,7 @@ mod tests {
             is_misplaced: false,
             is_unsigned: false,
             sent_id: None,
+            files: Arc::default(),
             content: "".into(),
             epoch: None,
         }

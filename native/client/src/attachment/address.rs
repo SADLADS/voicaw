@@ -110,7 +110,9 @@ impl Address {
 
     /// As it goes in a message.
     pub fn written(&self) -> String {
-        let mut about = form_urlencoded::Serializer::new(format!("{}#", self.url));
+        let start = format!("{}#", self.url);
+        let length = start.len();
+        let mut about = form_urlencoded::Serializer::for_suffix(start, length);
         about.extend_pairs([
             ("v", if self.nonce.is_some() { "2" } else { "1" }),
             ("k", &self.key),

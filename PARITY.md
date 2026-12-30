@@ -2419,7 +2419,9 @@ Verify: `npx vitest run src/services/attachmentCrypto.test.js`
 
 ### `utils/attachmentMarkup.js`
 
-**missing** · 119 lines · While composing, attachments live only in the browser and are referenced from the message markdown as '![name](attachment:ID)'.
+**partial** · 119 lines · While composing, attachments live only in the browser and are referenced from the message markdown as '![name](attachment:ID)'.
+
+Native: `native/client/src/chat/files.rs`, `editor/content.rs`, `chat/brief.rs`, `attachment/uploads.rs`. Not in the box yet.
 
 Needs: `i18n/index.js`, `utils/pollMarkup.js`, `utils/forwardMarkup.js`, `services/attachmentCrypto.js`
 
@@ -2427,16 +2429,16 @@ Verify: `npx vitest run src/utils/attachmentMarkup.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| attachmentMarkup > builds placeholders, escaping markdown syntax in the file name | missing | unit |
+| attachmentMarkup > builds placeholders, escaping markdown syntax in the file name | partial | unit |
 | attachmentMarkup > keeps file names intact as rendered alt text | missing | unit |
 | attachmentMarkup > only treats attachment:&lt;positive integer> as a placeholder URL | missing | unit |
-| attachmentMarkup > finds the placeholders referenced in text, including escaped names | missing | unit |
+| attachmentMarkup > finds the placeholders referenced in text, including escaped names | partial | unit |
 | attachmentMarkup > removes just the requested placeholder | missing | unit |
-| attachmentMarkup > swaps placeholders for final URLs, keeping alt text and leaving unknown ids alone | missing | unit |
+| attachmentMarkup > swaps placeholders for final URLs, keeping alt text and leaving unknown ids alone | partial | unit |
 | attachmentMarkup > summarizes embeds so URLs and keys are not shown in previews | missing | unit |
 | attachmentMarkup > spaces a summarized attachment from text written against it | missing | unit |
 | attachmentMarkup > doesn't give a spoiler away by its name in previews | missing | unit |
-| attachmentMarkup > lists the uploads an encrypted message shows, posters included, and nothing else | missing | unit |
+| attachmentMarkup > lists the uploads an encrypted message shows, posters included, and nothing else | partial | unit |
 | Backslash-escapes what markdown would otherwise interpret inside '![…]' (brackets, emphasis/code/strikethrough markers, entities), so the alt text — which is also the download… | missing | line 17 |
 | Whether a message is a voice message: one, alone (services/voiceMessage.js). | missing | line 74 |
 | Spaced from text written against it ("📎 image.png Hello", not "📎 image.pngHello"). | missing | line 91 |
@@ -2451,20 +2453,20 @@ Needs: `utils/attachmentMarkup.js`
 
 Verify: `npx vitest run src/services/draftStore.test.js`
 
-Native: `Chat::typed`, `keep_typed` (`client/src/chat/conversation.rs`). `node native/compare/writing.mjs`. Not on a page yet.
+Native: `Chat::typed`, `keep_typed`, `files`, `keep_files` (`native/client/src/chat/files.rs`, `chat/conversation.rs`). `node native/compare/writing.mjs`. Not on a page yet.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | draftStore > keeps text per conversation | partial | unit |
 | draftStore > forgets a draft emptied or left blank | partial | unit |
-| draftStore > keeps the placeholders of attachments still there, drops the others' and keeps links | missing | unit |
-| draftStore > keeps attachments per conversation until they are taken back | missing | unit |
-| draftStore > forgets everything on clearDrafts (logging out), freeing the files | missing | unit |
-| chat id -> { drafts, mediaInfo }: useAttachmentDrafts' attachments while it shows another chat. | missing | line 8 |
-| The text, without placeholders of attachments that aren't there any more ('keptIds': the draft ids that are). | missing | line 19 |
-| Bumped by clearDrafts: attachments from before it (a composer only going away after the logout) aren't kept for the next account. | missing | line 34 |
-| Attachment draft ids, unique while the app is open (kept drafts come back beside new ones, in any composer). | missing | line 37 |
-| The attachments of a chat being left (useAttachmentDrafts, which opened it in 'since', a draftGeneration()), until it's opened again. | missing | line 49 |
+| draftStore > keeps the placeholders of attachments still there, drops the others' and keeps links | partial | unit |
+| draftStore > keeps attachments per conversation until they are taken back | partial | unit |
+| draftStore > forgets everything on clearDrafts (logging out), freeing the files | partial | unit |
+| chat id -> { drafts, mediaInfo }: useAttachmentDrafts' attachments while it shows another chat. | partial | line 8 |
+| The text, without placeholders of attachments that aren't there any more ('keptIds': the draft ids that are). | partial | line 19 |
+| Bumped by clearDrafts: attachments from before it (a composer only going away after the logout) aren't kept for the next account. | partial | line 34 |
+| Attachment draft ids, unique while the app is open (kept drafts come back beside new ones, in any composer). | partial | line 37 |
+| The attachments of a chat being left (useAttachmentDrafts, which opened it in 'since', a draftGeneration()), until it's opened again. | partial | line 49 |
 
 ### `services/unsentStore.js`
 
@@ -6440,7 +6442,9 @@ Verify: `node e2e/voicemessages.mjs`, `node e2e/keyboard.mjs`; no test of its ow
 
 ### `hooks/useAttachmentDrafts.js`
 
-**missing** · 232 lines · Files attached to the message being composed.
+**partial** · 232 lines · Files attached to the message being composed.
+
+Native: `native/client/src/chat/files.rs` (`chat::tests::files_go_with_a_message`). Not in the box yet.
 
 Needs: `contexts.js`, `i18n/index.js`, `services/chunkedAttachment.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `services/draftStore.js`, `utils/epub.js`, `utils/fileTypeFromName.js`, `services/attachmentUpload.js`, `utils/mediaDimensions.js`, `utils/formatBytes.js`
 
@@ -6449,13 +6453,13 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | The ids of the drafts now attached (right after 'chatId' changed, those brought back). | missing | line 53 |
-| Record image/video sizes (sent in the attachment URL) so receivers can reserve the right space before the file loads; for videos also the duration and a poster, for big images a… | missing | line 85 |
+| Record image/video sizes (sent in the attachment URL) so receivers can reserve the right space before the file loads; for videos also the duration and a poster, for big images a… | partial | line 85 |
 | A book's cover or a PDF's first page, shown in the tray and the message while it's sent. | missing | line 93 |
 | A recorded voice message (services/voiceMessage.js) as a draft of its own: never in the box nor the tray, as it's sent straight away as its own message. | missing | line 103 |
 | Marks an image or video as a spoiler (or not): it's sent blurred until clicked. | missing | line 119 |
-| On send: the drafts the text still references ('ids') go with the message; the rest (their placeholders were deleted) are dropped. | missing | line 130 |
-| The final attachment URL has a fixed shape (see attachmentCrypto/attachmentUpload), so a same-length stand-in lets us check the message length before uploading anything. | missing | line 139 |
-| Sent before its size and poster or thumbnail were read (a video on a slow phone): wait for them, so others still get them. | missing | line 170 |
+| On send: the drafts the text still references ('ids') go with the message; the rest (their placeholders were deleted) are dropped. | partial | line 130 |
+| The final attachment URL has a fixed shape (see attachmentCrypto/attachmentUpload), so a same-length stand-in lets us check the message length before uploading anything. | partial | line 139 |
+| Sent before its size and poster or thumbnail were read (a video on a slow phone): wait for them, so others still get them. | partial | line 170 |
 | The device's file chooser; 'accept' limits it (image/\*,video/\* is a phone's photo picker), 'capture' takes a new photo with the camera instead. | missing | line 200 |
 | The attribute: Chrome has no 'capture' property to set. | missing | line 207 |
 
@@ -7967,7 +7971,7 @@ Needs: `services/unsentStore.js`
 
 Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
-Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`; not on a page yet.
+Native: `client/src/chat/unsent.rs`, `client/src/chat/files.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`; not on a page yet.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|

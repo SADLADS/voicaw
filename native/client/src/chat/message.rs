@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::changes::Members;
+use super::files::Attached;
 use super::reader::Sealed;
 use crate::encryption::Embed;
 
@@ -83,6 +84,9 @@ pub struct Message {
     pub is_unsigned: bool,
     /// Its sender's own id: two with the same are one that was delivered twice.
     pub sent_id: Option<Arc<str>>,
+    /// Those its text only has the numbers of, until it's sent.
+    #[serde(skip)]
+    pub files: Arc<[Attached]>,
     /// As the server has it, which its previews and edits are bound to. Not in the copies on this device.
     #[serde(skip, default = "nothing")]
     pub(super) content: Arc<str>,
@@ -109,6 +113,7 @@ impl Message {
             is_misplaced: false,
             is_unsigned: false,
             sent_id: None,
+            files: Arc::default(),
             content: nothing(),
             epoch: None,
         }

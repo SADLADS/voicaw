@@ -121,6 +121,19 @@ impl Source {
     }
 }
 
+/// What's found out about a file before it's sent. Nothing, if it can't be read: it's sent all the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Known {
+    /// Width and height of a picture or video.
+    pub shape: Option<(u32, u32)>,
+    /// Of a video, in seconds.
+    pub length: Option<f64>,
+    /// Of a PDF.
+    pub pages: Option<u32>,
+    /// A smaller picture of it, as a file.
+    pub small: Option<Arc<[u8]>>,
+}
+
 /// A file to send, and what's known of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outgoing {

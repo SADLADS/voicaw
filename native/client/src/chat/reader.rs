@@ -182,6 +182,7 @@ impl Reader {
             sent_id: text.sent_id(),
             body: text.body,
             epoch: row.epoch,
+            files: Arc::default(),
             content,
         }
     }

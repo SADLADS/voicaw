@@ -8,6 +8,7 @@ mod changes;
 mod contacts;
 mod conversation;
 mod events;
+mod files;
 mod group;
 mod kept;
 mod links;
@@ -33,6 +34,7 @@ pub use call::{CallLog, Called};
 pub use changes::{Members, changes, with_changes};
 pub use contacts::{Contacts, Trust};
 pub use conversation::{Chat, PAGE, Page, Version};
+pub use files::{Attached, Looking, attached_in, length_with};
 pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use links::{Preview, file_name, previews, site};
@@ -68,6 +70,8 @@ pub enum Trouble {
     KeepsChanging,
     /// The message or the emoji can't be encrypted, as it's no such thing.
     Refused,
+    /// Where files are kept didn't take one: how it answered, if it did.
+    NotUploaded(Option<u16>),
 }
 
 pub type Result<T, E = Trouble> = std::result::Result<T, E>;
@@ -105,6 +109,11 @@ impl Trouble {
             Self::KeyChanged(name) => ("groups.errors.keyChanged", name.as_str()),
             Self::CantUseKey(Some(name)) => ("groups.errors.cantUseKey", name.as_str()),
             Self::CantUseKey(None) => ("groups.errors.cantUseSomeonesKey", ""),
+            Self::NotUploaded(Some(status)) => {
+                let status = status.to_string();
+                return language.text("media.upload.failedStatus", &[("status", &status)]);
+            }
+            Self::NotUploaded(None) => ("media.upload.failed", ""),
             Self::NoKeys => ("chat.noKeys", ""),
             Self::OldLog => ("groups.errors.logRolledBack", ""),
             Self::CantReadName => ("groups.errors.cantReadName", ""),
@@ -171,6 +180,9 @@ struct Inner {
     unsent: Unsent,
     /// What's typed in each chat and wasn't sent yet: only in memory, too (`services/draftStore.js`).
     typed: Mutex<HashMap<String, String>>,
+    /// The files attached to that.
+    files: Mutex<HashMap<String, Vec<Attached>>>,
+    going: files::Going,
     /// What waits in each chat to be sent on there (`services/forwardStore.js`), and whoever shows it.
     onward: Mutex<HashMap<String, Onward>>,
     onward_changed: watch::Sender<()>,
@@ -204,6 +216,8 @@ impl Chats {
             groups: Mutex::default(),
             unsent: Unsent::default(),
             typed: Mutex::default(),
+            files: Mutex::default(),
+            going: files::Going::default(),
             onward: Mutex::default(),
             onward_changed: watch::channel(()).0,
         })))

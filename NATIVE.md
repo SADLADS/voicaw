@@ -264,8 +264,12 @@ only processes you started, by PID.
         its type, size, length, a smaller picture, a video's still, a PDF's first page.
   - [x] A book's cover (`epubCover.js`): a `.zip` read in place (`utils/zip.js`) and a book's package (`epubPackage.js`), which its
         reader (E1) needs too.
-  - [ ] Attachments to send, 3: in the box: picked, pasted or dropped, their tray (`AttachmentTray.jsx`), spoilers, how far they
-        are, kept with the draft (`draftStore.js`), the message shown while they go; the + menu.
+  - [x] Attachments to send, 3: what a chat knows of them, without the window: held with what's typed (`draftStore.js`), how long the
+        message will be with their addresses, uploaded with how far they are, and sent again without uploading twice
+        (`client/src/chat/files.rs`).
+  - [ ] Attachments to send, 4: in the box: picked, pasted or dropped (`useFileDrop.js`, `FileDropOverlay.jsx`), too big ones refused
+        (`largest_file`), their tray (`AttachmentTray.jsx`), spoilers, how far they are (`Chat::uploaded`), the message shown from
+        its files while they go (`Message::files`, `Shown::Draft`) and not fetched after (`Outgoing::uploaded`); the + menu.
   - [ ] Voice messages: recording and sending them (`VoiceRecorder.jsx`, `voiceMessage.js`).
   - [ ] The GIF picker; previews of links in what's sent (`linkPreviewService.js`).
   - [ ] Polls: making one, voting and the rest; the timestamps dialog.
@@ -876,3 +880,7 @@ only processes you started, by PID.
   the covers look like Chrome's (`compare/attaching.mjs`). A first page that isn't quite XML is only searched for its pictures; the
   reader (E1) needs a real HTML parser, and the title and contents. A test of `remote.rs` failed once on a busy host: the
   stand-in for a site noted what it was asked after it had answered. It notes it first now.
+- 2026-12-30: D4, attachments in a chat, without the window: `chat/files.rs`. A test sends two files to today's app on a throwaway
+  server, one of which is gone the first time: the message stays with both and goes out once it's back. Unlike today, a file that was
+  uploaded before another failed isn't uploaded again, and how far they are is kept by chat, not by box. The addresses our app
+  wrote had a stray `&` after the `#` (`Address::written`), which every reader skips: gone.
