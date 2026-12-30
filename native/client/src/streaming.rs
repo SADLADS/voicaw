@@ -114,6 +114,10 @@ impl Limit {
         Self(Quality { height, rate: Rate::deserialize(&said["frameRate"]).unwrap_or(Rate::Fast) })
     }
 
+    pub fn most(self) -> Quality {
+        self.0
+    }
+
     pub fn allows_height(self, height: Height) -> bool {
         height <= self.0.height
     }

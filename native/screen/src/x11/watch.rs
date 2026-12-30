@@ -89,31 +89,14 @@ impl Watch {
         if let Some(old) = self.pixmap.take() {
             x.free_pixmap(old)?;
         }
-        self.part = None;
-        let window = match self.what {
-            Id::Screen(name) => {
-                let screens = self.server.screens()?;
-                let it = screens.iter().find(|it| it.name as isize == name).ok_or(Error::Gone)?;
-                let (x, y, width, height) = (it.x, it.y, it.width, it.height);
-                self.part = Some(Part { of: self.server.root, x, y, width, height });
-                return Ok(());
+        self.part = match self.what {
+            Id::Screen(name) => Some(self.server.screen(name)?),
+            Id::Window(window) => {
+                let part = self.server.of_window(window as Window)?;
+                self.pixmap = part.map(|part| part.of);
+                part
             }
-            Id::Window(window) => window as Window,
         };
-        let pixmap = x.generate_id()?;
-        // It has none while it isn't shown.
-        if x.composite_name_window_pixmap(window, pixmap)?.check().is_err() {
-            x.get_geometry(window)?.reply().map_err(|_| Error::Gone)?;
-            return Ok(());
-        }
-        self.pixmap = Some(pixmap);
-        let it = x.get_geometry(pixmap)?.reply()?;
-        // It has the window's border round it, which only old programs have.
-        let border = x.get_geometry(window)?.reply().map_err(|_| Error::Gone)?.border_width;
-        let inside = |length: u16| length.saturating_sub(2 * border).max(1);
-        let (x, y) = (border as i16, border as i16);
-        let (width, height) = (inside(it.width), inside(it.height));
-        self.part = Some(Part { of: pixmap, x, y, width, height });
         Ok(())
     }
 

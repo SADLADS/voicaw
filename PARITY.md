@@ -1127,15 +1127,15 @@ Verify: `npx vitest run src/voice/videoSettings.test.js`
 
 ### `voice/streamSettings.js`
 
-**partial** · 109 lines · Screen share quality on this device (Settings → Voice & video, the Go Live dialog and the desktop app's picker; localStorage 'streamSettings'), as Discord's: a resolution (720p, 1080p or the screen's own, "source") and a frame rate.
+**done** · 109 lines · Screen share quality on this device (Settings → Voice & video, the Go Live dialog and the desktop app's picker; localStorage 'streamSettings'), as Discord's: a resolution (720p, 1080p or the screen's own, "source") and a frame rate.
 
-Native: `Quality`, `Limit` in `client/src/streaming.rs`; `app/src/calling/screen.rs`, `app/tests/calling.rs`. Where it's chosen comes next in E2.
+Native: `Quality`, `Limit` in `client/src/streaming.rs`; `app/src/calling/screen.rs`, `app/tests/calling.rs`. `node native/compare/screen.mjs`.
 
 Verify: `npx vitest run src/voice/streamSettings.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| streamSettings > keeps a saved quality and drops anything else | partial (sent so, chosen in the next piece) | unit |
+| streamSettings > keeps a saved quality and drops anything else | done | unit |
 | streamSettings > reads a missing or unknown cap as no cap | done | unit |
 | streamSettings > brings a choice above the cap down to it | done | unit |
 | streamSettings > captures at most the chosen height, sharp for reading at 15 fps and smooth above | done | unit |
@@ -8534,7 +8534,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient channel settings > joins the channel an administrator moved it to, only from the channel it was in | missing | unit |
 | voiceClient speakers > keeps voices on the system default, whatever device LiveKit resolves it to | done | unit |
 | voiceClient speakers > plays on the chosen speakers, and goes back to the default when that is chosen | done | unit |
-| voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | partial (sent so, chosen in the next piece) | unit |
+| voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | done | unit |
 | voiceClient screen share quality > on Windows, shares the sound the app records itself, never getDisplayMedia's | missing | unit |
 | voiceClient screen share quality > shares a game: its window first, then its own frames swapped in at the chosen resolution | missing | unit |
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
@@ -8602,7 +8602,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Media elements only (Web Audio keeps them muted itself). | n/a (browser) | line 680 |
 | Our own voice as it's sent (LiveKit's track is the processed one, after the gate); with the microphone off, we aren't talking (without waiting for LiveKit to say so). | done | line 704 |
 | (Re)published (LiveKit republishes after a reconnect): still as mute and deafen say. | partial | line 750 |
-| Also when the browser's own "Stop sharing" ended it. | missing | line 753 |
+| Also when the browser's own "Stop sharing" ended it. | done | line 753 |
 | (Not asked for, see wants; never attached either way.) | partial | line 763 |
 | SignalReconnecting: only the signalling connection is being resumed (the audio may still flow), as after a phone's app comes back from the background. | done | line 796 |
 | LiveKit's end-to-end encryption with 'key' (32 bytes): every audio and video frame is encrypted in a worker before it leaves, so LiveKit only forwards ciphertext. | done | line 844 |
@@ -8895,66 +8895,74 @@ Verify: `node e2e/voicesettings.mjs`; no test of its own; through `src/component
 
 ### `components/voice/StreamQualityPicker.jsx`
 
-**missing** · 67 lines · Screen share quality, as Discord's: resolution and frame rate (voice/streamSettings.js), remembered on this device.
+**partial** · 67 lines · Screen share quality, as Discord's: resolution and frame rate (voice/streamSettings.js), remembered on this device.
 
 Needs: `i18n/index.js`, `voice/streamSettings.js`
+
+Native: `quality` in `app/src/calling/screen_picker.rs`. `node native/compare/screen.mjs`. In Settings with E5.
 
 Verify: `node e2e/streamquality.mjs`, `node e2e/gamecapture.mjs`; no test of its own; through `src/components/voice/ScreenPicker.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.stream-quality-option` | 13 | missing | streamquality.mjs |
+| click | button `.stream-quality-option` | 13 | done | streamquality.mjs |
 
 ### `components/voice/ScreenPicker.jsx`
 
-**missing** · 168 lines · Games (Windows: game capture, electron/gameCapture.js) as picker entries: shared through their window's source, then captured from inside the game (voiceClient startScreenShare).
+**partial** · 168 lines · Games (Windows: game capture, electron/gameCapture.js) as picker entries: shared through their window's source, then captured from inside the game (voiceClient startScreenShare).
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `voice/voiceClient.js`, `components/guild/Modal.jsx`, `hooks/useVoice.js`, `components/voice/StreamQualityPicker.jsx`
+
+Native: `app/src/calling/screen_picker.rs`, `looks` in `voicaw-screen`. `node native/compare/screen.mjs`, `cargo test -p voicaw-screen`. Its sound and games come next in E2.
 
 Verify: `npx vitest run src/components/voice/ScreenPicker.test.jsx`; `node e2e/gamecapture.mjs`, `node e2e/streamsound.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | change | checkbox | 101 | missing | by hand |
-| click | button “Cancel” | 105 | missing | by hand |
-| click | button “Go Live” | 106 | missing | unit |
-| click | button `.settings-tab` | 114 | missing | by hand |
-| click, doubleclick | button `.screen-picker-source` | 135 | missing | gamecapture.mjs |
+| click | button “Cancel” | 105 | done | by hand |
+| click | button “Go Live” | 106 | done | unit |
+| click | button `.settings-tab` | 114 | done | by hand |
+| click, doubleclick | button `.screen-picker-source` | 135 | done | gamecapture.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ScreenPicker > lists screens, then windows, and goes live with the one picked and its sound | missing | unit |
+| ScreenPicker > lists screens, then windows, and goes live with the one picked and its sound | partial (without its sound) | unit |
 | ScreenPicker > shares sound from the app's own microphone where that's how the system gives it (Linux) | missing | unit |
 | ScreenPicker > opens on the games running, shared through their window and then captured from inside | missing | unit |
-| ScreenPicker > has no Games tab while no game runs | missing | unit |
-| ScreenPicker > offers no sound where the system can't share it, and picks again if the source went | missing | unit |
-| ScreenPicker > picks the stream's quality, greying out what the server doesn't allow | missing | unit |
-| A game running: start on it. With only windows to show (no screens listed), there. | missing | line 42 |
+| ScreenPicker > has no Games tab while no game runs | done | unit |
+| ScreenPicker > offers no sound where the system can't share it, and picks again if the source went | partial (picks again, no sound yet) | unit |
+| ScreenPicker > picks the stream's quality, greying out what the server doesn't allow | done | unit |
+| A game running: start on it. With only windows to show (no screens listed), there. | partial (games come later) | line 42 |
 
 ### `components/voice/GoLiveDialog.jsx`
 
-**missing** · 36 lines · A browser's step before its own screen picker: the stream's quality, then Go Live (a click, which the browser needs to ask what to share).
+**done** · 36 lines · A browser's step before its own screen picker: the stream's quality, then Go Live (a click, which the browser needs to ask what to share).
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `components/guild/Modal.jsx`, `hooks/useVoice.js`, `components/voice/StreamQualityPicker.jsx`
+
+Native: `app/src/calling/screen_picker.rs`, where the desktop asks what to share (Wayland). `node native/compare/screen.mjs`.
 
 Verify: `node e2e/callscreenshare.mjs`, `node e2e/camerafocus.mjs`, `node e2e/screenshare.mjs`, `node e2e/streamcorner.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/voice/VoiceBar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 24 | missing | by hand |
-| click | button “Go Live” | 25 | missing | callscreenshare.mjs |
+| click | button “Cancel” | 24 | done | by hand |
+| click | button “Go Live” | 25 | done | callscreenshare.mjs |
 
 ### `components/voice/ScreenShareButton.jsx`
 
-**missing** · 43 lines · Share your screen / stop sharing, while you're in a voice channel with Video, or in a DM or group call (always allowed there, end-to-end encrypted like the rest of the call).
+**partial** · 43 lines · Share your screen / stop sharing, while you're in a voice channel with Video, or in a DM or group call (always allowed there, end-to-end encrypted like the rest of the call).
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `components/voice/ScreenPicker.jsx`, `components/voice/GoLiveDialog.jsx`
+
+Native: `screen` in `app/src/calling/controls.rs`. `node native/compare/screen.mjs`. Voice channels come with E3.
 
 Verify: `node e2e/camerafocus.mjs`; no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/voice/VoiceBar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.className` | 27 | missing | by hand |
+| click | button `.className` | 27 | done | by hand |
 
 ### `components/voice/CameraButton.jsx`
 
@@ -9147,7 +9155,7 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/userVolumes.js`, `voice/streamViewSettings.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `components/voice/UserAvatar.jsx`, `components/voice/VoiceIcons.jsx`, `voice/streamWindow.js`, `hooks/useStreamOnPage.js` and 3 more
 
-Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
+Native: `app/src/calling/stage.rs`, `stage_bar.rs`, `show.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`, `compare/camera.mjs`, `compare/screen.mjs`.
 
 Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/camerafocus.mjs`, `node e2e/streamzoom.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streamvolume.mjs` (and 9 more scripts that touch it)
 
@@ -9180,7 +9188,7 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 | StreamView volume > stops at 100% where voices can’t be boosted | n/a (browser) | unit |
 | StreamView volume > mutes, and unmuting goes back to the volume it had | done | unit |
 | StreamView volume > is disabled while deafened | done | unit |
-| StreamView volume > isn’t offered for our own stream | missing | unit |
+| StreamView volume > isn’t offered for our own stream | done | unit |
 | StreamView with a camera > shows the camera, not a screen: no Live, nobody watching, no zoom buttons | done | unit |
 | StreamView with a camera > sets the person’s volume, not a stream’s, and mutes back to what it was | done | unit |
 | StreamView with a camera > ✕ goes back to everyone and leaves a watched stream alone | done | unit |
@@ -9191,7 +9199,7 @@ Verify: `npx vitest run src/components/voice/StreamView.test.jsx`; `node e2e/cam
 | StreamView watchers > shows how many others watch, and lists them on a click | done | unit |
 | StreamView watchers > shows nothing when nobody else watches | done | unit |
 | StreamView quality > picks which copy of others’ streams this device downloads, and shows the size arriving | done | unit |
-| StreamView quality > isn’t offered for our own stream or in the corner | partial (without one's own) | unit |
+| StreamView quality > isn’t offered for our own stream or in the corner | done | unit |
 | StreamView zoom > zooms in and out with the buttons, and the percentage fits it again | done | unit |
 | StreamView zoom > moves in powers of two along the slider, up to 800% | done | unit |
 | StreamView zoom > zooms on the point under the wheel, and drags around inside the picture | done | unit |
@@ -9220,7 +9228,7 @@ Verify: `npx vitest run src/voice/stage.test.js`
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `services/cornerSlot.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `hooks/useCall.js`, `hooks/useStreamWindow.js`, `hooks/useStreamOnPage.js`, `components/voice/StreamView.jsx`, `voice/stage.js`
 
-Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`, `compare/camera.mjs`. Voice channels' come with guilds (E3), and never one's own screen with sharing.
+Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`, `compare/camera.mjs`. Voice channels' come with guilds (E3), and `compare/screen.mjs` has that one's own never comes.
 
 Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 
@@ -9232,7 +9240,7 @@ Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 | StreamCorner > waits, sound only, while another player has the corner, and comes once it's free | done | unit |
 | StreamCorner > keeps the corner from a video that comes after it | done | unit |
 | StreamCorner > steps aside while a page shows the stream | done | unit |
-| StreamCorner > isn't for your own stream, one popped out, or nothing watched | partial (without one's own) | unit |
+| StreamCorner > isn't for your own stream, one popped out, or nothing watched | done | unit |
 | One player in the corner at a time: while another has it, the stream keeps its sound only. | done | line 29 |
 
 ### `components/voice/StreamPopout.jsx`
@@ -9241,7 +9249,7 @@ Verify: `npx vitest run src/components/voice/StreamCorner.test.jsx`
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`
 
-Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
+Native: `app/src/calling/elsewhere.rs`. `node native/compare/elsewhere.mjs`, `compare/camera.mjs`, `compare/screen.mjs`.
 
 Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
@@ -9496,7 +9504,7 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/camer
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`, `voice/streamWindow.js`, `hooks/useStreamWindow.js`, `components/voice/StreamView.jsx`, `voice/stage.js`, `components/voice/StreamTile.jsx`
 
-Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
+Native: `app/src/calling/streams.rs`, `panel.rs`. `node native/compare/watching.mjs`, `compare/elsewhere.mjs`, `compare/camera.mjs`, `compare/screen.mjs`.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamecapture.mjs`, `node e2e/screenshare.mjs` (and 7 more scripts that touch it); no test of its own; through `src/components/call/CallPanel.test.jsx`
 
@@ -9512,7 +9520,7 @@ Verify: `node e2e/camerafocus.mjs`, `node e2e/streampopout.mjs`, `node e2e/gamec
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx` and 10 more
 
-Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/watching.mjs`, `compare/camera.mjs`. One's own screen comes later in E2.
+Native: `app/src/calling/panel.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/watching.mjs`, `compare/camera.mjs`, `compare/screen.mjs`.
 
 Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`, `node e2e/camerafocus.mjs`, `node e2e/android.mjs` (and 6 more scripts that touch it)
 
@@ -9531,9 +9539,9 @@ Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/calls
 | Focusing a camera in a call > keeps a watched stream playing small under a focused camera, one click from coming back | done | unit |
 | Focusing a camera in a call > doesn’t push a focused camera aside when the other person starts sharing | partial (written, not checked) | unit |
 | Focusing a camera in a call > Escape goes back to everyone, arrows step through the cameras; not over the volume menu | done | unit |
-| Screen sharing in a 1:1 call > offers sharing your screen | missing | unit |
+| Screen sharing in a 1:1 call > offers sharing your screen | done | unit |
 | Screen sharing in a 1:1 call > opens the other person’s stream on its own, marked Live | done | unit |
-| Screen sharing in a 1:1 call > doesn’t take over a stream already being watched (your own preview) | missing | unit |
+| Screen sharing in a 1:1 call > doesn’t take over a stream already being watched (your own preview) | partial (written, not checked) | unit |
 | Screen sharing in a 1:1 call > shows the watched stream | done | unit |
 | Screen sharing in a group call > waits for Watch Stream | done | unit |
 
@@ -9543,7 +9551,7 @@ Verify: `npx vitest run src/components/call/CallPanel.test.jsx`; `node e2e/calls
 
 Needs: `contexts.js`, `i18n/index.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx`, `components/voice/UserVolumeMenu.jsx`, `components/voice/VoiceIcons.jsx` and 8 more
 
-Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`, `compare/watching.mjs`, `compare/camera.mjs`. One's own screen comes later in E2; a press on somebody's picture opens their volume until there are profile cards (E5).
+Native: `app/src/calling/panel.rs`, with a call with one person. `node native/compare/groupCalls.mjs`, `compare/watching.mjs`, `compare/camera.mjs`, `compare/screen.mjs`; a press on somebody's picture opens their volume until there are profile cards (E5).
 
 Verify: `node e2e/camera.mjs`, `node e2e/callscreenshare.mjs`, `node e2e/camerafocus.mjs`, `node e2e/streamcorner.mjs` (and 32 more scripts that touch it); no test of its own; through `src/App.test.jsx`
 

@@ -383,7 +383,8 @@ only processes you started, by PID.
             (`screen/src/pipewire`, `compare/asked.py`).
       - [x] One's own screen or a window, without a window: sent into the call as large and as often as chosen and as the server allows
             (`client/src/streaming.rs`, `app/src/calling/screen.rs`).
-      - [ ] The same in the window: its button, choosing what and how, ourselves as Live, stopping.
+      - [x] The same in the window: its button, choosing what and how (`calling/screen_picker.rs`, small pictures by `looks` in
+            `voicaw-screen`), ourselves as Live, stopping.
       - [ ] With its sound, never with the app's own: a program's, or all others'.
       - [ ] Games on Windows, as `electron/game-capture` does.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
@@ -464,6 +465,11 @@ only processes you started, by PID.
 - **Found in today's app:** in Chrome, a click on the picture of a video that plays in the corner doesn't pause it, though it's meant to:
   what follows a drag (`useCornerDrag.js`, `setPointerCapture`) takes the click. Its button does pause it. The native app pauses it on a
   click. Fix today's too?
+
+- Found in today's app, and the native one does the same: ten seconds after somebody left a group's call the server takes them out if they
+  aren't back (`REJOIN_GRACE_MS`, `server/calls.js`). If they come in again in just that moment (the tenth of a second or two between being let in and
+  being in the room), from another device or a restarted app, it takes them out as well while the call goes on: they stay at "Connecting…" without being in it, until they hang up. Should the server look
+  again before it takes them out, or the apps say that they're out?
 
 ## Answered
 
@@ -1331,3 +1337,12 @@ only processes you started, by PID.
   LiveKit of its own: seen by the other one as it is, no more often than the server allows, the window closed, another right after, one that's gone, the
   desktop asking. VP8 with a half-size copy needs both sides to be multiples of 4: 450 rows are sent as 448, by WebRTC itself. `compare/camera.mjs` passes as before (dark, light). Not tried: the real
   screen in a real call (with the window, next), another size while it's shared, losing the right to share.
+- 2026-12-30: E2, fourteenth piece: our screen in the window. The button is under the list and in the call; it asks which screen or window, with a small
+  picture of each, looked at anew every four seconds, and how it's sent. On Wayland the desktop asks which one itself, so there it's only how
+  (today's dialog for browsers, with "Your desktop asks"). We see our own at once, as "Your stream", are Live, and it's large, small beside a camera
+  and in its own window as somebody else's, without a sound or a quality, and never in the corner. Screens are "Entire screen" or "Screen 1", as
+  Electron calls them, but in the app's language. The pictures are taken by X11 as it has them, and by GDI on Windows, as sharing each for a moment
+  would draw Windows' border round them all. `compare/screen.mjs` (new): the real program shares a real window and a real screen of its X server, and
+  ben in today's app sees it, in all six themes beside today's app; the window closed, closed just before it's shared, the next call, a server
+  that allows less, a desktop that can't. The scripts of calls no longer hide today's button. Not tried: Wayland's dialog on a real desktop,
+  Windows' small pictures with windows drawn by the graphics card (GitHub only tries a plain one), icons in the list, several screens.

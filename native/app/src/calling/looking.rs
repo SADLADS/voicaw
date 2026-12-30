@@ -42,8 +42,7 @@ impl Looking {
 
     /// Nobody looks at what there isn't any more. A camera that's only paused comes back.
     pub(super) fn follow(&mut self, now: Option<&Now>) {
-        let there = |who: &String| now?.others.iter().find(|one| one.id == *who);
-        self.watching.take_if(|who| !there(who).is_some_and(|one| one.shares_screen));
+        self.watching.take_if(|who| now.is_none_or(|now| !now.shares(who)));
         self.focused.take_if(|who| now.is_none_or(|now| now.camera_of(who) == Camera::Off));
     }
 }

@@ -626,7 +626,8 @@ impl StageView {
         );
         let is_small = self.is_small();
         let name = match is_ours {
-            true => cx.t("voice.camera.yourCamera"),
+            true if is_camera => cx.t("voice.camera.yourCamera"),
+            true => cx.t("voice.stream.yourStream"),
             false => self.name(Some(now), cx),
         };
         let called = div()

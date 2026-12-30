@@ -17,6 +17,7 @@ use voicaw_call::{
 use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::muting::Muting;
 use voicaw_client::settings::ViewQuality;
+use voicaw_client::streaming::Limit;
 use voicaw_client::voice::Choice;
 
 use super::mix::{Comes, Mix, Volumes};
@@ -121,6 +122,8 @@ pub struct Now {
     pub others: Vec<Person>,
     /// What we may send.
     pub allowed: Allowed,
+    /// And how much of our screen.
+    pub limit: Limit,
     /// The screens and cameras that come, and our own.
     pub sights: Vec<Sight>,
     /// Ourselves too.
@@ -148,6 +151,14 @@ impl Now {
             return if self.has_camera { Camera::On } else { Camera::Off };
         }
         self.others.iter().find(|one| one.id == who).map_or(Camera::Off, |one| one.camera)
+    }
+
+    /// Somebody's screen is there to be watched, or our own.
+    pub fn shares(&self, who: &str) -> bool {
+        match who == self.me {
+            true => self.has_screen,
+            false => self.others.iter().any(|one| one.id == who && one.shares_screen),
+        }
     }
 
     /// Whose are seen, ourselves first.
@@ -233,6 +244,7 @@ async fn be_in(
         session: String::new(),
         others: Vec::new(),
         allowed: Allowed::default(),
+        limit: room.limit,
         sights: Vec::new(),
         speaking: HashSet::new(),
         is_held: false,

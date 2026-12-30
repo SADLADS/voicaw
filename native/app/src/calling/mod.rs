@@ -15,6 +15,7 @@ mod pretend;
 pub mod ringing;
 pub mod room;
 pub mod screen;
+mod screen_picker;
 mod sending;
 mod show;
 pub mod sight;
@@ -41,6 +42,7 @@ use voicaw_client::calls::{self, Calls, Order, Somebody, With};
 use voicaw_client::pages::Route;
 use voicaw_client::settings::Settings;
 use voicaw_client::sounds::Sound;
+use voicaw_client::streaming::Limit;
 use voicaw_client::voice::Sent;
 use voicaw_desktop::Place;
 use voicaw_desktop::awake::Awake;
@@ -49,6 +51,8 @@ use voicaw_desktop::keys::Hold;
 
 use self::looking::Looking;
 use self::room::{Now, Stage, Trouble, Wished, Wishes};
+use self::screen::Shared;
+use self::ways::Source;
 use crate::assets::icon;
 use crate::header_button::{Is, header_button};
 use crate::home::Home;
@@ -84,10 +88,11 @@ pub struct Calling {
     rest: FocusHandle,
     /// In which session the others were last told whose screen we watch, and whose.
     told: (String, Option<String>),
-    /// How often our camera was turned on or off.
+    /// How often our camera was turned on or off, or our screen shared.
     presses: usize,
-    /// The last of them of which it was read why it failed.
+    /// The last of them of which it was read why the camera failed, and why the screen did.
     read: usize,
+    read_screen: usize,
     _follows: Vec<Task<()>>,
 }
 
@@ -170,6 +175,7 @@ impl Calling {
                 told: Default::default(),
                 presses: 0,
                 read: 0,
+                read_screen: 0,
                 _follows: follows,
             }
         })
@@ -218,6 +224,47 @@ impl Calling {
 
     pub fn dismiss_camera_trouble(&mut self, cx: &mut Context<Self>) {
         self.read = self.presses;
+        cx.notify();
+    }
+
+    /// It can be shared, or not be any more.
+    pub fn has_screen_button(&self) -> bool {
+        self.is_sharing() || self.screen_limit().is_some()
+    }
+
+    pub fn is_sharing(&self) -> bool {
+        self.now.borrow().as_ref().is_some_and(|now| now.has_screen)
+    }
+
+    /// The most of our screen that may be sent. None while it can't be shared.
+    pub fn screen_limit(&self) -> Option<Limit> {
+        let now = self.now.borrow();
+        let now = now.as_ref()?;
+        (now.stage == Stage::Connected && now.allowed.screen).then_some(now.limit)
+    }
+
+    /// As it's chosen in the settings.
+    pub fn share_screen(&mut self, source: Source, cx: &mut Context<Self>) {
+        let Some(now) = self.now() else { return };
+        self.presses += 1;
+        let wished = Wished { call: now.call, press: self.presses };
+        let quality = cx.settings().stream_quality;
+        self.wishes.send_modify(|wishes| wishes.screen = Some(Shared { wished, source, quality }));
+    }
+
+    pub fn stop_sharing(&mut self) {
+        self.wishes.send_modify(|wishes| wishes.screen = None);
+    }
+
+    /// Why our screen couldn't be shared, until that's been read.
+    pub fn screen_trouble(&self) -> Option<Trouble> {
+        let now = self.now.borrow();
+        let (press, why) = now.as_ref()?.screen_trouble?;
+        (press > self.read_screen).then_some(why)
+    }
+
+    pub fn dismiss_screen_trouble(&mut self, cx: &mut Context<Self>) {
+        self.read_screen = self.presses;
         cx.notify();
     }
 
@@ -307,7 +354,7 @@ impl Calling {
         change(&mut self.looking);
         self.looking.follow(self.now.borrow().as_ref());
         self.wishes.send_if_modified(|wishes| {
-            let watching = self.looking.watching().map(str::to_owned);
+            let watching = self.watching_others();
             let is_new = wishes.watching != watching;
             wishes.watching = watching;
             is_new
@@ -320,11 +367,18 @@ impl Calling {
         }
     }
 
+    /// Our own screen doesn't come from anywhere, and nobody's told that we see it.
+    fn watching_others(&self) -> Option<String> {
+        let now = self.now.borrow();
+        let is_ours = |who: &str| now.as_ref().is_some_and(|now| now.me == who);
+        self.looking.watching().filter(|who| !is_ours(who)).map(str::to_owned)
+    }
+
     /// Once for each change. In a new session nobody's thought to be watched.
     fn tell_who_is_watched(&mut self) {
+        let watching = self.watching_others();
         let now = self.now.borrow();
         let Some(now) = now.as_ref().filter(|now| now.stage == Stage::Connected) else { return };
-        let watching = self.looking.watching().map(str::to_owned);
         if self.told.0 != now.session {
             self.told = (now.session.clone(), None);
         }
@@ -356,7 +410,17 @@ impl Calling {
         let now = self.now();
         self.wishes.send_if_modified(|it| it.is_in(now.as_ref().map(|now| now.call.as_str())));
         self.listen();
-        self.looks(|_| {}, cx);
+        // Our own is seen at once.
+        let is_new = |now: &&Now| now.has_screen && !self.is_shared_before(now);
+        let shared = now.as_ref().filter(is_new).map(|now| now.me.clone());
+        self.looks(
+            |looking| {
+                if shared.is_some() {
+                    looking.watch(shared.as_deref())
+                }
+            },
+            cx,
+        );
         if now.is_none() {
             self.awake = None;
         } else if self.awake.is_none() {
@@ -376,6 +440,10 @@ impl Calling {
             }
         }
         cx.notify();
+    }
+
+    fn is_shared_before(&self, now: &Now) -> bool {
+        self.before.as_ref().is_some_and(|before| before.call == now.call && before.has_screen)
     }
 
     /// There's another call, or none, or it's been answered.
@@ -564,6 +632,7 @@ mod tests {
             trouble: None,
             failures: 0,
             allowed: Allowed::default(),
+            limit: Limit::NONE,
             has_camera: false,
             camera_trouble: None,
             has_screen: false,
@@ -619,6 +688,22 @@ mod tests {
     }
 
     #[test]
+    fn our_own_screen_is_watched_while_its_shared() {
+        let mut now = at(Stage::Connected, &["2"], false);
+        let mut looking = Looking::default();
+        looking.watch(Some("1"));
+        looking.follow(Some(&now));
+        assert_eq!(looking.stage(), None);
+        now.has_screen = true;
+        looking.watch(Some("1"));
+        looking.follow(Some(&now));
+        assert_eq!(looking.stage(), Some((What::Screen, "1")));
+        now.has_screen = false;
+        looking.follow(Some(&now));
+        assert_eq!(looking.stage(), None);
+    }
+
+    #[test]
     fn a_camera_is_only_on_in_its_call() {
         let on = || Some(Wished { call: "one".into(), press: 1 });
         let mut wishes = Wishes { camera: on(), ..Wishes::default() };
@@ -627,6 +712,11 @@ mod tests {
         assert!(!wishes.is_in(None));
         wishes.camera = on();
         assert!(wishes.is_in(None) && wishes.camera.is_none());
+        let source = Source::This(voicaw_screen::Id::Window(1));
+        let shared = || on().map(|wished| Shared { wished, source, quality: Default::default() });
+        wishes.screen = shared();
+        assert!(!wishes.is_in(Some("one")) && wishes.screen == shared());
+        assert!(wishes.is_in(Some("another")) && wishes.screen.is_none());
     }
 
     #[test]

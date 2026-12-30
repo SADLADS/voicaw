@@ -6,9 +6,9 @@ use gpui::{
     Stateful, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::calls::{Call, With};
-use voicaw_client::theme::{DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
+use voicaw_client::theme::{Colour, DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
 
-use super::controls::{HoldToTalk, Shades, Size, button, camera, camera_words, sign};
+use super::controls::{HoldToTalk, Shades, Size, button, camera, camera_words, screen, sign};
 use super::room::{Now, Stage, Trouble};
 use super::{Calling, group_title, name_of, route_of};
 use crate::assets::icon;
@@ -139,21 +139,43 @@ impl Bar {
 
     /// What else can be done in it.
     fn actions(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
-        let camera = camera(&self.calling, Size::Wide, window, cx)?;
-        Some(div().flex().gap(px(6.)).mt(px(10.)).child(div().flex_1().child(camera)))
+        let camera = camera(&self.calling, Size::Wide, window, cx);
+        let screen = screen(&self.calling, Size::Wide, window, cx);
+        let all: Vec<_> = camera.into_iter().chain(screen).collect();
+        let each = |it| div().flex_1().child(it);
+        (!all.is_empty())
+            .then(|| div().flex().gap(px(6.)).mt(px(10.)).children(all.into_iter().map(each)))
+    }
+
+    /// Why our screen isn't shared.
+    fn screen_trouble(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        self.calling.read(cx).screen_trouble()?;
+        let ids = ("bar-screen-trouble", "dismiss-screen-trouble");
+        let words = "voice.errors.screenShareFailed";
+        Some(self.dismissed(ids, words, Calling::dismiss_screen_trouble, window, cx))
     }
 
     /// Why our camera isn't on.
     fn camera_trouble(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
-        let words = cx.t(camera_words(self.calling.read(cx).camera_trouble()?));
+        let words = camera_words(self.calling.read(cx).camera_trouble()?);
+        let ids = ("bar-camera-trouble", "dismiss-camera-trouble");
+        Some(self.dismissed(ids, words, Calling::dismiss_camera_trouble, window, cx))
+    }
+
+    /// What goes wrong, until it's been read.
+    fn dismissed(
+        &self,
+        (id, button): (&'static str, &'static str),
+        words: &'static str,
+        dismiss: fn(&mut Calling, &mut Context<Calling>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let calling = self.calling.clone();
-        let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-            calling.update(cx, |calling, cx| calling.dismiss_camera_trouble(cx));
-        };
-        let sign = ("dismiss-camera-trouble", icon::XMARK);
-        let dismiss = self.small(sign, "voice.bar.dismiss", press, window, cx);
-        let words = trouble("bar-camera-trouble", words, cx).mt_0().flex_1().min_w_0();
-        Some(div().flex().items_center().gap(px(8.)).child(words).child(dismiss))
+        let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| calling.update(cx, dismiss);
+        let dismiss = self.small((button, icon::XMARK), "voice.bar.dismiss", press, window, cx);
+        let words = trouble(id, cx.t(words), cx).mt_0().flex_1().min_w_0();
+        div().flex().items_center().gap(px(8.)).child(words).child(dismiss)
     }
 
     /// Why there's no call any more.
@@ -199,6 +221,10 @@ fn microphone_words(why: Trouble) -> &'static str {
 
 /// What goes wrong.
 fn trouble(id: &'static str, words: SharedString, cx: &App) -> Stateful<Div> {
+    line(id, words, cx.side_colours().warning)
+}
+
+fn line(id: &'static str, words: SharedString, shade: Colour) -> Stateful<Div> {
     div()
         .id(id)
         .named(id)
@@ -206,7 +232,7 @@ fn trouble(id: &'static str, words: SharedString, cx: &App) -> Stateful<Div> {
         .aria_label(words.clone())
         .mt(px(4.))
         .text_size(px(12.))
-        .text_color(colour(cx.side_colours().warning))
+        .text_color(colour(shade))
         .child(text(words))
 }
 
@@ -218,11 +244,16 @@ impl Render for Bar {
                 let head = self.head(now, window, cx);
                 let why = now.trouble.map(|why| cx.t(microphone_words(why)));
                 let trouble = why.map(|words| trouble("call-trouble", words, cx));
+                let sharing = now.has_screen.then(|| {
+                    line("bar-sharing", cx.t("voice.bar.sharing"), cx.side_colours().online)
+                });
                 div()
                     .child(head)
                     .children(self.actions(window, cx))
                     .child(self.hold_to_talk.clone())
                     .children(trouble)
+                    .children(sharing)
+                    .children(self.screen_trouble(window, cx))
                     .children(self.camera_trouble(window, cx))
             }
             None => match self.notice(window, cx) {

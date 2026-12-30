@@ -15,7 +15,9 @@ use voicaw_call::What;
 use voicaw_client::calls::{Call, Stage, With};
 use voicaw_client::pages::Route;
 
-use super::controls::{HoldToTalk, Shades, Size, button, camera, camera_words, sign, toggles};
+use super::controls::{
+    HoldToTalk, Shades, Size, button, camera, camera_words, screen, sign, toggles,
+};
 use super::face::{Face, face};
 use super::room::{self, Now};
 use super::show::Show;
@@ -532,6 +534,7 @@ impl Panel {
             .children(toggles(Size::Round, window, cx))
             .children(self.hold_to_talk.read(cx).is_shown(cx).then(|| self.hold_to_talk.clone()))
             .children(camera(&self.calling, Size::Round, window, cx))
+            .children(screen(&self.calling, Size::Round, window, cx))
             .child(hang_up)
     }
 
@@ -600,9 +603,7 @@ impl Panel {
                     None => false,
                 };
                 let is_speaking = there.is_some_and(|now| now.speaking.contains(&known));
-                let is_live = there.is_some_and(|now| {
-                    now.others.iter().any(|one| one.id == known && one.shares_screen)
-                });
+                let is_live = there.is_some_and(|now| now.shares(&known));
                 let is_large = looking.focused() == Some(&known);
                 let name = self.name(id, call, cx);
                 Shown { id, name, is_muted, is_speaking, is_live, is_large }
@@ -647,26 +648,32 @@ impl Panel {
             .child(people)
             .child(status)
             .children(streams)
-            .children(there.and_then(|_| self.trouble(cx)))
+            .children(there.map(|_| self.troubles(cx)).unwrap_or_default())
             .when(mine && !call.is_offered(), |it| it.child(self.buttons(window, cx)))
             .when(!mine, |it| it.child(self.join(window, cx)))
             .children(self.menu.as_ref().map(|(_, menu)| menu.clone()))
             .into_any_element()
     }
 
-    /// Why our camera isn't on.
-    fn trouble(&self, cx: &App) -> Option<Stateful<Div>> {
-        let words = cx.t(camera_words(self.calling.read(cx).camera_trouble()?));
-        let row = div()
-            .id("camera-trouble")
-            .named("camera-trouble")
-            .role(Role::Alert)
-            .aria_label(words.clone())
-            .px(px(16.))
-            .text_center()
-            .text_color(colour(cx.colours().warning))
-            .child(text(words));
-        Some(row)
+    /// Why our screen isn't shared, and why our camera isn't on.
+    fn troubles(&self, cx: &App) -> Vec<Stateful<Div>> {
+        let calling = self.calling.read(cx);
+        let screen = calling.screen_trouble().map(|_| "voice.errors.screenShareFailed");
+        let screen = screen.map(|words| ("screen-trouble", words));
+        let camera = calling.camera_trouble().map(|why| ("camera-trouble", camera_words(why)));
+        let row = |(id, words): (&'static str, &'static str)| {
+            let words = cx.t(words);
+            div()
+                .id(id)
+                .named(id)
+                .role(Role::Alert)
+                .aria_label(words.clone())
+                .px(px(16.))
+                .text_center()
+                .text_color(colour(cx.colours().warning))
+                .child(text(words))
+        };
+        screen.into_iter().chain(camera).map(row).collect()
     }
 
     /// The large one, the small one, and whichever others there are.
@@ -691,7 +698,8 @@ impl Panel {
             place.child(high).when(!is_full, |it| it.child(stage)).into_any_element()
         });
         let small = self.small.as_ref().map(|(who, show)| {
-            streams::small(show, &called(who, cx), &self.calling, window, cx).into_any_element()
+            let of = (called(who, cx), *who == now.me);
+            streams::small(show, of, &self.calling, window, cx).into_any_element()
         });
         let calling = self.calling.read(cx);
         let looking = calling.looking().clone();

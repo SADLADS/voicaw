@@ -44,8 +44,8 @@ try {
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
   await page.evaluate(() => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); });
   await page.goto(url);
-  // Our own screen isn't there yet, nor what guilds have on the rail.
-  await page.addStyleTag({ content: '.screen-share-toggle, .rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
+  // What guilds have on the rail isn't there yet.
+  await page.addStyleTag({ content: '.rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
   await joins(ann);
   await page.waitForFunction(() => document.querySelector('.call-panel-video video')?.videoWidth > 0, null, LONG);
   const drawn = async (what, first = async () => {}) => {

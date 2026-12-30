@@ -21,11 +21,11 @@ mod watching;
 mod x11;
 
 #[cfg(windows)]
-pub use system::{Sharing, sources};
+pub use system::{Sharing, looks, sources};
 #[cfg(target_os = "linux")]
 pub use watching::Sharing;
 #[cfg(target_os = "linux")]
-pub use x11::sources;
+pub use x11::{looks, sources};
 
 /// Good for as long as it's there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,6 +41,28 @@ pub struct Source {
     pub name: String,
     /// Whose it is, for sharing its sound as well. 0 for a screen, and for a window that doesn't say.
     pub process: u32,
+}
+
+/// What a source looks like in a list to choose from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub picture: Option<Small>,
+    /// Of the program whose window it is.
+    pub icon: Option<Small>,
+}
+
+/// Rows from the top, each pixel blue, green, red and how solid it is.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Small {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+impl fmt::Debug for Small {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} x {}", self.width, self.height)
+    }
 }
 
 /// What to share, and how much of it.
@@ -89,6 +111,9 @@ impl std::error::Error for Error {}
 
 /// A picture that doesn't change is given again this often, for those who've just started watching.
 const AGAIN: Duration = Duration::from_secs(1);
+/// The most there is of a source's picture and of its icon.
+const LOOK: (u32, u32) = (384, 216);
+const ICON: (u32, u32) = (32, 32);
 /// How long the end may take.
 const ENDING: Duration = Duration::from_millis(500);
 
@@ -102,9 +127,25 @@ fn fitted((width, height): (u32, u32), limit: Option<u32>) -> (u32, u32) {
     (even(width), even(height))
 }
 
+/// The size of the same shape that fits, never larger than it was.
+fn small((width, height): (u32, u32), most: (u32, u32)) -> (u32, u32) {
+    let across = f64::from(most.0) / f64::from(width);
+    let smaller = across.min(f64::from(most.1) / f64::from(height)).min(1.);
+    let length = |length: u32| ((f64::from(length) * smaller).round() as u32).max(1);
+    (length(width), length(height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn is_small() {
+        assert_eq!(small((3840, 2160), LOOK), (384, 216));
+        assert_eq!(small((640, 480), LOOK), (288, 216));
+        assert_eq!(small((9000, 10), LOOK), (384, 1));
+        assert_eq!(small((16, 16), ICON), (16, 16));
+    }
 
     #[test]
     fn fits() {

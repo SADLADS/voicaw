@@ -63,12 +63,15 @@ pub fn camera(
 /// The screen that's watched while a camera is large: a press brings it back.
 pub fn small(
     show: &Entity<Show>,
-    name: &str,
+    (name, is_ours): (SharedString, bool),
     calling: &Entity<Calling>,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
-    let label = cx.t_with("voice.stream.screenOf", &[("name", &name)]);
+    let label = match is_ours {
+        true => cx.t("voice.stream.yourStream"),
+        false => cx.t_with("voice.stream.screenOf", &[("name", &name)]),
+    };
     let focus = own_focus("small-screen".into(), window, cx).tab_stop(true);
     let over = window.use_keyed_state("small-screen-over", cx, |_, _| false);
     let (back, stops, is_over) = (calling.clone(), calling.clone(), *over.read(cx));
@@ -163,6 +166,7 @@ pub fn away(
     let (says, stops) = match is_camera {
         true if is_ours => ("voice.camera.ownPoppedOut", "voice.camera.backToEveryone"),
         true => ("voice.camera.poppedOut", "voice.camera.backToEveryone"),
+        false if is_ours => ("calls.stream.ownPoppedOut", "calls.stream.stopWatching"),
         false => ("calls.stream.poppedOut", "calls.stream.stopWatching"),
     };
     let colours = cx.colours();

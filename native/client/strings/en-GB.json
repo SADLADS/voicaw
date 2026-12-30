@@ -8,6 +8,11 @@
       "logIn": "Log in again"
     },
     "noCertificates": "Voicaw can't make a secure connection: this computer has no certificates to check servers with. Install them (often a package called ca-certificates), then start Voicaw again.",
-    "videoCantPlay": "This video can't be played."
+    "videoCantPlay": "This video can't be played.",
+    "screens": {
+      "entire": "Entire screen",
+      "one": "Screen {{number}}",
+      "desktopAsks": "Your desktop asks what to share next. 15 fps keeps text sharp; 30 and 60 are smoother for games and videos."
+    }
   }
 }

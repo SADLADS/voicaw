@@ -8,7 +8,7 @@ use gpui::{
 use voicaw_client::theme::{Colours, RADIUS_MD};
 
 use super::room::{Stage, Trouble};
-use super::{Calling, toggle_deafened, toggle_silent};
+use super::{Calling, screen_picker, toggle_deafened, toggle_silent};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::look::Looks;
@@ -141,18 +141,15 @@ pub fn toggles(size: Size, window: &mut Window, cx: &mut App) -> [Stateful<Div>;
     [mute.aria_toggled(pressed(is_silent)), deafen.aria_toggled(pressed(is_deafened))]
 }
 
-/// Turns our camera on or off, while that can be done.
-pub fn camera(
-    calling: &Entity<Calling>,
-    size: Size,
+/// One that's green while something of ours is sent.
+fn sends(
+    (id, path): (&'static str, &'static str),
+    says: &'static str,
+    (size, is_on): (Size, bool),
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
-) -> Option<Stateful<Div>> {
-    let now = calling.read(cx);
-    if !now.has_camera_button() {
-        return None;
-    }
-    let is_on = now.now().is_some_and(|now| now.has_camera);
+) -> Stateful<Div> {
     let colours = size.colours(cx);
     let online = colour(colours.online);
     let elevated = colour(colours.bg_elevated);
@@ -169,15 +166,55 @@ pub fn camera(
         front_under: if is_on { online } else { colour(colours.fg) },
         behind_under: if is_lit { online.opacity(0.16) } else { under },
     };
-    let says = cx.t(if is_on { "voice.camera.stop" } else { "voice.camera.start" });
+    button((id, path), cx.t(says), size, shades, press, window, cx).aria_toggled(if is_on {
+        Toggled::True
+    } else {
+        Toggled::False
+    })
+}
+
+/// Turns our camera on or off, while that can be done.
+pub fn camera(
+    calling: &Entity<Calling>,
+    size: Size,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Stateful<Div>> {
+    let now = calling.read(cx);
+    if !now.has_camera_button() {
+        return None;
+    }
+    let is_on = now.now().is_some_and(|now| now.has_camera);
+    let says = if is_on { "voice.camera.stop" } else { "voice.camera.start" };
     let path = if is_on { icon::VIDEO } else { icon::VIDEO_SLASH };
     let id = if size == Size::Round { "call-camera" } else { "camera" };
     let calling = calling.clone();
     let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
         calling.update(cx, |calling, _| calling.toggle_camera());
     };
-    let button = button((id, path), says, size, shades, press, window, cx);
-    Some(button.aria_toggled(if is_on { Toggled::True } else { Toggled::False }))
+    Some(sends((id, path), says, (size, is_on), press, window, cx))
+}
+
+/// Asks which screen or window is to be shared and how, or stops that (`ScreenShareButton.jsx`), while that can be done.
+pub fn screen(
+    calling: &Entity<Calling>,
+    size: Size,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Stateful<Div>> {
+    let now = calling.read(cx);
+    if !now.has_screen_button() {
+        return None;
+    }
+    let is_on = now.is_sharing();
+    let says = if is_on { "voice.screenShare.stop" } else { "voice.screenShare.start" };
+    let id = if size == Size::Round { "call-screen" } else { "screen" };
+    let calling = calling.clone();
+    let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| match is_on {
+        true => calling.update(cx, |calling, _| calling.stop_sharing()),
+        false => screen_picker::open(calling.clone(), window, cx),
+    };
+    Some(sends((id, icon::DISPLAY), says, (size, is_on), press, window, cx))
 }
 
 /// Why our camera couldn't be turned on.

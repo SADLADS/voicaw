@@ -1,9 +1,11 @@
 //! Windows.Graphics.Capture, and the graphics card for sizes and colours.
 
 mod drawing;
+mod looks;
 mod sharing;
 mod sources;
 
+pub use looks::looks;
 pub use sharing::Sharing;
 pub use sources::sources;
 

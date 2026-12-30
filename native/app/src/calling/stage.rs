@@ -418,6 +418,7 @@ impl OwnWindow for StageView {
         match self.what {
             What::Camera if self.is_ours(now.as_ref()) => cx.t("voice.camera.ownWindowTitle"),
             What::Camera => cx.t_with("voice.camera.windowTitle", &[("name", &name)]),
+            _ if self.is_ours(now.as_ref()) => cx.t("voice.stream.ownWindowTitle"),
             _ => cx.t_with("voice.stream.windowTitle", &[("name", &name)]),
         }
     }

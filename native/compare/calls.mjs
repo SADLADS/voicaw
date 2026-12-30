@@ -53,8 +53,6 @@ try {
   });
   const opened = async () => {
     await page.goto(`${WEB}/dm/${ben.id}`);
-    // What isn't there yet: our own screen.
-    await page.addStyleTag({ content: '.screen-share-toggle { display: none !important; }' });
     await page.waitForSelector(`button[aria-label="Call ${ben.name}"]`);
   };
   await opened();

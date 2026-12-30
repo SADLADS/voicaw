@@ -25,14 +25,54 @@ pub enum Order {
 
 type Size = (u32, u32);
 
+/// Makes pictures smaller. It keeps what it needs for sizes it has had last.
+#[derive(Default)]
+pub struct Smaller(Option<(Size, Size, Arc<Resampling<u8, PIXEL>>)>);
+
+impl Smaller {
+    pub fn resize(
+        &mut self,
+        (from, to): (Size, Size),
+        (pixels, row): (&[u8], usize),
+        small: &mut [u8],
+    ) -> Result<(), Error> {
+        let known = self.0.take().filter(|(was, became, _)| (*was, *became) == (from, to));
+        let sized = |(width, height): Size| (width as usize, height as usize);
+        let ((width, height), (across, down)) = (sized(from), sized(to));
+        let smaller = match known {
+            Some((_, _, smaller)) => smaller,
+            None => Scaler::new(ResamplingFunction::Bilinear)
+                // The others have a call and a game to do.
+                .set_threading_policy(ThreadingPolicy::Single)
+                .plan_rgba_resampling(
+                    ImageSize::new(width, height),
+                    ImageSize::new(across, down),
+                    false,
+                )
+                .map_err(why)?,
+        };
+        let from_it = ImageStore {
+            buffer: pixels.into(),
+            channels: PIXEL,
+            width,
+            height,
+            stride: row,
+            bit_depth: 0,
+        };
+        let mut to_it = ImageStoreMut::borrow(small, across, down).map_err(why)?;
+        smaller.resample(&from_it, &mut to_it).map_err(why)?;
+        self.0 = Some((from, to, smaller));
+        Ok(())
+    }
+}
+
 /// The last one that was drawn.
 #[derive(Default)]
 pub struct Drawing {
     size: Size,
     brightness: Vec<u8>,
     colour: Vec<u8>,
-    /// For sizes it was made for.
-    smaller: Option<(Size, Size, Arc<Resampling<u8, PIXEL>>)>,
+    smaller: Smaller,
     small: Vec<u8>,
     /// A part of something larger, by itself.
     alone: Vec<u8>,
@@ -78,45 +118,10 @@ impl Drawing {
         }
         let mut small = std::mem::take(&mut self.small);
         small.resize(size.0 as usize * size.1 as usize * PIXEL, 0);
-        self.resize((whole, size), (pixels, row), &mut small)?;
+        self.smaller.resize((whole, size), (pixels, row), &mut small)?;
         self.small = small;
         let small = (&self.small[..], size.0 as usize * PIXEL, order);
         colours(size, small, &mut self.brightness, &mut self.colour)
-    }
-
-    fn resize(
-        &mut self,
-        (from, to): (Size, Size),
-        (pixels, row): (&[u8], usize),
-        small: &mut [u8],
-    ) -> Result<(), Error> {
-        let known = self.smaller.take().filter(|(was, became, _)| (*was, *became) == (from, to));
-        let sized = |(width, height): Size| (width as usize, height as usize);
-        let ((width, height), (across, down)) = (sized(from), sized(to));
-        let smaller = match known {
-            Some((_, _, smaller)) => smaller,
-            None => Scaler::new(ResamplingFunction::Bilinear)
-                // The others have a call and a game to do.
-                .set_threading_policy(ThreadingPolicy::Single)
-                .plan_rgba_resampling(
-                    ImageSize::new(width, height),
-                    ImageSize::new(across, down),
-                    false,
-                )
-                .map_err(why)?,
-        };
-        let from_it = ImageStore {
-            buffer: pixels.into(),
-            channels: PIXEL,
-            width,
-            height,
-            stride: row,
-            bit_depth: 0,
-        };
-        let mut to_it = ImageStoreMut::borrow(small, across, down).map_err(why)?;
-        smaller.resample(&from_it, &mut to_it).map_err(why)?;
-        self.smaller = Some((from, to, smaller));
-        Ok(())
     }
 
     /// `since` it was begun.

@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use voicaw_screen::{Id, Picture, Quality, Sharing, Source, sources};
+use voicaw_screen::{Id, Look, Picture, Quality, Sharing, Source, looks, sources};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateSolidBrush, GetDC, ReleaseDC, SetPixel};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -152,6 +152,17 @@ fn shares_a_window_until_its_closed() {
     assert_eq!(source.process, other.id());
     let Id::Window(window) = source.id else { panic!("{source:?}") };
     let window = HWND(window as *mut _);
+
+    let there = [sources()[0].id, source.id, Id::Window(0x7fff_fff0)];
+    let seen = looks(&there);
+    let [screen, its, gone] = &seen[..] else { panic!("{seen:?}") };
+    assert!(screen.picture.as_ref().is_some_and(|it| it.width <= 384 && it.height <= 216));
+    let picture = its.picture.as_ref().unwrap();
+    assert_eq!((picture.width, picture.height), (288, 216));
+    let middle = &picture.pixels[(108 * 288 + 144) * 4..][..4];
+    let right = [COLOUR[2], COLOUR[1], COLOUR[0], 255];
+    assert!(middle.iter().zip(right).all(|(seen, it)| seen.abs_diff(it) <= 2), "{middle:?}");
+    assert_eq!(gone, &Look::default());
 
     let (sharing, seen) = share(&source, None, 60);
     let whole = first(&seen, (640, 480));

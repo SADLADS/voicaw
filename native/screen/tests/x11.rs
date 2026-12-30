@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use voicaw_screen::{Error, Id, Picture, Quality, Sharing, Source, sources};
+use voicaw_screen::{Error, Id, Look, Picture, Quality, Sharing, Small, Source, looks, sources};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::randr::{ConnectionExt as _, MonitorInfo};
 use x11rb::protocol::xproto::{
@@ -158,8 +158,46 @@ fn on_that_server() {
     assert_eq!(windows.len(), 2);
     assert!(matches!(there[0].id, Id::Screen(_)) && there.len() == 3);
 
+    they_look_as_they_are(&desk, &there, shared);
     a_window(&desk, (shared, front));
     a_screen(&desk, there[0].id);
+}
+
+fn they_look_as_they_are(desk: &Desk, there: &[Source], shared: Window) {
+    let atom =
+        |name: &str| desk.x.intern_atom(false, name.as_bytes()).unwrap().reply().unwrap().atom;
+    // A small one, and a large one that's green and half see-through.
+    let mut icons = vec![16, 16];
+    icons.extend([0xffff_0000; 256]);
+    icons.extend([64, 64]);
+    icons.extend([0x8000_ff00; 4096]);
+    let (name, kind) = (atom("_NET_WM_ICON"), AtomEnum::CARDINAL);
+    let said = desk.x.change_property32(PropMode::REPLACE, shared, name, kind, &icons);
+    said.unwrap().check().unwrap();
+    let mut ids: Vec<_> = there.iter().map(|it| it.id).collect();
+    ids.push(Id::Window(0x7f_ffff));
+    let looks = looks(&ids);
+    let at = |small: &Small, x: u32, y: u32| {
+        let from = ((y * small.width + x) * 4) as usize;
+        <[u8; 4]>::try_from(&small.pixels[from..from + 4]).unwrap()
+    };
+    let (red, blue) = ([0x1e, 0x3c, 0xc8, 255], [255, 0, 0, 255]);
+    let [screen, front, window, gone] = &looks[..] else { panic!("{looks:?}") };
+    let picture = screen.picture.as_ref().unwrap();
+    assert_eq!(((picture.width, picture.height), &screen.icon), ((384, 216), &None));
+    assert_eq!([at(picture, 20, 20), at(picture, 100, 60)], [red, blue]);
+    let picture = front.picture.as_ref().unwrap();
+    assert_eq!(((picture.width, picture.height), &front.icon), ((288, 216), &None));
+    assert_eq!(at(picture, 5, 5), blue);
+    let icon = window.icon.as_ref().unwrap();
+    assert_eq!((icon.width, icon.height), (32, 32));
+    let seen = at(icon, 9, 9);
+    assert!(
+        seen[1] >= 254 && seen[0] == 0 && seen[2] == 0 && seen[3].abs_diff(128) < 2,
+        "{seen:?}"
+    );
+    assert_eq!(at(window.picture.as_ref().unwrap(), 5, 5), red);
+    assert_eq!(gone, &Look::default());
 }
 
 fn a_window(desk: &Desk, (shared, front): (Window, Window)) {
