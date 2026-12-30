@@ -4,21 +4,32 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AnyView, App, Bounds, Context, CursorStyle, Decorations, DismissEvent,
-    DispatchPhase, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels, Render, ResizeEdge,
-    ScrollEvent, Subscription, Window, canvas, deferred, div, prelude::*, px, relative,
+    DispatchPhase, Entity, EntityId, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
+    Pixels, Point, Render, ResizeEdge, ScrollEvent, Subscription, Window, canvas, deferred, div,
+    prelude::*, px, relative,
 };
 
 use crate::assets::FONT;
 use crate::connection::Connection;
-use crate::dialog::Dialog;
 use crate::home::Home;
 use crate::look::{self, Looks};
 use crate::menu::Menu;
-use crate::pages::{Pages, Turned};
+use crate::pages::{Pages, Turned, Uncover};
 use crate::title_bar::TitleBar;
 use crate::toast::Toasts;
 use crate::ui::{TEXT, colour};
+
+/// What can lie over the page: a dialog, or something as large as the window.
+pub trait Over: Render + Focusable + EventEmitter<DismissEvent> {
+    /// Its own: it has the keyboard when nothing in it does.
+    fn own_focus(&self) -> &FocusHandle;
+
+    /// Going back only closes it.
+    fn is_page(&self) -> bool {
+        false
+    }
+}
 
 /// How near an edge the pointer has to be.
 const EDGE: f32 = 5.;
@@ -54,11 +65,15 @@ pub struct Frame {
     toasts: Entity<Toasts>,
     menu: Option<OpenMenu>,
     /// The last one's on top.
-    dialogs: Vec<OpenDialog>,
+    over: Vec<OpenOver>,
+    /// Where the pointer was as the last of them opened.
+    covered_at: Point<Pixels>,
 }
 
-struct OpenDialog {
-    dialog: Entity<Dialog>,
+struct OpenOver {
+    view: AnyView,
+    focus: FocusHandle,
+    is_page: bool,
     /// Who has the keyboard again afterwards.
     before: Option<FocusHandle>,
     _closed: Subscription,
@@ -86,8 +101,8 @@ impl Frame {
         cx.on_release(|_, cx| Self::is_in_front(false, cx)).detach();
         // What had it is gone from the screen: keys would go nowhere.
         cx.on_focus_lost(window, |frame, window, cx| {
-            let focus = match frame.dialogs.last() {
-                Some(open) => open.dialog.read(cx).focus.clone(),
+            let focus = match frame.over.last() {
+                Some(open) => open.focus.clone(),
                 None => frame.page.focus(cx),
             };
             focus.focus(window, cx);
@@ -100,9 +115,14 @@ impl Frame {
         let pages = Pages::of(cx);
         cx.subscribe_in(&pages, window, |frame, _, _: &Turned, window, cx| {
             frame.close_menu(window, cx);
-            while let Some(open) = frame.dialogs.last() {
-                let dialog = open.dialog.clone();
-                frame.close_dialog(&dialog, window, cx);
+            frame.close_all(window, cx);
+        })
+        .detach();
+        cx.subscribe_in(&pages, window, |frame, _, _: &Uncover, window, cx| {
+            frame.close_menu(window, cx);
+            if let Some(open) = frame.over.last() {
+                let id = open.view.entity_id();
+                frame.close_over(id, window, cx);
             }
         })
         .detach();
@@ -111,7 +131,8 @@ impl Frame {
             page,
             toasts: Toasts::of(cx),
             menu: None,
-            dialogs: Vec::new(),
+            over: Vec::new(),
+            covered_at: Point::default(),
         }
     }
 
@@ -123,7 +144,7 @@ impl Frame {
     }
 
     pub fn has_dialog(&self) -> bool {
-        !self.dialogs.is_empty()
+        !self.over.is_empty()
     }
 
     pub fn show_menu(&mut self, menu: Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) {
@@ -150,40 +171,96 @@ impl Frame {
         cx.notify();
     }
 
-    pub fn show_dialog(
+    pub fn show_over<V: Over>(
         &mut self,
-        dialog: Entity<Dialog>,
+        view: Entity<V>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.close_menu(window, cx);
         let before = window.focused(cx);
-        window.focus(&dialog.focus_handle(cx), cx);
-        let closed =
-            cx.subscribe_in(&dialog, window, |frame, dialog, _: &DismissEvent, window, cx| {
-                frame.close_dialog(dialog, window, cx);
-            });
-        self.dialogs.push(OpenDialog { dialog, before, _closed: closed });
-        cx.notify();
+        window.focus(&view.focus_handle(cx), cx);
+        let closed = cx.subscribe_in(&view, window, |frame, view, _: &DismissEvent, window, cx| {
+            frame.close_over(view.entity_id(), window, cx);
+        });
+        let (focus, is_page) = {
+            let it = view.read(cx);
+            (it.own_focus().clone(), it.is_page())
+        };
+        self.covered_at = window.mouse_position();
+        self.over.push(OpenOver { view: view.into(), focus, is_page, before, _closed: closed });
+        self.covers(cx);
     }
 
-    fn close_dialog(
-        &mut self,
-        dialog: &Entity<Dialog>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(at) = self.dialogs.iter().position(|open| &open.dialog == dialog) else { return };
-        let closed = self.dialogs.remove(at);
+    fn close_over(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.over.iter().position(|open| open.view.entity_id() == id) else {
+            return;
+        };
+        let closed = self.over.remove(at);
         // The one over it goes back to where this one would have.
-        if let Some(over) = self.dialogs.get_mut(at) {
+        if let Some(over) = self.over.get_mut(at) {
             over.before = closed.before;
-        } else if closed.dialog.read(cx).has_keyboard(window, cx)
+        } else if closed.focus.contains_focused(window, cx)
             && let Some(before) = closed.before
         {
             window.focus(&before, cx);
         }
+        self.covers(cx);
+    }
+
+    fn close_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while let Some(open) = self.over.last() {
+            let id = open.view.entity_id();
+            self.close_over(id, window, cx);
+        }
+    }
+
+    /// Whether going back closes something now.
+    fn covers(&self, cx: &mut Context<Self>) {
+        let is_covered = self.over.last().is_some_and(|open| open.is_page);
+        Pages::of(cx).update(cx, |pages, cx| pages.set_covered(is_covered, cx));
         cx.notify();
+    }
+}
+
+/// Something was opened over what the pointer's on, and it hasn't moved since: the toolkit still takes it to be there.
+pub fn is_just_covered(window: &Window, cx: &App) -> bool {
+    window.root::<Frame>().flatten().is_some_and(|frame| {
+        let frame = frame.read(cx);
+        !frame.over.is_empty() && frame.covered_at == window.mouse_position()
+    })
+}
+
+/// Opens one over what's there.
+pub fn open_over<V: Over>(view: Entity<V>, window: &mut Window, cx: &mut App) {
+    if let Some(Some(frame)) = window.root::<Frame>() {
+        // After the click that asked for it, which gives the keyboard to what was clicked.
+        window.defer(cx, move |window, cx| {
+            frame.update(cx, |frame, cx| frame.show_over(view, window, cx))
+        });
+    }
+}
+
+/// Tab in what's over the page, `within` being its own: to the next thing in it, and round its end, not on into the page
+/// behind.
+pub fn keep_inside(within: &FocusHandle, is_back: bool, window: &mut Window, cx: &mut App) {
+    let from = window.focused(cx);
+    let mut first_outside = None;
+    loop {
+        if is_back {
+            window.focus_prev(cx)
+        } else {
+            window.focus_next(cx)
+        }
+        let now = window.focused(cx);
+        if now.is_none() || now == from || within.contains_focused(window, cx) {
+            return;
+        }
+        // Round the whole window, and nothing in there.
+        if now == first_outside {
+            return window.focus(within, cx);
+        }
+        first_outside = first_outside.or(now);
     }
 }
 
@@ -302,7 +379,7 @@ impl Render for Frame {
                     .w_full()
                     .child(self.page.view.clone())
                     // Over whatever the page itself puts on top.
-                    .children(self.dialogs.iter().map(|open| deferred(open.dialog.clone()))),
+                    .children(self.over.iter().map(|open| deferred(open.view.clone()))),
             )
             .children(self.menu.as_ref().map(|open| open.menu.clone()))
             .when(!self.toasts.read(cx).is_empty(), |it| {

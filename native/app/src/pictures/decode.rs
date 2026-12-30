@@ -3,12 +3,12 @@
 
 use std::io::{BufRead, Cursor, Seek};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use futures::SinkExt;
 use futures::channel::mpsc::{Receiver, channel};
 use futures::executor::block_on;
-use gpui::RenderImage;
+use futures::{SinkExt, StreamExt};
+use gpui::{AsyncApp, RenderImage};
 use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
 use image::imageops::{FilterType, blur, crop_imm, replace, resize};
 use image::metadata::{LoopCount, Orientation};
@@ -91,6 +91,69 @@ pub fn open(file: &[u8], room: Extent) -> Option<Opened> {
         return Some(Opened::Moves);
     }
     drawn(still(file)?, room, 1.).map(Opened::Still)
+}
+
+/// One that's looked at from near.
+pub enum Whole {
+    /// As large as it is, then half that and so on: nothing's drawn much smaller than it is.
+    Still(Vec<Drawn>),
+    /// To be played.
+    Moves,
+}
+
+/// Takes a while. None if it's no picture.
+pub fn whole(file: &[u8]) -> Option<Whole> {
+    /// What every graphics card takes.
+    const MOST: u32 = 8192;
+    /// Drawn smaller than half of this it's hardly a picture.
+    const LEAST: u32 = 512;
+    let moves = match is_avif(file) {
+        true => avif(file)?.frames() > 1,
+        false => moves(file, image::guess_format(file).ok()?)?,
+    };
+    if moves {
+        return Some(Whole::Moves);
+    }
+    let mut image = still(file)?;
+    let natural = image.dimensions();
+    let (width, height) = fit(natural, (MOST as f32, MOST as f32));
+    let size = (width.round().max(1.) as u32, height.round().max(1.) as u32);
+    if size != natural {
+        image = resize(&image, size.0, size.1, FilterType::Triangle);
+    }
+    image = ui::turned(image);
+    let mut all = Vec::new();
+    loop {
+        let (width, height) = image.dimensions();
+        let next = (width.max(height) / 2 >= LEAST).then(|| half(&image));
+        all.push(Drawn { image: ui::image(image.into_raw(), width, height)?, natural });
+        match next {
+            Some(next) => image = next,
+            None => return Some(Whole::Still(all)),
+        }
+    }
+}
+
+/// Half as large, each pixel of four. Much quicker than resizing to any size.
+fn half(image: &RgbaImage) -> RgbaImage {
+    let (width, height) = image.dimensions();
+    let (wide, high) = ((width / 2).max(1), (height / 2).max(1));
+    let row = width as usize * 4;
+    // One that's only a pixel wide or high has no other beside it.
+    let (beside, under) = (if width > 1 { 4 } else { 0 }, if height > 1 { row } else { 0 });
+    let from = image.as_raw();
+    let mut pixels = Vec::with_capacity(wide as usize * high as usize * 4);
+    for y in 0..high as usize {
+        let rows = &from[2 * y * row..];
+        for x in 0..wide as usize {
+            let four = &rows[8 * x..];
+            for at in 0..4 {
+                let sum = [at, at + beside, at + under, at + under + beside];
+                pixels.push((sum.map(|at| u16::from(four[at])).iter().sum::<u16>() / 4) as u8);
+            }
+        }
+    }
+    RgbaImage::from_raw(wide, high, pixels).expect("it's as many")
 }
 
 /// One that's drawn small, with all its frames if it moves: they're kept for as long as it is.
@@ -333,9 +396,28 @@ fn play_other(
     }
 }
 
+/// Shows them when they're due, until they end or `show` says that it isn't wanted any more.
+pub async fn follow(
+    mut frames: impl StreamExt<Item = (Drawn, Duration)> + Unpin,
+    mut show: impl FnMut(Drawn, &mut AsyncApp) -> bool,
+    cx: &mut AsyncApp,
+) {
+    let mut due = Instant::now();
+    while let Some((drawn, lasts)) = frames.next().await {
+        let wait = due.saturating_duration_since(Instant::now());
+        if !wait.is_zero() {
+            cx.background_executor().timer(wait).await;
+        }
+        // Not hurried after it was held up.
+        due = Instant::now().max(due) + lasts;
+        if !show(drawn, cx) {
+            return;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use futures::StreamExt;
     use image::Rgba;
     use image::codecs::gif::{GifEncoder, Repeat};
 
@@ -372,6 +454,30 @@ mod tests {
         assert_eq!(it.image.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
         let Some(Opened::Still(it)) = open(&red, (4000, 4000)) else { panic!("a still one") };
         assert_eq!(it.image.size(0).width.0, 400);
+    }
+
+    #[test]
+    fn one_to_look_at_from_near_is_there_in_every_size() {
+        let wide = file(&one(9000, 90, [255, 0, 0, 255]), ImageFormat::Png);
+        let Some(Whole::Still(all)) = whole(&wide) else { panic!("a still one") };
+        let sizes: Vec<_> = all.iter().map(|it| it.image.size(0).width.0).collect();
+        assert_eq!(sizes, [8192, 4096, 2048, 1024, 512]);
+        assert!(all.iter().all(|it| it.natural == (9000, 90)));
+        let small = file(&one(40, 20, [255, 0, 0, 255]), ImageFormat::Png);
+        assert!(matches!(whole(&small), Some(Whole::Still(all)) if all.len() == 1));
+        let twice = gif(&[[255, 0, 0, 255], [0, 0, 255, 255]], 50, Repeat::Infinite);
+        assert!(matches!(whole(&twice), Some(Whole::Moves)));
+        assert!(whole(b"<html>").is_none());
+    }
+
+    #[test]
+    fn half_of_one_is_each_four_together() {
+        let four = [[0, 0, 0, 255], [100, 0, 0, 255], [0, 40, 0, 255], [100, 0, 8, 255]];
+        let image = RgbaImage::from_raw(2, 2, four.concat()).unwrap();
+        assert_eq!(half(&image).into_raw(), [50, 10, 2, 255]);
+        // What's left over at the end goes, and one that's a line stays one.
+        assert_eq!(half(&one(5, 3, [9, 9, 9, 255])).dimensions(), (2, 1));
+        assert_eq!(half(&one(1, 6, [9, 9, 9, 255])), one(1, 3, [9, 9, 9, 255]));
     }
 
     #[test]

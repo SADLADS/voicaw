@@ -47,7 +47,7 @@ async function moving() {
     await until('the video to be opened', () => app.log().includes('pressed Link(Link { address: "https://youtu.be/dQw4w9WgXcQ"'));
     ok('a video has its picture, and opens in the browser where there is no web view');
     await app.click([200, 200]);
-    await until('the picture to be opened', () => app.log().includes('pressed Picture("https://pictures.test/moving.gif")'));
+    await until('the picture to be opened', () => /pressed Gallery\(.*"https:\/\/pictures\.test\/moving\.gif"/.test(app.log()));
     ok('a picture opens');
     for (let n = 0; n < 24; n += 1) await app.key('alt+n');
     await until('nobody to play it', () => app.threads() === 0);

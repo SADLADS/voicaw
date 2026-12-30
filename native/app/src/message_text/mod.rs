@@ -32,7 +32,7 @@ use crate::clip::Clip;
 use crate::clock::when_changed;
 use crate::known::Known;
 use crate::look::Looks;
-use crate::pictures::PictureView;
+use crate::pictures::{Gallery, PictureView, Shot};
 use crate::rich_text;
 use crate::selecting::{Place, Selection};
 use crate::ui::{colour, tip};
@@ -469,7 +469,28 @@ impl MessageText {
                 let page = self.texts.known.own_page(&link.address).filter(|_| !is_outside);
                 cx.emit(Pressed(page.map_or(Target::Link(link), Target::Page)));
             }
+            Target::Picture(shot) => {
+                let gallery = self.gallery(shot, cx);
+                cx.emit(Pressed(Target::Gallery(Arc::new(gallery))));
+            }
             target => cx.emit(Pressed(target)),
+        }
+    }
+
+    /// All its pictures that are shown, in their order.
+    fn gallery(&self, first: Arc<Shot>, cx: &App) -> Gallery {
+        let mut files = self.found().files;
+        // One that's in it twice is one here.
+        let mut seen = HashSet::new();
+        files.retain(|(address, _)| seen.insert(address.clone()));
+        let attached = files.iter().filter_map(|(address, _)| self.texts.attached.get(address));
+        let attached = attached.filter_map(|(view, _)| view.read(cx).shot(cx));
+        let enclosed = self.enclosed.iter().filter_map(|view| view.read(cx).shot(cx));
+        let alone = self.previews.iter().filter_map(|it| it.shot(cx));
+        let shots: Vec<_> = attached.chain(enclosed).chain(alone).map(Arc::new).collect();
+        match shots.iter().position(|shot| *shot == first) {
+            Some(at) => Gallery { shots, at },
+            None => Gallery { shots: vec![first], at: 0 },
         }
     }
 

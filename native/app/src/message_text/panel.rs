@@ -18,7 +18,7 @@ use super::words::{Row, Target};
 use super::{Codes, Look, Made, MessageText, Path, Texts, make, margins};
 use crate::look::Looks;
 use crate::named::Named;
-use crate::pictures::{Picture, PictureView, Shape, Small, Source, small};
+use crate::pictures::{Chosen, Picture, PictureView, Shape, Small, Source, small};
 use crate::rich_text;
 use crate::ui::colour;
 
@@ -74,7 +74,14 @@ fn view(
     let mut there = before.iter().flat_map(|one| [&one.image, &one.thumbnail]).flatten();
     let is_it = |one: &&Entity<PictureView>| one.read(cx).is_of(&picture, shape);
     let there = there.find(is_it).cloned();
-    Some(there.unwrap_or_else(|| cx.new(|cx| PictureView::new(picture, shape, cx))))
+    Some(there.unwrap_or_else(|| {
+        let view = cx.new(|cx| PictureView::new(picture, shape, cx));
+        cx.subscribe(&view, |this, view, chosen: &Chosen, cx| {
+            this.press(Target::of(chosen, &view, cx), false, cx);
+        })
+        .detach();
+        view
+    }))
 }
 
 impl Shown {

@@ -30,9 +30,11 @@ use crate::message_text::Target;
 use crate::messages::Told;
 use crate::named::Named;
 use crate::pages::go;
+use crate::picture_menu;
 use crate::report_dialog::{self, show_report_dialog};
 use crate::session::Sessions;
 use crate::ui::{colour, text};
+use crate::viewer;
 
 use around::Between;
 use pins::Pins;
@@ -83,12 +85,12 @@ impl Talk {
         let pins = cx.new(|cx| Pins::new(messages.clone(), around.clone(), cx));
         let also = does.clone();
         window
-            .subscribe(&pins, cx, move |_, told, window, cx| also.told(told, window, cx))
+            .subscribe(&pins, cx, move |_, told, window, cx| also.told(told, false, window, cx))
             .detach();
         let finder = cx.new(|cx| Finder::new(messages, around.clone(), &name, window, cx));
         let also = does.clone();
         window
-            .subscribe(&finder, cx, move |_, told, window, cx| also.told(told, window, cx))
+            .subscribe(&finder, cx, move |_, told, window, cx| also.told(told, false, window, cx))
             .detach();
         // The page has both.
         let weak = pins.downgrade();
@@ -97,7 +99,7 @@ impl Talk {
                 Told::Pressed(_, Target::Pins) => {
                     let _ = weak.update(cx, Pins::show);
                 }
-                told => does.told(told, window, cx),
+                told => does.told(told, true, window, cx),
             })
             .detach();
         Some(Self { around, pane, pins, finder })
@@ -156,7 +158,22 @@ struct Does {
 }
 
 impl Does {
-    fn told(&self, told: &Told, window: &mut Window, cx: &mut App) {
+    /// Where the web app shows a message's pictures, by what they're stored as: `imageLinkIn` in `imageLink.js`.
+    fn place(&self, message: &Message, cx: &App) -> Option<Rc<str>> {
+        let home = self.home.read(cx);
+        let id = message.id.stored()?;
+        let chat = match self.of {
+            Route::Notes => "notes".to_owned(),
+            _ => home.chat_of(&self.of)?,
+        };
+        let origin = self.around.place.api().origin().ascii_serialization();
+        let (path, me) = (self.of.path(), home.directory().me());
+        Some(format!("{origin}{path}?in={chat}&message={id}&as={me}").into())
+    }
+
+    /// `is_in_chat`: not in a list of messages beside it.
+    fn told(&self, told: &Told, is_in_chat: bool, window: &mut Window, cx: &mut App) {
+        let place = |message, cx: &App| is_in_chat.then(|| self.place(message, cx)).flatten();
         match told {
             Told::Read => {
                 self.home.update(cx, |home, cx| home.change(|it| it.read(&self.of), cx));
@@ -165,7 +182,13 @@ impl Does {
             Told::Report(message) => self.report(message, window, cx),
             Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
             Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
-            // Cards of people, pictures and documents aren't there yet; the chat has done the rest.
+            Told::Pressed(message, Target::Gallery(all)) => {
+                viewer::open(all.clone(), place(message, cx), window, cx);
+            }
+            Told::Pressed(message, Target::PictureMenu(shot, at)) => {
+                picture_menu::show(shot, place(message, cx), *at, window, cx);
+            }
+            // Cards of people and documents aren't there yet; the chat has done the rest.
             _ => {}
         }
     }

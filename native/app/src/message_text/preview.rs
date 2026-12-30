@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AnyView, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Global, Render,
-    Role, Window, div, prelude::*, px,
+    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Global,
+    Render, Role, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::Preview;
 use voicaw_client::encryption::{Embed, Media};
@@ -19,7 +19,7 @@ use crate::button::{own_focus, ring};
 use crate::clip::Clip;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::pictures::{Chosen, Picture, PictureView, Shape};
+use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot};
 use crate::rich_text::Look;
 use crate::ui::{colour, icon, text, tip, under_pointer};
 use crate::web_player::{Told, WebPlayer};
@@ -63,6 +63,14 @@ pub(super) fn in_one(text: &str) -> String {
 }
 
 impl Shown {
+    /// A link to a picture, if that's shown.
+    pub fn shot(&self, cx: &App) -> Option<Shot> {
+        let Self::Alone(view, Kind::Picture) = self else { return None };
+        let view = view.clone().downcast::<PictureView>().ok()?;
+        let picture = view.read(cx);
+        picture.is_open(cx).then(|| picture.shot())
+    }
+
     pub fn ready(&self, texts: &Texts, colours: &Colours) -> Ready {
         match self {
             Self::Alone(view, kind) => Ready::Alone(view.clone(), *kind),
@@ -118,9 +126,8 @@ impl MessageText {
             let is_it = |one: &&Entity<PictureView>| one.read(cx).is_of(&of, shape);
             let view = before.iter().find(is_it).cloned().unwrap_or_else(|| {
                 let view = cx.new(|cx| PictureView::new(of, shape, cx));
-                let link = link.to_owned();
-                cx.subscribe(&view, move |this, _, _: &Chosen, cx| {
-                    this.press(Target::Picture(link.clone()), false, cx);
+                cx.subscribe(&view, |this, view, chosen: &Chosen, cx| {
+                    this.press(Target::of(chosen, &view, cx), false, cx);
                 })
                 .detach();
                 view

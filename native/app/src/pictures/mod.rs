@@ -7,14 +7,15 @@ mod files;
 mod small;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures::StreamExt;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, AsyncApp, Context, Div, EventEmitter, ObjectFit,
-    Pixels, Render, Role, SharedString, StyledImage, Task, WeakEntity, Window, canvas, div, img,
-    prelude::*, px,
+    Animation, AnimationExt, AnyElement, App, AsyncApp, Context, Div, EventEmitter, MouseButton,
+    MouseDownEvent, ObjectFit, Pixels, Point, Render, Role, SharedString, StyledImage, Task,
+    WeakEntity, Window, canvas, div, img, prelude::*, px,
 };
+use voicaw_client::attachment::Stored;
 use voicaw_client::chat::{file_name, site};
 use voicaw_client::encryption::Media;
 
@@ -51,6 +52,8 @@ pub enum Shape {
     Tile,
     /// The same, blurred.
     Veiled,
+    /// All over one of the small ones under the viewer.
+    Strip,
 }
 
 /// How wide and high a picture in the tray is.
@@ -72,6 +75,7 @@ impl Shape {
             Self::Picked => (200., 800.),
             // What's as long as four of them is still sharp.
             Self::Tile | Self::Veiled => (TILE * 4., TILE * 4.),
+            Self::Strip => (208., 208.),
         }
     }
 
@@ -88,9 +92,17 @@ impl Shape {
         matches!(self, Self::Alone | Self::Sent)
     }
 
+    /// It's a picture in a message, whatever it's for there.
+    fn has_menu(self) -> bool {
+        self.opens() || matches!(self, Self::Wide | Self::Small | Self::Book | Self::Over)
+    }
+
     /// It has no place of its own.
     fn is_filling(self) -> bool {
-        matches!(self, Self::Over | Self::Within | Self::Picked | Self::Tile | Self::Veiled)
+        matches!(
+            self,
+            Self::Over | Self::Within | Self::Picked | Self::Tile | Self::Veiled | Self::Strip
+        )
     }
 
     fn radius(self) -> Pixels {
@@ -99,6 +111,7 @@ impl Shape {
             Self::Sent | Self::Wide | Self::Small | Self::Book => 4.,
             Self::Over => 0.,
             // Inside its edge.
+            Self::Strip => 6.,
             Self::Tile | Self::Veiled => 5.,
             // A video's.
             Self::Within => 8.,
@@ -139,8 +152,53 @@ impl Picture {
     }
 }
 
-/// It was asked for, to be looked at by itself.
-pub struct Chosen;
+/// One to look at by itself.
+#[derive(Debug, PartialEq)]
+pub struct Shot {
+    /// All of it.
+    pub source: Source,
+    /// Its smaller picture, if it has one.
+    pub small: Option<Source>,
+    pub name: SharedString,
+    /// Of its file.
+    pub size: Option<u64>,
+    pub extent: Option<Extent>,
+}
+
+impl Shot {
+    /// Where anybody can have it.
+    pub fn link(&self) -> Option<&str> {
+        match &self.source {
+            Source::Site(url) | Source::Gif(url) | Source::Stored(Stored::Plain(url)) => Some(url),
+            Source::Stored(Stored::File(of)) if of.is_plain => Some(&of.url),
+            Source::Stored(_) => None,
+        }
+    }
+
+    /// What an encrypted one's called where it's stored, which tells nothing of what opens it.
+    pub fn stored_as(&self) -> Option<&str> {
+        let Source::Stored(Stored::File(of)) = &self.source else { return None };
+        if of.is_plain || of.here.is_some() {
+            return None;
+        }
+        of.url.split(['?', '#']).next()?.rsplit('/').next().filter(|name| !name.is_empty())
+    }
+}
+
+/// Those that are looked at one after the other, and with which it begins.
+#[derive(Debug, PartialEq)]
+pub struct Gallery {
+    pub shots: Vec<Arc<Shot>>,
+    pub at: usize,
+}
+
+/// What somebody wants with it.
+pub enum Chosen {
+    /// To look at it by itself.
+    Look,
+    /// Its menu, there.
+    Menu(Point<Pixels>),
+}
 
 pub struct PictureView {
     of: Picture,
@@ -180,6 +238,27 @@ impl PictureView {
 
     pub fn is_covered(&self) -> bool {
         self.is_covered
+    }
+
+    /// Nothing's before it.
+    pub fn is_open(&self, cx: &App) -> bool {
+        !self.is_covered && !self.has_failed() && self.may_load(cx)
+    }
+
+    pub fn is_shown(&self) -> bool {
+        matches!(self.state, State::Shown { .. })
+    }
+
+    /// To be looked at by itself.
+    pub fn shot(&self) -> Shot {
+        let whole = self.of.source.instead();
+        let small = whole.is_some().then(|| self.of.source.clone());
+        let source = whole.unwrap_or_else(|| self.of.source.clone());
+        let size = match &source {
+            Source::Stored(Stored::File(of)) => of.size,
+            _ => None,
+        };
+        Shot { source, small, name: self.of.name.clone(), size, extent: self.of.size }
     }
 
     pub fn has_failed(&self) -> bool {
@@ -266,35 +345,24 @@ impl PictureView {
     }
 
     async fn play(
-        mut frames: impl StreamExt<Item = (Drawn, Duration)> + Unpin,
+        frames: impl StreamExt<Item = (Drawn, Duration)> + Unpin,
         this: WeakEntity<Self>,
         cx: &mut AsyncApp,
     ) {
-        let mut due = Instant::now();
-        while let Some((drawn, lasts)) = frames.next().await {
-            let wait = due.saturating_duration_since(Instant::now());
-            if !wait.is_zero() {
-                cx.background_executor().timer(wait).await;
-            }
-            // Not hurried after it was held up.
-            due = Instant::now().max(due) + lasts;
+        let show = |drawn, cx: &mut AsyncApp| {
             let goes_on = this.update(cx, |this, cx| {
                 this.show(drawn, true, cx);
-                std::mem::take(&mut this.is_seen)
-            });
-            match goes_on {
-                Ok(true) => {}
-                Ok(false) => {
-                    let _ = this.update(cx, |this, _| {
-                        if let State::Shown { playing, .. } = &mut this.state {
-                            *playing = None;
-                        }
-                    });
-                    return;
+                let is_seen = std::mem::take(&mut this.is_seen);
+                if let State::Shown { playing, .. } = &mut this.state
+                    && !is_seen
+                {
+                    *playing = None;
                 }
-                Err(_) => return,
-            }
-        }
+                is_seen
+            });
+            goes_on.unwrap_or(false)
+        };
+        decode::follow(frames, show, cx).await;
     }
 
     fn show(&mut self, new: Drawn, moves: bool, cx: &mut Context<Self>) {
@@ -328,7 +396,12 @@ impl PictureView {
     /// As large as it is, or is going to be. None if that isn't known yet.
     fn place(&self) -> Option<Div> {
         let natural = match self.shape {
-            Shape::Over | Shape::Within | Shape::Picked | Shape::Tile | Shape::Veiled => {
+            Shape::Over
+            | Shape::Within
+            | Shape::Picked
+            | Shape::Tile
+            | Shape::Veiled
+            | Shape::Strip => {
                 return Some(div().size_full());
             }
             // What its message says stays, so that nothing moves.
@@ -349,7 +422,8 @@ impl PictureView {
             | Shape::Within
             | Shape::Picked
             | Shape::Tile
-            | Shape::Veiled => div().w(px(width)).max_w_full().aspect_ratio(ratio),
+            | Shape::Veiled
+            | Shape::Strip => div().w(px(width)).max_w_full().aspect_ratio(ratio),
         })
     }
 
@@ -508,9 +582,12 @@ impl Render for PictureView {
             _ if self.is_covered => ObjectFit::Fill,
             // No black hair beside one that's all but as wide or high.
             Shape::Within if self.is_as_wide() => ObjectFit::Cover,
-            Shape::Over | Shape::Book | Shape::Picked | Shape::Tile | Shape::Veiled => {
-                ObjectFit::Cover
-            }
+            Shape::Over
+            | Shape::Book
+            | Shape::Picked
+            | Shape::Tile
+            | Shape::Veiled
+            | Shape::Strip => ObjectFit::Cover,
             _ => ObjectFit::Contain,
         };
         let radius = self.shape.radius();
@@ -555,7 +632,14 @@ impl Render for PictureView {
         if self.is_covered && !is_coming {
             return self.covered(place.children(picture), window, cx);
         }
+        // The message has a menu of its own.
+        let menu = cx.listener(|_, event: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            cx.emit(Chosen::Menu(event.position));
+        });
         let place = place.children(picture);
+        let place =
+            place.when(self.shape.has_menu(), |it| it.on_mouse_down(MouseButton::Right, menu));
         if !self.shape.opens() {
             return place.into_any_element();
         }
@@ -567,7 +651,7 @@ impl Render for PictureView {
             .aria_label(self.of.name.clone())
             .track_focus(&focus)
             .cursor_pointer()
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(Chosen)))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Chosen::Look)))
             .children(ring)
             .into_any_element()
     }

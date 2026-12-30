@@ -240,6 +240,8 @@ try {
     // Pasted links lose their tracking once that's chosen: at first by our own rules, then by the server's list too.
     const pastes = async (link, becomes) => {
       await app.click(row(ben));
+      // The box there is may still be the last chat's.
+      await rest(700);
       await app.click('message-box');
       await app.type(link);
       for (const key of ['ctrl+a', 'ctrl+x', 'ctrl+v']) await app.key(key);

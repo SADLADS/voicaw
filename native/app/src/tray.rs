@@ -2,6 +2,7 @@
 //! again, and pictures and videos with one that makes them a spoiler.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, EventEmitter, FontWeight, Render,
@@ -15,10 +16,11 @@ use crate::button::{own_focus, ring};
 use crate::downloads;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::pictures::{Picture, PictureView, Shape, Source, TILE};
+use crate::pictures::{Gallery, Picture, PictureView, Shape, Shot, Source, TILE};
 use crate::scroll::sideways;
 use crate::spaced::spaced;
 use crate::ui::{colour, icon, text, tip, under_pointer};
+use crate::viewer;
 
 /// What's to be done with one, by its number.
 pub enum Asked {
@@ -95,6 +97,45 @@ impl Tray {
         cx.notify();
     }
 
+    /// One that's looked at by itself, among the others there.
+    fn opens(
+        &self,
+        file: &Attached,
+        picture: &Entity<PictureView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let number = file.number;
+        let focus = own_focus(("look", number).into(), window, cx).tab_stop(true);
+        let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
+            let pictures: Vec<_> =
+                this.files.iter().filter(|it| it.kind.starts_with("image/")).collect();
+            let at = pictures.iter().position(|it| it.number == number).unwrap_or(0);
+            let shot = |file: &Attached| Shot {
+                source: Source::Stored(Stored::File(file.address().into())),
+                small: None,
+                name: SharedString::new(file.name.clone()),
+                size: Some(file.source.size()),
+                extent: None,
+            };
+            let shots = pictures.into_iter().map(|it| Arc::new(shot(it))).collect();
+            viewer::open(Arc::new(Gallery { shots, at }), None, window, cx);
+        });
+        div()
+            .id(("look", number))
+            .named("look")
+            .role(Role::Button)
+            .aria_label(cx.t_with("media.tray.view", &[("name", &file.name)]))
+            .track_focus(&focus)
+            .size_full()
+            .cursor_pointer()
+            .on_click(open)
+            .child(picture.clone())
+            // Inside, as what's outside isn't seen.
+            .children(ring(&focus, 1., -6., window, cx))
+            .into_any_element()
+    }
+
     fn one(&self, file: &Attached, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colours = cx.colours();
         let (number, name) = (file.number, SharedString::new(file.name.clone()));
@@ -102,6 +143,9 @@ impl Tray {
         let is_video = file.kind.starts_with("video/");
         let is_seen = is_video || file.kind.starts_with("image/");
         let inside = match picture {
+            Some(picture) if file.kind.starts_with("image/") => {
+                self.opens(file, picture, window, cx)
+            }
             Some(picture) => picture.clone().into_any_element(),
             None if is_video => div().into_any_element(),
             None => div()
@@ -211,6 +255,8 @@ fn round(
         .aria_label(label)
         .track_focus(&focus)
         .relative()
+        // A picture under it isn't pressed too.
+        .occlude()
         .size(px(22.))
         .rounded_full()
         .flex()

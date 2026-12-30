@@ -2,15 +2,12 @@
 // beside today's app. Needs cargo build -p voicaw-app --features drive
 //   node compare/groups.mjs <folder for pictures> [themes, or all] [--pictures | --does]
 // --pictures: only those. --does: only what everything does. Two at once: DRIVE_DISPLAY, E2E_WEB_PORT and the like have to be others.
-import { execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { SIZE, sideBySide, until } from './drive.mjs';
-import { used } from './computer.mjs';
+import { desktop, used } from './computer.mjs';
 import { WEB, startToday } from './today.mjs';
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'voicaw-groups-'));
@@ -33,18 +30,6 @@ execFileSync('convert', ['-size', '400x400', 'xc:#ff0000', '-size', '400x400', '
 const notes = join(out, 'notes.txt');
 writeFileSync(notes, 'not a picture');
 
-const children = [];
-/** The dialog that asks which file, on a bus that only this has. */
-async function desktop() {
-  const bus = spawn('dbus-daemon', ['--session', '--nofork', '--print-address'], { stdio: ['ignore', 'pipe', 'ignore'] });
-  children.push(bus);
-  const [address] = await once(createInterface({ input: bus.stdout }), 'line');
-  const portal = spawn('python3', [fileURLToPath(new URL('portal.py', import.meta.url))], { env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: address }, stdio: ['pipe', 'pipe', 'inherit'] });
-  children.push(portal);
-  await once(createInterface({ input: portal.stdout }), 'line');
-  return { address, answer: (path) => portal.stdin.write(`${path}\n`) };
-}
-
 const today = await startToday();
 const { makeFriends, openChat, send, signUp } = await import('../../e2e/helpers.mjs');
 const asked = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
@@ -63,8 +48,8 @@ async function newGroup(page, name, others) {
   return page.url().split('/').pop();
 }
 
+const portal = await desktop();
 try {
-  const portal = await desktop();
   // Whoever's called admin is one here: they see what's reported.
   const [me, ben, cat, dan] = await Promise.all(['admin', 'ben', 'cat', 'dan'].map((name) => signUp(today.browser, name)));
   const { page } = me;
@@ -392,6 +377,6 @@ try {
     ok('without the server it says that nothing was done');
   });
 } finally {
-  for (const child of children.reverse()) { child.kill(); }
+  await portal.close();
   await today.close();
 }

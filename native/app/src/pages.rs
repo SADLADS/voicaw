@@ -11,11 +11,17 @@ use crate::shell::NAME;
 pub struct Pages {
     /// None while nobody's logged in.
     history: Option<History>,
+    /// By something that going back closes.
+    is_covered: bool,
 }
 
 /// Another one's open than before.
 pub struct Turned;
 impl EventEmitter<Turned> for Pages {}
+
+/// What covers the page is to be closed.
+pub struct Uncover;
+impl EventEmitter<Uncover> for Pages {}
 
 struct Shared(Entity<Pages>);
 impl Global for Shared {}
@@ -65,7 +71,9 @@ impl Pages {
     /// Back, and forward.
     pub fn can_go(&self) -> (bool, bool) {
         let history = self.history.as_ref();
-        history.map_or((false, false), |history| (history.can_go_back(), history.can_go_forward()))
+        let (back, forward) = history
+            .map_or((false, false), |history| (history.can_go_back(), history.can_go_forward()));
+        (back || self.is_covered, forward)
     }
 
     pub fn go(&mut self, route: Route, cx: &mut Context<Self>) {
@@ -77,7 +85,16 @@ impl Pages {
         self.change(|history| history.replace(route), cx);
     }
 
+    pub fn set_covered(&mut self, is_covered: bool, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.is_covered, is_covered) != is_covered {
+            cx.notify();
+        }
+    }
+
     pub fn back(&mut self, cx: &mut Context<Self>) {
+        if self.is_covered {
+            return cx.emit(Uncover);
+        }
         self.change(History::back, cx);
     }
 

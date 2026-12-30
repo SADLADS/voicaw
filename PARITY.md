@@ -4851,33 +4851,37 @@ Verify: no test of its own; through `src/components/documents/DocChannelView.tes
 
 ### `utils/imageLink.js`
 
-**missing** · 62 lines · Open Image in the desktop app (imageActions.js) opens an encrypted attachment in the browser.
+**partial** · 62 lines · Open Image in the desktop app (imageActions.js) opens an encrypted attachment in the browser.
 
 Needs: `utils/guildDisplay.js`
+
+Native: `place` in `native/app/src/talk/mod.rs` makes the link. `node native/compare/viewer.mjs`. Reading one is the web app's.
 
 Verify: `npx vitest run src/utils/imageLink.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| links to pictures in chats > names the chat, message, file and account, never the key, and replaces an earlier link | missing | unit |
-| links to pictures in chats > has none for a picture outside a chat, a plain one, or without an account | missing | unit |
-| links to pictures in chats > reads a link back, refusing ids that aren't numbers | missing | unit |
-| links to pictures in chats > finds where a picture is from the page: its chat and message | missing | unit |
-| The web app's link to 'item' (a gallery item with 'meta' and 'place') for account 'userId', opened from the page at 'location'; null when it isn't an encrypted attachment in a… | missing | line 32 |
-| The query without the picture's parameters (once it's been opened, or not wanted). | missing | line 55 |
+| links to pictures in chats > names the chat, message, file and account, never the key, and replaces an earlier link | done | unit |
+| links to pictures in chats > has none for a picture outside a chat, a plain one, or without an account | done | unit |
+| links to pictures in chats > reads a link back, refusing ids that aren't numbers | n/a (browser) | unit |
+| links to pictures in chats > finds where a picture is from the page: its chat and message | done | unit |
+| The web app's link to 'item' (a gallery item with 'meta' and 'place') for account 'userId', opened from the page at 'location'; null when it isn't an encrypted attachment in a… | done | line 32 |
+| The query without the picture's parameters (once it's been opened, or not wanted). | n/a (browser) | line 55 |
 
 ### `utils/imageGallery.js`
 
-**missing** · 71 lines · Which images the viewer can step through: the ones in the same message.
+**partial** · 71 lines · Which images the viewer can step through: the ones in the same message.
 
 Needs: `services/attachmentCrypto.js`, `services/attachmentCache.js`, `utils/imageLink.js`
+
+Native: `MessageText::gallery`, `Shot` and `Gallery` in `native/app/src/pictures`. `node native/compare/viewer.mjs`. Documents' pictures come with them.
 
 Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/components/MessageFiles.test.jsx`; on screen through `node e2e/largeuploads.mjs`, `node e2e/pdfreader.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The URL to display, synchronously when there is one already. | missing | line 49 |
-| Resolves to the URL to display (decrypting it if needed); with 'preview', its thumbnail if it has one (or the file, if the thumbnail fails). | missing | line 57 |
+| The URL to display, synchronously when there is one already. | done | line 49 |
+| Resolves to the URL to display (decrypting it if needed); with 'preview', its thumbnail if it has one (or the file, if the thumbnail fails). | done | line 57 |
 | The gallery item for a picture known only by its URL (a document's cover, or an image in the document editor): an encrypted upload of ours, or another site's. | missing | line 65 |
 
 ### `components/MediaCover.jsx`
@@ -5053,39 +5057,43 @@ Verify: no test of its own; through `src/components/PageMenus.test.jsx`; on scre
 
 ### `utils/imageActions.js`
 
-**missing** · 142 lines · What can be done with a picture (ImageMenu: right-click it in a message or in the full-screen viewer, or hold it in the viewer on a phone).
+**partial** · 142 lines · What can be done with a picture (ImageMenu: right-click it in a message or in the full-screen viewer, or hold it in the viewer on a phone).
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `utils/saveFile.js`, `utils/imageLink.js`, `utils/imageGallery.js`
+
+Native: `native/app/src/picture_menu.rs`. `node native/compare/viewer.mjs`. `node native/compare/bots.mjs`: one with a link. A webhook's come with guilds.
 
 Verify: `npx vitest run src/utils/imageActions.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Copy Image” |  | missing | unit |
-| menu item | “Save Image” |  | missing | unit |
-| menu item | “Copy Link” |  | missing | unit |
-| menu item | “Open Link” |  | missing | unit |
-| menu item | “Open Image” |  | missing | unit |
+| menu item | “Copy Image” |  | done | unit |
+| menu item | “Save Image” |  | done | unit |
+| menu item | “Copy Link” |  | done | unit |
+| menu item | “Open Link” |  | done | unit |
+| menu item | “Open Image” |  | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| picture menus > offers the link of a plain picture, but never an encrypted attachment's (its key) | missing | unit |
-| picture menus > offers no link for a picture on this device (an attachment being written) | missing | unit |
-| picture menus > opens an encrypted picture in a chat in the browser from the desktop app, by where it is, never its key | missing | unit |
-| picture menus > saves and opens the decrypted copy of an encrypted picture, and copies and opens a plain one's link | missing | unit |
-| picture menus > copies a PNG to the clipboard, and says so when the browser can't | missing | unit |
-| picture menus > finds the picture under a right-click: attachments, embed and file images, not emoji or icons | missing | unit |
-| The picture's displayable URL: the decrypted copy already in memory when there is one. | missing | line 16 |
-| Other sites' pictures are fetched like they're shown: without telling them where from. | missing | line 28 |
-| Copies the picture itself. The ClipboardItem gets a promise, so the clipboard write starts within the click (Safari needs that) while the picture is fetched or decrypted. | missing | line 44 |
-| A site that doesn't let other pages read its pictures (no CORS) can't be copied. | missing | line 54 |
-| The picture a right-click at 'target' is on, as a gallery item, or null: a message's image attachment or GIF (registered with the gallery), or a webhook's embed or file image. | missing | line 119 |
+| picture menus > offers the link of a plain picture, but never an encrypted attachment's (its key) | done | unit |
+| picture menus > offers no link for a picture on this device (an attachment being written) | done | unit |
+| picture menus > opens an encrypted picture in a chat in the browser from the desktop app, by where it is, never its key | done | unit |
+| picture menus > saves and opens the decrypted copy of an encrypted picture, and copies and opens a plain one's link | done | unit |
+| picture menus > copies a PNG to the clipboard, and says so when the browser can't | done | unit |
+| picture menus > finds the picture under a right-click: attachments, embed and file images, not emoji or icons | done | unit |
+| The picture's displayable URL: the decrypted copy already in memory when there is one. | done | line 16 |
+| Other sites' pictures are fetched like they're shown: without telling them where from. | done | line 28 |
+| Copies the picture itself. The ClipboardItem gets a promise, so the clipboard write starts within the click (Safari needs that) while the picture is fetched or decrypted. | done | line 44 |
+| A site that doesn't let other pages read its pictures (no CORS) can't be copied. | done | line 54 |
+| The picture a right-click at 'target' is on, as a gallery item, or null: a message's image attachment or GIF (registered with the gallery), or a webhook's embed or file image. | partial | line 119 |
 
 ### `utils/pageMenuTarget.js`
 
-**missing** · 39 lines · What a right-click on 'element' gets from PageMenus, given the page's selected text: { kind: 'image', item } \| { kind: 'text' } \| { kind: 'page', link, selected, userId, webhook } \| null.
+**partial** · 39 lines · What a right-click on 'element' gets from PageMenus, given the page's selected text: { kind: 'image', item } \| { kind: 'text' } \| { kind: 'page', link, selected, userId, webhook } \| null.
 
 Needs: `utils/imageGallery.js`, `utils/editActions.js`, `utils/imageActions.js`
+
+Native: a picture (`native/app/src/pictures`) and a text box; links, selected text and people not yet.
 
 Verify: no test of its own; through `src/components/MessageList.test.jsx`, `src/components/PageMenus.test.jsx`; on screen through `node e2e/history-import.mjs`, `node e2e/pollendreplies.mjs`
 
@@ -5148,18 +5156,20 @@ Verify: no test of its own; through `src/components/UserProfile.test.jsx`, `src/
 
 ### `utils/imageZoom.js`
 
-**missing** · 65 lines · Geometry for the image viewer. A view is { scale, x, y }: the image is drawn at its natural size times 'scale', with its centre offset by (x, y) px from the stage's centre.
+**done** · 65 lines · Geometry for the image viewer. A view is { scale, x, y }: the image is drawn at its natural size times 'scale', with its centre offset by (x, y) px from the stage's centre.
+
+Native: `native/client/src/zoom.rs`, with the same tests.
 
 Verify: `npx vitest run src/utils/imageZoom.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| imageZoom > fits large images inside the stage and leaves small ones at their size | missing | unit |
-| imageZoom > keeps the scale between fit and the maximum | missing | unit |
-| imageZoom > centres an axis the image does not fill and stops panning past the edges | missing | unit |
-| imageZoom > keeps the point under the cursor still when zooming | missing | unit |
-| imageZoom > double click zooms to actual size, or double the size for small images, and back | missing | unit |
-| Largest zoom, relative to the image's natural size (or to the fitted size, if larger). | missing | line 5 |
+| imageZoom > fits large images inside the stage and leaves small ones at their size | done | unit |
+| imageZoom > keeps the scale between fit and the maximum | done | unit |
+| imageZoom > centres an axis the image does not fill and stops panning past the edges | done | unit |
+| imageZoom > keeps the point under the cursor still when zooming | done | unit |
+| imageZoom > double click zooms to actual size, or double the size for small images, and back | done | unit |
+| Largest zoom, relative to the image's natural size (or to the fitted size, if larger). | done | line 5 |
 
 ### `hooks/useCornerDrag.js`
 
@@ -5439,9 +5449,11 @@ Verify: no test of its own; through `src/components/voice/WatchPartyPanel.test.j
 
 ### `components/ImageMenu.jsx`
 
-**missing** · 25 lines · A picture's menu (utils/imageActions.js): Copy Image, Save Image, and Copy / Open Link (or Open Image for an encrypted attachment).
+**done** · 25 lines · A picture's menu (utils/imageActions.js): Copy Image, Save Image, and Copy / Open Link (or Open Image for an encrypted attachment).
 
 Needs: `hooks/useAuth.js`, `i18n/index.js`, `components/ContextMenu.jsx`, `utils/imageActions.js`
+
+Native: `native/app/src/picture_menu.rs`. `node native/compare/viewer.mjs`.
 
 Verify: no test of its own; through `src/components/ImageViewer.test.jsx`, `src/components/PageMenus.test.jsx`; on screen through `node e2e/docs.mjs`, `node e2e/draftviewer.mjs`
 
@@ -5547,9 +5559,11 @@ Verify: `node e2e/errors.mjs`; no test of its own; through `src/App.test.jsx`
 
 ### `hooks/useImageSrc.js`
 
-**missing** · 23 lines · A gallery item's displayable URL: { src, error }.
+**done** · 23 lines · A gallery item's displayable URL: { src, error }.
 
 Needs: `utils/imageGallery.js`
+
+Native: `native/app/src/viewer/stage.rs`.
 
 Verify: no test of its own; through `src/components/ImageViewer.test.jsx`; on screen through `node e2e/docs.mjs`, `node e2e/draftviewer.mjs`
 
@@ -6167,7 +6181,7 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | Attachment > shows other files as a download box and only fetches when downloading | partial | unit |
 | Attachment > falls back to a download box when an image fails to decrypt | partial | unit |
 | Attachment > shows a pending message attachment from its local preview | missing | unit |
-| Attachment > blurs a spoiler image until clicked, keeping it out of the image viewer until then | partial | unit |
+| Attachment > blurs a spoiler image until clicked, keeping it out of the image viewer until then | done | unit |
 | Attachment > covers a spoiler video (its poster blurred) until clicked | missing | unit |
 | Attachment > covers a pending message's spoiler too | missing | unit |
 | in an NSFW channel > covers an image with "NSFW" until clicked, out of the image viewer until then | missing | unit |
@@ -6188,7 +6202,7 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | A file box's second line: its size, or how its download is going. | partial | line 37 |
 | A book (EPUB reader in docs/uploads.md) or a PDF (PDF reader): its cover or first page, if the sender's app sent one (the attachment's thumbnail; 'coverPending' while it loads),… | partial | line 77 |
 | Which reader a file opens in, if any: 'epub', 'pdf' or null. | partial | line 116 |
-| An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | partial | line 130 |
+| An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | done | line 130 |
 | An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | partial | line 162 |
 | A video (VideoPlayer), likewise; covered, it's its poster (blurred), without controls. | done | line 180 |
 | An encrypted video: nothing but its poster is downloaded until it's played. | done | line 248 |
@@ -6197,10 +6211,10 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | A voice message (services/voiceMessage.js): downloaded and decrypted whole when it's first played (a minute is about 360 KB). | done | line 304 |
 | An encrypted book or PDF ('kind' 'epub' or 'pdf'): its cover or first page (the thumbnail, 'p=', small, loaded straight away), and the file itself downloaded and decrypted whole… | partial | line 319 |
 | What an encrypted image shows in the chat, synchronously if it's at hand: the file itself if it's already decrypted (the sender's own, or opened in the viewer), else its thumbnail. | missing | line 377 |
-| A big image has a thumbnail ('p=') and shows that: the file itself downloads only when it's opened in the viewer, saved or copied. | partial | line 383 |
+| A big image has a thumbnail ('p=') and shows that: the file itself downloads only when it's opened in the viewer, saved or copied. | done | line 383 |
 | Images load as soon as they're rendered; other files only on request. | partial | line 415 |
-| Always the file itself, never the thumbnail. | partial | line 421 |
-| Still decrypting, but already one of the message's images in the viewer. | missing | line 449 |
+| Always the file itself, never the thumbnail. | done | line 421 |
+| Still decrypting, but already one of the message's images in the viewer. | done | line 449 |
 | GIFs shown since the app was opened, so they stay loaded when the list redraws. | partial | line 471 |
 | A GIF from the picker, loaded from Klipy, or a GIF site's link's ('site': its name; a guild link preview, MessageEmbeds). | partial | line 474 |
 | Another site's image (a GIF, a plain link, a link preview's: LinkMedia), covered in an NSFW channel. | partial | line 502 |
@@ -6324,7 +6338,7 @@ Verify: `npx vitest run src/components/MessageFiles.test.jsx`; `node e2e/botimag
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageFiles > opens a bot's image in the image viewer, with the message's other images | partial | unit |
+| MessageFiles > opens a bot's image in the image viewer, with the message's other images | done | unit |
 | MessageFiles > leaves a Ctrl or middle click to the browser (a new tab) | missing | unit |
 | MessageFiles > stays a plain link without a viewer | missing | unit |
 | MessageFiles > lets a bot's book in our store be read, but not one on another site | partial | unit |
@@ -6466,7 +6480,7 @@ Verify: `npx vitest run src/components/AttachPanel.test.jsx`; `node e2e/attachpa
 
 **partial** · 81 lines · Thumbnails of the attachments referenced in the message being composed.
 
-Native: `native/app/src/tray.rs`. `node native/compare/tray.mjs`. Not on a page yet; pictures open once there is a viewer.
+Native: `native/app/src/tray.rs`. `node native/compare/tray.mjs`. `node native/compare/viewer.mjs`: opening its pictures.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/pdf.js`, `components/Icon.jsx`, `utils/formatBytes.js`
 
@@ -6474,7 +6488,7 @@ Verify: `npx vitest run src/components/AttachmentTray.test.jsx`; `node e2e/draft
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “View {{name}}” | 29 | missing | by hand |
+| click | button “View {{name}}” | 29 | done | by hand |
 | click | button “Remove spoiler from {{name}} / Mark {{name}} as spoiler” | 54 | partial | by hand |
 | click | button “Remove {{name}}” | 67 | partial | by hand |
 
@@ -6482,7 +6496,7 @@ Verify: `npx vitest run src/components/AttachmentTray.test.jsx`; `node e2e/draft
 |---|---|---|
 | AttachmentTray > offers the spoiler toggle for images and videos only | partial | unit |
 | AttachmentTray > shows a marked draft blurred, labelled, with the toggle pressed | partial | unit |
-| AttachmentTray > opens a clicked image in the viewer, with the tray's other images | missing | unit |
+| AttachmentTray > opens a clicked image in the viewer, with the tray's other images | done | unit |
 | A book's cover or a PDF's first page (useAttachmentDrafts), read from it when it was attached. | partial | line 43 |
 
 ### `components/VoiceRecorder.jsx`
@@ -6563,66 +6577,70 @@ Verify: `npx vitest run src/hooks/useVoiceRecording.test.js`
 
 ### `components/ImageViewer.jsx`
 
-**missing** · 510 lines · A press that moves less than this, and lifts sooner than TAP\_MS, is a tap.
+**done** · 510 lines · A press that moves less than this, and lifts sooner than TAP\_MS, is a tap.
 
 Needs: `hooks/useAuth.js`, `contexts.js`, `i18n/index.js`, `utils/saveFile.js`, `components/Icon.jsx`, `utils/formatBytes.js`, `utils/imageActions.js`, `utils/imageZoom.js`, `utils/swallowNextClick.js`, `components/ImageMenu.jsx`, `hooks/useImageSrc.js`
+
+Native: `native/app/src/viewer`. `node native/compare/viewer.mjs`. One that can't be read wasn't tried.
 
 Verify: `npx vitest run src/components/ImageViewer.test.jsx`; `node e2e/docs.mjs`, `node e2e/draftviewer.mjs`, `node e2e/viewerclose.mjs`, `node e2e/imagemenu.mjs` (and 6 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerdown, pointermove, pointerup, pointercancel, contextmenu | div `.image-viewer-stage` | 266 | missing | unit |
-| load | img `.image-viewer-image` | 285 | missing | unit |
-| click | button “Image {{number}}: {{name}}” | 320 | missing | by hand |
-| click | button “Zoom out” | 404 | missing | by hand |
-| click | button “Fit to screen” | 413 | missing | by hand |
-| click | button “Zoom in” | 422 | missing | by hand |
-| click | button “Save” | 431 | missing | unit |
-| click | button “Open in new tab” | 441 | missing | unit |
-| click | button “Close” | 451 | missing | unit |
-| click | button “Previous image” | 475 | missing | unit |
-| click | button “Next image” | 485 | missing | unit |
-| listens | `wheel` on el |  | missing | by hand |
-| listens | `keydown` on window |  | missing | unit |
+| pointerdown, pointermove, pointerup, pointercancel, contextmenu | div `.image-viewer-stage` | 266 | done | unit |
+| load | img `.image-viewer-image` | 285 | done | unit |
+| click | button “Image {{number}}: {{name}}” | 320 | done | by hand |
+| click | button “Zoom out” | 404 | done | by hand |
+| click | button “Fit to screen” | 413 | done | by hand |
+| click | button “Zoom in” | 422 | done | by hand |
+| click | button “Save” | 431 | done | unit |
+| click | button “Open in new tab” | 441 | done | unit |
+| click | button “Close” | 451 | done | unit |
+| click | button “Previous image” | 475 | done | unit |
+| click | button “Next image” | 485 | done | unit |
+| listens | `wheel` on el |  | done | by hand |
+| listens | `keydown` on window |  | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ImageViewer > opens a clicked image full screen, with its name and size | missing | unit |
-| ImageViewer > saves and opens the decrypted image | missing | unit |
-| ImageViewer > right-clicking the image opens its menu (no link: it's encrypted); Escape closes only the menu | missing | unit |
-| ImageViewer > closes on a tap beside the image, and that tap's click doesn't open the picture behind | missing | unit |
-| ImageViewer > closes on Escape without the composer also seeing it | missing | unit |
-| ImageViewer > closes with the back button, staying on the same page | missing | unit |
-| ImageViewer > removes its history entry when closed from the viewer | missing | unit |
-| ImageViewer > shows no thumbnails or arrows for a single image | missing | unit |
-| ImageViewer > steps through the message's images with the arrows, keys and thumbnails | missing | unit |
-| ImageViewer > includes images still decrypting, and shows them once ready | missing | unit |
-| Holding a finger still on the image this long opens its menu (ImageMenu). | missing | line 38 |
-| Past the first/last image, a swipe only follows the finger this much. | missing | line 43 |
-| Sideways offset of an unzoomed image while it's being swiped. | missing | line 65 |
-| Animate button/keyboard/double-click zooms and swipes snapping back, but not drags and pinches. | missing | line 67 |
-| Track the stage's size (window resizes, phone rotation). | missing | line 87 |
-| React's wheel listener is passive, so it can't stop the page from scrolling. | missing | line 118 |
-| A finger held still on the image: its menu (and this touch does nothing else). | missing | line 167 |
-| The tap's click comes after the viewer has gone: it mustn't open the picture behind. | missing | line 259 |
-| Full-screen view of a message's images: zoom (wheel, pinch, double click/tap, buttons, + - 0 keys), pan (drag), step through them (arrows, ← → keys, swipe, thumbnails), save, open… | missing | line 333 |
-| The image's menu (right-click, or hold on a phone): { anchor }. | missing | line 341 |
-| Opening it in a new tab (in the desktop app: the web app at the picture, when it's in a chat). | missing | line 350 |
-| Keys go to the viewer only: stopped at the window's capture phase, before the composer's Escape-cancels-reply and other listeners see them. | missing | line 361 |
-| The image's menu has the keys while it's open (Escape closes it, not the viewer). | missing | line 365 |
-| Focus moves into the viewer (so typing doesn't go to the message box) and back after. | missing | line 386 |
+| ImageViewer > opens a clicked image full screen, with its name and size | done | unit |
+| ImageViewer > saves and opens the decrypted image | done | unit |
+| ImageViewer > right-clicking the image opens its menu (no link: it's encrypted); Escape closes only the menu | done | unit |
+| ImageViewer > closes on a tap beside the image, and that tap's click doesn't open the picture behind | done | unit |
+| ImageViewer > closes on Escape without the composer also seeing it | done | unit |
+| ImageViewer > closes with the back button, staying on the same page | done | unit |
+| ImageViewer > removes its history entry when closed from the viewer | done | unit |
+| ImageViewer > shows no thumbnails or arrows for a single image | done | unit |
+| ImageViewer > steps through the message's images with the arrows, keys and thumbnails | done | unit |
+| ImageViewer > includes images still decrypting, and shows them once ready | done | unit |
+| Holding a finger still on the image this long opens its menu (ImageMenu). | n/a (phone) | line 38 |
+| Past the first/last image, a swipe only follows the finger this much. | done | line 43 |
+| Sideways offset of an unzoomed image while it's being swiped. | done | line 65 |
+| Animate button/keyboard/double-click zooms and swipes snapping back, but not drags and pinches. | done | line 67 |
+| Track the stage's size (window resizes, phone rotation). | done | line 87 |
+| React's wheel listener is passive, so it can't stop the page from scrolling. | done | line 118 |
+| A finger held still on the image: its menu (and this touch does nothing else). | n/a (phone) | line 167 |
+| The tap's click comes after the viewer has gone: it mustn't open the picture behind. | done | line 259 |
+| Full-screen view of a message's images: zoom (wheel, pinch, double click/tap, buttons, + - 0 keys), pan (drag), step through them (arrows, ← → keys, swipe, thumbnails), save, open… | done | line 333 |
+| The image's menu (right-click, or hold on a phone): { anchor }. | done | line 341 |
+| Opening it in a new tab (in the desktop app: the web app at the picture, when it's in a chat). | done | line 350 |
+| Keys go to the viewer only: stopped at the window's capture phase, before the composer's Escape-cancels-reply and other listeners see them. | done | line 361 |
+| The image's menu has the keys while it's open (Escape closes it, not the viewer). | done | line 365 |
+| Focus moves into the viewer (so typing doesn't go to the message box) and back after. | done | line 386 |
 
 ### `components/ImageViewerProvider.jsx`
 
-**missing** · 47 lines · Holds the one open image viewer: 'openImage({ images, index })' shows 'images[index]' of a message's images (gallery items, see utils/imageGallery.js).
+**done** · 47 lines · Holds the one open image viewer: 'openImage({ images, index })' shows 'images[index]' of a message's images (gallery items, see utils/imageGallery.js).
 
 Needs: `contexts.js`, `utils/overlayHistory.js`, `components/ImageViewer.jsx`
+
+Native: what lies over the page is held by `native/app/src/frame.rs` (`Over`); going back closes it. `node native/compare/viewer.mjs`.
 
 Verify: no test of its own; through `src/App.test.jsx`; on screen through `node e2e/logoutoffline.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `popstate` on window |  | missing | by hand |
+| listens | `popstate` on window |  | done | by hand |
 
 ### `services/epub/sanitize.js`
 

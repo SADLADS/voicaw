@@ -212,13 +212,18 @@ pub fn trouble_with(title: Option<SharedString>, words: SharedString, cx: &App) 
 /// What a button without words says of itself when the pointer rests on it: `.tooltip(tip(...))`.
 pub fn tip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
     let words = words.into();
-    move |_, cx| cx.new(|_| Tip(words.clone())).into()
+    move |window, cx| {
+        let is_behind = crate::frame::is_just_covered(window, cx);
+        cx.new(|_| Tip((!is_behind).then(|| words.clone()))).into()
+    }
 }
 
-struct Tip(SharedString);
+/// Nothing for what something was just opened over.
+struct Tip(Option<SharedString>);
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(words) = self.0.clone() else { return gpui::Empty.into_any_element() };
         let colours = cx.colours();
         div()
             .named("tip")
@@ -233,7 +238,8 @@ impl Render for Tip {
             .text_color(colour(colours.fg))
             .text_size(px(TEXT_SM))
             .font_family(FONT)
-            .child(text(self.0.clone()))
+            .child(text(words))
+            .into_any_element()
     }
 }
 

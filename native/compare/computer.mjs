@@ -1,10 +1,13 @@
 // A computer with the real program on it, and what's between it and a throwaway server (today.mjs), which can be out of reach.
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { startNative } from './drive.mjs';
 import { API } from './today.mjs';
 
@@ -94,6 +97,19 @@ function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere' })
     // Never this computer's own keyring.
     start: () => startNative({ display, title: ['Voicaw', 'Friends'], env: { XDG_DATA_HOME: home, DBUS_SESSION_BUS_ADDRESS: bus } }),
     done: () => rmSync(home, { recursive: true, force: true }),
+  };
+}
+
+/** The dialog that asks which file, or where to, on a bus that only this has. */
+export async function desktop() {
+  const bus = spawn('dbus-daemon', ['--session', '--nofork', '--print-address'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const [address] = await once(createInterface({ input: bus.stdout }), 'line');
+  const portal = spawn('python3', [fileURLToPath(new URL('portal.py', import.meta.url))], { env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: address }, stdio: ['pipe', 'pipe', 'inherit'] });
+  await once(createInterface({ input: portal.stdout }), 'line');
+  return {
+    address,
+    answer: (path) => portal.stdin.write(`${path}\n`),
+    close: async () => { for (const child of [portal, bus]) { const ended = once(child, 'exit'); child.kill(); await ended; } },
   };
 }
 

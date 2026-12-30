@@ -70,7 +70,7 @@ try {
 
   const pink = place('#ff00ff');
   await app.click([pink.x + 20, pink.y + 20]);
-  await until('the picture to be opened', () => app.log().includes('pressed Picture('));
+  await until('the picture to be opened', () => app.log().includes('pressed Gallery('));
   ok('a picture opens');
   // Right under it.
   await app.click([pink.x + 20, pink.y + pink.height + 60]);

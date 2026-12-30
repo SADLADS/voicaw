@@ -41,6 +41,20 @@ impl Route {
         })
     }
 
+    /// What [`Self::read`] reads.
+    pub fn path(&self) -> String {
+        match self {
+            Self::Friends => "/dm/friends".to_owned(),
+            Self::Notes => "/dm/notes".to_owned(),
+            Self::Direct(id) => format!("/dm/{id}"),
+            Self::Group(id) => format!("/dm/g/{id}"),
+            Self::Bot(id) => format!("/dm/b/{id}"),
+            Self::Guild { guild, channel: None } => format!("/guild/{guild}"),
+            Self::Guild { guild, channel: Some(channel) } => format!("/guild/{guild}/{channel}"),
+            Self::Settings => "/settings".to_owned(),
+        }
+    }
+
     /// On the side of the direct messages, where the bird goes.
     pub fn is_direct(&self) -> bool {
         matches!(

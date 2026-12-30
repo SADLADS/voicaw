@@ -329,7 +329,13 @@ only processes you started, by PID.
 
 ### E. Everything else
 - [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
-      `Target::Picture` opens the viewer, `Target::Document` its reader. `downloads.rs` saves; still to do there: saying that
+      Piece by piece:
+      - [x] Pictures by themselves, and their menu (`app/src/viewer`, `picture_menu.rs`).
+      - [ ] Saving: that it's saved, and what can be done with it.
+      - [ ] Videos: the controls, full screen, the corner and a window of its own.
+      - [ ] The PDF reader.
+      - [ ] The book reader (EPUB). It needs a real parser for HTML.
+      `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. `downloads.rs` saves; still to do there: saying that
       it's saved, with Open, Show in folder and Delete (`DownloadsPopup.jsx`), and the dialog's title, which GPUI writes in English.
       Videos: `app/src/clip.rs` plays them in messages; still to do there: the controls (`VideoControls.jsx`: the bar, the
       time, the volume that's kept, hiding them and the pointer), full screen (also by double click), and the corner and
@@ -370,6 +376,8 @@ only processes you started, by PID.
 - Found in today's app: with "Show pictures and videos from links straight away" off, a card's small picture waits behind a
   button that's meant to be 80 px square, but is 43 px wide (`.embed .embed-thumbnail` wins over `.link-media-show` in `dms.css`).
   The native app looks the same until then. Fix both?
+- Found in today's app: in the light themes (Light, Slack) the picture viewer's name, buttons and arrows are dark on black, so they can
+  hardly be seen: `imageViewer.css` takes `--vc-fg` for what's always over black. The native app looks the same until then. White in both?
 - Found in today's app: on the Friends page, Enter on one of a row's buttons (Accept, Remove friend...) also opens the chat, as the
   row hears the key too (`Friends.jsx`, `onKeyDown` of `.friends-row`). The native app only does what the button says. Fix today's?
 
@@ -1082,3 +1090,13 @@ only processes you started, by PID.
   127.0.0.1, and nothing that the client sent from the computer's own address got there. The server is at that address now.
 - 2026-12-30: D5 is done, so it can be tried. For the user: how smooth it is on a real graphics card, a 1080p60 and a 4K video at full
   size, a YouTube video on Windows, Ctrl and the arrow keys in the message box.
+- 2026-12-30: E1, pictures by themselves (`app/src/viewer`; how they lie is `client/src/zoom.rs`, with today's tests) and their menu
+  (`app/src/picture_menu.rs`). `node native/compare/viewer.mjs <folder> all`: beside today's in the six themes (`--pictures`: only those;
+  `--does`: only what follows), then one that moves, going from one to the other, zooming, dragging, resizing the window, each way of
+  closing it, copying, saving, the link for the browser (opened in today's app), and the tray's. Large ones are kept in halves of halves,
+  so they're smooth at any size: 57 ms for 24 million pixels, optimised. GPUI's Linux part copied only text, so a picture that was copied
+  wasn't one for other programs: `patched/README.md`. It also shows a tooltip where the pointer rests though something was opened over
+  that: `frame::is_just_covered`. Not tried: pinching, a picture that can't be read, copying on Wayland and Windows.
+- 2026-12-30: The call test passes on GitHub's Windows computers with its server at the computer's own address (run of `2294f855`).
+  The scripts that play videos or AVIF need `source env.sh` first: without it `voicaw-decoder` doesn't find FFmpeg, and they only
+  say that they waited.

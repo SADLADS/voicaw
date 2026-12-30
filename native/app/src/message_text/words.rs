@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Bounds, Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div, img,
+    App, Bounds, Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div, img,
     prelude::*, px, radians, size,
 };
 use voicaw_client::attachment::Address;
@@ -19,6 +19,7 @@ use super::head::{Around, SMALL};
 use super::{Look as Whole, Texts};
 use crate::assets::icon;
 use crate::clock::now;
+use crate::pictures::{Chosen, Gallery, PictureView, Shot};
 use crate::rich_text::{Backdrop, Look, Object, Paragraph, RichText};
 use crate::ui::{colour, icon, text, tip};
 
@@ -97,8 +98,12 @@ pub enum Target {
     RemoveAnswer(String),
     EndPoll,
     Link(Arc<Link>),
-    /// A picture under it, by the link in the message.
-    Picture(String),
+    /// One of its pictures, to look at it by itself.
+    Picture(Arc<Shot>),
+    /// Likewise, with the message's others.
+    Gallery(Arc<Gallery>),
+    /// What can be done with one of them, there.
+    PictureMenu(Arc<Shot>, Point<Pixels>),
     /// A book or PDF to be read, and what it's called.
     Document(Arc<Address>, SharedString),
     /// Hidden so far.
@@ -113,6 +118,17 @@ pub enum Target {
     Discard,
     /// It only says something of itself.
     Hint(SharedString),
+}
+
+impl Target {
+    /// What somebody wants with one of its pictures.
+    pub(super) fn of(chosen: &Chosen, view: &Entity<PictureView>, cx: &App) -> Self {
+        let shot = Arc::new(view.read(cx).shot());
+        match chosen {
+            Chosen::Look => Self::Picture(shot),
+            Chosen::Menu(at) => Self::PictureMenu(shot, *at),
+        }
+    }
 }
 
 /// Of the text around it.

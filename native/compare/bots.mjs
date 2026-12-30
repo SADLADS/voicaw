@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SIZE, sideBySide, until } from './drive.mjs';
 import { used } from './computer.mjs';
-import { API, startToday } from './today.mjs';
+import { API, WEB, startToday } from './today.mjs';
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'voicaw-bots-'));
 mkdirSync(out, { recursive: true });
@@ -21,6 +21,7 @@ const AWAY = [350, 40];
 const LAST = [700, 632];
 const ok = (what) => console.log(`  ok   ${what}`);
 const rest = (ms) => new Promise((done) => { setTimeout(done, ms); });
+const clipboard = (display) => execFileSync('python3', ['-c', "import tkinter; it = tkinter.Tk(); it.withdraw(); print(it.clipboard_get(type='UTF8_STRING'), end='')"], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DISPLAY: display } }).toString();
 const today = await startToday();
 const { makeFriends, openChat, send, signUp } = await import('../../e2e/helpers.mjs');
 
@@ -221,6 +222,20 @@ try {
     await quiet.deletes(id);
     await app.gone('panel Two');
     ok("what the bot writes, changes and deletes is there and gone at once");
+
+    // A picture of a bot's isn't encrypted, so it has a link.
+    await page.goto(`${WEB}/dm/b/${files.id}`);
+    const box = await page.locator('.message-scroller img[alt="small.png"]').boundingBox();
+    await opens(files);
+    await app.click('message-box');
+    await rest(900);
+    await app.click([box.x + box.width / 2, 32 + box.y + box.height / 2], 3);
+    await app.place('menu');
+    if (!app.has('Open Link') || app.has('Open Image')) throw new Error('Not so: its picture has a link to open');
+    await app.click('Copy Link');
+    await until('the link', () => { try { return /^https?:\/\/\S+small\.png/.test(clipboard(app.display)); } catch { return false; } });
+    ok("a bot's picture has a link to copy and open");
+    await opens(quiet);
 
     await app.click(`row ${quiet.name}`, 3);
     await app.place('menu');

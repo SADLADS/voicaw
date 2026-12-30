@@ -174,7 +174,19 @@ impl Clipboard {
         self.self_mime.clone()
     }
 
+    /// Voicaw: the picture that was copied, if it isn't text.
+    pub fn image(&self) -> Option<&Image> {
+        let contents = self.contents.as_ref().filter(|it| it.text().is_none())?;
+        contents.entries().iter().find_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(image),
+            _ => None,
+        })
+    }
+
     pub fn send(&self, _mime_type: String, fd: OwnedFd) {
+        if let Some(image) = self.image() {
+            return self.send_bytes(fd, image.bytes.clone());
+        }
         if let Some(text) = self.contents.as_ref().and_then(|contents| contents.text()) {
             self.send_bytes(fd, text.as_bytes().to_owned());
         }

@@ -16,7 +16,7 @@ use crate::button::{own_focus, ring};
 use crate::clip::Clip;
 use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
-use crate::pictures::{Chosen, Picture, PictureView, Shape, Source};
+use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
 use crate::ui::{TEXT, colour, icon, text, tip, under_pointer};
 use crate::voice::Voice;
 
@@ -24,8 +24,6 @@ use crate::voice::Voice;
 pub(super) const MIDDLE: f32 = 3.75;
 
 pub(super) struct Attached {
-    /// As its message has it.
-    address: String,
     name: SharedString,
     shown: Shown,
     /// It, or the smaller one of what it is.
@@ -91,8 +89,8 @@ impl Attached {
             picture.is_spoiler = sealed(&shown).is_some_and(|it| it.is_spoiler);
             let view = cx.new(|cx| PictureView::new(picture, shape, cx));
             cx.observe(&view, |_, _, cx| cx.notify()).detach();
-            cx.subscribe(&view, |this, _, _: &Chosen, cx| {
-                cx.emit(Pressed(Target::Picture(this.address.clone())));
+            cx.subscribe(&view, |_, view, chosen: &Chosen, cx| {
+                cx.emit(Pressed(Target::of(chosen, &view, cx)));
             })
             .detach();
             view
@@ -116,7 +114,7 @@ impl Attached {
             Shown::Video(it) => Some(cx.new(|cx| Clip::stored(it.clone(), name.clone(), cx))),
             _ => None,
         };
-        Self { address: address.to_owned(), name, shown, picture, voice, video, status }
+        Self { name, shown, picture, voice, video, status }
     }
 
     /// By itself on its row, however little it takes of it.
@@ -125,6 +123,13 @@ impl Attached {
             self.shown,
             Shown::Picture(_) | Shown::Video(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_)
         )
+    }
+
+    /// To be looked at by itself, if it's shown.
+    pub fn shot(&self, cx: &App) -> Option<Shot> {
+        let is_document = matches!(self.shown, Shown::Book(_) | Shown::Pdf(_));
+        let picture = self.picture.as_ref().filter(|_| !is_document)?.read(cx);
+        picture.is_open(cx).then(|| picture.shot())
     }
 
     pub fn is_waiting(&self) -> bool {

@@ -533,6 +533,18 @@ pub fn show_row(handle: &ScrollHandle, row: usize) {
     handle.set_offset(offset);
 }
 
+/// The same for what's beside each other, in [`sideways`].
+pub fn show_across(handle: &ScrollHandle, item: usize) {
+    let Some(it) = handle.bounds_for_item(item) else { return };
+    let (seen, mut offset) = (handle.bounds(), handle.offset());
+    if it.left() + offset.x < seen.left() {
+        offset.x = seen.left() - it.left();
+    } else if it.right() + offset.x > seen.right() {
+        offset.x = seen.right() - it.right();
+    }
+    handle.set_offset(offset);
+}
+
 /// `content`, as wide as it is, and the bar under it.
 pub fn sideways(
     id: impl Into<ElementId>,

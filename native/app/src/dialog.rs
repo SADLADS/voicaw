@@ -13,6 +13,7 @@ use gpui::{
 use voicaw_client::theme::{DURATION_BASE, DURATION_SLOW};
 
 use crate::button::{self, Button, Kind, Size};
+use crate::frame::{Over, keep_inside, open_over};
 use crate::look::Looks;
 use crate::menu::Picked;
 use crate::named::Named;
@@ -48,6 +49,12 @@ impl Focusable for Dialog {
     /// What has the keyboard when it opens.
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.first.clone()
+    }
+}
+
+impl Over for Dialog {
+    fn own_focus(&self) -> &FocusHandle {
+        &self.focus
     }
 }
 
@@ -96,39 +103,13 @@ impl Dialog {
         }
     }
 
-    pub fn has_keyboard(&self, window: &Window, cx: &App) -> bool {
-        self.focus.contains_focused(window, cx)
-    }
-
     fn on_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         match key.keystroke.key.as_str() {
             "escape" => self.dismiss(window, cx),
-            "tab" => self.step(key.keystroke.modifiers.shift, window, cx),
+            "tab" => keep_inside(&self.focus, key.keystroke.modifiers.shift, window, cx),
             _ => return,
         }
         cx.stop_propagation();
-    }
-
-    /// To the next thing in it, and round its end: not on into the page behind.
-    fn step(&self, is_back: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let from = window.focused(cx);
-        let mut first_outside = None;
-        loop {
-            if is_back {
-                window.focus_prev(cx)
-            } else {
-                window.focus_next(cx)
-            }
-            let now = window.focused(cx);
-            if now.is_none() || now == from || self.has_keyboard(window, cx) {
-                return;
-            }
-            // Round the whole window, and nothing in here.
-            if now == first_outside {
-                return window.focus(&self.focus, cx);
-            }
-            first_outside = first_outside.or(now);
-        }
     }
 }
 
@@ -224,12 +205,7 @@ impl Render for Dialog {
 
 /// Opens one over what's there.
 pub fn open(dialog: Entity<Dialog>, window: &mut Window, cx: &mut App) {
-    if let Some(Some(frame)) = window.root::<crate::frame::Frame>() {
-        // After the click that asked for it, which gives the keyboard to what was clicked.
-        window.defer(cx, move |window, cx| {
-            frame.update(cx, |frame, cx| frame.show_dialog(dialog, window, cx))
-        });
-    }
+    open_over(dialog, window, cx);
 }
 
 type Do = Rc<dyn Fn(&mut Window, &mut App) -> Picked>;

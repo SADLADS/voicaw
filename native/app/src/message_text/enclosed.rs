@@ -1,7 +1,7 @@
 //! A file that a bot sent with a message (`MessageFiles.jsx`): a picture, a video, a sound, or a box to save it by.
 
 use gpui::{
-    ClickEvent, Context, Div, Entity, EventEmitter, Render, Role, SharedString, Window, div,
+    App, ClickEvent, Context, Div, Entity, EventEmitter, Render, Role, SharedString, Window, div,
     prelude::*, px,
 };
 use voicaw_client::attachment::{Shown, Stored, shown_here};
@@ -16,7 +16,7 @@ use crate::clip::Clip;
 use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::named::Named;
-use crate::pictures::{Chosen, Picture, PictureView, Shape, Source};
+use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
 use crate::ui::{colour, icon, text, under_pointer};
 use crate::voice::Voice;
 
@@ -40,7 +40,7 @@ enum Is {
 impl EventEmitter<Pressed> for Enclosed {}
 
 /// Always with a digit after the point (`fileSize`).
-fn in_words(bytes: u64, cx: &gpui::App) -> SharedString {
+fn in_words(bytes: u64, cx: &App) -> SharedString {
     const KILO: f64 = 1024.;
     let (key, size) = match bytes as f64 {
         few if few < KILO => ("media.size.bytes", bytes.to_string()),
@@ -63,8 +63,8 @@ impl Enclosed {
                 };
                 let view = cx.new(|cx| PictureView::new(picture, Shape::Sent, cx));
                 cx.observe(&view, |_, _, cx| cx.notify()).detach();
-                cx.subscribe(&view, |this, _, _: &Chosen, cx| {
-                    cx.emit(Pressed(Target::Picture(this.of.address.url.clone())));
+                cx.subscribe(&view, |_, view, chosen: &Chosen, cx| {
+                    cx.emit(Pressed(Target::of(chosen, &view, cx)));
                 })
                 .detach();
                 Is::Picture(view)
@@ -86,6 +86,13 @@ impl Enclosed {
         })
         .detach();
         Self { status: downloads::status(&address, cx), of, name, is }
+    }
+
+    /// To be looked at by itself, if it's shown.
+    pub fn shot(&self, cx: &App) -> Option<Shot> {
+        let Is::Picture(view) = &self.is else { return None };
+        let picture = view.read(cx);
+        picture.is_open(cx).then(|| picture.shot())
     }
 
     pub fn is_of(&self, file: &File) -> bool {
