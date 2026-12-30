@@ -20,6 +20,7 @@ voicaw-client = { path = "client" }
 voicaw-desktop = { path = "desktop" }
 voicaw-helper = { path = "helper" }
 voicaw-pdf = { path = "pdf" }
+voicaw-screen = { path = "screen" }
 voicaw-sound = { path = "sound" }
 voicaw-video = { path = "video" }
 voicaw-web = { path = "web" }

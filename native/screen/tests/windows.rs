@@ -169,7 +169,7 @@ fn shares_a_window_until_its_closed() {
 
     let (across, down) = (900, 300);
     unsafe { SetWindowPos(window, None, 0, 0, across, down, SWP_NOMOVE | SWP_NOZORDER) }.unwrap();
-    assert!(is_right(first(&seen, (720, 240)).corner));
+    assert!(is_right(first(&seen, (426, 142)).corner));
 
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
     other.wait().unwrap();

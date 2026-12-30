@@ -381,7 +381,8 @@ only processes you started, by PID.
             more often than asked, only when something changed (`screen/src/x11`, `screen/tests/x11.rs`).
       - [x] The same on Wayland: the portal's own dialog asks which (`desktop/src/screen.rs`), and PipeWire, loaded only then, brings the pictures
             (`screen/src/pipewire`, `compare/asked.py`).
-      - [ ] One's own screen or a window, without a window: sent into the call as large and as often as chosen and as the server allows.
+      - [x] One's own screen or a window, without a window: sent into the call as large and as often as chosen and as the server allows
+            (`client/src/streaming.rs`, `app/src/calling/screen.rs`).
       - [ ] The same in the window: its button, choosing what and how, ourselves as Live, stopping.
       - [ ] With its sound, never with the app's own: a program's, or all others'.
       - [ ] Games on Windows, as `electron/game-capture` does.
@@ -1322,3 +1323,11 @@ only processes you started, by PID.
   (needs a graphics card's `/dev/dri/renderD*`). Found by it: when what gives the pictures goes, neither the portal nor PipeWire says so, and the share would have
   stood still for good; now it's over after two seconds without a format. `yuv` leaves out the last two rows without a word when the last isn't padded
   like the others. Not tried: GNOME, KDE, their dialog, a window, a screen that's turned (its pictures come as the desktop gives them), an old PipeWire.
+- 2026-12-30: E2, thirteenth piece: our screen, sent into the call, without a button yet. What's chosen and the server's limit (`streamLimit`, now read with a
+  call's token) are today's, with the same bitrates; a very wide screen is made as wide as one with sixteen to nine, as today, which `voicaw-screen` didn't do.
+  It's kept as `Wishes::screen` with what to share: a screen or window, or whatever the desktop asks for (Wayland), which goes on only for as long as somebody
+  wants it. Once it's over (closed, ended by the desktop, not allowed any more) it doesn't begin again by itself, unlike a camera; choosing nothing is no
+  trouble. We see it too, not as in a mirror. A camera and a screen are sent by the same code (`calling/sending.rs`). `app/tests/calling.rs`, with a pretend screen on a
+  LiveKit of its own: seen by the other one as it is, no more often than the server allows, the window closed, another right after, one that's gone, the
+  desktop asking. VP8 with a half-size copy needs both sides to be multiples of 4: 450 rows are sent as 448, by WebRTC itself. `compare/camera.mjs` passes as before (dark, light). Not tried: the real
+  screen in a real call (with the window, next), another size while it's shared, losing the right to share.

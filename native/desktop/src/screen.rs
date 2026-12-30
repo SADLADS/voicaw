@@ -3,6 +3,7 @@
 use std::os::fd::OwnedFd;
 
 use futures::StreamExt;
+pub use zbus::Error;
 use zbus::zvariant::{ObjectPath, OwnedFd as Sent, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Result, proxy};
 

@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use reqwest::Method;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -30,6 +30,7 @@ use crate::chat::{CallKey, Chats, Person, Sealed, Trouble};
 use crate::device::Device;
 use crate::encryption;
 use crate::server::{Failure, News, Server, heavy, network};
+use crate::streaming::Limit;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Somebody {
@@ -82,6 +83,8 @@ pub struct Room {
     pub address: String,
     pub token: String,
     pub key: CallKey,
+    /// Of our screen.
+    pub limit: Limit,
 }
 
 /// One that comes later takes the place of those before it.
@@ -107,11 +110,14 @@ struct Granted {
     call: Offer,
     url: String,
     token: String,
+    #[serde(rename = "streamLimit", default)]
+    limit: Value,
 }
 
 impl Granted {
     fn room(self, key: CallKey) -> Room {
-        Room { call: self.call.id, address: self.url, token: self.token, key }
+        let limit = Limit::read(&self.limit);
+        Room { call: self.call.id, address: self.url, token: self.token, key, limit }
     }
 }
 

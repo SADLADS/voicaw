@@ -396,7 +396,7 @@ fn it_shows_what_a_desktop_gives() {
 
     // Again, made smaller, until PipeWire's gone.
     let (sharing, seen) = share(&daemon, &desktop, Quality { height: Some(150), per_second: 15 });
-    until(&desktop, Given::of(BLUE), &seen, ((400, 150), SEEN_RED));
+    until(&desktop, Given::of(BLUE), &seen, ((266, 100), SEEN_RED));
     drop(daemon);
     ends(&seen);
     drop(sharing);

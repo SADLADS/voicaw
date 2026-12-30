@@ -34,6 +34,7 @@ pub mod server;
 pub mod settings;
 pub mod sounds;
 pub mod spelling;
+pub mod streaming;
 pub mod suggestions;
 mod synced;
 pub mod theme;

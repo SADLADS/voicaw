@@ -20,9 +20,10 @@ use voicaw_client::settings::ViewQuality;
 use voicaw_client::voice::Choice;
 
 use super::mix::{Comes, Mix, Volumes};
+use super::screen::Shared;
 use super::sight::Sight;
 use super::ways::Ways;
-use super::{camera, microphone};
+use super::{camera, microphone, screen};
 
 /// The most there is of a camera while data's saved.
 const SMALL_CAMERA: (u32, u32) = (640, 360);
@@ -42,6 +43,8 @@ pub struct Wishes {
     pub cameras: BTreeMap<String, (u32, u32)>,
     /// Our own, while it's to be on.
     pub camera: Option<Wished>,
+    /// And our screen.
+    pub screen: Option<Shared>,
     /// Of push to talk.
     pub is_key_held: bool,
     /// And the button for it.
@@ -64,7 +67,10 @@ impl Wishes {
 
     /// Whatever was turned on in another call than this one is over, as the same one may be joined again. Whether anything was.
     pub(super) fn is_in(&mut self, call: Option<&str>) -> bool {
-        self.camera.take_if(|it| Some(it.call.as_str()) != call).is_some()
+        let is_other = |it: &Wished| Some(it.call.as_str()) != call;
+        let camera = self.camera.take_if(|it| is_other(it));
+        let screen = self.screen.take_if(|it| is_other(&it.wished));
+        camera.is_some() || screen.is_some()
     }
 
     /// All that's to be asked for besides voices.
@@ -115,7 +121,7 @@ pub struct Now {
     pub others: Vec<Person>,
     /// What we may send.
     pub allowed: Allowed,
-    /// The screens and cameras that come, and our own camera.
+    /// The screens and cameras that come, and our own.
     pub sights: Vec<Sight>,
     /// Ourselves too.
     pub speaking: HashSet<String>,
@@ -129,6 +135,10 @@ pub struct Now {
     pub has_camera: bool,
     /// Which time it couldn't be turned on, and why, until it's tried again.
     pub camera_trouble: Option<(usize, Trouble)>,
+    /// Our screen, or a window of it, is shared.
+    pub has_screen: bool,
+    /// The same of that.
+    pub screen_trouble: Option<(usize, Trouble)>,
 }
 
 impl Now {
@@ -230,6 +240,8 @@ async fn be_in(
         failures: 0,
         has_camera: false,
         camera_trouble: None,
+        has_screen: false,
+        screen_trouble: None,
     }));
     let (address, token, key) = (room.address.clone(), room.token.clone(), room.key.clone());
     let mut joining =
@@ -255,6 +267,7 @@ async fn be_in(
         end = follow(&call, &mut events, inside, &allowed) => Err(end),
         never = microphone::speak(&call, inside, allowed.subscribe()) => match never {},
         never = camera::film(&call, &room.call, inside, allowed.subscribe()) => match never {},
+        never = screen::share(&call, (&room.call, room.limit), inside, allowed.subscribe()) => match never {},
         never = play(inside) => match never {},
         never = look(&call, inside) => match never {},
     };

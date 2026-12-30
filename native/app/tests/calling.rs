@@ -11,20 +11,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use futures::future::BoxFuture;
 use serde_json::json;
 use server::{SOON, Server};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 use voicaw_app::calling::room::{Now, Stage, Trouble, Wished, Wishes, run};
-use voicaw_app::calling::ways::{Fill, Hears, OnHeard, OnSeen, Ways};
+use voicaw_app::calling::screen::Shared;
+use voicaw_app::calling::ways::{Fill, Hears, OnHeard, OnPicture, OnSeen, Sharing, Source, Ways};
 use voicaw_call::{
     Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Size, Space, VideoBuffer, Voice, What,
 };
 use voicaw_camera::{Picture, Seen};
 use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::settings::ViewQuality;
+use voicaw_client::streaming::{Limit, Quality, Rate};
 use voicaw_client::voice::Choice;
+use voicaw_screen::Id;
 use voicaw_sound::{Chain, Error, Heard, Settings};
 
 const KEY: [u8; 32] = [3; 32];
@@ -73,7 +77,21 @@ struct Pretend {
     cameras: Mutex<Vec<(Option<String>, Weak<()>)>>,
     /// It's unplugged.
     camera_is_lost: AtomicBool,
+    /// What the person says when the desktop asks what to share, or None while they don't say.
+    #[cfg(target_os = "linux")]
+    says: Mutex<Option<bool>>,
+    /// Somebody's still being asked.
+    #[cfg(target_os = "linux")]
+    asks: Mutex<Weak<()>>,
+    screens: Mutex<Vec<(Source, voicaw_screen::Quality, Weak<()>)>>,
+    /// The window's closed.
+    screen_is_gone: AtomicBool,
 }
+
+/// A window that can't be shared.
+const GONE: Source = Source::This(Id::Window(404));
+/// One that can.
+const WINDOW: Source = Source::This(Id::Window(7));
 
 struct Microphone(Mutex<Option<Settings>>);
 
@@ -164,6 +182,66 @@ impl Ways for Computer {
         });
         Ok(Box::new(ours))
     }
+
+    fn screen(
+        &self,
+        source: Source,
+        quality: voicaw_screen::Quality,
+        on_picture: OnPicture,
+    ) -> BoxFuture<'static, Sharing> {
+        let pretend = self.0.clone();
+        Box::pin(async move {
+            if source == GONE {
+                return Err(voicaw_screen::Error::Gone);
+            }
+            #[cfg(target_os = "linux")]
+            if source == Source::Asked {
+                let asked = Arc::new(());
+                *pretend.asks.lock().unwrap() = Arc::downgrade(&asked);
+                let says = loop {
+                    if let Some(says) = pretend.says.lock().unwrap().take() {
+                        break says;
+                    }
+                    sleep(Duration::from_millis(10)).await;
+                };
+                if !says {
+                    return Ok(None);
+                }
+            }
+            Ok(Some(pretend.share((source, quality), on_picture)))
+        })
+    }
+}
+
+impl Pretend {
+    /// A window that's bright to the left and dark to the right.
+    fn share(
+        self: Arc<Self>,
+        (source, quality): (Source, voicaw_screen::Quality),
+        mut on_picture: OnPicture,
+    ) -> Box<dyn Send> {
+        let ours = Arc::new(());
+        let there = Arc::downgrade(&ours);
+        self.screens.lock().unwrap().push((source, quality, there.clone()));
+        std::thread::spawn(move || {
+            let (width, height) = (960, 540);
+            let brightness = [vec![BRIGHT; 480], vec![DARK; 480]].concat().repeat(height);
+            let colour = vec![128; width * height / 2];
+            while there.upgrade().is_some() && !self.screen_is_gone.swap(false, Ordering::Relaxed) {
+                on_picture(voicaw_screen::Picture {
+                    width: width as u32,
+                    height: height as u32,
+                    brightness: &brightness,
+                    brightness_row: width,
+                    colour: &colour,
+                    colour_row: width,
+                    took: Duration::ZERO,
+                });
+                std::thread::sleep(Duration::from_millis(33));
+            }
+        });
+        Box::new(ours)
+    }
 }
 
 /// Every 10 ms, and which one it is.
@@ -195,7 +273,8 @@ struct App {
 
 fn enter(port: u16, call: &str, token: String) -> Order {
     let address = format!("ws://127.0.0.1:{port}");
-    Order::Enter(Room { call: call.into(), address, token, key: KEY.into() })
+    let limit = Limit::NONE;
+    Order::Enter(Room { call: call.into(), address, token, key: KEY.into(), limit })
 }
 
 /// It's all sent as it is, with these.
@@ -648,4 +727,120 @@ async fn our_camera_is_seen_while_its_wanted() {
     // It's off when we leave.
     app.orders.send(Order::Leave).unwrap();
     until("its light is off", || !last(&app).unwrap().2).await;
+}
+
+/// Whether the other one is told that we share a screen.
+fn is_shared(other: &Other) -> bool {
+    other.call.others().iter().any(|it| it.id == "us" && it.shares_screen)
+}
+
+impl App {
+    /// Those that were shared, and whether the last still is.
+    fn screens(&self) -> (usize, bool) {
+        let all = self.pretend.screens.lock().unwrap();
+        (all.len(), all.last().is_some_and(|it| it.2.strong_count() > 0))
+    }
+
+    fn share(&self, press: usize, source: Source) {
+        let wished = Wished { call: "one".into(), press };
+        let quality = Quality { rate: Rate::Fast, ..Quality::default() };
+        self.wish(|it| it.screen = Some(Shared { wished, source, quality }));
+    }
+
+    /// Waits until ours is over, for us and for the other one.
+    async fn shares_nothing(&mut self, other: &Other) {
+        self.is("it's over", |now| !now.has_screen && now.sights.is_empty()).await;
+        assert!(!self.screens().1);
+        until("nobody sees it", || !is_shared(other)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn our_screen_is_seen_until_its_over() {
+    let server = Server::start();
+    let mut other = Other::join(&server, "other", Some(&KEY)).await;
+    other.call.watch("us", What::Screen, Some(Size::Full));
+    // The server lets nobody send more than 30 a second.
+    let Order::Enter(mut room) = enter(server.1, "one", Server::token("us")) else { panic!() };
+    room.limit = Limit::of(Quality { rate: Rate::Smooth, ..Quality::default() });
+    let mut app = App::start(Order::Enter(room));
+    app.is("we may", |now| now.stage == Stage::Connected && now.allowed.screen).await;
+
+    app.share(1, WINDOW);
+    app.is("it's shared", |now| now.has_screen && now.sights.len() == 1).await;
+    let is_it = |seen: &Option<Picked>| {
+        seen.is_some_and(|(size, [left, right])| {
+            size == (960, 540) && left.abs_diff(BRIGHT) < 9 && right.abs_diff(DARK) < 9
+        })
+    };
+    let came = timeout(SOON, other.sees.wait_for(is_it)).await.is_ok();
+    assert!(came, "{:?}", *other.sees.borrow());
+    let taken = app.pretend.screens.lock().unwrap()[0].1;
+    assert_eq!(taken, voicaw_screen::Quality { height: Some(1080), per_second: 30 });
+    // We see it too, and not as in a mirror.
+    let sight = app.now.borrow().as_ref().unwrap().sights[0].clone();
+    assert!(sight.is_of("us", What::Screen));
+    sight.fit(Space { width: 320, height: 180, is_filled: false });
+    until("a picture of it", || sight.seen().is_some()).await;
+    let seen = sight.seen().unwrap();
+    let row = &seen.image.as_bytes(0).unwrap()[320 * 4 * 90..];
+    assert!(row[80 * 4] > 200 && row[240 * 4] < 60, "{} {}", row[80 * 4], row[240 * 4]);
+
+    // The window's closed. It doesn't come back by itself.
+    app.pretend.screen_is_gone.store(true, Ordering::Relaxed);
+    app.shares_nothing(&other).await;
+    app.wish(|it| it.quality = ViewQuality::Low);
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(app.screens(), (1, false));
+    assert!(app.now.borrow().as_ref().unwrap().screen_trouble.is_none());
+
+    // Another one, and then something else right away.
+    app.share(2, WINDOW);
+    app.is("it's shared again", |now| now.has_screen).await;
+    app.share(3, Source::This(Id::Screen(1)));
+    until("the other", || app.screens() == (3, true)).await;
+    app.is("the other is shared", |now| now.has_screen && now.sights.len() == 1).await;
+    until("it's seen", || is_shared(&other)).await;
+    app.wish(|it| it.screen = None);
+    app.shares_nothing(&other).await;
+
+    app.share(4, GONE);
+    app.is("why", |now| now.screen_trouble == Some((4, Trouble::Failed))).await;
+    assert!(!app.now.borrow().as_ref().unwrap().has_screen);
+
+    #[cfg(target_os = "linux")]
+    the_desktop_asks(&mut app, &other).await;
+
+    app.share(9, WINDOW);
+    app.is("it's all well", |now| now.has_screen && now.screen_trouble.is_none()).await;
+    app.orders.send(Order::Leave).unwrap();
+    until("it's over when we leave", || !app.screens().1).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn the_desktop_asks(app: &mut App, other: &Other) {
+    let pretend = app.pretend.clone();
+    let is_asked = || pretend.asks.lock().unwrap().strong_count() > 0;
+    let before = app.screens().0;
+    // The person thinks about it, and stops it here instead.
+    app.share(5, Source::Asked);
+    until("it asks", is_asked).await;
+    app.wish(|it| it.screen = None);
+    until("it doesn't any more", || !is_asked()).await;
+    // They choose nothing: that's no trouble, and they aren't asked again.
+    app.share(6, Source::Asked);
+    until("it asks again", is_asked).await;
+    *pretend.says.lock().unwrap() = Some(false);
+    until("it's answered", || !is_asked()).await;
+    sleep(Duration::from_millis(300)).await;
+    assert!(!is_asked() && app.screens().0 == before && !is_shared(other));
+    let now = app.now.borrow().clone().unwrap();
+    assert!(!now.has_screen && now.screen_trouble.is_none(), "{now:?}");
+
+    *pretend.says.lock().unwrap() = Some(true);
+    app.share(7, Source::Asked);
+    app.is("what they chose", |now| now.has_screen).await;
+    until("it's seen", || is_shared(other)).await;
+    app.wish(|it| it.screen = None);
+    app.shares_nothing(other).await;
 }

@@ -262,6 +262,7 @@ mod tests {
 
     use super::*;
     use crate::i18n::Language;
+    use crate::streaming::Limit;
 
     const ANN: i64 = 1;
     const BEN: i64 = 2;
@@ -303,7 +304,8 @@ mod tests {
         let ours = offer("a", json!({})).call(ANN, Stage::Ringing, NOW);
         state.begin(Call { with: With::Person(them), ..ours });
         let (address, token) = Default::default();
-        state.enter(Room { call: "a".into(), address, token, key: Zeroizing::new([0; 32]) });
+        let (key, limit) = (Zeroizing::new([0; 32]), Limit::NONE);
+        state.enter(Room { call: "a".into(), address, token, key, limit });
         (state, orders)
     }
 

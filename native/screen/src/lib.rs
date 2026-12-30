@@ -46,7 +46,7 @@ pub struct Source {
 /// What to share, and how much of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quality {
-    /// Pictures aren't higher than this, and as wide as that makes them. Never enlarged.
+    /// Pictures aren't higher than this, nor wider than a screen of sixteen to nine is then. Never enlarged.
     pub height: Option<u32>,
     pub per_second: u32,
 }
@@ -92,9 +92,12 @@ const AGAIN: Duration = Duration::from_secs(1);
 /// How long the end may take.
 const ENDING: Duration = Duration::from_millis(500);
 
-/// The size to send: the same shape, no higher than `height`, and even.
+/// The size to send: the same shape, no larger than a screen that's `limit` high, and even.
 fn fitted((width, height): (u32, u32), limit: Option<u32>) -> (u32, u32) {
-    let smaller = limit.map_or(1., |limit| (f64::from(limit) / f64::from(height)).min(1.));
+    let smaller = limit.map_or(1_f64, |limit| {
+        let (high, wide) = (f64::from(limit), f64::from(limit) * 16. / 9.);
+        (high / f64::from(height)).min(wide / f64::from(width)).min(1.)
+    });
     let even = |length: u32| ((f64::from(length) * smaller / 2.).round() as u32 * 2).max(2);
     (even(width), even(height))
 }
@@ -106,7 +109,8 @@ mod tests {
     #[test]
     fn fits() {
         assert_eq!(fitted((3840, 2160), Some(1080)), (1920, 1080));
-        assert_eq!(fitted((3440, 1440), Some(720)), (1720, 720));
+        assert_eq!(fitted((3440, 1440), Some(720)), (1280, 536));
+        assert_eq!(fitted((1080, 1920), Some(720)), (406, 720));
         assert_eq!(fitted((800, 601), Some(1080)), (800, 602));
         assert_eq!(fitted((801, 600), None), (802, 600));
         assert_eq!(fitted((1, 1), None), (2, 2));

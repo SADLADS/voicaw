@@ -204,11 +204,11 @@ fn a_window(desk: &Desk, (shared, front): (Window, Window)) {
 
     let size = ConfigureWindowAux::new().width(900).height(300);
     desk.x.configure_window(shared, &size).unwrap().check().unwrap();
-    until("its new size", &seen, |seen| seen.size == (720, 240) && is(seen.colours[2], RED.1));
+    until("its new size", &seen, |seen| seen.size == (426, 142) && is(seen.colours[2], RED.1));
     // On another desktop, or minimised: as it was.
     desk.x.unmap_window(shared).unwrap().check().unwrap();
     sleep(Duration::from_millis(1500));
-    until("as it was", &seen, |seen| seen.size == (720, 240) && is(seen.colours[2], RED.1));
+    until("as it was", &seen, |seen| seen.size == (426, 142) && is(seen.colours[2], RED.1));
     desk.x.map_window(shared).unwrap().check().unwrap();
     desk.paint(shared, BLUE.0, Rectangle { x: 0, y: 0, width: 900, height: 300 });
     until("shown again", &seen, |seen| is(seen.colours[2], BLUE.1));

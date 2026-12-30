@@ -224,10 +224,11 @@ fn run(ways: &dyn Ways, asks: &Receiver<Ask>) {
 
 #[cfg(test)]
 mod tests {
+    use futures::future::BoxFuture;
     use voicaw_sound::{Error, Settings};
 
     use super::*;
-    use crate::calling::ways::{Fill, Hears, OnHeard, OnSeen};
+    use crate::calling::ways::{Fill, Hears, OnHeard, OnPicture, OnSeen, Sharing, Source};
 
     /// Speakers that play when they're told to.
     #[derive(Default)]
@@ -259,6 +260,15 @@ mod tests {
             _: OnSeen,
         ) -> Result<Box<dyn Send>, voicaw_camera::Error> {
             Err(voicaw_camera::Error::NoCamera)
+        }
+
+        fn screen(
+            &self,
+            _: Source,
+            _: voicaw_screen::Quality,
+            _: OnPicture,
+        ) -> BoxFuture<'static, Sharing> {
+            Box::pin(async { Ok(None) })
         }
     }
 

@@ -14,6 +14,8 @@ pub mod panel;
 mod pretend;
 pub mod ringing;
 pub mod room;
+pub mod screen;
+mod sending;
 mod show;
 pub mod sight;
 mod stage;
@@ -564,6 +566,8 @@ mod tests {
             allowed: Allowed::default(),
             has_camera: false,
             camera_trouble: None,
+            has_screen: false,
+            screen_trouble: None,
         }
     }
 

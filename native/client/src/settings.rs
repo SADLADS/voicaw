@@ -18,6 +18,7 @@ use crate::muting::Muting;
 use crate::server;
 use crate::sounds;
 use crate::spelling;
+use crate::streaming;
 use crate::theme::{Theme, ThemeChoice};
 use crate::voice;
 use crate::volumes::Volumes;
@@ -78,6 +79,9 @@ pub struct Settings {
     pub stream_volumes: Volumes,
     #[serde(deserialize_with = "or_usual")]
     pub view_quality: ViewQuality,
+    /// Of our own screen, for others.
+    #[serde(deserialize_with = "or_usual")]
+    pub stream_quality: streaming::Quality,
     #[serde(deserialize_with = "or_usual")]
     pub sounds: sounds::Choice,
     /// Whose missing recovery code isn't to be spoken of any more here.

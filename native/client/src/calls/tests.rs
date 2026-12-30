@@ -102,6 +102,8 @@ impl Native {
         };
         assert_eq!(room.address, "ws://127.0.0.1:9");
         assert_eq!(room.token.split('.').count(), 3);
+        // What the server has until an admin says otherwise.
+        assert_eq!(room.limit, Limit::NONE);
         json!({ "call": room.call, "key": *room.key })
     }
 

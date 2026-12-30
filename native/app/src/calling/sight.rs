@@ -18,7 +18,7 @@ pub struct Sight(Arc<Inside>);
 struct Inside {
     from: String,
     what: What,
-    /// We see ourselves as in a mirror.
+    /// We see ourselves as in a mirror, but not what's written on our screen.
     is_mirrored: bool,
     /// Where it's shown. Nothing's drawn before anybody says.
     space: watch::Sender<Space>,
@@ -52,9 +52,9 @@ impl Sight {
         Self::made(from, what, false)
     }
 
-    /// Our own camera.
-    pub(super) fn of_ours(own_id: String) -> Self {
-        Self::made(own_id, What::Camera, true)
+    /// Our own camera or screen.
+    pub(super) fn of_ours(own_id: String, what: What) -> Self {
+        Self::made(own_id, what, what == What::Camera)
     }
 
     fn made(from: String, what: What, is_mirrored: bool) -> Self {

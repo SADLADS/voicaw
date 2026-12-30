@@ -45,6 +45,7 @@ voicaw-camera.workspace = true
 voicaw-client.workspace = true
 voicaw-desktop.workspace = true
 voicaw-pdf.workspace = true
+voicaw-screen.workspace = true
 voicaw-sound.workspace = true
 voicaw-video.workspace = true
 voicaw-web.workspace = true

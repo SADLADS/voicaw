@@ -1127,19 +1127,21 @@ Verify: `npx vitest run src/voice/videoSettings.test.js`
 
 ### `voice/streamSettings.js`
 
-**missing** · 109 lines · Screen share quality on this device (Settings → Voice & video, the Go Live dialog and the desktop app's picker; localStorage 'streamSettings'), as Discord's: a resolution (720p, 1080p or the screen's own, "source") and a frame rate.
+**partial** · 109 lines · Screen share quality on this device (Settings → Voice & video, the Go Live dialog and the desktop app's picker; localStorage 'streamSettings'), as Discord's: a resolution (720p, 1080p or the screen's own, "source") and a frame rate.
+
+Native: `Quality`, `Limit` in `client/src/streaming.rs`; `app/src/calling/screen.rs`, `app/tests/calling.rs`. Where it's chosen comes next in E2.
 
 Verify: `npx vitest run src/voice/streamSettings.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| streamSettings > keeps a saved quality and drops anything else | missing | unit |
-| streamSettings > reads a missing or unknown cap as no cap | missing | unit |
-| streamSettings > brings a choice above the cap down to it | missing | unit |
-| streamSettings > captures at most the chosen height, sharp for reading at 15 fps and smooth above | missing | unit |
-| LiveKit's own default (1080p at 15 fps), so nothing changes for anyone who never picks. | missing | line 14 |
-| What LiveKit's setScreenShareEnabled takes for 'settings' under 'limit': 'capture' (the browser's capture: at most that height, keeping the screen's shape, never enlarged; a… | missing | line 60 |
-| LiveKit puts its own 1080p in when 'resolution' is missing, over 'video'; 0x0 is its "no size", which leaves ours. | missing | line 73 |
+| streamSettings > keeps a saved quality and drops anything else | partial (sent so, chosen in the next piece) | unit |
+| streamSettings > reads a missing or unknown cap as no cap | done | unit |
+| streamSettings > brings a choice above the cap down to it | done | unit |
+| streamSettings > captures at most the chosen height, sharp for reading at 15 fps and smooth above | done | unit |
+| LiveKit's own default (1080p at 15 fps), so nothing changes for anyone who never picks. | done | line 14 |
+| What LiveKit's setScreenShareEnabled takes for 'settings' under 'limit': 'capture' (the browser's capture: at most that height, keeping the screen's shape, never enlarged; a… | done | line 60 |
+| LiveKit puts its own 1080p in when 'resolution' is missing, over 'video'; 0x0 is its "no size", which leaves ours. | n/a (browser) | line 73 |
 
 ### `voice/streamViewSettings.js`
 
@@ -8532,7 +8534,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient channel settings > joins the channel an administrator moved it to, only from the channel it was in | missing | unit |
 | voiceClient speakers > keeps voices on the system default, whatever device LiveKit resolves it to | done | unit |
 | voiceClient speakers > plays on the chosen speakers, and goes back to the default when that is chosen | done | unit |
-| voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | missing | unit |
+| voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | partial (sent so, chosen in the next piece) | unit |
 | voiceClient screen share quality > on Windows, shares the sound the app records itself, never getDisplayMedia's | missing | unit |
 | voiceClient screen share quality > shares a game: its window first, then its own frames swapped in at the chosen resolution | missing | unit |
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
