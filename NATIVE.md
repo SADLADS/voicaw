@@ -328,7 +328,7 @@ only processes you started, by PID.
   - [x] Bots' chats. What a bot sends besides text (`message_text/panel.rs`, `enclosed.rs`) is for guilds' webhooks too (E3).
 
 ### E. Everything else
-- [ ] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
+- [x] E1 Attachments, pictures, video, voice messages, the readers (phase 7).
       Piece by piece:
       - [x] Pictures by themselves, and their menu (`app/src/viewer`, `picture_menu.rs`).
       - [x] Saving: that it's saved, and what can be done with it (`app/src/saved.rs`).
@@ -336,8 +336,7 @@ only processes you started, by PID.
       - [x] Videos: the corner and a window of its own (`app/src/film/away.rs`, `film/window.rs`).
       - [x] The PDF reader (`app/src/pdf/reader.rs`).
       - [x] The book reader (`app/src/epub`, on `client/src/book`).
-      - [ ] What phase 7 of `PARITY.md` still has as partial or missing: check it, do it, or say which step it comes with (guilds, NSFW
-            channels and link previews with E3, calls with E2, settings with E5).
+      - [x] The rest of phase 7 of `PARITY.md`: each row that's still open says which step it comes with.
       `frame::open_over` shows something as large as the window (`Over`): the readers are such too. `Target::Document` opens them. Whatever saves a file asks
       with `file_dialog.rs` and then tells `saved::add`.
       Videos: `app/src/clip.rs` is what a message shows of one, `app/src/film` what plays, with its controls: an entity that's
@@ -1158,3 +1157,12 @@ only processes you started, by PID.
   Older checks put right, none of them because of this step: `pieces.mjs` had the bird lead somewhere without an account (`starting.mjs`
   and `home.mjs` check it in the real program), `pdf.mjs` waited for a page that could be drawn already, and `starting.mjs` for the
   strip's dot to stop.
+- 2026-12-30: E1 is done: what `PARITY.md` still had open in phase 7. Nearly all of it was there, but only checked in the examples'
+  windows. `node native/compare/media.mjs <folder>` (after `source env.sh`) has it in the real program, with somebody in today's app at
+  the other end: a picture whose smaller one is lost, one that's lost altogether, another site's picture that waits for a click, a book, a
+  PDF and a spoiler attached and sent, one taken away again, readers opened by the keyboard, and a voice message recorded, deleted, sent
+  and saved. `corner.mjs` has the keys, full screen and saving in the corner too, and that a paused video isn't taken along. The
+  pretend microphone is `compare/room.mjs` now. No behaviour of the app changed. Left for later, each with its step in `PARITY.md`: NSFW
+  channels, removing previews, webhooks' files, invites and events (E3), the screen kept on while recording and calls'
+  streams in the corner (E2). Not tried: a video from another site (only the public internet is ever asked, and the checks have none),
+  and that a recording stops after 20 minutes. A picture that was opened before is empty for a moment while it's decoded.

@@ -170,6 +170,7 @@ impl Attached {
         let (of, name) = (it.clone(), self.name.clone());
         div()
             .id("save")
+            .named_as(|| format!("save {}", self.name))
             .role(Role::Button)
             .aria_label(says.clone())
             .track_focus(&focus)

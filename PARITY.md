@@ -2368,7 +2368,7 @@ Verify: `npx vitest run src/services/chunkedAttachment.test.js`
 
 **partial** · 227 lines · Voice messages (as Discord's): recorded on the device (MediaRecorder), sent as an ordinary encrypted attachment, its own message, with its length and a waveform in the attachment URL ('vm=1&d=…&wf=…', see attachmentCrypto.js).
 
-Native: `native/client/src/voice_message.rs` (today's own numbers, `vectors/voice.mjs`), `native/sound/src/recording.rs` (always Opus in WebM, with its length). `node native/compare/recording.mjs`. Not on a page yet.
+Native: `native/client/src/voice_message.rs` (today's own numbers, `vectors/voice.mjs`), `native/sound/src/recording.rs` (always Opus in WebM, with its length). `node native/compare/recording.mjs`.
 
 Needs: `voice/audioSettings.js`, `services/chunkedAttachment.js`
 
@@ -2437,7 +2437,7 @@ Verify: `npx vitest run src/services/attachmentCrypto.test.js`
 
 **partial** · 119 lines · While composing, attachments live only in the browser and are referenced from the message markdown as '![name](attachment:ID)'.
 
-Native: `native/client/src/chat/files.rs`, `editor/content.rs`, `chat/brief.rs`, `attachment/uploads.rs`. Not on a page yet.
+Native: `native/client/src/chat/files.rs`, `editor/content.rs`, `chat/brief.rs`, `attachment/uploads.rs`.
 
 Needs: `i18n/index.js`, `utils/pollMarkup.js`, `utils/forwardMarkup.js`, `services/attachmentCrypto.js`
 
@@ -2469,7 +2469,7 @@ Needs: `utils/attachmentMarkup.js`
 
 Verify: `npx vitest run src/services/draftStore.test.js`
 
-Native: `Chat::typed`, `keep_typed`, `files`, `keep_files` (`native/client/src/chat/files.rs`, `chat/conversation.rs`). `node native/compare/writing.mjs`. Not on a page yet.
+Native: `Chat::typed`, `keep_typed`, `files`, `keep_files` (`native/client/src/chat/files.rs`, `chat/conversation.rs`). `node native/compare/writing.mjs`.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -2490,7 +2490,7 @@ Native: `Chat::typed`, `keep_typed`, `files`, `keep_files` (`native/client/src/c
 
 Verify: no test of its own; through `src/services/logout.test.js`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
-Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`; not on a page yet.
+Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -2500,7 +2500,7 @@ Native: `client/src/chat/unsent.rs`, `app/src/messages/open.rs`. `node native/co
 
 **partial** · 32 lines · Messages waiting to be forwarded, by chat id (ChatPane's 'chatId'): ForwardDialog puts one here and opens that chat, whose message box shows it above the text ("Forwarding a message") until it's sent or taken back.
 
-Native: `Chats::set_onward`, `Chat::onward`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `Chats::set_onward`, `Chat::onward`. `node native/compare/acting.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`, `src/services/logout.test.js`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -3165,7 +3165,7 @@ Verify: `npx vitest run src/services/linkPreviewCrypto.test.js`
 
 **partial** · 48 lines · Link previews for a message this device sends in an end-to-end encrypted chat (see Link previews in docs/messages.md).
 
-Native: `native/client/src/page/mod.rs`, `Chat::preview`. `node native/compare/previews.mjs`. Not on a page yet.
+Native: `native/client/src/page/mod.rs`, `Chat::preview`. `node native/compare/previews.mjs`.
 
 Needs: `utils/android.js`, `utils/privacy.js`, `utils/desktop.js`, `utils/linkPreviews.js`, `utils/pageEmbed.js`
 
@@ -3216,7 +3216,7 @@ Needs: `utils/privacy.js`, `utils/api.js`
 
 Verify: `npx vitest run src/services/typingService.test.js`
 
-Native: `app/src/composer.rs`, `client/src/chat/conversation.rs`. Its test `direct_messages_and_notes`. Not on a page yet.
+Native: `app/src/composer.rs`, `client/src/chat/conversation.rs`. Its test `direct_messages_and_notes`.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -3384,7 +3384,7 @@ Verify: no test of its own; through `src/hooks/useGuildList.test.js`, `src/utils
 
 Verify: `npx vitest run src/utils/typing.test.js`
 
-Native: `app/src/typing.rs`. `node native/compare/writing.mjs`. Not on a page yet.
+Native: `app/src/typing.rs`. `node native/compare/writing.mjs`.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -3885,7 +3885,7 @@ Verify: no test of its own; through `src/components/EmojiPicker.test.jsx`, `src/
 
 Needs: `i18n/index.js`, `emoji/emojiSheets.js`, `emoji/twemojiFile.js`
 
-Native: `client/src/emoji.rs`, `client/src/emoji/all.rs`; the pictures are a font's. `cargo test -p voicaw-client emoji`. Not on a page yet.
+Native: `client/src/emoji.rs`, `client/src/emoji/all.rs`; the pictures are a font's. `cargo test -p voicaw-client emoji`.
 
 Verify: `npx vitest run src/emoji/emojiIndex.test.js`
 
@@ -3910,7 +3910,7 @@ Verify: `npx vitest run src/emoji/emojiIndex.test.js`
 
 Needs: `utils/api.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`
 
-Native: `client/src/emoji/used.rs`. `cargo test -p voicaw-client emoji` (with today's app). Not on a page yet.
+Native: `client/src/emoji/used.rs`. `cargo test -p voicaw-client emoji` (with today's app).
 
 Verify: `npx vitest run src/emoji/emojiUsage.test.js`
 
@@ -3954,7 +3954,7 @@ Verify: no test of its own; through `src/components/EmojiPicker.test.jsx`, `src/
 
 Needs: `utils/api.js`, `utils/desktop.js`, `utils/ws-client.js`, `services/encryptionService.js`, `services/keyStore.js`
 
-Native: `client/src/spelling/own_words.rs`, `synced.rs`. `cargo test -p voicaw-client own_words` (with today's app), `node native/compare/correcting.mjs`. Not on a page yet (D5), so logging out doesn't forget it.
+Native: `client/src/spelling/own_words.rs`, `synced.rs`, made and forgotten with the account in `app/src/home.rs`. `cargo test -p voicaw-client own_words` (with today's app), `node native/compare/correcting.mjs`
 
 Verify: `npx vitest run src/spellcheck/personalDictionary.test.js`
 
@@ -4052,7 +4052,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 Needs: `emoji/customEmoji.js`, `emoji/emojiIndex.js`, `emoji/emojiUsage.js`
 
-Native: `Used::quick`, `Used::reacted`. `node native/compare/reacting.mjs`. Not on a page yet.
+Native: `Used::quick`, `Used::reacted`. `node native/compare/reacting.mjs`.
 
 Verify: `npx vitest run src/emoji/quickReactions.test.js`
 
@@ -4091,7 +4091,7 @@ Verify: `npx vitest run src/emoji/rehypeTwemoji.test.js`
 
 Needs: `spellcheck/personalDictionary.js`
 
-Native: `OwnWords::new` and `Spelling::set_words`. Not on a page yet (D5).
+Native: `OwnWords::new` and `Spelling::set_words`, in `app/src/home.rs`
 
 Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
@@ -4350,7 +4350,7 @@ Verify: `npx vitest run src/components/ImageCropper.test.jsx`; `node e2e/userpro
 
 **partial** · 30 lines · GIFs from Klipy, through our server (server/routes/gifs.js), which keeps the API key.
 
-Native: `native/client/src/gifs.rs`. `node native/compare/gifs.mjs`. Not on a page yet.
+Native: `native/client/src/gifs.rs`. `node native/compare/gifs.mjs`.
 
 Needs: `utils/api.js`
 
@@ -4360,7 +4360,7 @@ Verify: no test of its own; through `src/components/GifPicker.test.jsx`; on scre
 
 **partial** · 255 lines · The privacy warning was accepted since the app was opened (see GifPicker).
 
-Native: `native/app/src/gif_picker.rs`, `native/client/src/gifs.rs`. `node native/compare/gifs.mjs`. Not on a page yet.
+Native: `native/app/src/gif_picker.rs`, `native/client/src/gifs.rs`. `node native/compare/gifs.mjs`.
 
 Needs: `i18n/index.js`, `utils/privacy.js`, `utils/errors.js`, `components/Icon.jsx`, `services/gifService.js`
 
@@ -4412,7 +4412,7 @@ Verify: no test of its own; through `src/components/AttachPanel.test.jsx`, `src/
 
 Needs: `contexts.js`, `i18n/index.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `emoji/customEmoji.js`, `emoji/emojiContext.js`, `emoji/emojiSheets.js`, `emoji/emojiIndex.js`, `emoji/emojiUsage.js`, `emoji/customEmojiContext.js`, `components/GifPicker.jsx`, `utils/useVisualViewport.js` and 2 more
 
-Native: `app/src/emoji_picker.rs`. `node native/compare/picking.mjs`. Not on a page yet.
+Native: `app/src/emoji_picker.rs`. `node native/compare/picking.mjs`.
 
 Verify: `npx vitest run src/components/EmojiPicker.test.jsx src/components/EmojiPicker.lazy.test.jsx`; `node e2e/emojisheets.mjs`, `node e2e/emojiusage.mjs`, `node e2e/pickerswipe.mjs`, `node e2e/emoji.mjs` (and 16 more scripts that touch it)
 
@@ -4496,7 +4496,7 @@ Imports in a circle with `components/MessageReactions.jsx`: port together.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/Avatar.jsx`, `components/guild/Modal.jsx`, `emoji/emojiContext.js`, `utils/reactions.js`, `components/MessageReactions.jsx`
 
-Native: `app/src/messages/reacted.rs`. `node native/compare/reacting.mjs`. Not on a page yet.
+Native: `app/src/messages/reacted.rs`. `node native/compare/reacting.mjs`.
 
 Verify: `node e2e/polls.mjs`, `node e2e/hiddenpolls.mjs`, `node e2e/reactioncard.mjs`; no test of its own; through `src/components/MessageReactions.test.jsx`
 
@@ -4513,7 +4513,7 @@ Imports in a circle with `components/ReactionsDialog.jsx`: port together.
 
 Needs: `contexts.js`, `i18n/index.js`, `emoji/customEmoji.js`, `emoji/emojiContext.js`, `emoji/emojiIndex.js`, `utils/reactions.js`, `hooks/useLongPress.js`, `components/ReactionsDialog.jsx`
 
-Native: `app/src/messages/reactions.rs`. `node native/compare/reacting.mjs`. Not on a page yet.
+Native: `app/src/messages/reactions.rs`. `node native/compare/reacting.mjs`.
 
 Verify: `npx vitest run src/components/MessageReactions.test.jsx`; `node e2e/docs.mjs`, `node e2e/reactioncard.mjs`, `node e2e/frequentreactions.mjs`, `node e2e/messagemenu.mjs` (and 4 more scripts that touch it)
 
@@ -5012,7 +5012,7 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`; on sc
 
 Needs: `i18n/index.js`, `emoji/customEmoji.js`, `emoji/emojiIndex.js`, `emoji/emojiUsage.js`
 
-Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -5338,7 +5338,7 @@ Verify: `node e2e/android.mjs`, `node e2e/back.mjs`, `node e2e/botdms.mjs`, `nod
 
 **partial** · 23 lines · Over the whole window while files are dragged in (see useWindowFileDrop): dropping them anywhere attaches them to the message being written.
 
-Native: `drop_here` in `native/app/src/composer_files.rs`. `node native/compare/tray.mjs`. Not on a page yet.
+Native: `drop_here` in `native/app/src/composer_files.rs`. `node native/compare/tray.mjs`.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`
 
@@ -5348,7 +5348,7 @@ Verify: `node e2e/filedrop.mjs`; no test of its own; through `src/components/Com
 
 **partial** · 74 lines · Only drags carrying files (so dragging text still works).
 
-Native: `ChatPane` (`native/app/src/chat_pane.rs`): the toolkit tells when files are over the window, and when they left it. `node native/compare/tray.mjs`. Not on a page yet.
+Native: `ChatPane` (`native/app/src/chat_pane.rs`): the toolkit tells when files are over the window, and when they left it. `node native/compare/tray.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -6007,11 +6007,13 @@ Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/c
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/preferences.js`
 
+Native: spoilers; NSFW channels come with guilds (E3) and Settings → Content (E5)
+
 Verify: no test of its own; through `src/components/Attachment.test.jsx`, `src/components/MessageEmbeds.test.jsx`; on screen through `node e2e/largeuploads.mjs`, `node e2e/pdfreader.mjs`
 
 ### `components/VideoControls.jsx`
 
-**partial** · 208 lines · While dragging the seek bar, how often the video itself jumps along.
+**done** · 208 lines · While dragging the seek bar, how often the video itself jumps along.
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `components/Icon.jsx`
 
@@ -6022,7 +6024,7 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`; no test of its own; th
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | pointerdown, pointermove, pointerup, pointercancel, pointerleave, keydown | span “Seek” | 66 | done | `compare/film.mjs` |
-| click | button “Downloading {{name}} / Download {{name}}” | 115 | partial | the same button before it is played: `compare/attachments.mjs` |
+| click | button “Downloading {{name}} / Download {{name}}” | 115 | done | `compare/corner.mjs` |
 | click | span `.video-controls` | 143 | done | `compare/film.mjs` |
 | click | button “Play / Pause” | 146 | done | `compare/film.mjs` |
 | click | button “Unmute / Mute” | 156 | done | `compare/film.mjs` |
@@ -6034,7 +6036,7 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`; no test of its own; th
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The controls under a playing video (the message's player, the corner's, a window's), all on one &lt;video> element: seek bar, play/pause, volume (kept per device,… | partial | line 134 |
+| The controls under a playing video (the message's player, the corner's, a window's), all on one &lt;video> element: seek bar, play/pause, volume (kept per device,… | done | line 134 |
 
 ### `hooks/useMediaState.js`
 
@@ -6084,7 +6086,7 @@ Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on 
 
 ### `components/VideoPlayer.jsx`
 
-**partial** · 487 lines · Where the player is: its chat and message (from the page around it: the chat's 'data-chat-id' / 'data-chat-name', the row's 'data-msg-id') and the page's address in the app ('location': the router's, null outside one), for the corner's Go to message.
+**done** · 487 lines · Where the player is: its chat and message (from the page around it: the chat's 'data-chat-id' / 'data-chat-name', the row's 'data-msg-id') and the page's address in the app ('location': the router's, null outside one), for the corner's Go to message.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/videoPlayer.js`, `services/floatingVideo.js`, `utils/mediaBox.js`, `components/Icon.jsx`, `services/attachmentCache.js`, `utils/formatBytes.js`, `components/VideoControls.jsx`, `hooks/useMediaState.js`, `utils/pipPrefs.js`, `services/videoWindow.js`
 
@@ -6101,7 +6103,7 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A video in a message, Discord style: the poster (or first frame) with a play button and its length, and, once played, our own controls (seek bar showing what's loaded, time,… | partial | line 49 |
+| A video in a message, Discord style: the poster (or first frame) with a play button and its length, and, once played, our own controls (seek bar showing what's loaded, time,… | done | line 49 |
 | The router's location (none in a test without one): read while this page is the one shown. | done | `compare/corner.mjs` |
 | Its video is elsewhere: the element it holds, or, newly shown (back in its chat), the one with its file (it hasn't taken that back yet, and its own new element mustn't take the… | done | `compare/corner.mjs` |
 | Lets the playing video go on in the corner (or a window). | done | `compare/corner.mjs` |
@@ -6118,13 +6120,13 @@ Verify: `node e2e/video.mjs`, `node e2e/videocorner.mjs`, `node e2e/webviewposte
 | iPhones only put the video element itself full screen (with the system's controls). | n/a (phone) | |
 | It fails: a decrypted copy that can't be read is downloaded again, one played from its address loaded once more after a second, both from the point it had got to and playing only if it was. Once by itself, then only by Retry. | done | `compare/clip.mjs`; `attachment/remote.rs` tests |
 | "This video can't play…" only when its data can be had (`utils/mediaReachable.js`), else "Couldn't load this video" with Retry. The native decoder knows which it was: no second request needed. | done | `decoder/tests/player.rs` |
-| A decrypted copy that's stuck waiting for 3 s is checked too. | missing | videoerrors.mjs |
-| Its decrypted file isn't let go of while its chat is open. | missing | videoerrors.mjs |
+| A decrypted copy that's stuck waiting for 3 s is checked too. | n/a (browser) | videoerrors.mjs |
+| Its decrypted file isn't let go of while its chat is open. | n/a (browser) | videoerrors.mjs |
 | Clicking the picture plays or pauses. On a touch screen, a tap while the controls are hidden only shows them. | done | `compare/clip.mjs` |
 
 ### `components/VoiceMessage.jsx`
 
-**partial** · 221 lines · The voice message playing, so starting another pauses it.
+**done** · 221 lines · The voice message playing, so starting another pauses it.
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `services/voiceMessage.js`, `components/Icon.jsx`
 
@@ -6135,7 +6137,7 @@ Verify: `node e2e/voicemessages.mjs`; no test of its own; through `src/component
 | click | button “Play voice message / Pause voice message” | 147 | done | `compare/voice.mjs` |
 | pointerdown, pointermove, pointerup, pointercancel, keydown | span “Voice message position” | 157 | done | `compare/voice.mjs` |
 | click | button “Playback speed {{rate}}×” | 183 | done | `compare/voice.mjs` |
-| click | button “Download {{name}}” | 193 | partial | the same as a file's (`compare/attachments.mjs`), not pressed there |
+| click | button “Download {{name}}” | 193 | done | `compare/media.mjs` |
 | loadedmetadata, play, pause, ended, timeupdate, error | audio | 203 | done | `compare/voice.mjs` |
 | key | `ArrowRight` |  | done | `compare/voice.mjs` |
 
@@ -6148,26 +6150,28 @@ Verify: `node e2e/voicemessages.mjs`; no test of its own; through `src/component
 
 ### `components/SiteMediaGate.jsx`
 
-**partial** · 41 lines · Pictures shown since the app was opened, so they stay loaded when the list redraws.
+**done** · 41 lines · Pictures shown since the app was opened, so they stay loaded when the list redraws.
 
 Needs: `i18n/index.js`, `utils/privacy.js`, `components/Icon.jsx`, `utils/linkPreviews.js`
+
+Native: the gate in `app/src/pictures/mod.rs`; `compare/media.mjs`, `compare/messages.mjs` (its scene `gates`)
 
 Verify: `node e2e/linkpreviews.mjs`, `node e2e/embedprivacy.mjs`, `node e2e/webhooks.mjs`; no test of its own; through `src/components/Attachment.test.jsx`, `src/components/MessageEmbeds.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Show picture from {{site}}” | 27 | partial | by hand |
-| click | button “Show picture from {{site}}” | 35 | partial | by hand |
+| click | button “Show picture from {{site}}” | 27 | done | by hand |
+| click | button “Show picture from {{site}}” | 35 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Another site's picture (a link preview's, an embed's, a link straight to one), held back while Settings → Privacy's "Show link previews" is off (utils/privacy): a box saying which… | partial | line 11 |
+| Another site's picture (a link preview's, an embed's, a link straight to one), held back while Settings → Privacy's "Show link previews" is off (utils/privacy): a box saying which… | done | line 11 |
 
 ### `components/Attachment.jsx`
 
 **partial** · 553 lines · 'size' and 'hasThumbnail': an image too big to show whole (and with nothing smaller to show) is a file to download.
 
-Native: `app/src/message_text/attached.rs`, `app/src/pictures`; opening one is only told so far (E1)
+Native: `app/src/message_text/attached.rs`, `app/src/pictures`, `app/src/clip.rs`; `compare/attachments.mjs`, `media.mjs`, `viewer.mjs`, `film.mjs`, `reading.mjs`, `book.mjs`. NSFW channels come with guilds (E3)
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `utils/saveFile.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `utils/attachmentMarkup.js`, `utils/epub.js`, `utils/mediaBox.js`, `utils/mediaDimensions.js`, `components/Icon.jsx`, `services/attachmentCache.js` and 11 more
 
@@ -6175,73 +6179,73 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Download {{name}}” | 50 | partial | by hand |
-| click | button “Open {{name}} / Read {{name}}” | 101 | partial | by hand |
-| error | img `.attachment-media` | 137 | partial | thumbnails.mjs |
-| error, click, keydown | img `.attachment-media` | 140 | partial | thumbnails.mjs |
-| error | img `.attachment-media` | 173 | partial | thumbnails.mjs |
-| click | button “Show GIF” | 494 | partial | unit |
-| error | img `.attachment-media` | 510 | missing | thumbnails.mjs |
-| key | `Enter` |  | partial | by hand |
-| key | Space |  | partial | by hand |
+| click | button “Download {{name}}” | 50 | done | by hand |
+| click | button “Open {{name}} / Read {{name}}” | 101 | done | by hand |
+| error | img `.attachment-media` | 137 | done | thumbnails.mjs |
+| error, click, keydown | img `.attachment-media` | 140 | done | thumbnails.mjs |
+| error | img `.attachment-media` | 173 | done | thumbnails.mjs |
+| click | button “Show GIF” | 494 | done | unit |
+| error | img `.attachment-media` | 510 | done | thumbnails.mjs |
+| key | `Enter` |  | done | by hand |
+| key | Space |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Attachment > waits for Show before loading a GIF when Settings → Privacy says not to show GIFs | partial | unit |
-| Attachment > shows a GIF from the picker in its final size, without telling the GIF site where | partial | unit |
-| Attachment > renders legacy / external image URLs as a plain image without decrypting | partial | unit |
-| Attachment > treats an "attachment" on another site as that site's picture: not decrypted, held back by the privacy option | partial | unit |
-| Attachment > decrypts and shows an encrypted image inline | partial | unit |
-| Attachment > shows a big image's thumbnail, downloading nothing of the image itself | partial | unit |
-| Attachment > shows the image itself when its thumbnail can't be had, or it's already decrypted | partial | unit |
-| Attachment > shows an already-decrypted attachment immediately, with no loading state | missing | unit |
-| Attachment > reserves the final size while loading when the dimensions are known | partial | unit |
-| Attachment > limits tall media by height when reserving space | partial | unit |
-| Attachment > shows a video as its poster, length and size, downloading nothing else until played | missing | unit |
-| Attachment > streams a video through the service worker when it can | missing | unit |
-| Attachment > downloads the whole video when played if it cannot stream (an older video, no service worker) | missing | unit |
-| Attachment > falls back to the whole file when streaming fails, and says so when the browser cannot play it | missing | unit |
-| Attachment > downloads a video to save it, with the decrypted file | missing | unit |
-| Attachment > shows other files as a download box and only fetches when downloading | partial | unit |
-| Attachment > falls back to a download box when an image fails to decrypt | partial | unit |
-| Attachment > shows a pending message attachment from its local preview | missing | unit |
+| Attachment > waits for Show before loading a GIF when Settings → Privacy says not to show GIFs | done | unit |
+| Attachment > shows a GIF from the picker in its final size, without telling the GIF site where | done | unit |
+| Attachment > renders legacy / external image URLs as a plain image without decrypting | done | unit |
+| Attachment > treats an "attachment" on another site as that site's picture: not decrypted, held back by the privacy option | done | unit |
+| Attachment > decrypts and shows an encrypted image inline | done | unit |
+| Attachment > shows a big image's thumbnail, downloading nothing of the image itself | done | unit |
+| Attachment > shows the image itself when its thumbnail can't be had, or it's already decrypted | done | unit |
+| Attachment > shows an already-decrypted attachment immediately, with no loading state | partial | its place is kept, empty for a moment while it's decoded |
+| Attachment > reserves the final size while loading when the dimensions are known | done | unit |
+| Attachment > limits tall media by height when reserving space | done | unit |
+| Attachment > shows a video as its poster, length and size, downloading nothing else until played | done | unit |
+| Attachment > streams a video through the service worker when it can | done | by parts of the file: `compare/video.mjs` |
+| Attachment > downloads the whole video when played if it cannot stream (an older video, no service worker) | done | unit |
+| Attachment > falls back to the whole file when streaming fails, and says so when the browser cannot play it | n/a (browser) | no service worker |
+| Attachment > downloads a video to save it, with the decrypted file | done | unit |
+| Attachment > shows other files as a download box and only fetches when downloading | done | unit |
+| Attachment > falls back to a download box when an image fails to decrypt | done | unit |
+| Attachment > shows a pending message attachment from its local preview | done | unit |
 | Attachment > blurs a spoiler image until clicked, keeping it out of the image viewer until then | done | unit |
-| Attachment > covers a spoiler video (its poster blurred) until clicked | missing | unit |
-| Attachment > covers a pending message's spoiler too | missing | unit |
-| in an NSFW channel > covers an image with "NSFW" until clicked, out of the image viewer until then | missing | unit |
-| in an NSFW channel > gives a spoiler just the one cover, labelled Spoiler | missing | unit |
-| in an NSFW channel > covers GIFs, other sites' images and videos too | missing | unit |
-| in an NSFW channel > shows media straight away with Settings → Content's blur off, but not spoilers | missing | unit |
-| books > shows a book's cover, loaded from its thumbnail, with Read and Download | partial | unit |
-| books > shows a book without a cover (an older app sent it) as a book, by type or by name | partial | unit |
-| books > gives other files no Read button, and books none where there is no reader | partial | unit |
-| books > covers a spoiler book's cover until clicked | partial | unit |
-| books > shows a pending book from the local file, with the cover read when it was attached | missing | unit |
-| PDFs > shows its first page and number of pages, with Open and Download | partial | unit |
-| PDFs > says "1 page", and only the size when the count is unknown | partial | unit |
-| PDFs > treats a .pdf with no type as a PDF | partial | unit |
-| PDFs > covers a spoiler PDF's first page until clicked | partial | unit |
-| PDFs > shows a pending PDF from the local file | missing | unit |
-| PDFs > shows a placeholder label when a draft placeholder has no local file | partial | unit |
-| A file box's second line: its size, or how its download is going. | partial | line 37 |
-| A book (EPUB reader in docs/uploads.md) or a PDF (PDF reader): its cover or first page, if the sender's app sent one (the attachment's thumbnail; 'coverPending' while it loads),… | partial | line 77 |
+| Attachment > covers a spoiler video (its poster blurred) until clicked | done | unit |
+| Attachment > covers a pending message's spoiler too | done | unit |
+| in an NSFW channel > covers an image with "NSFW" until clicked, out of the image viewer until then | missing | with guilds (E3) |
+| in an NSFW channel > gives a spoiler just the one cover, labelled Spoiler | missing | with guilds (E3) |
+| in an NSFW channel > covers GIFs, other sites' images and videos too | missing | with guilds (E3) |
+| in an NSFW channel > shows media straight away with Settings → Content's blur off, but not spoilers | missing | with guilds (E3) |
+| books > shows a book's cover, loaded from its thumbnail, with Read and Download | done | unit |
+| books > shows a book without a cover (an older app sent it) as a book, by type or by name | done | unit |
+| books > gives other files no Read button, and books none where there is no reader | done | unit |
+| books > covers a spoiler book's cover until clicked | done | unit |
+| books > shows a pending book from the local file, with the cover read when it was attached | done | unit |
+| PDFs > shows its first page and number of pages, with Open and Download | done | unit |
+| PDFs > says "1 page", and only the size when the count is unknown | done | unit |
+| PDFs > treats a .pdf with no type as a PDF | done | unit |
+| PDFs > covers a spoiler PDF's first page until clicked | done | unit |
+| PDFs > shows a pending PDF from the local file | done | unit |
+| PDFs > shows a placeholder label when a draft placeholder has no local file | done | unit |
+| A file box's second line: its size, or how its download is going. | done | line 37 |
+| A book (EPUB reader in docs/uploads.md) or a PDF (PDF reader): its cover or first page, if the sender's app sent one (the attachment's thumbnail; 'coverPending' while it loads),… | done | line 77 |
 | Which reader a file opens in, if any: 'epub', 'pdf' or null. | done | line 116 |
 | An image in a message; clicking (or Enter) opens it in the full-screen viewer, along with the message's other images. | done | line 130 |
-| An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | partial | line 162 |
+| An image, behind a cover (MediaCover) if it's a spoiler or in an NSFW channel. | partial | NSFW channels with guilds (E3) |
 | A video (VideoPlayer), likewise; covered, it's its poster (blurred), without controls. | done | line 180 |
 | An encrypted video: nothing but its poster is downloaded until it's played. | done | line 248 |
-| Streaming failed (not the video itself): download it whole instead. | missing | line 277 |
-| The player lets go of a streaming URL once nothing plays it (it may play on in the corner after this message has gone). | missing | line 288 |
+| Streaming failed (not the video itself): download it whole instead. | n/a (browser) | no service worker |
+| The player lets go of a streaming URL once nothing plays it (it may play on in the corner after this message has gone). | n/a (browser) | line 288 |
 | A voice message (services/voiceMessage.js): downloaded and decrypted whole when it's first played (a minute is about 360 KB). | done | line 304 |
-| An encrypted book or PDF ('kind' 'epub' or 'pdf'): its cover or first page (the thumbnail, 'p=', small, loaded straight away), and the file itself downloaded and decrypted whole… | partial | line 319 |
-| What an encrypted image shows in the chat, synchronously if it's at hand: the file itself if it's already decrypted (the sender's own, or opened in the viewer), else its thumbnail. | missing | line 377 |
+| An encrypted book or PDF ('kind' 'epub' or 'pdf'): its cover or first page (the thumbnail, 'p=', small, loaded straight away), and the file itself downloaded and decrypted whole… | done | line 319 |
+| What an encrypted image shows in the chat, synchronously if it's at hand: the file itself if it's already decrypted (the sender's own, or opened in the viewer), else its thumbnail. | partial | its place is kept, empty for a moment while it's decoded |
 | A big image has a thumbnail ('p=') and shows that: the file itself downloads only when it's opened in the viewer, saved or copied. | done | line 383 |
-| Images load as soon as they're rendered; other files only on request. | partial | line 415 |
+| Images load as soon as they're rendered; other files only on request. | done | line 415 |
 | Always the file itself, never the thumbnail. | done | line 421 |
 | Still decrypting, but already one of the message's images in the viewer. | done | line 449 |
-| GIFs shown since the app was opened, so they stay loaded when the list redraws. | partial | line 471 |
-| A GIF from the picker, loaded from Klipy, or a GIF site's link's ('site': its name; a guild link preview, MessageEmbeds). | partial | line 474 |
-| Another site's image (a GIF, a plain link, a link preview's: LinkMedia), covered in an NSFW channel. | partial | line 502 |
+| GIFs shown since the app was opened, so they stay loaded when the list redraws. | done | line 471 |
+| A GIF from the picker, loaded from Klipy, or a GIF site's link's ('site': its name; a guild link preview, MessageEmbeds). | done | line 474 |
+| Another site's image (a GIF, a plain link, a link preview's: LinkMedia), covered in an NSFW channel. | partial | NSFW channels with guilds (E3) |
 
 ### `components/YouTubeViewer.jsx`
 
@@ -6269,18 +6273,22 @@ Verify: `node e2e/youtubeviewer.mjs`, `node e2e/docs.mjs`, `node e2e/draftviewer
 
 Needs: `utils/privacy.js`, `utils/mediaBox.js`, `hooks/useMediaCover.js`, `components/VideoPlayer.jsx`, `components/MediaCover.jsx`, `utils/linkPreviews.js`, `components/SiteMediaGate.jsx`, `components/Attachment.jsx`
 
+Native: `preview.rs`, `Clip::of_site`; `compare/media.mjs`, `viewer.mjs`. A video of another site's was never played: only the public internet is asked, and the checks have none
+
 Verify: no test of its own; through `src/components/MessageEmbeds.test.jsx`, `src/components/UrlPreviews.test.jsx`; on screen through `node e2e/linkpreviews.mjs`, `node e2e/webhooks.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Opens in the image viewer; a link that isn't a picture after all (or is gone) draws nothing. | partial | line 17 |
-| Our video player; 'poster' (another site's picture) only while the setting is on. | missing | line 34 |
+| Opens in the image viewer; a link that isn't a picture after all (or is gone) draws nothing. | done | line 17 |
+| Our video player; 'poster' (another site's picture) only while the setting is on. | partial | not played from another site yet |
 
 ### `components/RemovableEmbed.jsx`
 
 **missing** · 26 lines · A link preview with Discord's X beside it, showing while it's hovered (desktop; on a phone the action sheet's "Remove previews" does it).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`
+
+Native: with guilds (E3): only their messages have previews to remove
 
 Verify: `node e2e/linkpreviews.mjs`; no test of its own; through `src/components/MessageEmbeds.test.jsx`, `src/components/UrlPreviews.test.jsx`
 
@@ -6310,18 +6318,18 @@ Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedpri
 | UrlPreviews > finds YouTube video ids in watch, share and shorts links | done | unit |
 | UrlPreviews > embeds each video once | done | unit |
 | UrlPreviews > waits for Play before loading anything from YouTube when Settings → Privacy says so | done | unit |
-| UrlPreviews > shows no YouTube player or other site's media when Settings → Privacy turns link previews off | partial | unit |
-| UrlPreviews > covers a video in an NSFW channel, loading nothing from YouTube until uncovered | missing | unit |
-| UrlPreviews > leaves links in code, spoilers and &lt;…> alone | partial | unit |
-| links straight to pictures and videos > shows them in encrypted chats, from the site, without a referrer | partial | unit |
-| links straight to pictures and videos > leaves them to the server's link previews in guilds | missing | unit |
-| links straight to pictures and videos > drops a picture that fails to load | partial | unit |
-| links straight to pictures and videos > waits for Show (or Play) when Settings → Privacy says so | missing | unit |
+| UrlPreviews > shows no YouTube player or other site's media when Settings → Privacy turns link previews off | done | unit |
+| UrlPreviews > covers a video in an NSFW channel, loading nothing from YouTube until uncovered | missing | with guilds (E3) |
+| UrlPreviews > leaves links in code, spoilers and &lt;…> alone | done | unit |
+| links straight to pictures and videos > shows them in encrypted chats, from the site, without a referrer | done | unit |
+| links straight to pictures and videos > leaves them to the server's link previews in guilds | missing | with guilds (E3) |
+| links straight to pictures and videos > drops a picture that fails to load | done | unit |
+| links straight to pictures and videos > waits for Show (or Play) when Settings → Privacy says so | done | `compare/media.mjs` |
 | on a phone > shows the thumbnail in the message and plays the video full screen when tapped | n/a (phone) | unit |
 | on a phone > closes with X, Escape or the back button | n/a (phone) | unit |
 | on a phone > keeps to the placeholder when Settings → Privacy says so, and plays full screen from it | n/a (phone) | unit |
 | A YouTube player, from youtube-nocookie.com (no cookies until the video is played). | done | line 22 |
-| Embeds the app makes itself for links in a message (those utils/linkPreviews 'linksIn' finds): Voicaw guild invites and YouTube videos and, in an end-to-end encrypted chat… | missing | line 92 |
+| Embeds the app makes itself for links in a message (those utils/linkPreviews 'linksIn' finds): Voicaw guild invites and YouTube videos and, in an end-to-end encrypted chat… | partial | invites and events with guilds (E3) |
 
 ### `components/MessageEmbeds.jsx`
 
@@ -6329,44 +6337,44 @@ Verify: `npx vitest run src/components/UrlPreviews.test.jsx`; `node e2e/embedpri
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/privacy.js`, `hooks/useMediaCover.js`, `components/MediaCover.jsx`, `components/SiteMediaGate.jsx`, `components/Attachment.jsx`, `components/LinkMedia.jsx`, `components/RemovableEmbed.jsx`
 
-Native: a sender's embeds in `app/src/message_text/panel.rs`, link previews in `preview.rs`. `node native/compare/bots.mjs`. Its picture opens nothing yet (E1).
+Native: a sender's embeds in `app/src/message_text/panel.rs`, link previews in `preview.rs`; `compare/bots.mjs`, `messages.mjs`. Webhooks' and the server's previews in a guild come with E3
 
 Verify: `npx vitest run src/components/MessageEmbeds.test.jsx`; `node e2e/linkpreviews.mjs`, `node e2e/webhooks.mjs`, `node e2e/dmlinkpreviews.mjs`, `node e2e/previewprivacy.mjs` (and 3 more scripts that touch it)
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageEmbeds (link previews) > draws a page's card, its text as plain text | partial | unit |
-| MessageEmbeds (link previews) > shows a picture link as the picture and a video link as a player | partial | unit |
-| MessageEmbeds (link previews) > holds other sites' pictures back when Settings → Privacy says so, the text still showing | partial | unit |
-| MessageEmbeds (link previews) > hides link previews, not the sender's own embeds, when Settings → Privacy turns them off | partial | unit |
-| MessageEmbeds (link previews) > doesn't hold back a webhook embed's picture that is one of its own files | partial | unit |
-| MessageEmbeds (link previews) > sizes the author and footer icons by the embed's icon\_size, else leaves it to the stylesheet | partial | unit |
-| An image from the embed: another site's ('external': loaded straight from it, no referrer; held back by SiteMediaGate while Settings → Privacy says so) or a file sent with the… | partial | line 17 |
+| MessageEmbeds (link previews) > draws a page's card, its text as plain text | done | unit |
+| MessageEmbeds (link previews) > shows a picture link as the picture and a video link as a player | done | unit |
+| MessageEmbeds (link previews) > holds other sites' pictures back when Settings → Privacy says so, the text still showing | done | unit |
+| MessageEmbeds (link previews) > hides link previews, not the sender's own embeds, when Settings → Privacy turns them off | done | unit |
+| MessageEmbeds (link previews) > doesn't hold back a webhook embed's picture that is one of its own files | partial | with guilds (E3) |
+| MessageEmbeds (link previews) > sizes the author and footer icons by the embed's icon\_size, else leaves it to the stylesheet | done | unit |
+| An image from the embed: another site's ('external': loaded straight from it, no referrer; held back by SiteMediaGate while Settings → Privacy says so) or a file sent with the… | done | line 17 |
 | One of Discord's embeds (a webhook's or a bot's, or a link preview's card): coloured bar, provider, author, title, description (markdown, or plain text without 'renderMarkdown'),… | done | line 48 |
-| A link preview (server/linkPreviews.js): a link straight to a picture or a video shows just that, a GIF site's page its GIF ('gifv', server/gifLinks.js, as a GIF from the picker),… | partial | line 105 |
-| A message's embeds. 'renderMarkdown(text)' draws markdown as the message's own text is drawn; 'ownUrls': the message's own files (an embed showing one isn't another site's… | partial | line 122 |
+| A link preview (server/linkPreviews.js): a link straight to a picture or a video shows just that, a GIF site's page its GIF ('gifv', server/gifLinks.js, as a GIF from the picker),… | partial | with guilds (E3) |
+| A message's embeds. 'renderMarkdown(text)' draws markdown as the message's own text is drawn; 'ownUrls': the message's own files (an embed showing one isn't another site's… | done | line 122 |
 
 ### `components/MessageFiles.jsx`
 
-**partial** · 126 lines · Files a webhook sent with a message (Discord's 'attachments'; plain files in our object store, not encrypted, like the rest of a guild): images, videos and sounds inline, anything else a download box (a book or PDF in our store with Read or Open beside it).
+**done** · 126 lines · Files a webhook sent with a message (Discord's 'attachments'; plain files in our object store, not encrypted, like the rest of a guild): images, videos and sounds inline, anything else a download box (a book or PDF in our store with Read or Open beside it).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/saveFile.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `utils/epub.js`, `utils/mediaBox.js`, `components/Icon.jsx`, `utils/imageGallery.js`, `utils/readerPosition.js`, `hooks/useMediaCover.js`, `components/VideoPlayer.jsx` and 1 more
 
-Native: `app/src/message_text/enclosed.rs`. `node native/compare/bots.mjs`. A sound has the player of voice messages, as there's no browser's. The viewer and the readers come with E1.
+Native: `app/src/message_text/enclosed.rs`; `compare/bots.mjs`. A sound has the player of voice messages, as there's no browser's
 
 Verify: `npx vitest run src/components/MessageFiles.test.jsx`; `node e2e/botimages.mjs`, `node e2e/webhooks.mjs`, `node e2e/webviewposter.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Open / Read” | 117 | partial | unit |
+| click | button “Open / Read” | 117 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | MessageFiles > opens a bot's image in the image viewer, with the message's other images | done | unit |
-| MessageFiles > leaves a Ctrl or middle click to the browser (a new tab) | missing | unit |
-| MessageFiles > stays a plain link without a viewer | missing | unit |
-| MessageFiles > lets a bot's book in our store be read, but not one on another site | partial | unit |
-| MessageFiles > lets a bot's PDF in our store be opened, but not one on another site | partial | unit |
+| MessageFiles > leaves a Ctrl or middle click to the browser (a new tab) | n/a (browser) | unit |
+| MessageFiles > stays a plain link without a viewer | n/a (browser) | unit |
+| MessageFiles > lets a bot's book in our store be read, but not one on another site | done | unit |
+| MessageFiles > lets a bot's PDF in our store be opened, but not one on another site | done | unit |
 
 ### `utils/linkCleaner.js`
 
@@ -6411,11 +6419,11 @@ Verify: `npx vitest run src/services/linkRules.test.js`
 | services/linkRules > does nothing while the setting is off | done | unit |
 | services/linkRules > uses the built-in rules, then adds the server's list, kept on the device | done | unit |
 | services/linkRules > drops the list when an admin turned it off, and keeps it when the server fails | done | unit |
-| Asks the server for its list when the last check is over 12 hours old (or 'force'). | partial | line 43 |
+| Asks the server for its list when the last check is over 12 hours old (or 'force'). | partial | or 'force': with its setting (E5) |
 | Imported here so the editor doesn't load the API client until it's needed. | n/a | line 50 |
 | The server hasn't downloaded it yet: ask again next time. | done | line 60 |
 | Older servers don't have it; offline, the copy we have does. | done | line 63 |
-| Pasted text with its links cleaned, when the setting is on (and a check for newer rules). | missing | line 71 |
+| Pasted text with its links cleaned, when the setting is on (and a check for newer rules). | done | `compare/direct.mjs` |
 
 ### `components/FloatingVideo.jsx`
 
@@ -6429,13 +6437,13 @@ Verify: `npx vitest run src/components/FloatingVideo.test.jsx`; `node e2e/videoc
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| keydown | div “Video: {{name}}” | 154 | partial | keys in its window: `compare/corner.mjs`; in the corner not tried |
+| keydown | div “Video: {{name}}” | 154 | done | `compare/corner.mjs` |
 | click | button “Go to message” | 169 | done | `compare/corner.mjs` |
 | click | button “Pop out” | 174 | done | `compare/corner.mjs` |
 | click | button “Close” | 178 | done | `compare/corner.mjs` |
 | pointermove, pointerleave | span `.video-player` | 183 | done | `compare/corner.mjs` |
 | click, doubleclick | span `.video-surface` | 195 | done | `compare/corner.mjs` |
-| listens | `fullscreenchange` on doc |  | partial | full screen from the corner not tried |
+| listens | `fullscreenchange` on doc |  | done | `compare/corner.mjs` |
 | listens | `play` on element |  | done | `compare/corner.mjs` |
 
 | Behaviour or edge case | Status | From |
@@ -6444,7 +6452,7 @@ Verify: `npx vitest run src/components/FloatingVideo.test.jsx`; `node e2e/videoc
 | a video playing on in the corner > Go to message opens its chat at that message | done | `compare/corner.mjs` |
 | a video playing on in the corner > comes back into its message, still playing, when that shows again | done | `compare/corner.mjs` |
 | a video playing on in the corner > Close stops it and lets go of its file | done | `compare/corner.mjs` |
-| a video playing on in the corner > a paused video just stops, as before | partial | written, not tried |
+| a video playing on in the corner > a paused video just stops, as before | done | `compare/corner.mjs` |
 | a video playing on in the corner > stops instead with the setting off | done | `compare/corner.mjs` |
 | a video playing on in the corner > stops while a stream or Watch Together has the corner (first come, first served) | missing | with calls (E2) |
 | a video playing on in the corner > starting another video replaces it | done | `compare/corner.mjs` |
@@ -6457,7 +6465,7 @@ Verify: `npx vitest run src/components/FloatingVideo.test.jsx`; `node e2e/videoc
 
 ### `hooks/useDeviceMedia.js`
 
-**missing** · 103 lines · Thumbnails already made this session, by uri (data: URLs, a few KB each).
+**n/a (phone)** · 103 lines · Thumbnails already made this session, by uri (data: URLs, a few KB each).
 
 Needs: `utils/android.js`
 
@@ -6465,13 +6473,13 @@ Verify: no test of its own; through `src/components/AttachPanel.test.jsx`; on sc
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A data: URL of 'item''s thumbnail, made once its tile ('ref') scrolls near view; null until then. | missing | line 9 |
-| The phone's photos and videos, newest first, for the + panel's grid. | missing | line 39 |
-| Checked each time the panel opens: access can change in Android's settings meanwhile, and new photos may have been taken. | missing | line 78 |
+| A data: URL of 'item''s thumbnail, made once its tile ('ref') scrolls near view; null until then. | n/a (phone) | line 9 |
+| The phone's photos and videos, newest first, for the + panel's grid. | n/a (phone) | line 39 |
+| Checked each time the panel opens: access can change in Android's settings meanwhile, and new photos may have been taken. | n/a (phone) | line 78 |
 
 ### `components/AttachPanel.jsx`
 
-**missing** · 165 lines · How close to the grid's end (px) the next page of photos loads.
+**n/a (phone)** · 165 lines · How close to the grid's end (px) the next page of photos loads.
 
 Needs: `i18n/index.js`, `utils/android.js`, `utils/videoPlayer.js`, `components/Icon.jsx`, `hooks/useSheetDrag.js`, `hooks/useDeviceMedia.js`
 
@@ -6479,34 +6487,34 @@ Verify: `npx vitest run src/components/AttachPanel.test.jsx`; `node e2e/attachpa
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.attach-tile` | 30 | missing | attachpanel.mjs |
-| click | button “Shrink / Full screen” | 100 | missing | by hand |
-| scroll | div `.attach-panel-grid` | 107 | missing | attachpanel.mjs |
-| click | button “Camera” | 108 | missing | unit |
-| click | button “Photos” | 113 | missing | unit |
-| click | button “Open settings / Allow access” | 121 | missing | unit |
-| click | button “Choose more” | 130 | missing | unit |
-| click | button “Photos” | 137 | missing | unit |
-| click | button “Poll” | 141 | missing | unit |
-| click | button “Thread” | 146 | missing | unit |
-| click | button “Files” | 151 | missing | unit |
-| click | button “Timestamps” | 155 | missing | attachpanel.mjs |
+| click | button `.attach-tile` | 30 | n/a (phone) | attachpanel.mjs |
+| click | button “Shrink / Full screen” | 100 | n/a (phone) | by hand |
+| scroll | div `.attach-panel-grid` | 107 | n/a (phone) | attachpanel.mjs |
+| click | button “Camera” | 108 | n/a (phone) | unit |
+| click | button “Photos” | 113 | n/a (phone) | unit |
+| click | button “Open settings / Allow access” | 121 | n/a (phone) | unit |
+| click | button “Choose more” | 130 | n/a (phone) | unit |
+| click | button “Photos” | 137 | n/a (phone) | unit |
+| click | button “Poll” | 141 | n/a (phone) | unit |
+| click | button “Thread” | 146 | n/a (phone) | unit |
+| click | button “Files” | 151 | n/a (phone) | unit |
+| click | button “Timestamps” | 155 | n/a (phone) | attachpanel.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| AttachPanel > asks for the photos, then lists them; refused, it points at Android settings | missing | unit |
-| AttachPanel > attaches a photo when tapped and takes it back when tapped again | missing | unit |
-| AttachPanel > offers choosing more when only some photos are allowed | missing | unit |
-| AttachPanel > on the web: camera and the photo picker instead of a grid, and the bar | missing | unit |
-| AttachPanel > has no Thread button where threads can’t be started | missing | unit |
-| Mobile: the + button's panel, docked where the keyboard would be ('height', like the emoji panel; swiped or tapped up to full screen). | missing | line 46 |
-| Asked once and still refused: Android won't ask again, only its settings can allow it. | missing | line 58 |
+| AttachPanel > asks for the photos, then lists them; refused, it points at Android settings | n/a (phone) | unit |
+| AttachPanel > attaches a photo when tapped and takes it back when tapped again | n/a (phone) | unit |
+| AttachPanel > offers choosing more when only some photos are allowed | n/a (phone) | unit |
+| AttachPanel > on the web: camera and the photo picker instead of a grid, and the bar | n/a (phone) | unit |
+| AttachPanel > has no Thread button where threads can’t be started | n/a (phone) | unit |
+| Mobile: the + button's panel, docked where the keyboard would be ('height', like the emoji panel; swiped or tapped up to full screen). | n/a (phone) | line 46 |
+| Asked once and still refused: Android won't ask again, only its settings can allow it. | n/a (phone) | line 58 |
 
 ### `components/AttachmentTray.jsx`
 
-**partial** · 81 lines · Thumbnails of the attachments referenced in the message being composed.
+**done** · 81 lines · Thumbnails of the attachments referenced in the message being composed.
 
-Native: `native/app/src/tray.rs`. `node native/compare/tray.mjs`. `node native/compare/viewer.mjs`: opening its pictures.
+Native: `app/src/tray.rs`; `compare/tray.mjs`, `media.mjs`, `viewer.mjs`: opening its pictures
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/pdf.js`, `components/Icon.jsx`, `utils/formatBytes.js`
 
@@ -6515,21 +6523,21 @@ Verify: `npx vitest run src/components/AttachmentTray.test.jsx`; `node e2e/draft
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “View {{name}}” | 29 | done | by hand |
-| click | button “Remove spoiler from {{name}} / Mark {{name}} as spoiler” | 54 | partial | by hand |
-| click | button “Remove {{name}}” | 67 | partial | by hand |
+| click | button “Remove spoiler from {{name}} / Mark {{name}} as spoiler” | 54 | done | by hand |
+| click | button “Remove {{name}}” | 67 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| AttachmentTray > offers the spoiler toggle for images and videos only | partial | unit |
-| AttachmentTray > shows a marked draft blurred, labelled, with the toggle pressed | partial | unit |
+| AttachmentTray > offers the spoiler toggle for images and videos only | done | unit |
+| AttachmentTray > shows a marked draft blurred, labelled, with the toggle pressed | done | unit |
 | AttachmentTray > opens a clicked image in the viewer, with the tray's other images | done | unit |
-| A book's cover or a PDF's first page (useAttachmentDrafts), read from it when it was attached. | partial | line 43 |
+| A book's cover or a PDF's first page (useAttachmentDrafts), read from it when it was attached. | done | line 43 |
 
 ### `components/VoiceRecorder.jsx`
 
-**partial** · 206 lines · How far a hold slides to cancel (left) or to lock (up), in pixels.
+**done** · 206 lines · How far a hold slides to cancel (left) or to lock (up), in pixels.
 
-Native: `native/app/src/recorder.rs`: the bar; the button that's held is a phone's. `node native/compare/recording.mjs`. Not on a page yet.
+Native: `app/src/recorder.rs`: the bar; the button that's held is a phone's. `compare/recording.mjs`, `media.mjs`
 
 Needs: `i18n/index.js`, `utils/videoPlayer.js`, `services/voiceMessage.js`, `components/Icon.jsx`, `components/VoiceMessage.jsx`
 
@@ -6537,26 +6545,26 @@ Verify: `node e2e/voicemessages.mjs`, `node e2e/keyboard.mjs`; no test of its ow
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| pointerdown, pointermove, pointerup, pointercancel, contextmenu, click | button “Record a voice message” | 85 | missing | voicemessages.mjs |
-| click | button “Delete recording” | 161 | partial | voicemessages.mjs |
-| click | button “Stop recording” | 180 | partial | voicemessages.mjs |
-| click | button “Send voice message” | 192 | partial | voicemessages.mjs |
-| key | `Escape` |  | partial | by hand |
-| listens | `keydown` on window |  | partial | by hand |
+| pointerdown, pointermove, pointerup, pointercancel, contextmenu, click | button “Record a voice message” | 85 | n/a (phone) | voicemessages.mjs |
+| click | button “Delete recording” | 161 | done | voicemessages.mjs |
+| click | button “Stop recording” | 180 | done | voicemessages.mjs |
+| click | button “Send voice message” | 192 | done | voicemessages.mjs |
+| key | `Escape` |  | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A phone's mic button, right of the emoji button while the box is empty (Discord's): hold to record, let go to send; slide left to cancel, up to lock (then it records on its own,… | missing | line 18 |
-| the message box keeps (or doesn't get) the focus | missing | line 42 |
-| The finger taken away by the phone (leaving the app does this, before the page is hidden): locked, so the recording is kept (and stopped if the app was left), never sent. | missing | line 68 |
-| A keyboard (or a screen reader's tap) records on its own instead: no hold. | missing | line 95 |
-| What the message box shows while a voice message is recorded (in its place). | partial | line 113 |
+| A phone's mic button, right of the emoji button while the box is empty (Discord's): hold to record, let go to send; slide left to cancel, up to lock (then it records on its own,… | n/a (phone) | line 18 |
+| the message box keeps (or doesn't get) the focus | n/a (phone) | line 42 |
+| The finger taken away by the phone (leaving the app does this, before the page is hidden): locked, so the recording is kept (and stopped if the app was left), never sent. | n/a (phone) | line 68 |
+| A keyboard (or a screen reader's tap) records on its own instead: no hold. | n/a (phone) | line 95 |
+| What the message box shows while a voice message is recorded (in its place). | done | line 113 |
 
 ### `hooks/useAttachmentDrafts.js`
 
-**partial** · 232 lines · Files attached to the message being composed.
+**done** · 232 lines · Files attached to the message being composed.
 
-Native: `native/client/src/chat/files.rs` (`chat::tests::files_go_with_a_message`), `native/app/src/composer_files.rs` (`node native/compare/tray.mjs`). Not on a page yet.
+Native: `client/src/chat/files.rs` (`chat::tests::files_go_with_a_message`), `app/src/composer_files.rs`; `compare/tray.mjs`, `media.mjs`
 
 Needs: `contexts.js`, `i18n/index.js`, `services/chunkedAttachment.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `services/draftStore.js`, `utils/epub.js`, `utils/fileTypeFromName.js`, `services/attachmentUpload.js`, `utils/mediaDimensions.js`, `utils/formatBytes.js`
 
@@ -6564,22 +6572,22 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The ids of the drafts now attached (right after 'chatId' changed, those brought back). | partial | line 53 |
-| Record image/video sizes (sent in the attachment URL) so receivers can reserve the right space before the file loads; for videos also the duration and a poster, for big images a… | partial | line 85 |
-| A book's cover or a PDF's first page, shown in the tray and the message while it's sent. | partial | line 93 |
-| A recorded voice message (services/voiceMessage.js) as a draft of its own: never in the box nor the tray, as it's sent straight away as its own message. | partial | line 103 |
-| Marks an image or video as a spoiler (or not): it's sent blurred until clicked. | partial | line 119 |
-| On send: the drafts the text still references ('ids') go with the message; the rest (their placeholders were deleted) are dropped. | partial | line 130 |
-| The final attachment URL has a fixed shape (see attachmentCrypto/attachmentUpload), so a same-length stand-in lets us check the message length before uploading anything. | partial | line 139 |
-| Sent before its size and poster or thumbnail were read (a video on a slow phone): wait for them, so others still get them. | partial | line 170 |
-| The device's file chooser; 'accept' limits it (image/\*,video/\* is a phone's photo picker), 'capture' takes a new photo with the camera instead. | partial | line 200 |
-| The attribute: Chrome has no 'capture' property to set. | missing | line 207 |
+| The ids of the drafts now attached (right after 'chatId' changed, those brought back). | done | line 53 |
+| Record image/video sizes (sent in the attachment URL) so receivers can reserve the right space before the file loads; for videos also the duration and a poster, for big images a… | done | line 85 |
+| A book's cover or a PDF's first page, shown in the tray and the message while it's sent. | done | line 93 |
+| A recorded voice message (services/voiceMessage.js) as a draft of its own: never in the box nor the tray, as it's sent straight away as its own message. | done | line 103 |
+| Marks an image or video as a spoiler (or not): it's sent blurred until clicked. | done | line 119 |
+| On send: the drafts the text still references ('ids') go with the message; the rest (their placeholders were deleted) are dropped. | done | line 130 |
+| The final attachment URL has a fixed shape (see attachmentCrypto/attachmentUpload), so a same-length stand-in lets us check the message length before uploading anything. | done | line 139 |
+| Sent before its size and poster or thumbnail were read (a video on a slow phone): wait for them, so others still get them. | done | line 170 |
+| The device's file chooser; 'accept' limits it (image/\*,video/\* is a phone's photo picker), 'capture' takes a new photo with the camera instead. | done | line 200 |
+| The attribute: Chrome has no 'capture' property to set. | n/a (phone) | line 207 |
 
 ### `hooks/useVoiceRecording.js`
 
 **partial** · 130 lines · A voice message being recorded in the message box (services/voiceMessage.js).
 
-Native: `native/app/src/recorder.rs`. `node native/compare/recording.mjs`. Not on a page yet. The screen isn't kept on yet.
+Native: `app/src/recorder.rs`; `compare/recording.mjs`, `media.mjs`. The screen isn't kept on yet (E2)
 
 Needs: `i18n/index.js`, `utils/keepScreenOn.js`, `services/voiceMessage.js`
 
@@ -6587,19 +6595,19 @@ Verify: `npx vitest run src/hooks/useVoiceRecording.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `visibilitychange` on document |  | missing | unit |
+| listens | `visibilitychange` on document |  | n/a (phone) | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useVoiceRecording > on a phone, leaving the app stops the recording and keeps it to listen to | missing | unit |
-| useVoiceRecording > keeps the screen on while recording, and lets it go once stopped | missing | unit |
-| useVoiceRecording > on a computer, recording carries on out of sight | partial | unit |
-| Each start gets a number, so a start still waiting for the microphone can tell it was cancelled meanwhile. | partial | line 23 |
-| Stopped: the take, to listen to before sending. | partial | line 40 |
-| The longest there is: stopped, to be sent (or not). | partial | line 62 |
-| Sends what's recorded (stopping first if it's still going). | partial | line 84 |
-| A phone's hold let go (not locked): sent, unless it was too short to be anything (or the microphone wasn't there yet). | missing | line 95 |
-| The screen kept on while recording: a phone's screen timing out (someone talking into a locked recording touches nothing) hides the page, which stops it below. | missing | line 111 |
+| useVoiceRecording > on a phone, leaving the app stops the recording and keeps it to listen to | n/a (phone) | unit |
+| useVoiceRecording > keeps the screen on while recording, and lets it go once stopped | missing | with calls (E2) |
+| useVoiceRecording > on a computer, recording carries on out of sight | done | unit |
+| Each start gets a number, so a start still waiting for the microphone can tell it was cancelled meanwhile. | done | line 23 |
+| Stopped: the take, to listen to before sending. | done | line 40 |
+| The longest there is: stopped, to be sent (or not). | partial | 20 minutes: not waited for |
+| Sends what's recorded (stopping first if it's still going). | done | line 84 |
+| A phone's hold let go (not locked): sent, unless it was too short to be anything (or the microphone wasn't there yet). | n/a (phone) | line 95 |
+| The screen kept on while recording: a phone's screen timing out (someone talking into a locked recording touches nothing) hides the page, which stops it below. | missing | with calls (E2) |
 
 ### `components/ImageViewer.jsx`
 
@@ -7227,7 +7235,7 @@ Native: `app/src/message_box/`, checked against today's box by `native/compare/b
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/guild/ChannelIcon.jsx`, `utils/timestamps.js`
 
-Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`.
 
 Verify: `node e2e/timeshortcut.mjs`, `node e2e/channel-mentions.mjs`, `node e2e/colours.mjs`, `node e2e/emojicopy.mjs` (and 4 more scripts that touch it); no test of its own; through `src/components/Composer.test.jsx`
 
@@ -7246,7 +7254,7 @@ Verify: `node e2e/timeshortcut.mjs`, `node e2e/channel-mentions.mjs`, `node e2e/
 
 Needs: `components/EmojiSuggestions.jsx`, `components/MentionSuggestions.jsx`
 
-Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -7256,7 +7264,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 Needs: `emoji/emojiContext.js`, `emoji/customEmojiContext.js`, `emoji/emojiAutocomplete.js`, `utils/mentions.js`, `utils/timePhrase.js`
 
-Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`. Not on a page yet.
+Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -7283,7 +7291,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 
 Needs: `i18n/index.js`, `editor/MessageEditor.jsx`, `components/EditorSuggestions.jsx`, `hooks/useEditorSuggestions.js`
 
-Native: `app/src/messages/edit.rs`. `node native/compare/acting.mjs`, `node native/compare/suggesting.mjs`. Not on a page yet.
+Native: `app/src/messages/edit.rs`. `node native/compare/acting.mjs`, `node native/compare/suggesting.mjs`.
 
 Verify: `node e2e/edithistory.mjs`, `node e2e/mentions.mjs`; no test of its own; through `src/components/MessageList.test.jsx`
 
@@ -7335,7 +7343,7 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`; on sc
 
 **partial** · 16 lines · The hover menu (quick reactions, edit, delete...) sits just above its message, over the end of the one before, so it never covers the message's own text.
 
-Native: `app/src/messages/row.rs`, `tools.rs`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `app/src/messages/row.rs`, `tools.rs`. `node native/compare/acting.mjs`.
 
 Verify: no test of its own; through `src/components/MessageList.test.jsx`; on screen through `node e2e/history-import.mjs`, `node e2e/pollendreplies.mjs`
 
@@ -7367,7 +7375,7 @@ Verify: `npx vitest run src/utils/messageGroups.test.js`
 
 Needs: `utils/pollMarkup.js`
 
-Native: `has_versions` in `app/src/messages/tools.rs`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `has_versions` in `app/src/messages/tools.rs`. `node native/compare/acting.mjs`.
 
 Verify: no test of its own; through `src/components/MessageList.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
@@ -7814,7 +7822,7 @@ Verify: `node e2e/timestamps.mjs`; no test of its own; through `src/components/C
 
 Needs: `utils/profiles.js`, `utils/attachmentMarkup.js`, `emoji/customEmoji.js`, `utils/mentions.js`, `utils/remarkDiscord.js`
 
-Native: `brief` in `client/src/chat/brief.rs`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `brief` in `client/src/chat/brief.rs`. `node native/compare/acting.mjs`.
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`; on screen through `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`
 
@@ -7826,7 +7834,7 @@ Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `
 
 Verify: `npx vitest run src/components/Composer.test.jsx src/components/TimeShortcut.test.jsx`; `node e2e/pollendreplies.mjs`, `node e2e/forward.mjs`, `node e2e/mobileedit.mjs`, `node e2e/polls.mjs` (and 40 more scripts that touch it)
 
-Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/compare/writing.mjs`, `node native/compare/suggesting.mjs`. Not on a page yet.
+Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/compare/writing.mjs`, `node native/compare/suggesting.mjs`.
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
@@ -7910,7 +7918,7 @@ Needs: `i18n/index.js`, `utils/profiles.js`, `utils/typing.js`, `utils/blocks.js
 
 Verify: `npx vitest run src/components/TypingIndicator.test.jsx`; `node e2e/drafts.mjs`, `node e2e/typing.mjs`, `node e2e/christmas.mjs`, `node e2e/halloween.mjs`
 
-Native: `app/src/typing.rs`. `node native/compare/composer.mjs`. Not on a page yet.
+Native: `app/src/typing.rs`. `node native/compare/composer.mjs`.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -7969,7 +7977,7 @@ Verify: `npx vitest run src/components/MessageActionSheet.test.jsx`; `node e2e/m
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/ContextMenu.jsx`, `emoji/emojiContext.js`, `emoji/customEmojiContext.js`, `utils/reactions.js`, `emoji/quickReactions.js`
 
-Native: `app/src/messages/tools.rs`, `app/src/chat_pane.rs`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `app/src/messages/tools.rs`, `app/src/chat_pane.rs`. `node native/compare/acting.mjs`.
 
 Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagemenu.mjs`, `node e2e/frequentreactions.mjs`, `node e2e/notificationclear.mjs`, `node e2e/reactions.mjs`
 
@@ -8041,7 +8049,7 @@ Verify: `node e2e/pins.mjs`, `node e2e/dmsearch.mjs`, `node e2e/search.mjs`; no 
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/errors.js`, `utils/attachmentMarkup.js`, `components/guild/Modal.jsx`, `components/MessageList.jsx`
 
-Native: `app/src/messages/versions.rs`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `app/src/messages/versions.rs`. `node native/compare/acting.mjs`.
 
 Verify: `npx vitest run src/components/EditHistoryDialog.test.jsx`; `node e2e/edithistory.mjs`, `node e2e/groups.mjs`
 
@@ -8060,7 +8068,7 @@ Verify: `npx vitest run src/components/EditHistoryDialog.test.jsx`; `node e2e/ed
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `services/forwardStore.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `components/guild/Modal.jsx`, `components/guild/ChannelIcon.jsx`, `hooks/useChatDestinations.js`, `utils/forwardPreview.js`
 
-Native: `app/src/forward.rs`. `node native/compare/acting.mjs`. Not on a page yet.
+Native: `app/src/forward.rs`. `node native/compare/acting.mjs`.
 
 Verify: `node e2e/forward.mjs`, `node e2e/share.mjs`; no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`
 
@@ -8075,7 +8083,7 @@ Verify: `node e2e/forward.mjs`, `node e2e/share.mjs`; no test of its own; throug
 
 Needs: `i18n/index.js`, `utils/pollMarkup.js`, `services/toasts.js`
 
-Native: `OpenChat::react`. `node native/compare/reacting.mjs`. Not on a page yet.
+Native: `OpenChat::react`. `node native/compare/reacting.mjs`.
 
 Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
@@ -8119,7 +8127,7 @@ Needs: `services/unsentStore.js`
 
 Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/components/Dm.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
 
-Native: `client/src/chat/unsent.rs`, `client/src/chat/files.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`; not on a page yet.
+Native: `client/src/chat/unsent.rs`, `client/src/chat/files.rs`, `app/src/messages/open.rs`. `node native/compare/writing.mjs`.
 
 | Behaviour or edge case | Status | From |
 |---|---|---|

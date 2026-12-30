@@ -1,9 +1,8 @@
 // A voice message recorded in the native app from a pretend microphone, sent to somebody in today's app and played by Chrome, and
 // how the recorder looks beside today's: node native/compare/recording.mjs <folder for the pictures> [themes]
 // (after: cargo build -p voicaw-decoder --bins, then cargo build -p voicaw-app --features drive --example chat)
-import { execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +11,7 @@ import { launchChrome } from '../../e2e/helpers.mjs';
 import { BARS, sideBySide, until } from './drive.mjs';
 import { page as html, todaysComposer, todaysRecorder } from './message.mjs';
 import { check, pair, wait } from './pair.mjs';
+import { SAID, quietRoom } from './room.mjs';
 
 const [out = '.', ...themes] = process.argv.slice(2);
 if (!themes.length) themes.push('dark', 'light', 'familiar', 'halloween', 'christmas', 'slack');
@@ -21,34 +21,15 @@ const beside = here('../target/debug/examples/voicaw-decoder');
 const isOurs = !existsSync(beside);
 if (isOurs) symlinkSync('../voicaw-decoder', beside);
 
-// A sound server of its own, with a microphone that hears what's played in the "room". The computer's isn't touched.
-mkdirSync(join(folder, 'pulse'), { mode: 0o700 });
-const socket = join(folder, 'pulse/native');
-const env = { XDG_RUNTIME_DIR: folder, PULSE_SERVER: `unix:${socket}`, ALSA_CONFIG_PATH: '/dev/null' };
-const all = { ...process.env, ...env, HOME: folder, XDG_CONFIG_HOME: join(folder, 'config') };
-const children = [];
-const start = (...command) => { const child = spawn(command[0], command.slice(1), { env: all, stdio: 'ignore' }); children.push(child); return child; };
-const pactl = (...what) => execFileSync('pactl', what, { env: all, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
-const SAID = here('../vectors/data/sound-in.s16');
 const said = readFileSync(SAID);
-const speaks = () => start('paplay', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--device=room', SAID);
 let one;
+let room;
 const browser = await launchChrome(BARS);
 let app;
 const [WIDTH, HEIGHT] = [620, 180];
 try {
-  start('pulseaudio', '-n', '--daemonize=no', '--exit-idle-time=-1', '--use-pid-file=no', '-L', `module-native-protocol-unix auth-anonymous=1 socket=${socket}`);
-  await until('a sound server', () => { try { return pactl('info'); } catch { return false; } });
-  pactl('load-module', 'module-null-sink', 'sink_name=room', 'rate=48000', 'channels=1');
-  pactl('load-module', 'module-null-sink', 'sink_name=speakers', 'rate=48000');
-  pactl('load-module', 'module-remap-source', 'master=room.monitor', 'source_name=mic');
-  pactl('set-default-sink', 'speakers');
-  pactl('set-default-source', 'mic');
-  // A pretend one that nobody listens to takes up to two seconds to begin: somebody always does.
-  start('parec', '--raw', '--latency-msec=10', '--device=mic', '/dev/null');
-  const listeners = () => pactl('list', 'short', 'source-outputs').split('protocol-native').length - 1;
-  await until('the room', () => listeners() === 1);
-  const listens = () => listeners() === 2;
+  room = await quietRoom(folder);
+  const { env, speaks, listens, plays } = room;
   one = await pair(3403, ':117');
   const { ann, does, open } = one;
   const theirs = async () => (await does('read', ann)).map((it) => it.plaintext);
@@ -97,7 +78,6 @@ try {
   // ---- what happens
   await until('the microphone to be off', () => !listens());
   check(true, 'the microphone is off once it is stopped');
-  const plays = () => pactl('list', 'short', 'sink-inputs').includes('protocol-native');
   await until('it to be quiet', () => !plays());
   const [left, top, , high] = await app.place('recorder');
   await app.click([left + 85, top + high / 2]);
@@ -168,7 +148,7 @@ try {
   check(best > 0.7, `what was said is what is heard (${best.toFixed(2)})`);
 
   // No microphone at all.
-  children[0].kill();
+  room.falls();
   await wait(500);
   await app.click('add');
   const [x, y, width, height] = await app.place('menu');
@@ -185,7 +165,7 @@ try {
   await app?.close();
   await browser.close();
   await one?.close();
-  for (const child of children.reverse()) if (child.exitCode === null && child.signalCode === null) { child.kill(); await once(child, 'exit'); }
+  await room?.close();
   if (isOurs) rmSync(beside);
   rmSync(folder, { recursive: true, force: true });
 }

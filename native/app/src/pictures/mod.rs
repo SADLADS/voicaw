@@ -478,7 +478,8 @@ impl PictureView {
         }
         let known = Some(self.shape).filter(|it| it.opens()).and_then(|_| self.place());
         let place = known.unwrap_or_else(|| div().w(px(240.)).max_w_full().aspect_ratio(16. / 9.));
-        let button = Button::new("show", cx.t("media.attachment.show")).kind(Kind::Secondary);
+        let button =
+            Button::new("show", cx.t("media.attachment.show")).kind(Kind::Secondary).called("show");
         place
             .min_h(px(96.))
             .my(px(4.))

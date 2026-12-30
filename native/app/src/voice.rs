@@ -20,6 +20,7 @@ use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::downloads;
 use crate::look::Looks;
+use crate::named::Named;
 use crate::pictures::{self, Source};
 use crate::ui::{colour, icon, text, tip, under_pointer};
 use crate::video::{Heard, Shared, decoder, speakers};
@@ -500,6 +501,7 @@ impl Render for Voice {
         let mark = icon(icon::DOWNLOAD).size(px(12.)).text_color(colour(colours.fg_muted));
         let save = self
             .small_button("save", save.clone(), save, true, window, cx)
+            .named_as(|| format!("save {name}"))
             .w(px(27.))
             .on_click(move |_: &ClickEvent, _, cx| downloads::save(&of, &name, cx))
             .child(mark.group_hover("save", |it| it.text_color(colour(colours.fg))));

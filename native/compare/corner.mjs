@@ -3,11 +3,11 @@
 //   node compare/corner.mjs <folder for pictures> [themes, or all] [--pictures: only those | --does: none]
 // Two at once: DRIVE_DISPLAY, E2E_WEB_PORT and the like have to be others (e2e/README.md).
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SIZE, sideBySide, until } from './drive.mjs';
-import { used } from './computer.mjs';
+import { desktop, used } from './computer.mjs';
 import { WEB, startToday } from './today.mjs';
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'voicaw-corner-'));
@@ -28,6 +28,7 @@ const rest = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const film = join(out, 'film.mp4');
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=black:s=320x180:r=10:d=${LENGTH},format=gray,geq=lum='20+4*N/10'`, '-f', 'lavfi', '-i', `anullsrc=r=48000:d=${LENGTH}`, '-shortest', '-vf', 'scale=640:360:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-g', '10', '-c:a', 'aac', '-movflags', '+faststart', film]);
 
+const portal = await desktop();
 const today = await startToday();
 const { makeFriends, openChat, send, signUp } = await import('../../e2e/helpers.mjs');
 try {
@@ -80,7 +81,7 @@ try {
     await popup.close();
   };
 
-  await used(out, { display, theme: themes[0] ?? 'dark' }, async (first, { mine, start }) => {
+  await used(out, { display, theme: themes[0] ?? 'dark', bus: portal.address }, async (first, { mine, start }) => {
     let app = first;
     await app.place('name');
     await app.click('name');
@@ -184,6 +185,33 @@ try {
     await plays();
     ok('it is stopped by a click, and dragged into another corner without one');
 
+    // The click gives it the keyboard.
+    const [x, y] = await app.place('corner');
+    await app.click([x + 160, y + 96]);
+    await rest(700);
+    const before = await time();
+    await app.key('Right');
+    await until('it to be 5 s further', async () => Math.abs(await time() - before - 5) < 0.6);
+    await app.key('k');
+    await plays();
+    await app.key('f');
+    await until('it to have the whole window', async () => (await app.place('film'))[2] === SIZE.width);
+    await plays();
+    await app.key('Escape');
+    await until('it to be small again', async () => (await app.place('film'))[2] < SIZE.width / 2);
+    check(app.has('corner'), 'it is in the corner again');
+    await plays();
+    ok('there it listens to the keyboard, and has the whole screen and goes back');
+
+    const asked = portal.said.length;
+    await app.click('save-video');
+    await until('where to', () => portal.said.length > asked);
+    const saved = join(out, 'saved.mp4');
+    rmSync(saved, { force: true });
+    portal.answer(saved);
+    await until('it to be saved', () => existsSync(saved) && readFileSync(saved).equals(readFileSync(film)));
+    ok('and is saved from there');
+
     await app.click('corner-out');
     await app.gone('corner');
     const beside = async (what) => { await app.front('film.mp4 – Voicaw'); await what(); await app.front(); };
@@ -234,6 +262,17 @@ try {
     await toFilm();
     await app.click('film');
     await plays();
+    await app.click('film');
+    await rest(700);
+    await app.click('row Notes');
+    await rest(700);
+    check(!app.has('corner'), 'one that is paused does not come along');
+    ok('one that is paused is only left');
+    await app.click(`row ${ben.name}`);
+    await rest(1200);
+    await toFilm();
+    await app.click('film');
+    await plays();
     await app.click('row Notes');
     await app.place('corner');
     await page.evaluate(async (id) => { const answer = await fetch(`/api/messages/${id}`, { method: 'DELETE', headers: { 'X-Voicaw-Session': JSON.parse(localStorage.getItem('login')).sid } }); if (!answer.ok) throw new Error(answer.status); }, messageId);
@@ -255,6 +294,7 @@ try {
   });
 } finally {
   await today.close();
+  await portal.close();
   rmSync(film);
 }
 console.log(`Pictures in ${out}`);

@@ -84,7 +84,7 @@ async function relay(change = () => {}) {
 }
 
 /** A computer of somebody's: what the app keeps stays from one start to the next. */
-function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere' }) {
+function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere', env = {} }) {
   const home = mkdtempSync(join(tmpdir(), 'voicaw-front-home-'));
   mkdirSync(join(home, 'voicaw'), { mode: 0o700 });
   const server = [`http://127.0.0.1:${port}/api/`, `ws://127.0.0.1:${port}/`];
@@ -95,7 +95,7 @@ function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere' })
     // From the next start on.
     wear,
     // Never this computer's own keyring.
-    start: () => startNative({ display, title: ['Voicaw', 'Friends'], env: { XDG_DATA_HOME: home, DBUS_SESSION_BUS_ADDRESS: bus } }),
+    start: () => startNative({ display, title: ['Voicaw', 'Friends'], env: { XDG_DATA_HOME: home, DBUS_SESSION_BUS_ADDRESS: bus, ...env } }),
     done: () => rmSync(home, { recursive: true, force: true }),
   };
 }

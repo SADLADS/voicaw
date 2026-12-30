@@ -1,0 +1,50 @@
+// A sound server of its own, with a microphone that hears what's played in the "room". The computer's isn't touched.
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { until } from './drive.mjs';
+
+/** Somebody speaking: 48000 a second, one channel. */
+export const SAID = fileURLToPath(new URL('../vectors/data/sound-in.s16', import.meta.url));
+
+/** `folder`: for its own files. `env`: what a program needs to use it. */
+export async function quietRoom(folder) {
+  mkdirSync(join(folder, 'pulse'), { mode: 0o700 });
+  const socket = join(folder, 'pulse/native');
+  const env = { XDG_RUNTIME_DIR: folder, PULSE_SERVER: `unix:${socket}`, ALSA_CONFIG_PATH: '/dev/null' };
+  const all = { ...process.env, ...env, HOME: folder, XDG_CONFIG_HOME: join(folder, 'config') };
+  const children = [];
+  const start = (...command) => { const child = spawn(command[0], command.slice(1), { env: all, stdio: 'ignore' }); children.push(child); return child; };
+  const pactl = (...what) => execFileSync('pactl', what, { env: all, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  const close = async () => {
+    for (const child of children.reverse()) if (child.exitCode === null && child.signalCode === null) { child.kill(); await once(child, 'exit'); }
+  };
+  const listeners = () => pactl('list', 'short', 'source-outputs').split('protocol-native').length - 1;
+  try {
+    start('pulseaudio', '-n', '--daemonize=no', '--exit-idle-time=-1', '--use-pid-file=no', '-L', `module-native-protocol-unix auth-anonymous=1 socket=${socket}`);
+    await until('a sound server', () => { try { return pactl('info'); } catch { return false; } });
+    pactl('load-module', 'module-null-sink', 'sink_name=room', 'rate=48000', 'channels=1');
+    pactl('load-module', 'module-null-sink', 'sink_name=speakers', 'rate=48000');
+    pactl('load-module', 'module-remap-source', 'master=room.monitor', 'source_name=mic');
+    pactl('set-default-sink', 'speakers');
+    pactl('set-default-source', 'mic');
+    // A pretend one that nobody listens to takes up to two seconds to begin: somebody always does.
+    start('parec', '--raw', '--latency-msec=10', '--device=mic', '/dev/null');
+    await until('the room', () => listeners() === 1);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return {
+    env,
+    close,
+    speaks: () => start('paplay', '--raw', '--rate=48000', '--channels=1', '--format=s16le', '--device=room', SAID),
+    /** Whether somebody else hears the microphone. */
+    listens: () => listeners() === 2,
+    plays: () => pactl('list', 'short', 'sink-inputs').includes('protocol-native'),
+    /** There's no sound any more. */
+    falls: () => children[0].kill(),
+  };
+}
