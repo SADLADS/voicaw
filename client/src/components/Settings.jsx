@@ -6,6 +6,7 @@ import { faCode, faMagnifyingGlass, faSignOutAlt, faXmark } from '@fortawesome/f
 import { InteractionContext, LayoutContext } from '../contexts';
 import NotificationSettings from "./NotificationSettings";
 import ReactionNotificationSettings from "./ReactionNotificationSettings";
+import PhoneNotificationSettings from "./PhoneNotificationSettings";
 import AppUpdateSettings from "./AppUpdateSettings";
 import { PasswordSettings, RecoveryCodeSettings } from "./AccountSecuritySettings";
 import TwoFactorSettings from "./TwoFactorSettings";
@@ -114,6 +115,7 @@ export default function Settings({ onLogout }) {
       id: 'notifications', group: 'user', title: t('settings.pages.notifications'),
       subs: [
         sub('notifications', 'notifications', { content: <NotificationSettings /> }),
+        sub('phone-notifications', 'phoneNotifications', { content: <PhoneNotificationSettings /> }),
         sub('reactions', 'reactionNotifications', { content: <ReactionNotificationSettings /> }),
         sub('sounds', 'sounds', { content: <SoundSettings /> }),
       ],

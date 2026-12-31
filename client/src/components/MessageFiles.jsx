@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { Icon } from './Icon';
 import { faBookOpen, faFile } from '@fortawesome/free-solid-svg-icons';
+import AudioPlayer from './AudioPlayer';
 import VideoPlayer from './VideoPlayer';
 import MediaCover from './MediaCover';
 import { saveUrlAs } from '../utils/saveFile';
@@ -10,9 +11,13 @@ import { ConfigContext, ImageViewerContext, ReaderContext } from '../contexts';
 import { inOwnStore } from '../services/attachmentCrypto';
 import { isEpub } from '../utils/epub';
 import { isPdf } from '../utils/pdf';
+import { playableAudioType } from '../utils/audioFile';
+import { canReach } from '../utils/mediaReachable';
 import { positionKeyFor } from '../utils/readerPosition';
 import { galleryAround, galleryItemRef } from '../utils/imageGallery';
 import { t } from '../i18n';
+
+const MEDIA_ERR_NETWORK = 2; // MediaError's: the data stopped coming
 
 function fileSize(bytes) {
   if (bytes < 1024) return t('media.size.bytes', { size: bytes });
@@ -81,14 +86,6 @@ export default function MessageFiles({ attachments, shownElsewhere = [] }) {
             </MediaCover>
           );
         }
-        if (type.startsWith('audio/')) {
-          return (
-            <div key={file.id} className="message-file-box">
-              <span className="message-file-name">{file.filename}</span>
-              <audio src={file.url} controls preload="none" />
-            </div>
-          );
-        }
         const box = (
           <a key={file.id} className="message-file-box" href={file.url} download={file.filename} target="_blank" rel="noopener noreferrer">
             <Icon icon={faFile} className="message-file-icon" />
@@ -96,6 +93,22 @@ export default function MessageFiles({ attachments, shownElsewhere = [] }) {
             <span className="vc-hint">{fileSize(file.size)}</span>
           </a>
         );
+        if (playableAudioType(type, file.filename)) {
+          return (
+            <AudioPlayer
+              key={file.id}
+              load={async () => file.url}
+              recover={async (failedSrc, code) => {
+                if (code !== MEDIA_ERR_NETWORK && await canReach(failedSrc)) return null;
+                throw new Error('Audio unreachable');
+              }}
+              name={file.filename}
+              size={file.size}
+              onDownload={() => saveUrlAs(file.url, file.filename)}
+              fallback={box}
+            />
+          );
+        }
         // A book or PDF in our own file store opens in its reader too (EPUB reader and PDF reader,
         // docs/uploads.md).
         const kind = isEpub(type, file.filename) ? 'epub' : isPdf(type, file.filename) ? 'pdf' : null;

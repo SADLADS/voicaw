@@ -85,6 +85,10 @@
         "title": "通知",
         "keywords": "プッシュ 通知 アラート プレビュー スマホ ブラウザ デスクトップ テスト オン オフ push notifications"
       },
+      "phoneNotifications": {
+        "title": "スマートフォンの通知",
+        "keywords": "スマートフォン 携帯 パソコン 離席 分 通知 phone"
+      },
       "reactionNotifications": {
         "title": "リアクション",
         "keywords": "リアクション 絵文字 通知 reactions"
@@ -596,6 +600,12 @@
       "tryAgain": "再試行",
       "turnOff": "オフにする",
       "sendTest": "テスト通知を送信"
+    },
+    "phoneNotifications": {
+      "title": "スマートフォンの通知",
+      "label": "パソコンから離れてからスマートフォンに通知するまでの時間",
+      "minutes_other": "{{count}} 分",
+      "hint": "パソコンを使っている間は、メッセージの通知はパソコンに届き、スマートフォンには届きません。この時間だけ離れるか、パソコンをロックすると、未読のものがスマートフォンに届きます。デスクトップアプリはどのプログラムの操作も検知しますが、ブラウザは Voicaw での操作だけを検知します。パソコンの通知がオフの場合は、スマートフォンにすぐ届きます。通話は常に両方で鳴ります。"
     },
     "reactionNotifications": {
       "title": "あなたのメッセージへのリアクション",

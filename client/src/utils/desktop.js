@@ -5,6 +5,12 @@ export const desktop = typeof window !== 'undefined' ? window.voicawDesktop ?? n
 
 export const isDesktopApp = () => desktop !== null;
 
+// How long the whole computer has been without input: { seconds, locked }, or null where that
+// isn't known (a browser, an older copy of the app, Linux on Wayland).
+export async function getSystemIdle() {
+  return await desktop?.getIdle?.() ?? null;
+}
+
 // What the tray, the taskbar/dock and the browser tab show: `count` is what Discord counts
 // (unread DMs and group messages, and mentions in guilds), `dot` whether that's any. As in
 // Discord, guild messages that don't mention you don't count (the guild rail shows those).

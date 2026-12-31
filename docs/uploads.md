@@ -395,6 +395,30 @@ timer runs (a hidden page's are slowed), so it stays in time with the audio.
 - Checked by `e2e/voicemessages.mjs`. Not yet tried on a real iPhone: Safari records AAC, which
   everything plays, but Safari may not play others' WebM/Opus.
 
+## Audio files
+
+Since 2026-12-31, a sound sent as a file (DMs, group DMs, notes, guilds) gets a player instead of
+a download box, and webhooks' and bots' sounds (`MessageFiles.jsx`) the same one instead of the
+browser's own controls.
+- **Which files** (`utils/audioFile.js`): MP3, WAV, Ogg (Vorbis, Opus), M4A, AAC, FLAC and WebM, by
+  their type (its other names too, such as `audio/x-wav`) or, when that says nothing, their
+  extension, so sounds sent before get it too. Only what `canPlayType` allows: WMA (and AIFF
+  outside Safari) stays a file to download, as does a file that turns out not to play once Play
+  is pressed (`fallback`). Nothing is converted.
+- **The player** (`AudioPlayer.jsx`): name and size, play/pause, a seek bar (click, drag, ← →), the
+  time, speed (1×/1.5×/2×), volume (the videos', kept per device; not on phones) and download. A
+  plain bar rather than a waveform, which would mean decoding the whole file on the sender's
+  device. The playing itself is `hooks/useAudioPlayer.js`, shared with voice messages: only one
+  of either plays at a time. It stops when its message goes (leaving the chat).
+- **Loading:** nothing before Play. Then a `v=2` file is streamed through the service worker like
+  a video (see Videos), else (the desktop app, a failed stream) downloaded whole. The length is
+  read when it's attached (`mediaDimensions.js`) and sent as `d=`, like a video's: inside the
+  encryption in DMs and groups; older apps ignore it.
+- **On their own line** (the user asked, 2026-12-31): file boxes, players and voice messages are
+  blocks, never inline with a message's text, as pictures already were; the space or line break
+  typed beside any of them is dropped (`utils/rehypeOwnLines.js`), else it'd draw an empty line.
+- Checked by `e2e/audiofiles.mjs`. Not tried on a real iPhone.
+
 ## EPUB reader
 
 Books (`.epub`) sent as attachments are read in the app (2026-11-26, Kan card VOI-275), in DMs,

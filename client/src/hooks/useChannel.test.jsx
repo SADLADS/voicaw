@@ -50,6 +50,23 @@ describe('useChannel', () => {
     expect(result.current.firstUnread).toEqual({ id: 2 });
   });
 
+  it('waits to read until the app is in front, then says where the unread messages started', async () => {
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const { result, rerender } = await load();
+    act(() => emit({ type: 'guild_message_new', guildId: 1, message: { id: 3, channel_id: 5, sender_id: 2, content: 'hi', timestamp: 400 } }));
+    rerender();
+    expect(result.current.messages).toHaveLength(3);
+    expect(markChannelRead).not.toHaveBeenCalled();
+
+    markChannelRead.mockResolvedValueOnce(2);
+    hasFocus.mockReturnValue(true);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    // Once, up to the newest, still as the read on opening it.
+    expect(markChannelRead.mock.calls).toEqual([[5, 3]]);
+    expect(result.current.firstUnread).toEqual({ id: 2 });
+    hasFocus.mockRestore();
+  });
+
   it("doesn't for a document's replies (the channel's unread may be under other documents)", async () => {
     markChannelRead.mockResolvedValueOnce(2);
     const { result } = renderHook(() => useChannel({ channelId: 5, documentId: 9, user: { id: 1 } }));

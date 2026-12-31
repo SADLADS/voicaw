@@ -183,7 +183,8 @@ export function useAttachmentDrafts({ chatId, s3Endpoint, insertAttachments, onE
               pages: d.pages ?? read.pages,
             }
             : d.waveform ? { duration: d.duration, waveform: d.waveform }
-              : read.pages ? { pages: read.pages } : null;
+              : read.pages ? { pages: read.pages }
+                : read.duration ? { duration: read.duration } : null;
           const url = await uploadAttachment(d.file, (bytes) => {
             loaded[d.id] = bytes;
             report();

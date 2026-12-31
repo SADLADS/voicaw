@@ -191,6 +191,11 @@
       "speed": "Playback speed {{rate}}×",
       "speedTitle": "Playback speed"
     },
+    "audio": {
+      "play": "Play {{name}}",
+      "pause": "Pause {{name}}",
+      "seek": "Position in {{name}}"
+    },
     "epub": {
       "read": "Read",
       "readName": "Read {{name}}",

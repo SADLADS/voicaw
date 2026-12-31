@@ -41,6 +41,7 @@ import { nameOf } from '../utils/profiles';
 import { uploadNamesIn } from '../utils/attachmentMarkup';
 import { t } from '../i18n';
 import { codedError } from '../utils/errors';
+import { useReadInFront } from './useInFront';
 
 export const GROUP_PAGE_SIZE = 50;
 
@@ -233,15 +234,20 @@ export function useGroupConversation({ groupId, user, onRead }) {
   }
 
   // `opening`: the read on opening the group, which says where its unread messages started.
-  const markRead = async (messageId, { opening = false } = {}) => {
-    if (!Number.isInteger(messageId)) return;
+  const readInFront = useReadInFront(groupId);
+  const markRead = (messageId, options) => {
+    if (Number.isInteger(messageId)) readInFront((read) => sendRead(messageId, read), options);
+  };
+  const sendRead = async (messageId, { opening }) => {
     try {
       const requestedFor = groupId;
       const first = await markGroupRead(groupId, messageId);
       if (opening && first != null && activeGroupId.current === requestedFor) setFirstUnread({ id: first });
       onReadRef.current?.();
+      return true;
     } catch (err) {
       console.warn('Failed to mark group as read', err);
+      return false;
     }
   };
 

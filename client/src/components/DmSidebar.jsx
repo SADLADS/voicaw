@@ -7,6 +7,7 @@ import { InteractionContext, LayoutContext } from '../contexts';
 import { useLongPress } from '../hooks/useLongPress';
 import DmMenu from './DmMenu';
 import { usePresence } from '../hooks/usePresence';
+import { useInFront } from '../hooks/useInFront';
 import { lastSeenText, statusLabel } from '../utils/presence';
 import { groupTitle } from '../utils/groupDisplay';
 import StatusIcon from './StatusIcon';
@@ -39,6 +40,8 @@ export default function DmSidebar({ user, users, groups = [], botDms = [], unrea
   const notesActive = pathname === '/dm/notes';
   const friendsActive = pathname === '/dm/friends';
   const friends = useFriends();
+  // The open chat's messages are unread too while the app isn't in front.
+  const inFront = useInFront();
   const people = users.filter((person) => visibleInDmList(friends, person, activeId));
   const presenceOf = usePresence();
   const [newGroup, setNewGroup] = useState(false);
@@ -137,7 +140,7 @@ export default function DmSidebar({ user, users, groups = [], botDms = [], unrea
                 className={`dm-user dm-bot ${active ? 'active' : ''}${setting.muted ? ' muted' : ''}`}
                 {...rowProps(entry)}
               >
-                <span className={`userdot${botDm.unread > 0 && !active && !setting.muted ? ' active' : ''}`} />
+                <span className={`userdot${botDm.unread > 0 && !(active && inFront) && !setting.muted ? ' active' : ''}`} />
                 <div className="dm-user-container">
                   <span className="dm-user-avatar-wrap">{avatar(botDm.bot_id, name)}</span>
                   <span className="dm-user-names">
@@ -162,7 +165,7 @@ export default function DmSidebar({ user, users, groups = [], botDms = [], unrea
                 className={`dm-user dm-group ${active ? 'active' : ''}${setting.muted ? ' muted' : ''}`}
                 {...rowProps(entry)}
               >
-                <span className={`userdot${group.unread > 0 && !active && !setting.muted ? ' active' : ''}`} />
+                <span className={`userdot${group.unread > 0 && !(active && inFront) && !setting.muted ? ' active' : ''}`} />
                 <div className="dm-user-container">
                   <GroupPicture groupId={group.id} picture={group.picture} className="group-avatar group-picture">
                     <span className="group-avatar">
@@ -191,7 +194,7 @@ export default function DmSidebar({ user, users, groups = [], botDms = [], unrea
               className={`dm-user ${id.toString() === activeId ? 'active' : ''}${setting.muted ? ' muted' : ''}`}
               {...rowProps(entry)}
             >
-              <span className={`userdot${unreadFrom.has(String(id)) && String(id) !== activeId && !setting.muted ? ' active' : ''}`} />
+              <span className={`userdot${unreadFrom.has(String(id)) && !(String(id) === activeId && inFront) && !setting.muted ? ' active' : ''}`} />
 
               <div className="dm-user-container">
                 <span className="dm-user-avatar-wrap status-avatar">

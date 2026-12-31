@@ -2,7 +2,7 @@
    box (VoiceRecorder.jsx). */
 
 .voice-message {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 10px;
   width: min(100%, 340px);
@@ -11,7 +11,6 @@
   border-radius: 24px;
   border: 1px solid var(--vc-border-light);
   background-color: var(--vc-bg-elevated);
-  vertical-align: middle;
 }
 
 .voice-message-play {

@@ -72,7 +72,8 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   `suggestions`, webFrame in the preload) and keeps its custom dictionary to the account's words
   (`setSpellingWords` → `syncSpellingWords`). The menu's Paste is Electron's own (`paste`).
 - **Bridge** (`preload.js` → `window.voicawDesktop`, wrapped by `client/src/utils/desktop.js`
-  `desktop`, null in a browser): `notify`, `setUnread`, `getSettings` / `updateSettings`,
+  `desktop`, null in a browser): `notify`, `getIdle` (how long the computer has had no input, or
+  that it's locked: `idle.js`; see Phones while you're at a computer in `docs/realtime.md`), `setUnread`, `getSettings` / `updateSettings`,
   `checkForUpdates` / `installUpdate`, `getScreenSources` / `chooseScreenSource`, `paste`,
   `spelling` / `setSpellingWords`, `fetchPage` (a linked page for an encrypted chat's link
   preview, `pageFetch.js`; see Link previews in `docs/messages.md`), `saveFile` (start / append /

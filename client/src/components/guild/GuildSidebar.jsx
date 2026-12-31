@@ -54,6 +54,7 @@ import { isEventDate } from '../../utils/inviteLinks';
 import { canCreateEvents, eventColor } from '../../utils/eventDisplay';
 import { dayKey, monthKey } from '../../utils/eventCalendar';
 import { useVoice } from '../../hooks/useVoice';
+import { useInFront } from '../../hooks/useInFront';
 import { joinVoice } from '../../voice/voiceClient';
 import { PERMISSIONS, has } from '../../utils/permissions';
 import { t } from '../../i18n';
@@ -102,6 +103,7 @@ export default function GuildSidebar({ guild, user }) {
   const { isMobile } = useContext(InteractionContext);
   const { voiceEnabled } = useContext(ConfigContext);
   const voice = useVoice();
+  const inFront = useInFront();
   const [menuOpen, setMenuOpen] = useState(false);
   // { type: 'invite' | 'settings' | 'audit' | 'channel' | 'category' | 'clone' | 'deleteChannel' |
   //   'deleteCategory' | 'leave' | 'events' | 'eventEditor', ...props }
@@ -252,8 +254,8 @@ export default function GuildSidebar({ guild, user }) {
   // Discord (on a phone a thread always covers its channel).
   function renderThread(thread) {
     const active = String(thread.id) === openThreadId && String(thread.parent_id) === channelId;
-    const unread = unreadChannels.has(thread.id) && !active;
-    const mentions = active ? 0 : channelMentions.get(thread.id) ?? 0;
+    const unread = unreadChannels.has(thread.id) && !(active && inFront);
+    const mentions = active && inFront ? 0 : channelMentions.get(thread.id) ?? 0;
     return (
       <li key={`thread-${thread.id}`} className={`guild-thread${active ? ' active' : ''}${unread ? ' unread' : ''}`}>
         <Link
@@ -276,8 +278,9 @@ export default function GuildSidebar({ guild, user }) {
 
   function renderChannel(channel) {
     const active = String(channel.id) === channelId;
-    // A voice channel's messages are only seen while its chat is open.
-    const reading = active && (channel.type !== 'voice' || voiceChatOpen);
+    // A voice channel's messages are only seen while its chat is open, and any only while the
+    // app is in front.
+    const reading = active && inFront && (channel.type !== 'voice' || voiceChatOpen);
     const unread = unreadChannels.has(channel.id) && !reading;
     const mentions = reading ? 0 : channelMentions.get(channel.id) ?? 0;
     const connected = channel.id === inVoice;

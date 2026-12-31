@@ -17,6 +17,7 @@ import { fetchGuildPollReactions } from '../services/pollService';
 import { useCatchUp } from './useCatchUp';
 import { mergeNewestPage } from '../utils/catchUp';
 import { comparePosition, highestId } from '../utils/messageOrder';
+import { useReadInFront } from './useInFront';
 
 // Older history is fetched in pages this size as you scroll up.
 export const CHANNEL_PAGE_SIZE = 50;
@@ -88,15 +89,21 @@ export function useChannel({ channelId, documentId = null, side = false, user, o
   };
 
   // `opening`: the read on opening the channel, which says where its unread messages started.
-  const markRead = async (messageId, { opening = false } = {}) => {
-    if (!channelId || !Number.isInteger(messageId)) return;
+  const readInFront = useReadInFront(chatKey);
+  const markRead = (messageId, options) => {
+    if (Number.isInteger(messageId)) readInFront((read) => sendRead(messageId, read), options);
+  };
+  const sendRead = async (messageId, { opening }) => {
+    if (!channelId) return true;
     try {
       const requestedFor = chatKey;
       const first = await markChannelRead(channelId, messageId);
       if (opening && first != null && documentId == null && activeChannelId.current === requestedFor) setFirstUnread({ id: first });
       onReadRef.current?.();
+      return true;
     } catch (err) {
       console.warn('Failed to mark channel as read', err);
+      return false;
     }
   };
 

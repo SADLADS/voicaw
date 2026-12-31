@@ -1,4 +1,5 @@
 import { MAX_MEDIA_WIDTH, MAX_MEDIA_HEIGHT } from './mediaBox';
+import { playableAudioType } from './audioFile';
 import { isEpub } from './epub';
 import { isPdf } from './pdf';
 
@@ -14,6 +15,7 @@ export const MAX_INLINE_IMAGE_BYTES = 50 * 1024 * 1024;
 // sent exactly as it is. An EPUB book gets its cover as the `thumbnail` (services/epub/epubCover.js),
 // with the cover's size. A PDF up to MAX_INLINE_IMAGE_BYTES gets its first page as the
 // `thumbnail` (with that page's size) and its number of `pages` (services/pdf/pdfPreview.js).
+// A sound gets only its `duration`.
 export async function readMediaDimensions(file, objectUrl) {
   try {
     if (isEpub(file.type, file.name)) {
@@ -44,6 +46,13 @@ export async function readMediaDimensions(file, objectUrl) {
         width: img.naturalWidth,
         height: img.naturalHeight,
       })));
+    }
+    if (playableAudioType(file.type, file.name)) {
+      const audio = document.createElement('audio');
+      audio.preload = 'metadata';
+      const duration = await loadElement(audio, objectUrl, 'loadedmetadata', (a) => a.duration);
+      audio.removeAttribute('src');
+      return Number.isFinite(duration) && duration > 0 ? { duration } : null;
     }
     if (file.type.startsWith('video/')) {
       const video = document.createElement('video');

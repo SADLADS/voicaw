@@ -23,6 +23,10 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   };
 }
 
+// jsdom's page never has the focus unless something in it was focused; here the app is in front
+// (utils/inFront.js) unless a test says otherwise.
+if (typeof document !== 'undefined') document.hasFocus = () => true;
+
 // ProseMirror measures the selection to scroll it into view; jsdom has no layout.
 if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [];

@@ -931,8 +931,10 @@ small {
   50% { opacity: 0.5; }
 }
 
+/* On a line of its own, whatever text is around it. */
 .attachment-file {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 10px;
   max-width: min(100%, 360px);
@@ -941,7 +943,6 @@ small {
   border-radius: 8px;
   border: 1px solid var(--vc-border-light);
   background-color: var(--vc-bg-elevated);
-  vertical-align: middle;
 }
 
 .attachment-file-icon {

@@ -8,11 +8,13 @@ import api from './api';
 // `adultConfirmed`: they ticked "I am 18 or over", which opens NSFW channels (guild/NsfwAgeGate).
 // `botDms`: bots you share a guild with may message you (on by default; BotDm).
 // `reactionNotifications`: 'all', 'dms' or 'off' (ReactionNotificationSettings).
+// `phonePushMinutes`: how long after you last used your computer your phone gets notifications
+// again (PhoneNotificationSettings).
 // `showActivity`, `showMutualFriends`, `showMutualGuilds`: your profile's tabs others see (on
 // by default; ProfileVisibilitySettings). `showActivity` off also deletes your game history.
 
 const DEFAULTS = {
-  blurNsfw: true, adultConfirmed: false, botDms: true, reactionNotifications: 'all',
+  blurNsfw: true, adultConfirmed: false, botDms: true, reactionNotifications: 'all', phonePushMinutes: 5,
   showActivity: true, showMutualFriends: true, showMutualGuilds: true,
   // History imports may not show you as an imported message's author (ImportedMessagesSettings).
   importOptOut: false,
