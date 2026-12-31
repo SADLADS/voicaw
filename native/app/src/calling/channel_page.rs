@@ -30,7 +30,7 @@ use crate::scroll::{Bar, scrolls, sideways};
 use crate::session::Sessions;
 use crate::soundboard::{SHOWN, SoundboardButton};
 use crate::ui::{Moves, colour, ease, falls, moving, text};
-use crate::watch_party::{self, WatchParty};
+use crate::watch_party::{self, Closed, Side, WatchParty};
 
 /// Around the tiles.
 const AROUND: f32 = 16.;
@@ -56,7 +56,8 @@ pub struct ChannelPage {
     watch_party: Option<Entity<WatchParty>>,
     /// It was opened here, or something has been on since: then it stays when that's over.
     is_watching: bool,
-    beside: ScrollHandle,
+    /// Beside its player.
+    beside: Option<Entity<Side>>,
     /// It was pressed here to join: why that failed is said here too.
     has_tried: bool,
     /// Somebody's, while it's open.
@@ -156,6 +157,17 @@ impl ChannelPage {
             watch.update(cx, |watch, cx| watch.open((guild, channel), cx));
             cx.observe_in(watch, window, |this, _, window, cx| this.changed(window, cx)).detach();
         }
+        let beside = watch_party.clone().map(|watch| {
+            let home = home.clone();
+            cx.new(|cx| Side::new(watch, home, (guild, channel), window, cx))
+        });
+        if let Some(beside) = &beside {
+            cx.subscribe(beside, |this, _, _: &Closed, cx| {
+                this.is_watching = false;
+                cx.notify();
+            })
+            .detach();
+        }
         let mut this = Self {
             people: People::new(home.clone(), calling.clone(), cx),
             home,
@@ -166,7 +178,7 @@ impl ChannelPage {
             soundboard,
             watch_party,
             is_watching: false,
-            beside: ScrollHandle::new(),
+            beside,
             has_tried: false,
             card: WeakEntity::new_invalid(),
             tiles: ScrollHandle::new(),
@@ -229,16 +241,13 @@ impl ChannelPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (Some(seen), Some(watch)) = (self.seen(cx), self.watch_party.clone()) else {
+        let (Some(seen), Some(watch), Some(beside)) =
+            (self.seen(cx), &self.watch_party, &self.beside)
+        else {
             return div().into_any_element();
         };
-        let closes = cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.is_watching = false;
-            cx.notify();
-        });
         let what = (self.channel, seen.channel.my_permissions);
-        let place = (room, &self.beside);
-        watch_party::shows((&watch, &self.home), what, place, closes, window, cx).into_any_element()
+        watch_party::shows((watch, beside), what, room, window, cx).into_any_element()
     }
 
     fn watch_together_button(

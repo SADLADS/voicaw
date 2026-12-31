@@ -105,7 +105,7 @@ fn previews(text: &str, embeds: &[Embed], place: &Place, has_files: bool) -> Vec
         }
         if let Some(code) = invite(link, place) {
             add(&mut invites, Preview::Invite(code));
-        } else if let Some(id) = youtube(link) {
+        } else if let Some(id) = youtube_video(link) {
             let is_it =
                 |one: &Preview| matches!(one, Preview::YouTube { id: other, .. } if *other == id);
             if !videos.iter().any(is_it) {
@@ -121,7 +121,7 @@ fn previews(text: &str, embeds: &[Embed], place: &Place, has_files: bool) -> Vec
         }
     }
     let ours = |url: &str| {
-        youtube(url).is_some() || invite(url, place).is_some() || event(url, place).is_some()
+        youtube_video(url).is_some() || invite(url, place).is_some() || event(url, place).is_some()
     };
     let cards = embeds.iter().filter(|embed| !ours(&embed.url)).cloned().map(from_sender);
     [cards.collect(), invites, events, videos, files].concat()
@@ -134,7 +134,7 @@ pub(super) fn to_preview(text: &str, place: &Place) -> Vec<String> {
         return Vec::new();
     }
     let is_shown = |link: &String| {
-        youtube(link).is_some()
+        youtube_video(link).is_some()
             || invite(link, place).is_some()
             || event(link, place).is_some()
             || file(link).is_some()
@@ -170,7 +170,8 @@ fn file(link: &str) -> Option<File> {
     }
 }
 
-fn youtube(link: &str) -> Option<String> {
+/// Which video of YouTube's it leads to.
+pub fn youtube_video(link: &str) -> Option<String> {
     static ID: LazyLock<Regex> =
         LazyLock::new(|| Regex::new("^[0-9A-Za-z_-]{6,20}$").expect("a pattern"));
     let url = Url::parse(link).ok()?;
@@ -278,7 +279,7 @@ mod tests {
                 File::Video => "video",
             });
             let found = json!({
-                "link": link, "youtube": youtube(link), "kind": kind, "name": file_name(link), "site": site(link),
+                "link": link, "youtube": youtube_video(link), "kind": kind, "name": file_name(link), "site": site(link),
                 "invite": invite(link, &ours), "event": event,
             });
             assert_eq!(&found, case);

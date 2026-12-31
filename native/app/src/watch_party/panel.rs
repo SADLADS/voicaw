@@ -1,20 +1,17 @@
 //! Watch Together on a voice channel's page (`WatchPartyPanel.jsx`): the player's place, and beside it what's on.
 
 use gpui::{
-    App, ClickEvent, Div, Entity, FontWeight, Pixels, Role, ScrollHandle, Size, Stateful, Window,
-    div, prelude::*, px, relative,
+    App, Div, Entity, Pixels, Role, SharedString, Size, Stateful, Window, div, prelude::*, px,
 };
 use voicaw_client::permissions::Permissions;
-use voicaw_client::watch_party::{Party, clock};
+use voicaw_client::watch_party::Party;
 
-use super::WatchParty;
-use super::player::{CONTROLS, ROUND, tool};
+use super::player::{CONTROLS, ROUND};
+use super::{Side, WatchParty};
 use crate::assets::icon;
 use crate::calling::controls::sign;
-use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::scroll::{Bar, scrolls};
 use crate::ui::{colour, text};
 
 /// Around it, and between its two halves.
@@ -25,14 +22,13 @@ const NARROW: f32 = 720.;
 /// Then the window has this much left for everything else.
 const LEFT: f32 = 420.;
 
-fn title(party: &Party, cx: &App) -> gpui::SharedString {
-    let title = party.current.title.clone();
-    title.map_or_else(|| cx.t("voice.watchParty.untitled"), Into::into)
+pub(super) fn title(title: Option<&String>, cx: &App) -> SharedString {
+    title.map_or_else(|| cx.t("voice.watchParty.untitled"), |title| title.clone().into())
 }
 
 /// Over the page of a channel that we aren't in.
 pub fn banner(party: &Party, cx: &App) -> Div {
-    let title = title(party, cx);
+    let title = title(party.current.title.as_ref(), cx);
     div()
         .named("party-banner")
         .flex_none()
@@ -49,46 +45,13 @@ pub fn banner(party: &Party, cx: &App) -> Div {
         .child(text(cx.t_with("voice.watchParty.watchingNow", &[("title", &title)])))
 }
 
-/// What's on now.
-fn now_watching(party: &Party, home: &Entity<Home>, cx: &App) -> Stateful<Div> {
-    let colours = cx.colours();
-    let (muted, item) = (colour(colours.fg_muted), &party.current);
-    let by = item.added_by.map(|person| {
-        let name = home.read(cx).directory().name(person).to_owned();
-        cx.t_with("voice.watchParty.addedBy", &[("name", &name)]).to_string()
-    });
-    let about = [item.author.clone(), item.duration.map(clock), by];
-    let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    div()
-        .id("party-now")
-        .named("party-now")
-        .flex_none()
-        .px(px(10.))
-        .py(px(8.))
-        .rounded(px(6.))
-        .bg(colour(colours.accent_soft))
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .child(
-            div()
-                .text_size(px(12.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(muted)
-                .child(text(cx.t("voice.watchParty.nowPlaying").to_uppercase())),
-        )
-        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(text(title(party, cx))))
-        .child(div().truncate().text_size(px(12.8)).text_color(muted).child(text(about)))
-}
-
-/// All of it, in this much room. `closes`: it's to go, which it only can while nothing's on.
+/// All of it, in this much room.
 pub fn shows(
-    (watch, home): (&Entity<WatchParty>, &Entity<Home>),
+    (watch, side): (&Entity<WatchParty>, &Entity<Side>),
     (channel, may): (i64, Permissions),
-    (room, scrolled): (Size<Pixels>, &ScrollHandle),
-    closes: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
+    room: Size<Pixels>,
+    window: &Window,
+    cx: &App,
 ) -> Stateful<Div> {
     let party = watch.read(cx).party(channel).cloned();
     let player = watch.read(cx).player().cloned();
@@ -133,32 +96,7 @@ pub fn shows(
                 .child(div().max_w(px(320.)).child(text(cx.t(words))))
         }
     };
-    let label = cx.t("voice.watchParty.closePanel");
-    let front = colour(cx.colours().fg);
-    let sign_of = ("close-party", icon::XMARK, front);
-    let close = party.is_none().then(|| tool(sign_of, label, None, window, cx).on_click(closes));
-    let head = div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(
-            div()
-                .text_size(px(16.))
-                .line_height(relative(1.2))
-                .font_weight(FontWeight::BOLD)
-                .child(text(cx.t("voice.watchParty.title"))),
-        )
-        .children(close);
-    let side = div()
-        .id("party-side")
-        .size_full()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(head)
-        .children(party.as_ref().map(|party| now_watching(party, home, cx)));
-    let side = scrolls("party-side", scrolled, Bar::Page, side, window, cx);
+    let beside = div().child(side.clone());
     div()
         .id("watch-party")
         .named("watch-party")
@@ -172,8 +110,8 @@ pub fn shows(
         .text_color(colour(cx.colours().fg))
         .map(|it| match is_narrow {
             true => {
-                it.flex_col().items_center().child(large).child(side.w_full().flex_1().min_h_0())
+                it.flex_col().items_center().child(large).child(beside.w_full().flex_1().min_h_0())
             }
-            false => it.items_start().child(large).child(side.flex_none().w(px(SIDE)).h_full()),
+            false => it.items_start().child(large).child(beside.flex_none().w(px(SIDE)).h_full()),
         })
 }

@@ -2,12 +2,16 @@
 //! the same point. The server keeps what's on and where it was when; each app works out where it is now, and has its own
 //! player follow. The server can read all of it.
 
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
+use regex::Regex;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use url::form_urlencoded::byte_serialize;
 
+use crate::chat::youtube_video;
 use crate::server::{Failure, Server};
 
 /// How often a player is looked at.
@@ -53,6 +57,134 @@ impl Party {
         let since = if self.playing { (now - self.updated_at).max(0.) / 1000. } else { 0. };
         let position = self.position + since;
         self.current.duration.map_or(position, |end| position.min(end))
+    }
+}
+
+/// What somebody did, or that a video was over.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Entry {
+    pub id: i64,
+    /// In ms since 1970.
+    pub at: i64,
+    /// None: the server went on by itself.
+    #[serde(default)]
+    pub user_id: Option<i64>,
+    #[serde(flatten)]
+    pub did: Did,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub enum Did {
+    Add,
+    Remove,
+    /// To that number in the queue.
+    Move {
+        to: u32,
+    },
+    Play,
+    Pause,
+    /// In seconds.
+    Seek {
+        from: f64,
+        to: f64,
+    },
+    Skip,
+    Ended,
+}
+
+impl Did {
+    /// The words for it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Add => "voice.watchParty.activity.add",
+            Self::Remove => "voice.watchParty.activity.remove",
+            Self::Move { .. } => "voice.watchParty.activity.move",
+            Self::Play => "voice.watchParty.activity.play",
+            Self::Pause => "voice.watchParty.activity.pause",
+            Self::Seek { .. } => "voice.watchParty.activity.seek",
+            Self::Skip => "voice.watchParty.activity.skip",
+            Self::Ended => "voice.watchParty.activity.ended",
+        }
+    }
+}
+
+/// What was done in a channel, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Log(Vec<Entry>);
+
+impl Log {
+    /// As many as the server keeps.
+    const MOST: usize = 100;
+
+    /// All of it. What a later server has that we don't know is left out.
+    pub fn read(said: &Value) -> Self {
+        let all = said.as_array().into_iter().flatten();
+        Self(all.filter_map(|one| Entry::deserialize(one).ok()).collect())
+    }
+
+    /// Something else was done.
+    pub fn add(&mut self, said: &Value) {
+        let Ok(entry) = Entry::deserialize(said) else { return };
+        if self.0.iter().all(|one| one.id != entry.id) {
+            self.0.push(entry);
+            let over = self.0.len().saturating_sub(Self::MOST);
+            self.0.drain(..over);
+        }
+    }
+
+    pub fn newest_first(&self) -> impl ExactSizeIterator<Item = &Entry> {
+        self.0.iter().rev()
+    }
+}
+
+/// What a search found on YouTube.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Found {
+    pub video_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub duration: Option<f64>,
+    #[serde(default)]
+    pub live: bool,
+}
+
+/// What's in the box.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Typed {
+    Nothing,
+    /// A link to this video.
+    Video(String),
+    /// Another link.
+    Link,
+    /// To be searched for.
+    Words,
+}
+
+impl Typed {
+    pub fn read(text: &str) -> Self {
+        static LINK: LazyLock<Regex> = LazyLock::new(|| {
+            let link = r"(?i)^(https?://|www\.)\S+$|^((m|music)\.)?youtu(\.be|be\.com)/\S*$";
+            Regex::new(link).expect("a pattern")
+        });
+        let text = text.trim();
+        if text.is_empty() {
+            return Self::Nothing;
+        }
+        if !text.contains(char::is_whitespace) {
+            let start = text.get(..8).unwrap_or(text).to_ascii_lowercase();
+            let has_scheme = start.starts_with("http://") || start.starts_with("https://");
+            let link = if has_scheme { text.to_owned() } else { format!("https://{text}") };
+            if let Some(video) = youtube_video(&link) {
+                return Self::Video(video);
+            }
+        }
+        if LINK.is_match(text) { Self::Link } else { Self::Words }
     }
 }
 
@@ -321,6 +453,35 @@ pub async fn skip(server: &Server, place: Place, item: i64) -> Result<Value, Fai
     server.ask(Method::POST, path(place, "/skip")).with(&body).send().await
 }
 
+/// Answers what's on, too. `video`: YouTube's.
+pub async fn add(server: &Server, place: Place, video: &str) -> Result<Value, Failure> {
+    let body = json!({ "videoId": video });
+    server.ask(Method::POST, path(place, "/queue")).with(&body).send().await
+}
+
+pub async fn remove(server: &Server, place: Place, item: i64) -> Result<Value, Failure> {
+    server.ask(Method::DELETE, path(place, &format!("/queue/{item}"))).send().await
+}
+
+/// `before`: None is the end.
+pub async fn move_before(
+    server: &Server,
+    place: Place,
+    item: i64,
+    before: Option<i64>,
+) -> Result<Value, Failure> {
+    let body = json!({ "beforeId": before });
+    server.ask(Method::PUT, path(place, &format!("/queue/{item}/move"))).with(&body).send().await
+}
+
+/// Asked by the server: YouTube doesn't see us.
+pub async fn search(server: &Server, place: Place, words: &str) -> Result<Vec<Found>, Failure> {
+    let words: String = byte_serialize(words.as_bytes()).collect();
+    let said: Value = server.get(path(place, &format!("/search?q={words}"))).send().await?;
+    let all = said["results"].as_array().into_iter().flatten();
+    Ok(all.filter_map(|one| Found::deserialize(one).ok()).collect())
+}
+
 /// The first player to know how long a video is says so, and the server goes on to the next by itself.
 pub async fn tell_duration(
     server: &Server,
@@ -357,6 +518,40 @@ mod tests {
         let live = json!({ "id": 1, "source": "youtube", "duration": null, "added_by": null });
         assert_eq!(party(json!({ "current": live })).position(2_000_000.), 1010.);
         assert_eq!(Party::read(&Value::Null), None);
+    }
+
+    #[test]
+    fn a_link_is_added_and_words_are_searched_for() {
+        let video = |text| assert_eq!(Typed::read(text), Typed::Video("dQw4w9WgXcQ".into()));
+        video("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=4");
+        video(" youtu.be/dQw4w9WgXcQ ");
+        video("HTTPS://m.youtube.com/shorts/dQw4w9WgXcQ");
+        video("music.youtube.com/watch?v=dQw4w9WgXcQ");
+        for link in ["https://vimeo.com/1", "www.example.com", "youtube.com/feed", "youtu.be/"] {
+            assert_eq!(Typed::read(link), Typed::Link, "{link}");
+        }
+        for words in ["me at the zoo", "dQw4w9WgXcQ", "zoo", "example.com", "see https://a.b"] {
+            assert_eq!(Typed::read(words), Typed::Words, "{words}");
+        }
+        assert_eq!(Typed::read("  "), Typed::Nothing);
+    }
+
+    #[test]
+    fn what_was_done_is_kept_once_each() {
+        let did = |id: i64, action: &str| json!({ "id": id, "at": 5, "user_id": 7, "action": action, "title": "A" });
+        let mut log = Log::read(&json!([did(1, "add"), did(2, "dance")]));
+        log.add(&did(1, "add"));
+        let mut sought = did(3, "seek");
+        (sought["from"], sought["to"]) = (json!(1.5), json!(60));
+        log.add(&sought);
+        log.add(&json!({ "id": 4, "at": 6, "user_id": null, "action": "ended", "title": null }));
+        let all: Vec<_> = log.newest_first().map(|one| (one.id, one.did)).collect();
+        assert_eq!(all, [(4, Did::Ended), (3, Did::Seek { from: 1.5, to: 60. }), (1, Did::Add)]);
+        for id in 10..200 {
+            log.add(&did(id, "play"));
+        }
+        assert_eq!(log.newest_first().len(), 100);
+        assert_eq!(log.newest_first().next().unwrap().id, 199);
     }
 
     #[test]
@@ -432,8 +627,11 @@ mod tests {
         assert_eq!(youtube::seen("null"), None);
         let player = "document.getElementById('movie_player')?.";
         let load = youtube::told(Do::Load { from: 5., plays: false }, "a\"b");
-        let given = r#"{"startSeconds":5.0,"videoId":"a\"b"}"#;
-        assert_eq!(load, format!("{player}cueVideoById?.({given})"));
+        let given = load.strip_prefix(&format!("{player}cueVideoById?.("));
+        let given = given.and_then(|it| it.strip_suffix(')')).unwrap();
+        // Which of its fields comes first isn't settled.
+        let given: serde_json::Value = serde_json::from_str(given).unwrap();
+        assert_eq!(given, serde_json::json!({ "startSeconds": 5.0, "videoId": "a\"b" }));
         assert_eq!(youtube::told(Do::Seek(7.5), "x"), format!("{player}seekTo?.(7.5, true)"));
         assert_eq!(youtube::loud(0), format!("{player}mute?.()"));
         assert_eq!(youtube::loud(40), format!("{player}unMute?.(); {player}setVolume?.(40)"));

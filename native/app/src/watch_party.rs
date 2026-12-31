@@ -3,18 +3,22 @@
 
 mod panel;
 mod player;
+mod queue;
+mod search;
+mod side;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gpui::{App, AppContext, Context, Entity, Window};
+use gpui::{App, AppContext, Context, Entity, Task, Window};
 use serde_json::Value;
 use voicaw_client::server::{Failure, News, Server};
-use voicaw_client::watch_party::{Clock, Party, Place, ask};
+use voicaw_client::watch_party::{Clock, Log, Party, Place, ask};
 
 pub use panel::{banner, shows};
 pub use player::Player;
+pub use side::{Closed, Side};
 
 use crate::calling::Calling;
 use crate::home::Home;
@@ -31,6 +35,8 @@ pub struct WatchParty {
     calling: Entity<Calling>,
     /// By their channel, once they're known. None: there's none.
     parties: HashMap<i64, Option<Party>>,
+    /// What was done in them.
+    logs: HashMap<i64, Log>,
     clock: Clock,
     /// The channel whose page is open.
     page: Option<Place>,
@@ -61,6 +67,7 @@ impl WatchParty {
                 home,
                 calling,
                 parties: HashMap::new(),
+                logs: HashMap::new(),
                 clock: Clock::default(),
                 page: None,
                 allowed: HashSet::new(),
@@ -77,6 +84,10 @@ impl WatchParty {
     /// What's on in a channel.
     pub fn party(&self, channel: i64) -> Option<&Party> {
         self.parties.get(&channel)?.as_ref()
+    }
+
+    pub fn log(&self, channel: i64) -> Option<&Log> {
+        self.logs.get(&channel)
     }
 
     /// Where a party's video is now, in seconds.
@@ -119,26 +130,32 @@ impl WatchParty {
     }
 
     fn ask(&self, place: Place, cx: &mut Context<Self>) {
-        self.change(place, cx, async move |server| ask(&server, place).await);
+        self.change(place, cx, async move |server| ask(&server, place).await).detach();
     }
 
-    /// Does something about what's on there, or only asks: the answer says what's on then. What fails changes nothing.
+    /// Does something about what's on there, or only asks: the answer says what's on then.
     fn change(
         &self,
         place: Place,
         cx: &mut Context<Self>,
         does: impl AsyncFnOnce(Server) -> Result<Value, Failure> + 'static,
-    ) {
-        let Some(server) = Sessions::of(cx).read(cx).server().cloned() else { return };
+    ) -> Task<Result<(), Failure>> {
+        let Some(server) = Sessions::of(cx).read(cx).server().cloned() else {
+            return Task::ready(Ok(()));
+        };
         cx.spawn(async move |this, cx| {
             let sent = ours();
-            let Ok(said) = does(server).await else { return };
+            let said = does(server).await?;
+            // Fails once everything's been closed.
             let _ = this.update(cx, |this, cx| {
                 this.clock.hear_answer(&said["server_time"], sent, ours());
+                if said["log"].is_array() {
+                    this.logs.insert(place.1, Log::read(&said["log"]));
+                }
                 this.take(place.1, &said["party"], cx);
             });
+            Ok(())
         })
-        .detach();
     }
 
     fn take(&mut self, channel: i64, party: &Value, cx: &mut Context<Self>) {
@@ -153,6 +170,12 @@ impl WatchParty {
             "guild_watch_party" => {
                 self.clock.hear(&body["serverTime"], ours());
                 if let Some(channel) = body["channelId"].as_i64() {
+                    if body["entry"].is_object() {
+                        self.logs.entry(channel).or_default().add(&body["entry"]);
+                    } else if body["party"].is_null() {
+                        // Everybody left, and the server forgets what was done.
+                        self.logs.remove(&channel);
+                    }
                     self.take(channel, &body["party"], cx);
                 }
             }

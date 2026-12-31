@@ -54,6 +54,8 @@ pub enum Shape {
     Veiled,
     /// All over one of the small ones under the viewer.
     Strip,
+    /// The same, beside what a search found.
+    Found,
 }
 
 /// How wide and high a picture in the tray is.
@@ -76,6 +78,7 @@ impl Shape {
             // What's as long as four of them is still sharp.
             Self::Tile | Self::Veiled => (TILE * 4., TILE * 4.),
             Self::Strip => (208., 208.),
+            Self::Found => (80., 80.),
         }
     }
 
@@ -108,7 +111,7 @@ impl Shape {
     fn radius(self) -> Pixels {
         px(match self {
             Self::Alone | Self::Picked => 6.,
-            Self::Sent | Self::Wide | Self::Small | Self::Book => 4.,
+            Self::Sent | Self::Wide | Self::Small | Self::Book | Self::Found => 4.,
             Self::Over => 0.,
             // Inside its edge.
             Self::Strip => 6.,
@@ -408,7 +411,8 @@ impl PictureView {
             | Shape::Picked
             | Shape::Tile
             | Shape::Veiled
-            | Shape::Strip => {
+            | Shape::Strip
+            | Shape::Found => {
                 return Some(div().size_full());
             }
             // What its message says stays, so that nothing moves.
@@ -430,7 +434,8 @@ impl PictureView {
             | Shape::Picked
             | Shape::Tile
             | Shape::Veiled
-            | Shape::Strip => div().w(px(width)).max_w_full().aspect_ratio(ratio),
+            | Shape::Strip
+            | Shape::Found => div().w(px(width)).max_w_full().aspect_ratio(ratio),
         })
     }
 
@@ -601,7 +606,8 @@ impl Render for PictureView {
             | Shape::Picked
             | Shape::Tile
             | Shape::Veiled
-            | Shape::Strip => ObjectFit::Cover,
+            | Shape::Strip
+            | Shape::Found => ObjectFit::Cover,
             _ => ObjectFit::Contain,
         };
         let radius = self.shape.radius();

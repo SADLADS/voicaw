@@ -366,14 +366,14 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PATCH` | `/guilds/:guildId/soundboard/:soundId` | `updateSound` | `voice/soundboard.js`:244 | missing | server `soundboard.test.js` |
 | `DELETE` | `/guilds/:guildId/soundboard/:soundId` | `deleteSound` | `voice/soundboard.js`:248 | missing | server `soundboard.test.js` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party` | `loadWatchParty` | `voice/watchParty.js`:122 | done | `voice/watchParty.test.js`, server `mediaServers.test.js` |
-| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/search` | `searchVideos` | `voice/watchParty.js`:170 | missing | `components/voice/WatchPartyPanel.test.jsx` |
-| `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addVideo` | `voice/watchParty.js`:175 | missing | `components/voice/WatchPartyPanel.test.jsx` |
+| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/search` | `searchVideos` | `voice/watchParty.js`:170 | done | `components/voice/WatchPartyPanel.test.jsx` |
+| `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addVideo` | `voice/watchParty.js`:175 | done | `components/voice/WatchPartyPanel.test.jsx` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-search` | `searchMedia` | `voice/watchParty.js`:181 | missing | `components/voice/WatchPartyPanel.test.jsx` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-episodes/:seriesId` | `mediaEpisodes` | `voice/watchParty.js`:186 | missing | `components/voice/WatchPartyPanel.test.jsx` |
 | `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addMedia` | `voice/watchParty.js`:191 | missing | `components/voice/WatchPartyPanel.test.jsx` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/stream/:itemId` | `streamOf` | `voice/watchParty.js`:195 | missing | `components/Activities.test.jsx` |
-| `DELETE` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId` | `removeVideo` | `voice/watchParty.js`:217 | missing | by hand (browser's network panel) |
-| `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId/move` | `moveVideo` | `voice/watchParty.js`:220 | missing | by hand (browser's network panel) |
+| `DELETE` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId` | `removeVideo` | `voice/watchParty.js`:217 | done | by hand (browser's network panel) |
+| `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId/move` | `moveVideo` | `voice/watchParty.js`:220 | done | by hand (browser's network panel) |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/playback` | `setPlayback` | `voice/watchParty.js`:224 | done | by hand (browser's network panel) |
 | `POST` | `/guilds/:guildId/channels/:channelId/watch-party/skip` | `skipVideo` | `voice/watchParty.js`:227 | done | `voice/watchParty.test.js` |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/duration` | `reportDuration` | `voice/watchParty.js`:234 | done | `voice/watchParty.test.js` |
@@ -9366,7 +9366,7 @@ Verify: `npx vitest run src/voice/youtubeEmbed.test.js`
 
 Needs: `i18n/index.js`, `utils/api.js`, `utils/ws-client.js`, `utils/youtube.js`
 
-Native: `client/src/watch_party.rs`, `app/src/watch_party.rs`. `node native/compare/watch-party.mjs`. Links, the queue and what happened come with the next piece.
+Native: `client/src/watch_party.rs`, `app/src/watch_party.rs`. `node native/compare/watch-party.mjs`. `compare/watch-queue.mjs`. The media server comes with the next piece.
 
 Verify: `npx vitest run src/voice/watchParty.test.js`
 
@@ -9374,24 +9374,24 @@ Verify: `npx vitest run src/voice/watchParty.test.js`
 |---|---|---|
 | mediaIdFromLink > reads the item out of links to the guild's media server's web app | missing | unit |
 | mediaIdFromLink > leaves other servers' links and anything else alone | missing | unit |
-| videoIdFromInput > takes links of every kind, and nothing else (that is searched for) | missing | unit |
-| looksLikeLink > tells links from words | missing | unit |
+| videoIdFromInput > takes links of every kind, and nothing else (that is searched for) | done | unit |
+| looksLikeLink > tells links from words | done | unit |
 | expectedPosition > moves on while playing, stops at the end, and stays put while paused | done | unit |
 | formatClock > reads like a player | done | unit |
-| movedItem > finds the one item a drag moved, and what it now sits before | missing | unit |
+| movedItem > finds the one item a drag moved, and what it now sits before | done | unit |
 | the store > loads a party and sets the clock from the answer | done | unit |
 | the store > follows events, and their server time only ever moves the clock forward | done | unit |
 | the store > applies what a change answers | done | unit |
 | the store > reports a video's length once | done | unit |
-| the activity log > comes whole from GET, then grows with the events (once each) | missing | unit |
-| the activity log > keeps the log when the last video is skipped, and forgets it when the channel emptied | missing | unit |
-| the activity log > keeps the last 100 | missing | unit |
+| the activity log > comes whole from GET, then grows with the events (once each) | done | unit |
+| the activity log > keeps the log when the last video is skipped, and forgets it when the channel emptied | done | unit |
+| the activity log > keeps the last 100 | done | unit |
 | channelId -> { guildId, users }: reloaded after a reconnect | done | line 30 |
 | Ended without an action: the channel emptied, and the server forgot its log. | done | line 71 |
 | Events missed while offline: ask again. | done | line 80 |
 | The channel's party: undefined until known, null when there's none. | done | line 98 |
 | Keeps the channel's party loaded while mounted (and reloaded after reconnecting). | done | line 126 |
-| The one item 'next' moved compared with 'previous' (two orders of the same ids, after a drag), and the id it now sits before (null: the end); null if none moved. | missing | line 237 |
+| The one item 'next' moved compared with 'previous' (two orders of the same ids, after a drag), and the id it now sits before (null: the end); null if none moved. | done | line 237 |
 | The place on the channel page the player sits over (WatchPartyPanel sets it). | done | line 273 |
 
 ### `hooks/useWatchPartySync.js`
@@ -9679,34 +9679,38 @@ Verify: no test of its own; through `src/components/guild/GuildView.test.jsx`; o
 
 ### `components/voice/WatchPartyActivity.jsx`
 
-**missing** · 52 lines · One entry as a sentence: "alice skipped Me at the zoo".
+**done** · 52 lines · One entry as a sentence: "alice skipped Me at the zoo".
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `components/Icon.jsx`, `voice/watchParty.js`
+
+Native: `app/src/watch_party/side.rs`, `client/src/watch_party.rs` (`Log`). `node native/compare/watch-queue.mjs`.
 
 Verify: `npx vitest run src/components/voice/WatchPartyActivity.test.jsx`; `node e2e/watchparty.mjs`, `node e2e/watchsearch.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Activity ({{count}})” | 34 | missing | by hand |
+| click | button “Activity ({{count}})” | 34 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| WatchPartyActivity > shows nothing before anything happened | missing | unit |
-| WatchPartyActivity > folded, shows the latest; open, everything newest first, as sentences with times | missing | unit |
-| redraws the times when Settings → Date & time changes | missing | line 26 |
+| WatchPartyActivity > shows nothing before anything happened | done | unit |
+| WatchPartyActivity > folded, shows the latest; open, everything newest first, as sentences with times | done | unit |
+| redraws the times when Settings → Date & time changes | done | line 26 |
 
 ### `components/voice/WatchPartySearchResults.jsx`
 
-**missing** · 68 lines · What a YouTube search in WatchPartyPanel found: 'search' is { query, results } (results null while searching).
+**done** · 68 lines · What a YouTube search in WatchPartyPanel found: 'search' is { query, results } (results null while searching).
 
 Needs: `i18n/index.js`, `utils/privacy.js`, `components/Icon.jsx`, `voice/watchParty.js`
+
+Native: `app/src/watch_party/search.rs`. `node native/compare/watch-queue.mjs`.
 
 Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watchkeyboard.mjs`; no test of its own; through `src/components/voice/WatchPartyPanel.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Close the search results” | 20 | missing | watchsearch.mjs |
-| click | button `.isAdded` | 51 | missing | by hand |
+| click | button “Close the search results” | 20 | done | watchsearch.mjs |
+| click | button `.isAdded` | 51 | done | by hand |
 
 ### `components/voice/WatchPartyMediaResults.jsx`
 
@@ -9733,33 +9737,33 @@ Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watch
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `utils/permissions.js`, `voice/watchParty.js`, `voice/watchPartyWindow.js`, `hooks/useDragReorder.js`, `components/voice/WatchPartyActivity.jsx`, `components/voice/WatchPartySearchResults.jsx`, `components/voice/WatchPartyMediaResults.jsx`
 
-Native: `app/src/watch_party/panel.rs`. `node native/compare/watch-party.mjs`. Adding videos and the queue come with the next piece.
+Native: `app/src/watch_party/panel.rs`, `side.rs`, `queue.rs`. `node native/compare/watch-party.mjs`, `compare/watch-queue.mjs`. The media server and the window of its own come with the next pieces.
 
 Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2e/watchparty.mjs`, `node e2e/watchsearch.mjs`, `node e2e/streamcorner.mjs`, `node e2e/mediaservers.mjs` (and 1 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Bring back” | 161 | missing | streamcorner.mjs |
-| mousedown | div `.watch-party-side` | 174 | missing | watchparty.mjs |
+| mousedown | div `.watch-party-side` | 174 | done | watchparty.mjs |
 | click | button “Close Watch Together” | 178 | done | by hand |
 | click | button `.watch-party-source` | 186 | missing | mediaservers.mjs |
-| submit | form `.watch-party-add` | 199 | missing | watchparty.mjs |
-| change | text | 200 | missing | by hand |
-| pointerdown, click | button “Remove from the queue” | 270 | missing | watchparty.mjs |
+| submit | form `.watch-party-add` | 199 | done | watchparty.mjs |
+| change | text | 200 | done | by hand |
+| pointerdown, click | button “Remove from the queue” | 270 | done | watchparty.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| WatchPartyPanel search > adds a link straight away, and searches for anything else | missing | unit |
-| WatchPartyPanel search > adds results one by one, marking them added | missing | unit |
-| WatchPartyPanel search > says when nothing was found or YouTube failed, and shows no thumbnails if YouTube waits | missing | unit |
-| WatchPartyPanel search > keeps the box focused when its buttons are pressed (a phone's layout moves otherwise) | missing | unit |
+| WatchPartyPanel search > adds a link straight away, and searches for anything else | done | unit |
+| WatchPartyPanel search > adds results one by one, marking them added | done | unit |
+| WatchPartyPanel search > says when nothing was found or YouTube failed, and shows no thumbnails if YouTube waits | done | unit |
+| WatchPartyPanel search > keeps the box focused when its buttons are pressed (a phone's layout moves otherwise) | done | unit |
 | WatchPartyPanel with a media server > searches the media server first, YouTube when switched to | missing | unit |
 | WatchPartyPanel with a media server > opens a show to its episodes, and back | missing | unit |
 | WatchPartyPanel with a media server > adds links to the server's web app and YouTube's alike | missing | unit |
 | WatchPartyPanel with a media server > describes its videos in the queue | missing | unit |
 | Where words are searched for: the media server, once the guild has one (its admins set it up to be used), or YouTube. | missing | line 45 |
-| On a phone the keyboard goes, so the results have the screen. | missing | line 100 |
-| Pressing a button here leaves the box focused. | missing | line 144 |
+| On a phone the keyboard goes, so the results have the screen. | n/a (phone) | line 100 |
+| Pressing a button here leaves the box focused. | done | line 144 |
 
 ### `components/guild/VoiceChannelView.jsx`
 

@@ -252,9 +252,11 @@ impl Player {
         let (Some(party), at) = (&self.party, self.at) else { return };
         let item = party.current.id;
         self.watch.update(cx, |watch, cx| {
-            watch.change(at, cx, async move |server| {
-                play(&server, at, item, playing, position).await
-            });
+            watch
+                .change(at, cx, async move |server| {
+                    play(&server, at, item, playing, position).await
+                })
+                .detach();
         });
     }
 
@@ -373,7 +375,9 @@ impl Player {
             tool(("party-skip", icon::FORWARD_STEP, gpui::white()), words, None, window, cx)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.watch.update(cx, |watch, cx| {
-                        watch.change(at, cx, async move |server| skip(&server, at, item).await);
+                        watch
+                            .change(at, cx, async move |server| skip(&server, at, item).await)
+                            .detach();
                     });
                 }))
         });

@@ -428,7 +428,8 @@ only processes you started, by PID.
       - The soundboard and Watch Together, in pieces:
         - [x] The soundboard: its button and panel, hearing what's played and join sounds, the emoji on somebody's tile.
         - [x] Watch Together: the party on a voice channel's page, its player and its button, in step with the others.
-        - [ ] What's added to it: links, YouTube's search, the guild's media server, the queue and what happened.
+        - [x] What's added to it: links, YouTube's search, the queue and what happened.
+        - [ ] The guild's media server: searching it, its shows' episodes, its links, and playing its videos in step.
         - [ ] It in the corner and in a window of its own.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
@@ -1599,3 +1600,13 @@ only processes you started, by PID.
   read, and opened; the longer ones didn't come back to be watched. Alone it takes one or two seconds.
   `node native/compare/watch-party.mjs` puts it beside today's app in all six themes and tries it with a stand-in for YouTube (`compare/youtube.mjs`), and with
   `--youtube` with YouTube's own. On Windows it's built and the web view's test asks a page things, but the player itself was only tried on Linux. The older scripts no longer hide its button in today's.
+- 2026-12-31 (E3, twenty-fifth piece): adding to Watch Together, beside its player (`app/src/watch_party/side.rs`, `search.rs`, `queue.rs`): a link is added, words are searched for on
+  YouTube (the server asks; only the small pictures come from YouTube, and none if Settings → Privacy has it wait), what comes next can be dragged into another order and
+  taken out as one's permissions say, and what everybody did. The step was split: the guild's media server is one of its own, as its videos need another player than YouTube's.
+  `node native/compare/watch-queue.mjs` puts it beside today's app in all six themes and tries it.
+  Found meanwhile: WebKitGTK asks the desktop's portal (`xdg-desktop-portal`) before it opens anything. Where that's installed but can't start, as on this computer without
+  a desktop, it waits 25 seconds, and so do videos in messages. Without a session bus, as in the checks, it takes one to four seconds. Nothing but keeping it off the bus
+  avoids it, which may also stop it from keeping the screen awake, so it's left as it is.
+  GitHub's Windows build of the piece before failed on a client test that compared JSON as text: GPUI has the fields keep their order, so built together they come in another one.
+  The test reads it now, and the client's tests are run both by themselves and built together with GPUI (`cargo test -p voicaw-client -p voicaw-app`) before each push.
+  `watching` failed three times with the computer busy, once in this app (somebody's camera wasn't large within 10 s), and passed on a quiet one. Why it was late isn't known.

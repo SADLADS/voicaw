@@ -70,9 +70,8 @@ try {
   const MEMBERS = 'button:is([aria-label="Hide member list"], [aria-label="Show member list"])';
   /** Then nothing moves between two pictures. */
   const stands = async (at) => { await plays({ playing: false, position: at }); };
-  /** What comes with the next pieces: adding videos, the queue, what happened and its own window. */
-  const LATER = `.watch-party-add, .watch-party-side > .watch-party-label, .watch-party-side > .watch-party-note, .watch-party-queue, .watch-party-side > :is(.watch-party-activity, details),
-    .watch-party-controls button[aria-label="Pop out"], .guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }`;
+  /** Its own window comes with the last piece. */
+  const LATER = '.watch-party-controls button[aria-label="Pop out"], .guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
   let shoots;
   if (hasPictures) {
     const { page } = ann;
