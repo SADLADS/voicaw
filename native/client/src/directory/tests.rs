@@ -136,10 +136,10 @@ fn knows_who_is_here() {
     assert_eq!(all(&directory), [Status::Offline, Status::Offline, Status::Mobile]);
     assert_eq!(directory.activities(4)[0].name.as_deref(), Some("Hades"));
     assert!(directory.activities(4).len() == 1 && directory.activities(3).is_empty());
-    let left = json!({ "userId": 4, "status": "offline", "lastOnline": 900 });
+    let left = json!({ "userId": "4", "status": "offline", "lastOnline": 900 });
     directory.hear(&news("user_status", left));
     assert_eq!((directory.status(4), directory.last_online(4)), (Status::Offline, Some(900)));
-    directory.hear(&news("user_activities", json!({ "userId": 4, "activities": [] })));
+    directory.hear(&news("user_activities", json!({ "userId": "4", "activities": [] })));
     assert!(directory.activities(4).is_empty());
 
     // Who was here when the server could last be reached isn't now.

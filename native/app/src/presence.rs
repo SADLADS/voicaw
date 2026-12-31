@@ -5,7 +5,9 @@ use gpui::{
     AnyElement, App, Div, FontWeight, Hsla, ImageSource, Pixels, Role, SharedString, Svg, div,
     prelude::*, px,
 };
-use voicaw_client::directory::{Activity, Profile, Status};
+use voicaw_client::directory::{Activity, Directory, Profile, Status};
+use voicaw_client::guilds::Guilds;
+use voicaw_client::i18n::Piece;
 use voicaw_client::theme::{Colour, Colours};
 
 use crate::assets::icon;
@@ -187,10 +189,38 @@ pub fn doing(activity: &Activity, size: f32, shade: Hsla, cx: &App) -> Div {
         5 => Some(icon::TROPHY),
         _ => Some(icon::GAMEPAD),
     };
+    line(sign, &activity.line(cx.language()), size, shade)
+}
+
+fn line(sign: Option<&'static str>, words: &[Piece], size: f32, shade: Hsla) -> Div {
     let sign = sign.map(|path| sign_in_line(path, size * 0.9, shade).mr(px(4.)));
-    let words = with_bold(&activity.line(cx.language()), FontWeight::SEMIBOLD, None);
+    let words = with_bold(words, FontWeight::SEMIBOLD, None);
     let words = div().min_w_0().truncate().child(words);
     div().min_w_0().flex().items_center().text_size(px(size)).children(sign).child(words)
+}
+
+/// Whether there's a line of [`doing_now`].
+pub fn is_doing(person: i64, directory: &Directory, guilds: &Guilds) -> bool {
+    guilds.stream_of(person).is_some() || !directory.activities(person).is_empty()
+}
+
+/// That they share their screen in a guild, or else what they're doing. `shades`: of the sign, as it is and for a share.
+pub fn doing_now(
+    person: i64,
+    directory: &Directory,
+    guilds: &Guilds,
+    size: f32,
+    shades: (Hsla, Colour),
+    cx: &App,
+) -> Option<Div> {
+    let Some(stream) = guilds.stream_of(person) else {
+        return directory.activities(person).first().map(|it| doing(it, size, shades.0, cx));
+    };
+    let unknown = cx.t("activities.unknownChannel");
+    let channel = Some(stream.channel_name.as_str()).filter(|name| !name.is_empty());
+    let values = [("channel", &channel.unwrap_or(&unknown) as &dyn std::fmt::Display)];
+    let words = cx.language().pieces("activities.streamingIn", None, &values);
+    Some(line(Some(icon::TOWER_BROADCAST), &words, size, colour(shades.1)))
 }
 
 /// "Online", or "Last seen 5 minutes ago".

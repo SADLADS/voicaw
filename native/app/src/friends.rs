@@ -23,7 +23,7 @@ use crate::notices::NoRecoveryCode;
 use crate::pages::go;
 use crate::person_menu::{ask_to_unfriend, befriend, show_menu, unfriend};
 use crate::presence::{
-    Behind, Mark, Signed, doing, own_status, sign_in_line, sign_of, status_words, with_sign,
+    Behind, Mark, Signed, doing_now, own_status, sign_in_line, sign_of, status_words, with_sign,
 };
 use crate::scroll::{Bar, scrolls};
 use crate::session::Sessions;
@@ -372,8 +372,8 @@ impl FriendsPage {
             Some(Relation::Outgoing) => line(cx.t("friends.outgoing")),
             _ => own_status(&profile, SMALL, &store)
                 .or_else(|| {
-                    let doing = |it| doing(it, SMALL, muted, cx);
-                    directory.activities(person).first().map(doing)
+                    let shades = (muted, colours.danger);
+                    doing_now(person, &directory, &home.guilds(), SMALL, shades, cx)
                 })
                 .unwrap_or_else(|| line(status_words(status, last_online, cx))),
         };
@@ -455,7 +455,7 @@ impl FriendsPage {
             .hover(move |it| it.bg(under))
             .on_click(move |_, _, cx| go(Route::Direct(person), cx))
             .on_mouse_down(MouseButton::Right, move |press, window, cx| {
-                show_menu(&home, person, press.position, window, cx);
+                show_menu(&home, person, None, press.position, window, cx);
             })
             .child(face)
             .child(words)

@@ -25,7 +25,7 @@ use crate::look::Looks;
 use crate::named::Named;
 use crate::pages::{Pages, go};
 use crate::presence::{
-    Behind, Mark, Signed, doing, own_status, sign_in_line, sign_of, status_words, with_sign,
+    Behind, Mark, Signed, doing_now, own_status, sign_in_line, sign_of, status_words, with_sign,
 };
 use crate::scroll::{Bar, scrolls};
 use crate::session::Sessions;
@@ -157,7 +157,8 @@ impl Directs {
                 let profile = directory.profile(person).cloned().unwrap_or_default();
                 let status = directory.status(person);
                 let says = own_status(&profile, TEXT_SM, store).or_else(|| {
-                    directory.activities(person).first().map(|it| doing(it, TEXT_SM, muted, cx))
+                    let shades = (muted, cx.side_colours().danger);
+                    doing_now(person, &directory, &there.guilds(), TEXT_SM, shades, cx)
                 });
                 let face = there.picture(person, px(PICTURE), store);
                 let face = avatar(person, profile.username, face, px(PICTURE));

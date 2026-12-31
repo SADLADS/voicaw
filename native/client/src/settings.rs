@@ -63,6 +63,9 @@ pub struct Settings {
     /// Who's in a group isn't shown beside its chat.
     #[serde(deserialize_with = "or_usual")]
     pub hides_members: bool,
+    /// Nor who's in a guild beside its channels.
+    #[serde(deserialize_with = "or_usual")]
+    pub hides_guild_members: bool,
     /// Of every video in a message.
     #[serde(deserialize_with = "or_usual")]
     pub video_loudness: Loudness,

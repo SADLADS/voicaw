@@ -72,7 +72,7 @@ try {
   const opened = async (to) => {
     await page.goto(`${WEB}/guild/${club.id}/${to}`);
     await page.waitForSelector('.ProseMirror');
-    await page.addStyleTag({ content: '.member-list, .threads-button, .channel-header-button:not(.mute-button):not(.pins-button), .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
+    await page.addStyleTag({ content: '.threads-button, .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.mouse.move(...AWAY);
   };
   const BOXED = [['@ann', `@ann`], ['#long', '#long'], [':blobb', ':blobb'], ['@mod', '@mod']];
@@ -111,7 +111,8 @@ try {
     if (!/\/channels\/\d+\/messages/.test(path) || !Array.isArray(said)) return;
     for (const one of said) one.content = one.content.replaceAll(/https?:\/\/[^/ ]+(?=\/guild\/)/g, own);
   };
-  await used(out, { display: process.env.DRIVE_DISPLAY ?? ':93', theme: themes[0], change }, async (first, { between, mine, start }) => {
+  await page.evaluate(() => localStorage.setItem('showMemberList', 'false'));
+  await used(out, { display: process.env.DRIVE_DISPLAY ?? ':93', theme: themes[0], always: { hides_guild_members: true }, change }, async (first, { between, mine, start }) => {
     own = `http://127.0.0.1:${between.port}`;
     let app = first;
     await app.place('name');

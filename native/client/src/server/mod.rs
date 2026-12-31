@@ -24,6 +24,7 @@ pub(crate) use address::is_safe;
 pub use address::{NotFound, Place};
 pub use config::{Config, SignUps};
 pub use failure::{Failure, Kind};
+pub(crate) use live::person_in;
 pub use live::{Ended, Live, News, Presence};
 pub use login::Login;
 pub use reach::{Reach, Socket};

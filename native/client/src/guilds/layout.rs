@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::each;
+use super::{Levels, each};
 use crate::permissions::{ChannelType, Permissions, Role, yes};
 
 /// What there is of every guild somebody's in, before it's opened.
@@ -148,6 +148,7 @@ pub struct Layout {
     pub channels: Vec<Channel>,
     /// Those that aren't archived, the one written in last first.
     pub threads: Vec<Thread>,
+    pub levels: Levels,
 }
 
 /// Channels that are shown together. Those of no category come first.
@@ -168,6 +169,7 @@ impl Layout {
             categories: each(&guild["categories"]),
             channels: each(&guild["channels"]),
             threads: each(&guild["threads"]),
+            levels: Levels::deserialize(&guild["levels"]).unwrap_or_default(),
         })
     }
 

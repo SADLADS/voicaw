@@ -62,10 +62,7 @@ fn hears_what_happens_until_the_login_ends() {
     let (away, mut heard) = Live::start(&ben, Presence::default());
     next(&mut heard, "presence_snapshot");
     let status = next(&mut news, "user_status");
-    assert_eq!(
-        (&status["userId"], &status["status"]),
-        (&json!(his.account.id.to_string()), &json!("online"))
-    );
+    assert_eq!((person_in(&status), &status["status"]), (Some(his.account.id), &json!("online")));
     live.set_presence(Presence { chat: Some("dm".into()), ..Presence::default() });
     live.input();
     live.check();

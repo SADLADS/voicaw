@@ -48,6 +48,7 @@ pub mod known;
 pub mod layout;
 pub mod links;
 pub mod look;
+mod members;
 pub mod menu;
 pub mod message_box;
 pub mod message_text;

@@ -122,7 +122,7 @@ impl MemberList {
             .rounded(px(4.))
             .hover(move |it| it.bg(under))
             .on_mouse_down(MouseButton::Right, move |press, window, cx| {
-                show_menu(&home, person, press.position, window, cx);
+                show_menu(&home, person, None, press.position, window, cx);
             })
             .child(face)
             .child(div().flex_1().min_w_0().truncate().child(text(called)))

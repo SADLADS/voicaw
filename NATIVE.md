@@ -407,7 +407,10 @@ only processes you started, by PID.
               what one may do there, coming back to the newest, forwarding into channels, reporting.
         - [x] Previews of GIF sites (`gifv`), and removing previews (`canRemovePreviews`, `ChatPane.jsx`).
         - [x] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
-      - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
+      - Members and bots, in pieces:
+        - [x] The list of members, and making somebody the owner, kicking and banning (`app/src/members.rs`).
+        - [ ] A member's card: who they are, what they do, their level and roles; opened from messages too, with a webhook's.
+        - [ ] Bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
@@ -1452,3 +1455,10 @@ only processes you started, by PID.
   that isn't known makes the app ask for all guilds, once per login. Guilds' emoji can be used in every chat, and one that was deleted shows as its name.
   Pictures of emoji are fetched for the size they're drawn at: large ones were blurred before. `@everyone` was never marked, though the server said it was told.
   Today's picker makes what leads to its kinds of emoji greyer until the pointer's on them, which GPUI can't do to pictures: they're only paler here, as before.
+- 2026-12-31: E3, ninth piece: the list of members (`compare/members.mjs`, beside today's in all six themes). Who's in it, and under what, is in
+  `client/src/guilds/people.rs`. Everybody has a row, for the keyboard, but only those near what's in sight are drawn. Sharing a screen in a guild now comes before
+  what somebody's playing, on the Friends page and among direct messages too. Pressing somebody does nothing until their card's there.
+  Until now nobody's status or activities changed while the app was running, in direct messages neither: the server says whose they are as text, not as a number,
+  and that was passed over. The test had it as a number; it has it as the server says it now (`person_in`).
+  The scripts' second press right after a first was lost when the computer was very busy (Vote, Send): most likely the button wasn't drawn as ready yet. By itself
+  each passes, so they're not to be run beside too much.

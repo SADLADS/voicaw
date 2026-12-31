@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::rail::Folder;
-use super::{Level, List, Muted};
+use super::{Deed, Level, List, Muted};
 use crate::server::{Failure, Server};
 
 impl List {
@@ -61,6 +61,18 @@ pub async fn accept_invite(server: &Server, code: &str) -> Result<Value, Failure
 
 pub async fn leave_guild(server: &Server, guild: i64) -> Result<(), Failure> {
     server.ask(Method::DELETE, format!("guilds/{guild}/members/me")).done().await
+}
+
+/// The server tells everybody there what came of it.
+pub async fn do_deed(server: &Server, guild: i64, person: i64, deed: Deed) -> Result<(), Failure> {
+    let ask = match deed {
+        Deed::MakeOwner => {
+            server.post(format!("guilds/{guild}/transfer"), &json!({ "userId": person }))
+        }
+        Deed::Kick => server.ask(Method::DELETE, format!("guilds/{guild}/members/{person}")),
+        Deed::Ban => server.ask(Method::PUT, format!("guilds/{guild}/bans/{person}")),
+    };
+    ask.done().await
 }
 
 /// All that's in these channels and threads is read.

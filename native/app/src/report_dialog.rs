@@ -288,7 +288,7 @@ impl Render for ReportDialog {
         let cancel = close("cancel", "common.cancel", Kind::Secondary, cx);
         let send = Button::new("send", cx.t("chat.report.send"))
             .kind(Kind::Danger)
-            .called("send")
+            .called("send-report")
             .disabled(self.category.is_none() || self.sending.is_some())
             .on_press(cx.listener(|this, _, _, cx| this.send(cx)));
         let form = self.form(window, cx);

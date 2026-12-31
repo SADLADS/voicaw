@@ -57,6 +57,12 @@ pub enum News {
     LoggedOut(Ended),
 }
 
+/// Whom news is about: the server says it as a number, or as text (`user_status`, `user_activities`).
+pub(crate) fn person_in(body: &Value) -> Option<i64> {
+    let id = &body["userId"];
+    id.as_i64().or_else(|| id.as_str()?.parse().ok())
+}
+
 impl News {
     /// Somebody's typing: in which chat, as this device calls it, and who.
     pub fn typing(&self) -> Option<(String, i64)> {
@@ -65,7 +71,7 @@ impl News {
             Value::String(id) => id.clone(),
             id => id.to_string(),
         };
-        Some((chat, body["userId"].as_i64().filter(|_| kind == "typing")?))
+        Some((chat, person_in(body).filter(|_| kind == "typing")?))
     }
 }
 

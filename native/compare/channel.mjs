@@ -130,7 +130,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${channel}`);
     await page.waitForSelector(sees);
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.member-list, .threads-button, .channel-header-button:not(.mute-button):not(.pins-button), .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
+    await page.addStyleTag({ content: '.threads-button, .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.mouse.move(...AWAY);
   };
   const saying = (words) => `.message-scroller :text("${words}")`;
@@ -171,7 +171,8 @@ try {
     await page.keyboard.press('Escape');
   };
 
-  await used(out, { display: process.env.DRIVE_DISPLAY ?? ':93', theme: themes[0], change: looked, env: through }, async (app, { mine, start }) => {
+  await page.evaluate(() => localStorage.setItem('showMemberList', 'false'));
+  await used(out, { display: process.env.DRIVE_DISPLAY ?? ':93', theme: themes[0], always: { hides_guild_members: true }, change: looked, env: through }, async (app, { mine, start }) => {
     await app.place('name');
     await app.click('name');
     await app.type(ann.name);
@@ -266,7 +267,7 @@ try {
     await app.click('spam');
     check(!app.has('share'), 'the server can read it itself');
     await app.click('also-block');
-    await app.click('send');
+    await app.click('send-report');
     await app.click('done');
     await until('it to be blocked', async () => (await asked(page, 'GET', 'blocks')).webhooks.length === 1);
     await app.place('unhide');

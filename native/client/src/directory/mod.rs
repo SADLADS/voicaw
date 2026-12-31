@@ -29,7 +29,7 @@ use crate::chat::{CallLog, GroupRow, Person};
 use crate::encryption::Picture;
 use crate::i18n::Language;
 use crate::pages::Route;
-use crate::server::News;
+use crate::server::{News, person_in};
 
 /// What the server has a list of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -351,7 +351,7 @@ impl Directory {
             }
             "user_status" => self.hear_status(body),
             "user_activities" => {
-                if let Some(id) = body["userId"].as_i64() {
+                if let Some(id) = person_in(body) {
                     let doing = each::<Activity>(&body["activities"]);
                     if doing.is_empty() {
                         self.activities.remove(&id);
@@ -369,7 +369,7 @@ impl Directory {
             // It may have been unread.
             "delete_dm" => return vec![After::Ask(List::Unread)],
             "dm_read" => {
-                if let Some(person) = body["userId"].as_i64() {
+                if let Some(person) = person_in(body) {
                     self.read(&Route::Direct(person));
                 }
             }
@@ -381,7 +381,7 @@ impl Directory {
     }
 
     fn hear_status(&mut self, body: &Value) {
-        let Some(id) = body["userId"].as_i64() else { return };
+        let Some(id) = person_in(body) else { return };
         let status = Status::deserialize(&body["status"]).unwrap_or_default();
         self.listed.insert(id, status);
         if let Some(here) = &mut self.here {

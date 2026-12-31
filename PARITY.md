@@ -155,12 +155,12 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/guilds` | `createGuild` | `services/guildService.js`:17 | missing | `utils/api.test.js`, server `account.test.js` |
 | `PATCH` | `/guilds/:guildId` | `updateGuild` | `services/guildService.js`:21 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
 | `DELETE` | `/guilds/:guildId` | `deleteGuild` | `services/guildService.js`:25 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
-| `POST` | `/guilds/:guildId/transfer` | `transferGuild` | `services/guildService.js`:29 | missing | `components/guild/MemberList.test.jsx`, server `account.test.js` |
+| `POST` | `/guilds/:guildId/transfer` | `transferGuild` | `services/guildService.js`:29 | done | `components/guild/MemberList.test.jsx`, server `account.test.js` |
 | `GET` | `/upload_guild_icon` | `uploadGuildIcon` | `services/guildService.js`:35 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `guilds.test.js` |
-| `GET` | `/guilds/:guildId/members` | `fetchMembers` | `services/guildService.js`:43 | missing | `components/documents/DocChannelView.test.jsx`, server `account.test.js` |
+| `GET` | `/guilds/:guildId/members` | `fetchMembers` | `services/guildService.js`:43 | done | `components/documents/DocChannelView.test.jsx`, server `account.test.js` |
 | `DELETE` | `/guilds/:guildId/members/me` | `leaveGuild` | `services/guildService.js`:47 | missing | `components/Sidebar.test.jsx`, server `blocks.test.js` |
-| `DELETE` | `/guilds/:guildId/members/:userId` | `kickMember` | `services/guildService.js`:51 | missing | `components/guild/MemberList.test.jsx`, server `auditLog.test.js` |
-| `PUT` | `/guilds/:guildId/bans/:userId` | `banMember` | `services/guildService.js`:55 | missing | `components/guild/MemberList.test.jsx`, server `auditLog.test.js` |
+| `DELETE` | `/guilds/:guildId/members/:userId` | `kickMember` | `services/guildService.js`:51 | done | `components/guild/MemberList.test.jsx`, server `auditLog.test.js` |
+| `PUT` | `/guilds/:guildId/bans/:userId` | `banMember` | `services/guildService.js`:55 | done | `components/guild/MemberList.test.jsx`, server `auditLog.test.js` |
 | `DELETE` | `/guilds/:guildId/bans/:userId` | `unbanMember` | `services/guildService.js`:59 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/bans` | `fetchBans` | `services/guildService.js`:63 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
 | `POST` | `/guilds/:guildId/invites` | `createInvite` | `services/guildService.js`:68 | missing | `components/Sidebar.test.jsx`, server `account.test.js` |
@@ -527,7 +527,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_member_add` | received | `components/guild/GuildView.jsx` | missing | server `guilds.test.js` |
 | `guild_member_remove` | received | `components/guild/GuildView.jsx` | missing | server `account.test.js` |
 | `guild_member_update` | received | `components/guild/GuildView.jsx` | missing | `components/guild/GuildView.test.jsx`, server `guildRoles.test.js` |
-| `guild_member_xp` | received | `components/guild/GuildView.jsx` | missing | server `guildLevels.test.js` |
+| `guild_member_xp` | received | `components/guild/GuildView.jsx` | done | server `guildLevels.test.js` |
 | `guild_mention` | received | `hooks/useGuildList.js` | missing | server `mentions.test.js` |
 | `guild_message_delete` | received | `services/floatingVideo.js`, `hooks/useChannel.js`, `hooks/useDocuments.js` | missing | `components/guild/GuildView.test.jsx`, `services/floatingVideo.test.js`, server `threads.test.js` |
 | `guild_message_edit` | received | `hooks/useChannel.js` | missing | `components/guild/GuildView.test.jsx`, `hooks/useChannel.test.jsx`, server `guilds.test.js` |
@@ -597,7 +597,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `pushDisabled` | Notifications turned off here | yes | `services/pushService.js` | missing | `services/pushService.test.js` |
 | localStorage | `notificationPromptDismissed` | The notification banner was dismissed | yes | `components/NotificationPrompt.jsx` | missing | `components/NotificationPrompt.test.jsx` |
 | localStorage | `recoveryPromptDismissed` | The recovery code banner was dismissed | no | `components/RecoveryPrompt.jsx` | missing | `components/RecoveryPrompt.test.jsx` |
-| localStorage | `showMemberList` | Guild member list open | yes | `components/guild/GuildView.jsx` | missing | `components/guild/GuildView.test.jsx` |
+| localStorage | `showMemberList` | Guild member list open | yes | `components/guild/GuildView.jsx` | done | `components/guild/GuildView.test.jsx` |
 | localStorage | `voiceChatOpen` | Voice channel's chat open | yes | `components/guild/GuildView.jsx` | missing | `components/guild/GuildView.test.jsx` |
 | localStorage | `showGroupMembers` | Group member list open | yes | `components/group/GroupDm.jsx` | missing | by hand: change it, reload |
 | localStorage | `collapsedCategories` | Folded categories | no | `components/guild/GuildSidebar.jsx` | missing | `components/guild/GuildSidebar.test.jsx` |
@@ -1281,20 +1281,22 @@ Verify: `npx vitest run src/utils/permissions.test.js`
 
 ### `utils/levels.js`
 
-**missing** · 53 lines · Levels (server/guildLevels.js): each guild's settings come in its layout ('guild.levels'), each member's XP in the member list ('xp').
+**partial** · 53 lines · Levels (server/guildLevels.js): each guild's settings come in its layout ('guild.levels'), each member's XP in the member list ('xp').
 
 Needs: `i18n/index.js`
+
+Native: `Levels` in `client/src/guilds/people.rs`. `cargo test -p voicaw-client guilds::`. Progress comes with the card.
 
 Verify: `npx vitest run src/utils/levels.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| levels > works out levels and progress | missing | unit |
-| levels > shortens big numbers without rounding them up | missing | unit |
-| levels > uses the guild's names, else the app's | missing | unit |
+| levels > works out levels and progress | partial | unit |
+| levels > shortens big numbers without rounding them up | done | unit |
+| levels > uses the guild's names, else the app's | done | unit |
 | levels > knows when levels are on and XP is shown | missing | unit |
 | Whether XP is shown: not when one XP is one level. | missing | line 21 |
-| One decimal under 10 (1.2k), none from there (12k, 100k); never rounded up a unit. | missing | line 43 |
+| One decimal under 10 (1.2k), none from there (12k, 100k); never rounded up a unit. | done | line 43 |
 
 ### `utils/menuPlacement.js`
 
@@ -3390,13 +3392,13 @@ Verify: no test of its own; through `src/App.test.jsx`, `src/AuthProvider.test.j
 
 **partial** · 77 lines · Who's sharing their screen in a guild voice channel you can see ("Streaming in #lounge" on their card and in lists, as Discord's Go Live), by user id: { guildId, channelId, channelName }.
 
-Native: `client/src/guilds` (`Guilds::stream_of`). Its logic is there, checked by `cargo test -p voicaw-client guilds::`; the app shows it with the next pieces of E3.
+Native: `client/src/guilds` (`Guilds::stream_of`). `cargo test -p voicaw-client guilds::`; shown by `app/src/presence.rs`, `node native/compare/members.mjs`. On the card with that.
 
 Verify: no test of its own; through `src/hooks/useGuildList.test.js`, `src/utils/ws-client.test.js`; on screen through `node e2e/streamcorner.mjs`, `node e2e/channel-mentions.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A 'guild\_voice\_state' event: joined, changed (sharing or not) or left (state null). | missing | line 40 |
+| A 'guild\_voice\_state' event: joined, changed (sharing or not) or left (state null). | done | line 40 |
 
 ### `utils/typing.js`
 
@@ -4631,7 +4633,7 @@ Verify: no test of its own; through `src/components/DmMenu.test.jsx`, `src/compo
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/copyId.js`, `utils/permissions.js`, `utils/blocks.js`, `utils/safetyDialogs.js`, `utils/friends.js`, `utils/adminUsers.js`
 
-Native: `app/src/person_menu.rs`, on the Friends page. `node native/compare/friends.mjs`. On people in messages with their profile cards, guilds' items with E3, admins' with E5.
+Native: `app/src/person_menu.rs`, on the Friends page and in a guild's list of members. `node native/compare/friends.mjs`, `node native/compare/members.mjs`. On people in messages with their profile cards, admins' items with E5.
 
 Verify: `npx vitest run src/utils/personMenu.test.js`
 
@@ -4641,9 +4643,9 @@ Verify: `npx vitest run src/utils/personMenu.test.js`
 | menu item | “Cancel Friend Request” |  | done | unit |
 | menu item | “Accept Friend Request” |  | done | unit |
 | menu item | “Add Friend” |  | done | unit |
-| menu item | “Make Owner” |  | missing | unit |
-| menu item | “Kick” |  | missing | unit |
-| menu item | “Ban” |  | missing | unit |
+| menu item | “Make Owner” |  | done | unit |
+| menu item | “Kick” |  | done | unit |
+| menu item | “Ban” |  | done | unit |
 | menu item | “Lift Suspension” |  | missing | unit |
 | menu item | “Remove Admin” |  | missing | unit |
 | menu item | “Make Admin” |  | missing | unit |
@@ -4654,8 +4656,8 @@ Verify: `npx vitest run src/utils/personMenu.test.js`
 |---|---|---|
 | personMenuItems > outside a guild: Message, Add Friend, Block, Report, Copy User ID | done | unit |
 | personMenuItems > only Copy User ID on yourself | done | unit |
-| personMenuItems > in a guild, Kick and Ban over people you outrank, with the permissions; Make Owner for the owner | missing | unit |
-| personMenuItems > asks before kicking, banning, making owner or unfriending (SafetyDialogs) | partial | unit |
+| personMenuItems > in a guild, Kick and Ban over people you outrank, with the permissions; Make Owner for the owner | done | unit |
+| personMenuItems > asks before kicking, banning, making owner or unfriending (SafetyDialogs) | done | unit |
 | personMenuItems > the friend item follows the friendship; none for bots or blocked people | done | unit |
 | personMenuItems > Message opens the conversation (Layout says how) | done | unit |
 | personMenuItems > global admins: Make Admin and Suspend Account, Remove Admin on an admin, Lift Suspension on someone suspended | missing | unit |
@@ -4779,9 +4781,11 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 ### `components/Activities.jsx`
 
-**missing** · 92 lines · What someone's doing, as the profile card shows it (Discord's "Playing a game"): for each activity a heading, the game's picture (without one, its kind's icon: a gamepad, a note...), its name, what the game says (details; state with the party size) and the time played or left, ticking; a music player's playing / paused on the picture's corner (as Discord's small picture).
+**partial** · 92 lines · What someone's doing, as the profile card shows it (Discord's "Playing a game"): for each activity a heading, the game's picture (without one, its kind's icon: a gamepad, a note...), its name, what the game says (details; state with the party size) and the time played or left, ticking; a music player's playing / paused on the picture's corner (as Discord's small picture).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/activities.js`, `components/Icon.jsx`, `hooks/useActivities.js`, `hooks/useVoiceStreams.js`
+
+Native: `doing_now` in `app/src/presence.rs`: the line in lists. `node native/compare/members.mjs`. The card's section comes with it.
 
 Verify: `npx vitest run src/components/Activities.test.jsx`; `node e2e/richpresence.mjs`, `node e2e/voicestream.mjs`
 
@@ -4789,11 +4793,11 @@ Verify: `npx vitest run src/components/Activities.test.jsx`; `node e2e/richprese
 |---|---|---|
 | activities (utils/activities.js) > keeps a snapshot, then changes | missing | unit |
 | activities (utils/activities.js) > words each kind, with a time and party size | missing | unit |
-| showing activities > draws one line for lists, and nothing without an activity | missing | unit |
+| showing activities > draws one line for lists, and nothing without an activity | done | unit |
 | showing activities > draws the profile card's section, with its kind's icon without a picture | missing | unit |
 | showing activities > puts a music player's playing / paused on the picture's corner | missing | unit |
-| streaming in guild voice (utils/voiceStreams.js) > follows the guild list, layouts and voice events | missing | unit |
-| streaming in guild voice (utils/voiceStreams.js) > comes first in the line and on the card, linking to the channel | missing | unit |
+| streaming in guild voice (utils/voiceStreams.js) > follows the guild list, layouts and voice events | done | unit |
+| streaming in guild voice (utils/voiceStreams.js) > comes first in the line and on the card, linking to the channel | partial | unit |
 
 ### `components/ProfileCard.jsx`
 
@@ -5654,7 +5658,7 @@ Verify: `npx vitest run src/components/PageMenus.test.jsx`
 
 Needs: `i18n/index.js`, `services/guildService.js`, `components/guild/ConfirmDialog.jsx`, `utils/blocks.js`, `utils/safetyDialogs.js`, `utils/friends.js`, `utils/adminUsers.js`, `components/ReportDialog.jsx`
 
-Native: `app/src/safety.rs`: blocking and reporting. `node native/compare/menu.mjs`. Friends come later in D5, guilds' with E3, admins' with E5.
+Native: `app/src/safety.rs`: blocking and reporting; `app/src/person_menu.rs`: friends and guilds. `node native/compare/menu.mjs`, `node native/compare/members.mjs`. Admins' come with E5.
 
 Verify: `node e2e/moderation.mjs`; no test of its own; through `src/App.test.jsx`
 
@@ -11744,32 +11748,34 @@ Verify: `npx vitest run src/hooks/useGuildList.test.js`
 
 ### `components/guild/MemberList.jsx`
 
-**missing** · 115 lines · The guild's members down the right (like Discord), names in their role colour.
+**partial** · 115 lines · The guild's members down the right (like Discord), names in their role colour.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `components/Avatar.jsx`, `utils/permissions.js`, `utils/levels.js`, `hooks/useLongPress.js`, `utils/personMenu.js`, `hooks/usePresence.js`, `components/StatusIcon.jsx` and 5 more
+
+Native: `app/src/members.rs`, `client/src/guilds/people.rs`: the list. `node native/compare/members.mjs`. The card comes next.
 
 Verify: `npx vitest run src/components/guild/MemberList.test.jsx`; `node e2e/guilds.mjs`, `node e2e/levels.mjs`, `node e2e/memberswipe.mjs`, `node e2e/presence.mjs` (and 11 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button `.member-row` | 60 | missing | guilds.mjs |
-| click | button “Close members” | 94 | missing | guilds.mjs |
+| click | button “Close members” | 94 | n/a (phone) | guilds.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MemberList > groups and colours members | missing | unit |
+| MemberList > groups and colours members | done | unit |
 | MemberList > lets you give roles below yours to people below you | missing | unit |
 | MemberList > searches the roles to add: focused when + opens it, Enter adds the first match, Escape closes | missing | unit |
 | MemberList > opens the card over the chat, not inside the list, and closes it on Escape or a click elsewhere | missing | unit |
 | MemberList > doesn't offer anything over people as high or higher | missing | unit |
-| MemberList > tags bots and leaves a bot's own role alone | missing | unit |
+| MemberList > tags bots and leaves a bot's own role alone | partial | unit |
 | MemberList > offers the channel's bots' user commands as Apps on the card | missing | unit |
 | MemberList > shows no buttons without the permissions (Message, Kick, Block... are in the right-click menu) | missing | unit |
-| levels > shows levels beside pictures, not level 0, in the guild's words | missing | unit |
-| levels > hides them when the guild turns them off, or off the member list | missing | unit |
+| levels > shows levels beside pictures, not level 0, in the guild's words | done | unit |
+| levels > hides them when the guild turns them off, or off the member list | done | unit |
 | levels > shows the level, rank and progress on the card, and lets Manage Levels change it | missing | unit |
 | levels > never mentions XP when one XP is one level | missing | unit |
-| Phone: holding a row opens the person's menu as a sheet (the tap that ends it isn't a click). | missing | line 48 |
+| Phone: holding a row opens the person's menu as a sheet (the tap that ends it isn't a click). | n/a (phone) | line 48 |
 
 ### `components/guild/VoiceChatPane.jsx`
 
@@ -11938,7 +11944,7 @@ Verify: `npx vitest run src/components/guild/NsfwAgeGate.test.jsx`; `node e2e/ns
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `hooks/useBackCloses.js`, `utils/personMenu.js`, `components/guild/ChannelIcon.jsx`, `utils/preferences.js` and 16 more
 
-Native: `app/src/channel.rs`: its header and chat. `node native/compare/channel.mjs`.
+Native: `app/src/channel.rs`: its header, chat and members. `node native/compare/channel.mjs`, `node native/compare/members.mjs`.
 
 Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/threads.mjs`, `node e2e/voicechat.mjs`, `node e2e/guilds.mjs`, `node e2e/memberswipe.mjs` (and 13 more scripts that touch it)
 
@@ -11948,7 +11954,7 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | mousedown, touchstart, click | button “Unmute channel / Mute channel” | 413 | done | mutes.mjs |
 | click | button “Pinned messages” | 433 | done | by hand |
 | click | button “Threads” | 446 | missing | unit |
-| click | button “Hide member list / Show member list” | 461 | missing | unit |
+| click | button “Hide member list / Show member list” | 461 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -11963,13 +11969,13 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | GuildView > opens a voice channel's chat beside it without joining, and remembers it open | missing | unit |
 | GuildView > reopens a voice channel with its chat if it was left open | missing | unit |
 | GuildView > says so when voice isn't set up | missing | unit |
-| GuildView > lists and suggests only the people who can see the channel, and tells the server what is open | missing | unit |
+| GuildView > lists and suggests only the people who can see the channel, and tells the server what is open | done | unit |
 | GuildView > loads a guild it doesn't have yet, and says so if it can't | done | unit |
 | threads > opens ?thread= beside the channel, in place of the member list | missing | unit |
 | threads > opens a thread in full view (&full=1) without the channel, and back beside it | missing | unit |
 | threads > lists the channel's threads from the header, and starts one | missing | unit |
 | A guild page (/guild/:guildId/:channelId): the channel's header (name, topic, members button), its chat (ChatPane over useChannel) and the member list. | partial | line 39 |
-| Phones: the member list covers the whole page, closed until asked for; Back (or a swipe to the right, in MemberList) closes it. | missing | line 67 |
+| Phones: the member list covers the whole page, closed until asked for; Back (or a swipe to the right, in MemberList) closes it. | n/a (phone) | line 67 |
 | A search result to scroll to ({ channelId, messageId }), once its channel is loaded. | missing | line 104 |
 | An NSFW channel stays closed (NsfwAgeGate: nothing loaded, nothing marked read) until you've said you're 18 or over; until your preferences have loaded, it's only "Loading…". | missing | line 118 |
 | A voice channel's chat: loaded (and marked read) only while it's open. | missing | line 126 |
@@ -11978,7 +11984,7 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | Storage unavailable: not remembered. | missing | line 152 |
 | Load the guild's layout if this is the first visit (or it just appeared). | done | line 175 |
 | A channel that isn't in the layout may have just been created: fetch the layout again. | partial | line 184 |
-| Who can see the channel (a Set of user ids; null until known): the member list and "@" suggestions only show them. | missing | line 231 |
+| Who can see the channel (a Set of user ids; null until known): the member list and "@" suggestions only show them. | done | line 231 |
 | A list channel uses the space for its tasks' details instead, a document channel for replies. | missing | line 343 |
 | Beside the chat on a computer; on a phone over the whole page, header included. | missing | line 372 |
 | A thread opened beside it takes the focus instead. | missing | line 546 |

@@ -260,6 +260,9 @@ pub struct Role {
     /// By anybody.
     #[serde(default, deserialize_with = "yes")]
     pub mentionable: bool,
+    /// Those who have it are listed by themselves.
+    #[serde(default, deserialize_with = "yes")]
+    pub hoist: bool,
 }
 
 /// Somebody's roles, of the guild's (the highest first).

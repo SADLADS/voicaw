@@ -2,6 +2,7 @@
 
 use gpui::{App, ClipboardItem, Entity, Pixels, Point, SharedString, Window};
 use voicaw_client::directory::{Kept, List, Relation, add_friend, message_bot, remove_friend};
+use voicaw_client::guilds::{Deed, do_deed};
 use voicaw_client::pages::Route;
 
 use crate::assets::icon;
@@ -69,10 +70,56 @@ fn friend_item(person: i64, name: &SharedString, is: Option<Relation>, cx: &App)
     }
 }
 
-/// `at`: where the pointer is.
+/// With somebody who's in that guild, once it's sure.
+fn deed_item(deed: Deed, guild: (i64, &str), person: i64, name: &SharedString, cx: &App) -> Item {
+    let (label, path, title, message, sure) = match deed {
+        Deed::MakeOwner => (
+            "guilds.memberList.makeOwner",
+            icon::CROWN,
+            "guilds.memberList.transfer.title",
+            "guilds.memberList.transfer.message",
+            "guilds.memberList.transfer.confirm",
+        ),
+        Deed::Kick => (
+            "guilds.memberList.kick.button",
+            icon::USER_SLASH,
+            "guilds.memberList.kick.title",
+            "guilds.memberList.kick.message",
+            "guilds.memberList.kick.button",
+        ),
+        Deed::Ban => (
+            "guilds.memberList.ban.button",
+            icon::GAVEL,
+            "guilds.memberList.ban.title",
+            "guilds.memberList.ban.message",
+            "guilds.memberList.ban.button",
+        ),
+    };
+    let (guild, its_name, name) = (guild.0, SharedString::from(guild.1.to_owned()), name.clone());
+    let item = Item::new(cx.t(label)).icon(path);
+    let item = if deed == Deed::MakeOwner { item } else { item.danger() };
+    item.on_pick(move |window, cx| {
+        let question = Question::new(
+            cx.t_with(title, &[("name", &name)]),
+            cx.t_with(message, &[("name", &name), ("guild", &its_name)]),
+            cx.t(sure),
+        );
+        let does = move |_: &mut Window, cx: &mut App| {
+            Home::ask_there(
+                async move |server| do_deed(&server, guild, person, deed).await,
+                |_, (), _| {},
+                cx,
+            )
+        };
+        ask(question, does, window, cx);
+    })
+}
+
+/// `guild`: the one they're looked at in. `at`: where the pointer is.
 pub fn show_menu(
     home: &Entity<Home>,
     person: i64,
+    guild: Option<i64>,
     at: Point<Pixels>,
     window: &mut Window,
     cx: &mut App,
@@ -94,6 +141,15 @@ pub fn show_menu(
             all.push(friend_item(person, &name, relation, cx).into());
         }
         all.push(Entry::Line);
+        let guilds = home.read(cx).guilds();
+        if let Some(guild) = guild.and_then(|guild| guilds.guild(guild)) {
+            let deeds = guilds.deeds(guild.id, person, is_bot);
+            let of = (guild.id, guild.name.as_str());
+            let is_any = !deeds.is_empty();
+            let deeds = deeds.into_iter();
+            all.extend(deeds.map(|deed| deed_item(deed, of, person, &name, cx).into()));
+            all.extend(is_any.then_some(Entry::Line));
+        }
         if !is_gone {
             all.extend(safety::items(person, &name, is_blocked, cx).map(Entry::from));
             all.push(Entry::Line);

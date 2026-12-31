@@ -6,6 +6,7 @@
 
 mod layout;
 mod named;
+mod people;
 pub mod rail;
 mod requests;
 #[cfg(test)]
@@ -18,14 +19,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
+pub use people::{Deed, Levels, Listed, Together, compact};
 pub use requests::{
     Invite, accept_invite, ask_guild, ask_members, ask_viewers, create_guild, create_invite,
-    delete_category, delete_channel, leave_guild, mark_read, save_rail, set_channel_level,
+    delete_category, delete_channel, do_deed, leave_guild, mark_read, save_rail, set_channel_level,
     set_guild_level, set_mute, vanity_code,
 };
 
 use crate::permissions::{ChannelType, Permissions, roles_of, yes};
-use crate::server::News;
+use crate::server::{News, person_in};
 use crate::theme::Colour;
 use rail::{Folder, Item};
 
@@ -129,6 +131,9 @@ pub struct Member {
     pub id: i64,
     #[serde(default)]
     pub role_ids: Vec<i64>,
+    /// What they earned there.
+    #[serde(default)]
+    pub xp: u64,
 }
 
 /// Who's in a guild's voice channels.
@@ -409,10 +414,10 @@ impl Guilds {
         self.members.insert(guild, all.collect());
     }
 
-    /// Somebody joined, left or has other roles. Of a guild that wasn't opened, they're asked for when it is.
+    /// Somebody joined, left, earned something or has other roles. Of a guild that wasn't opened, they're asked for when it is.
     fn hear_member(&mut self, kind: &str, body: &Value) {
         let guild = body["guildId"].as_i64().and_then(|guild| self.members.get_mut(&guild));
-        let (Some(members), who) = (guild, body["userId"].as_i64()) else { return };
+        let (Some(members), who) = (guild, person_in(body)) else { return };
         match kind {
             "guild_member_add" => {
                 if let Ok(member) = Member::deserialize(&body["member"]) {
@@ -425,6 +430,13 @@ impl Guilds {
             "guild_member_update" => {
                 if let Some(member) = who.and_then(|who| members.get_mut(&who)) {
                     member.role_ids = each(&body["roleIds"]);
+                }
+            }
+            "guild_member_xp" => {
+                if let (Some(member), Some(xp)) =
+                    (who.and_then(|who| members.get_mut(&who)), body["xp"].as_u64())
+                {
+                    member.xp = xp;
                 }
             }
             _ => {}

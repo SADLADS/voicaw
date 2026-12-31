@@ -570,3 +570,72 @@ fn finds_the_emoji_of_guilds() {
         [(first, 2), (last, 2)]
     );
 }
+
+/// Who's listed beside a channel, under what, and what may be done with them.
+#[test]
+fn lists_who_is_in_a_guild() {
+    use crate::directory::{self, Directory, Kept};
+
+    let mut guilds = guilds();
+    let role = |id: i64, position: i64, hoist: bool| json!({ "id": id, "name": format!("r{id}"), "position": position, "color": null, "hoist": hoist, "is_everyone": 0 });
+    let mut said = alpha(&[channel(61, "text", None, &json!({}))], &[]);
+    said["roles"] = json!([role(9, 3, false), role(8, 2, true), role(7, 1, true)]);
+    said["my_permissions"] = json!(Permissions::of(&[Permissions::KICK_MEMBERS]));
+    said["levels"] = json!({ "enabled": true, "xpPerLevel": 100, "levelShort": "st", "showInMemberList": true, "sources": {} });
+    guilds.put(&said);
+    let member = |id: i64, roles: &[i64], xp: u64| json!({ "id": id, "role_ids": roles, "xp": xp });
+    let all = [
+        member(1, &[9], 0),
+        member(2, &[7, 8], 250),
+        member(3, &[7], 99),
+        member(4, &[], 100),
+        member(5, &[8], 0),
+        member(6, &[], 0),
+    ];
+    guilds.take_members(5, &json!(all));
+
+    let mut directory = Directory::new(ME);
+    let names = [(1, "me"), (2, "Zoe"), (3, "Émile"), (4, "bob"), (5, "gone"), (6, "Ann")];
+    let people =
+        names.map(|(id, name)| json!({ "id": id, "username": name, "display_name": null }));
+    directory.take(directory::List::People, &json!(people), Kept(false));
+    let online = [1, 2, 3, 4, 6].map(|id| (id.to_string(), json!("online")));
+    let online: serde_json::Map<_, _> = online.into_iter().collect();
+    directory.hear(&news("presence_snapshot", json!({ "statuses": online })));
+    let listed = |guilds: &Guilds| {
+        let all = guilds.listed(5, 61, &directory).into_iter();
+        all.map(|it| (it.why, it.people)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        listed(&guilds),
+        [
+            (Together::Role("r8".into()), vec![2]),
+            (Together::Role("r7".into()), vec![3]),
+            (Together::Online, vec![6, 4, 1]),
+            (Together::Offline, vec![5]),
+        ]
+    );
+
+    assert_eq!([1, 2, 3, 4].map(|who| guilds.shown_level(5, who)), [None, Some(2), None, Some(1)]);
+    guilds.hear(&news("guild_member_xp", json!({ "guildId": 5, "userId": 3, "xp": 1200 })));
+    assert_eq!(guilds.shown_level(5, 3), Some(12));
+    assert_eq!(guilds.roles_of(5, 2).map(|role| role.id).collect::<Vec<_>>(), [8, 7]);
+
+    // It's ours, so everything that's allowed may be done with anybody but us.
+    assert_eq!(guilds.deeds(5, 2, false), [Deed::MakeOwner, Deed::Kick]);
+    assert_eq!(guilds.deeds(5, 2, true), [Deed::Kick]);
+    assert_eq!((guilds.deeds(5, ME, false), guilds.deeds(5, 77, false)), (vec![], vec![]));
+    // Somebody else's: only with those below.
+    said["owner"] = json!(4);
+    guilds.put(&said);
+    assert_eq!([2, 3, 4].map(|who| guilds.deeds(5, who, false).len()), [1, 1, 0]);
+    guilds.hear(&news("guild_member_update", json!({ "guildId": 5, "userId": 3, "roleIds": [9] })));
+    assert_eq!(guilds.deeds(5, 3, false), []);
+}
+
+#[test]
+fn long_numbers_are_short() {
+    let all = [0, 999, 1000, 1250, 9999, 12_900, 100_000, 1_000_000, 2_540_000_000];
+    let short = ["0", "999", "1k", "1.2k", "9.9k", "12k", "100k", "1m", "2.5b"];
+    assert_eq!(all.map(compact), short);
+}

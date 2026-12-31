@@ -220,7 +220,7 @@ try {
     for (const key of ['Tab', 'Down', 'Tab']) await app.key(key);
     await app.type('She goes on');
     await app.click('also-block');
-    await app.click('send');
+    await app.click('send-report');
     await app.place('done');
     await app.click('done');
     await app.gone('dialog');
@@ -240,7 +240,7 @@ try {
       if (shares) await app.click('share');
       await rest(300);
       await app.picture(join(out, `message-${shares ? 'shared' : 'not'}.png`));
-      await app.click('send');
+      await app.click('send-report');
       await app.click('done');
       await app.gone('dialog');
       const all = JSON.stringify(await asked(admin.page, 'GET', 'admin/reports'));

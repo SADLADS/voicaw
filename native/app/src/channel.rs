@@ -22,6 +22,7 @@ use crate::guild_menus::mute_menu;
 use crate::header_button::{Is, Under, header_button};
 use crate::home::Home;
 use crate::look::Looks;
+use crate::members::MemberList;
 use crate::menu;
 use crate::named::Named;
 use crate::session::Sessions;
@@ -40,6 +41,8 @@ pub struct ChannelPage {
     failed: Option<Entity<Failed>>,
     /// How long a message may be.
     longest: usize,
+    /// Beside the chat, unless somebody doesn't want it there.
+    members: Option<Entity<MemberList>>,
     /// Where the bell is, and its menu while that's open.
     bell: Rc<Cell<Bounds<Pixels>>>,
     muting: Option<Subscription>,
@@ -71,6 +74,7 @@ impl ChannelPage {
             talk: None,
             failed: None,
             longest: 0,
+            members: None,
             bell: Rc::default(),
             muting: None,
             focus: cx.focus_handle(),
@@ -105,6 +109,7 @@ impl ChannelPage {
         let is_shown = |it: &guilds::Channel| it.kind == ChannelType::Text && !it.nsfw;
         let Some(channel) = self.channel(cx).filter(is_shown) else {
             self.talk = None;
+            self.members = None;
             return;
         };
         let name = SharedString::from(format!("#{}", channel.name));
@@ -114,6 +119,10 @@ impl ChannelPage {
             let (of, chat) = (Route::guild(self.guild, self.channel), chats.channel(channel.id));
             let empty = "guilds.view.welcome";
             self.talk = Talk::new(&self.home, of, chat, name.clone(), empty, window, cx);
+        }
+        if self.members.is_none() {
+            let (home, guild) = (self.home.clone(), self.guild);
+            self.members = Some(cx.new(|cx| MemberList::new(home, guild, channel.id, cx)));
         }
         let Some(talk) = &self.talk else { return };
         talk.set_config(&config);
@@ -235,6 +244,7 @@ impl ChannelPage {
         let bell =
             header_button(("mute", sign), (label.clone(), label), is, under, press, window, cx);
         let pins = self.talk.as_ref().map(|talk| div().ml(px(2.)).child(talk.pins().clone()));
+        let members = self.members.is_some().then(|| self.members_button(window, cx));
         header
             .aria_label(name.clone())
             .child(self.channel(cx).map_or_else(|| div().id("sign"), |it| Self::sign(&it, cx)))
@@ -251,6 +261,21 @@ impl ChannelPage {
             .children(room)
             .child(bell.child(placed(&self.bell)))
             .children(pins)
+            .children(members)
+    }
+
+    fn members_button(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let is_shown = !cx.settings().hides_guild_members;
+        let label =
+            cx.t(if is_shown { "guilds.view.hideMembers" } else { "guilds.view.showMembers" });
+        let press = cx.listener(|_, _, _, cx| {
+            cx.change_settings(|it| it.hides_guild_members = !it.hides_guild_members);
+            cx.notify();
+        });
+        let sign = ("show-members", icon::USERS);
+        let is = if is_shown { Is::On } else { Is::Off };
+        let label = (label.clone(), label);
+        header_button(sign, label, is, Under::Channel(None), press, window, cx).ml(px(2.))
     }
 
     /// Why there's nothing to see, if that's known.
@@ -290,6 +315,7 @@ impl Render for ChannelPage {
         let inside = self.talk.as_ref().map(|talk| talk.pane().clone().into_any_element());
         let placeholder = self.placeholder(cx).map(IntoElement::into_any_element);
         let header = self.talk.is_some().then(|| self.header(window, cx));
+        let members = self.members.clone().filter(|_| !cx.settings().hides_guild_members);
         div()
             .size_full()
             .flex()
@@ -305,8 +331,16 @@ impl Render for ChannelPage {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .flex_col()
-                    .children(failed.or(inside).or(placeholder)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .children(failed.or(inside).or(placeholder)),
+                    )
+                    .children(members),
             )
     }
 }

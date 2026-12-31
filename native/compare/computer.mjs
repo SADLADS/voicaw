@@ -83,12 +83,12 @@ async function relay(change = () => {}) {
   return { port, asked, told, close, open: () => listen(port), slows: (ms) => { slow = ms; } };
 }
 
-/** A computer of somebody's: what the app keeps stays from one start to the next. */
-function computer({ port, theme = 'dark', display, bus = 'unix:path=/nowhere', env = {} }) {
+/** A computer of somebody's: what the app keeps stays from one start to the next. `always`: settings besides the theme. */
+function computer({ port, theme = 'dark', always = {}, display, bus = 'unix:path=/nowhere', env = {} }) {
   const home = mkdtempSync(join(tmpdir(), 'voicaw-front-home-'));
   mkdirSync(join(home, 'voicaw'), { mode: 0o700 });
   const server = [`http://127.0.0.1:${port}/api/`, `ws://127.0.0.1:${port}/`];
-  const wear = (theme, others = {}) => writeFileSync(join(home, 'voicaw/settings.json'), JSON.stringify({ theme, seasons_are_off: true, language: 'en-GB', server, ...others }));
+  const wear = (theme, others = {}) => writeFileSync(join(home, 'voicaw/settings.json'), JSON.stringify({ theme, seasons_are_off: true, language: 'en-GB', server, ...always, ...others }));
   wear(theme);
   return {
     home,
