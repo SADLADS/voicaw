@@ -4,22 +4,22 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Global,
-    Render, Role, Window, div, prelude::*, px,
+    AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, Focusable,
+    FontWeight, Global, Render, Role, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::Preview;
 use voicaw_client::encryption::{Embed, Media};
 use voicaw_client::formatted::Link;
 use voicaw_client::theme::{Colour, Colours, RADIUS_LG};
 
-use super::words::{Row, Target, Words};
+use super::words::{Act, Row, Target, Words};
 use super::{Made, MessageText, Pressed, Texts};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clip::Clip;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot};
+use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
 use crate::rich_text::Look;
 use crate::ui::{colour, icon, text, tip, under_pointer};
 use crate::web_player::{Told, WebPlayer};
@@ -118,14 +118,20 @@ impl Card {
 
 impl MessageText {
     /// What's under it. Pictures that were there stay.
-    pub fn set_previews(&mut self, previews: Vec<Preview>, cx: &mut Context<Self>) {
+    /// `is_only_gif`: its text is only the address of one.
+    pub fn set_previews(
+        &mut self,
+        previews: Vec<Preview>,
+        is_only_gif: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.is_only_gif = is_only_gif;
         let before = std::mem::take(&mut self.pictures);
         let mut pictures = Vec::new();
-        let mut picture = |file: Media, link: &str, shape, cx: &mut Context<Self>| {
-            let of = Picture::of_site(file, link);
+        let mut place = |of: Picture, site: Option<String>, shape, cx: &mut Context<Self>| {
             let is_it = |one: &&Entity<PictureView>| one.read(cx).is_of(&of, shape);
             let view = before.iter().find(is_it).cloned().unwrap_or_else(|| {
-                let view = cx.new(|cx| PictureView::new(of, shape, cx));
+                let view = cx.new(|cx| PictureView::new(of, shape, cx).from(site));
                 cx.subscribe(&view, |this, view, chosen: &Chosen, cx| {
                     this.press(Target::of(chosen, &view, cx), false, cx);
                 })
@@ -156,7 +162,10 @@ impl MessageText {
                 Preview::Card(mut embed) => {
                     let link = Arc::new(Link { address: embed.url.clone(), title: None });
                     let mut part = |file: Option<Media>, shape, cx: &mut _| {
-                        file.map(|file| picture(file, &link.address, shape, cx))
+                        file.map(|file| {
+                            let of = Picture::of_site(file, &link.address);
+                            place(of, None, shape, cx)
+                        })
                     };
                     // A video has the picture as its poster.
                     let film = embed.video.take().map(|mut file| {
@@ -171,7 +180,17 @@ impl MessageText {
                     Shown::Card(Box::new(Card { embed, link, picture: wide, thumbnail: small }))
                 }
                 Preview::Picture { link, file } => {
-                    Shown::Alone(picture(file, &link, Shape::Alone, cx).into(), Kind::Picture)
+                    let of = Picture::of_site(file, &link);
+                    Shown::Alone(place(of, None, Shape::Alone, cx).into(), Kind::Picture)
+                }
+                Preview::Gif { file, site } => {
+                    let of = Picture {
+                        size: file.width.zip(file.height),
+                        source: Source::Gif(file.url),
+                        name: cx.t("media.embeds.gif"),
+                        is_spoiler: false,
+                    };
+                    Shown::Alone(place(of, site, Shape::Alone, cx).into(), Kind::Picture)
                 }
                 Preview::YouTube { id, link } => {
                     // One that plays goes on.
@@ -186,7 +205,8 @@ impl MessageText {
                         width: None,
                         height: None,
                     };
-                    let picture = picture(file, &link, Shape::Over, cx);
+                    let of = Picture::of_site(file, &link);
+                    let picture = place(of, None, Shape::Over, cx);
                     let link = Arc::new(Link { address: link, title: None });
                     let view = cx.new(|_| YouTube { id, link, picture, player: None });
                     cx.subscribe(&view, |this, _, Pressed(target), cx| {
@@ -209,18 +229,96 @@ impl MessageText {
     }
 
     /// `words`: its lines, drawn.
-    pub(super) fn preview(&self, ready: &Ready, words: Option<Div>, cx: &Context<Self>) -> Div {
+    pub(super) fn preview(
+        &self,
+        ready: &Ready,
+        (line, words): (usize, Option<Div>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let colours = cx.colours();
         let (bar, picture, thumbnail) = match ready {
             // As wide as a picture is, but not wider than there's room.
-            Ready::Alone(view, _) => return div().w_full().child(view.clone()),
+            Ready::Alone(view, kind) => {
+                let widest = (*kind == Kind::YouTube).then_some(500.);
+                let at = view.entity_id().as_u64();
+                return self.removable(div().child(view.clone()), (at, widest), window, cx);
+            }
             Ready::Card { bar, picture, thumbnail, .. } => (bar, picture, thumbnail),
         };
         let has_words = matches!(ready, Ready::Card { words, .. } if !words.is_empty());
         let body = div().flex_1().min_w_0().children(words).children(
             picture.clone().map(|it| div().when(has_words, |it| it.pt(px(6.))).child(it)),
         );
-        frame(*bar, body, thumbnail.clone(), colours)
+        let card = frame(*bar, body, thumbnail.clone(), colours);
+        self.removable(card, (line as u64, Some(520.)), window, cx)
+    }
+
+    pub fn set_removable(&mut self, is_removable: bool, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.is_removable, is_removable) != is_removable {
+            cx.notify();
+        }
+    }
+
+    /// With an × beside it while it's under the pointer (`RemovableEmbed.jsx`). `at`: which of its message's it is.
+    /// `widest`: None if it's as wide as what's in it.
+    fn removable(
+        &self,
+        preview: Div,
+        (at, widest): (u64, Option<f32>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        if !self.is_removable {
+            return div().w_full().child(preview);
+        }
+        let id = ("remove-previews", at);
+        let focus = own_focus(id.into(), window, cx).tab_stop(true);
+        let is_focused = focus.is_focused(window) && window.last_input_was_keyboard();
+        let ring = ring(&focus, 4., 0., window, cx);
+        let (colours, says) = (cx.colours(), cx.t("chat.message.removePreviewsButton"));
+        let remove = cx.listener(|_, event: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            let asks = !event.modifiers().shift;
+            cx.emit(Pressed(Target::Do(Act::RemovePreviews { asks })));
+        });
+        let remove = div()
+            .id(id)
+            .named("remove-previews")
+            .role(Role::Button)
+            .aria_label(says.clone())
+            .track_focus(&focus)
+            .absolute()
+            .top_0()
+            .left_full()
+            .ml(px(4.))
+            .size(px(22.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(4.))
+            .group("remove")
+            .when(!is_focused, |it| it.opacity(0.))
+            .group_hover("removable", |it| it.opacity(1.))
+            .hover(|it| it.opacity(1.))
+            .cursor_pointer()
+            .tooltip(tip(says))
+            .on_click(remove)
+            .child(under_pointer())
+            .child(
+                icon(icon::XMARK)
+                    .size(px(14.))
+                    .text_color(colour(colours.fg_muted))
+                    .group_hover("remove", |it| it.text_color(colour(colours.fg))),
+            )
+            .children(ring);
+        let around = div().relative().group("removable").min_w_0();
+        let around = around.when_some(widest, |it, widest| it.w_full().max_w(px(widest)));
+        div()
+            .w_full()
+            .flex()
+            .items_start()
+            .child(around.child(under_pointer()).child(preview).child(remove))
     }
 }
 

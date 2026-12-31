@@ -261,6 +261,16 @@ impl OpenChat {
         self.make(async move { chat.delete(message).await }, cx)
     }
 
+    /// What's shown for its links, for everybody.
+    pub fn remove_previews(
+        &self,
+        message: i64,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
+        let chat = self.chat.clone();
+        self.make(async move { chat.hide_previews(message, true).await }, cx)
+    }
+
     pub fn set_pinned(
         &self,
         message: i64,

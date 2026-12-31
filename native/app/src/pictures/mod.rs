@@ -212,6 +212,8 @@ pub struct PictureView {
     room: Extent,
     /// Since the last frame of one that moves.
     is_seen: bool,
+    /// What the site's called that a GIF comes from, if that isn't Klipy.
+    site: Option<SharedString>,
 }
 
 impl EventEmitter<Chosen> for PictureView {}
@@ -220,7 +222,12 @@ impl PictureView {
     pub fn new(of: Picture, shape: Shape, cx: &mut Context<Self>) -> Self {
         cx.on_release(|this, cx| this.forget(cx)).detach();
         let (is_covered, state) = (of.is_spoiler, State::Waiting);
-        Self { of, is_covered, is_past: false, shape, state, room: (0, 0), is_seen: false }
+        let (room, is_seen, site) = ((0, 0), false, None);
+        Self { of, is_covered, is_past: false, shape, state, room, is_seen, site }
+    }
+
+    pub fn from(self, site: Option<String>) -> Self {
+        Self { site: site.map(Into::into), ..self }
     }
 
     pub fn of(&self) -> &Picture {
@@ -436,7 +443,13 @@ impl PictureView {
                 let label = cx.t_with("media.links.pictureFrom", &[("site", &site)]);
                 (label, cx.t_with("media.links.showPicture", &[("site", &site)]))
             }
-            _ => (cx.t("media.attachment.gifFromKlipy"), cx.t("media.attachment.showGif")),
+            _ => {
+                let from = self.site.as_ref().map_or_else(
+                    || cx.t("media.attachment.gifFromKlipy"),
+                    |site| cx.t_with("media.attachment.gifFromSite", &[("site", site)]),
+                );
+                (from, cx.t("media.attachment.showGif"))
+            }
         };
         let show = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             files::want(&this.of.source, cx);

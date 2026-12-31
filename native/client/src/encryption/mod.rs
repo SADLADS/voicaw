@@ -115,7 +115,7 @@ fn decode_exact<const N: usize>(text: &str) -> Result<[u8; N]> {
 }
 
 /// What JavaScript takes for a space, so that both apps cut text at the same places.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     c.is_whitespace() && c != '\u{85}' || c == '\u{feff}'
 }
 

@@ -183,6 +183,10 @@ pub struct MessageText {
     texts: Texts,
     /// With what it's made for: the theme, how dates are written, and whether other sites' previews are shown.
     made: Option<(Theme, Dates, bool, Rc<Whole>)>,
+    /// Its text is only the address of a GIF, which is shown instead.
+    is_only_gif: bool,
+    /// They can be taken away.
+    is_removable: bool,
     /// For the links in it, and all their pictures.
     previews: Vec<preview::Shown>,
     /// What a bot sent with it.
@@ -268,6 +272,8 @@ impl MessageText {
             instead: None,
             texts,
             made,
+            is_only_gif: false,
+            is_removable: false,
             previews: Vec::new(),
             panels: Vec::new(),
             enclosed: Vec::new(),
@@ -447,6 +453,9 @@ impl MessageText {
         let mut blocks = match (&self.form, inside) {
             (Form::Notice(told), _) => notice::made(&told(cx), texts, colours),
             (_, Some(inside)) => whole(&[], Some(inside), &self.around, texts, codes, theme),
+            (_, None) if self.is_only_gif && has_previews => {
+                whole(&[], None, &self.around, texts, codes, theme)
+            }
             (_, None) => whole(&self.blocks, None, &self.around, texts, codes, theme),
         };
         let panels = self.panels.iter();
@@ -590,13 +599,14 @@ impl MessageText {
             }
             Made::Instead(view) => view.clone().into_any_element(),
             Made::Preview(ready) => {
+                let line = path.line;
                 let words = match ready {
                     preview::Ready::Card { words, .. } => {
                         Some(self.column(words, path, window, cx))
                     }
                     preview::Ready::Alone(..) => None,
                 };
-                self.preview(ready, words, cx).into_any_element()
+                self.preview(ready, (line, words), window, cx).into_any_element()
             }
             Made::Panel(ready) => self.panel(ready, path, window, cx).into_any_element(),
             Made::Enclosed(files) => {

@@ -143,6 +143,21 @@ fn a_guilds_channel() {
     timeline.apply(wait_for(chat.hide_previews(id, false)).unwrap());
     assert_eq!(previews(&timeline), 1);
 
+    // A GIF site's page is its GIF, in the place of its address if there's nothing else in the message.
+    let gif = json!({ "type": "gifv", "url": LINK, "provider": { "name": "Tenor" }, "thumbnail": { "url": "https://a.test/a.gif", "width": 4, "height": 3 } });
+    let of = json!({ "channelId": general, "messageId": id, "link_embeds": [gif] });
+    assert!(tell(&chat, &mut timeline, "guild_message_embeds", &of));
+    let mut said = (*timeline.messages()[1]).clone();
+    assert!(matches!(&said.previews(place)[..], [Preview::Gif { file, site: Some(site) }]
+        if file.width == Some(4) && site == "Tenor"));
+    said.body = Body::Text(format!("See {LINK}").into());
+    assert!(!said.is_only_gif() && said.has_previews(place));
+    said.body = Body::Text(format!(" {LINK}\n").into());
+    assert!(said.is_only_gif());
+    timeline.apply(wait_for(chat.hide_previews(id, true)).unwrap());
+    said.plain = timeline.messages()[1].plain.clone();
+    assert!(!said.is_only_gif() && !said.has_previews(place));
+
     // A webhook has a name and a picture of its own, also where it's answered.
     let path = format!("channels/{general}/webhooks");
     let webhook = post(&ann, &path, json!({ "name": "Weather" }));

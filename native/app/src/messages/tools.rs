@@ -42,6 +42,8 @@ pub struct Allowed {
     pub pin: bool,
     pub copy: bool,
     pub versions: bool,
+    /// To take away what's under it for its links, for everybody.
+    pub remove_previews: bool,
     pub delete: bool,
     /// Whoever runs the server is told.
     pub report: bool,
@@ -77,6 +79,9 @@ impl Allowed {
             pin: is_whole && !is_notice && may.pin,
             copy,
             versions: is_whole && has_versions(message),
+            remove_previews: is_whole
+                && (is_mine || may.moderate)
+                && message.has_previews(&known.place()),
             delete: (is_mine || may.moderate && is_stored)
                 && !is_notice
                 && !matches!(message.id, Id::Sending(_)),
@@ -129,6 +134,14 @@ impl Allowed {
             (
                 self.versions,
                 one("chat.messageMenu.editHistory", icon::CLOCK_ROTATE_LEFT, Act::Versions),
+            ),
+            (
+                self.remove_previews,
+                one(
+                    "chat.messageMenu.removePreviews",
+                    icon::LINK_SLASH,
+                    Act::RemovePreviews { asks: false },
+                ),
             ),
         ]
         .into_iter()

@@ -8,7 +8,7 @@ use regex::Regex;
 use url::Url;
 
 use super::{Forward, Message, Poll};
-use crate::encryption::{Embed, Kind, Media, links_in};
+use crate::encryption::{Embed, Kind, Media, is_space, links_in};
 use crate::server::Place;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +23,11 @@ pub enum Preview {
     Video {
         link: String,
         file: Media,
+    },
+    /// A GIF site's page. `site`: what that's called.
+    Gif {
+        file: Media,
+        site: Option<String>,
     },
     YouTube {
         id: String,
@@ -55,6 +60,29 @@ impl Message {
             Some(_) => previews(text, &self.embeds, place, false),
             None => previews(text, &self.embeds, place, true),
         }
+    }
+
+    /// There's something under it that can be taken away for everybody: a page's preview, one of our own, or a bot's panel.
+    pub fn has_previews(&self, place: &Place) -> bool {
+        let Some(plain) = self.plain.as_ref().filter(|plain| !plain.hides_previews) else {
+            return false;
+        };
+        !plain.panels.is_empty() || !self.embeds.is_empty() || !self.previews(place).is_empty()
+    }
+
+    /// It's only the address of a GIF site's page, whose GIF is there: that's shown without it.
+    pub fn is_only_gif(&self) -> bool {
+        let is_shown = self.plain.as_ref().is_some_and(|plain| !plain.hides_previews);
+        let Some(text) = self.body.text().filter(|_| is_shown) else { return false };
+        let text = text.trim_matches(is_space);
+        if text.contains(is_space) {
+            return false;
+        }
+        let Ok(link) = Url::parse(text) else { return false };
+        matches!(link.scheme(), "http" | "https")
+            && self.embeds.iter().any(|embed| {
+                embed.kind == Kind::Gif && embed.thumbnail.is_some() && embed.url == link.as_str()
+            })
     }
 }
 
@@ -117,6 +145,7 @@ pub(super) fn to_preview(text: &str, place: &Place) -> Vec<String> {
 fn from_sender(embed: Embed) -> Preview {
     let link = embed.url.clone();
     match embed {
+        Embed { kind: Kind::Gif, thumbnail: Some(file), site, .. } => Preview::Gif { file, site },
         Embed { kind: Kind::Image, thumbnail: Some(file), .. } => Preview::Picture { link, file },
         Embed { kind: Kind::Video, video: Some(file), title: None, description: None, .. } => {
             Preview::Video { link, file }

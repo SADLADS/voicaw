@@ -21,6 +21,8 @@ pub enum Kind {
     Article,
     Video,
     Image,
+    /// A GIF site's page. Only a server says so.
+    Gif,
 }
 
 const KINDS: [(Kind, &str); 4] = [
@@ -132,7 +134,12 @@ pub(super) fn read(json: &str, content: &str, shown: &str) -> Vec<Embed> {
 
 /// Those that a server made itself, where it reads along.
 pub(crate) fn from_server(all: &[serde_json::Value]) -> Vec<Embed> {
-    let read = |embed: &serde_json::Value| Embed::checked(&parse(&embed.to_string())?);
+    let read = |embed: &serde_json::Value| {
+        let json = embed.to_string();
+        let value = parse(&json)?;
+        let is_gif = value.get("type").and_then(Value::as_str) == Some("gifv");
+        Embed::of_kind(if is_gif { Kind::Gif } else { Embed::kind(&value)? }, &value)
+    };
     all.iter().take(MOST_LINKS).filter_map(read).collect()
 }
 
@@ -178,9 +185,17 @@ impl Media {
 impl Embed {
     /// Only what may be shown. None if there's nothing.
     fn checked(value: &Value) -> Option<Self> {
+        Self::of_kind(Self::kind(value)?, value)
+    }
+
+    fn kind(value: &Value) -> Option<Kind> {
         let kind = value.get("type")?.as_str()?;
+        Some(KINDS.iter().find(|(_, name)| *name == kind)?.0)
+    }
+
+    fn of_kind(kind: Kind, value: &Value) -> Option<Self> {
         let embed = Self {
-            kind: KINDS.iter().find(|(_, name)| *name == kind)?.0,
+            kind,
             url: web_address(value.get("url"))?,
             title: short(value.get("title"), 256),
             description: short(value.get("description"), 350),

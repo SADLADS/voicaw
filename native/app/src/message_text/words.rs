@@ -72,6 +72,10 @@ pub enum Act {
     Pin,
     Copy,
     Versions,
+    /// Those of its links, for everybody.
+    RemovePreviews {
+        asks: bool,
+    },
     Delete {
         asks: bool,
     },

@@ -98,7 +98,7 @@ impl MessageRow {
         let text = said(&row.message, poll.as_ref(), &known, cx);
         show_previews(&text, &row.message, &*known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
-        Self {
+        let this = Self {
             row,
             known,
             text,
@@ -117,15 +117,24 @@ impl MessageRow {
             card: Card::default(),
             lit: None,
             selecting: None,
-        }
+        };
+        this.permit(cx);
+        this
     }
 
     pub fn message(&self) -> &Arc<Message> {
         &self.row.message
     }
 
+    /// What's under it for its links can be taken away or not.
+    fn permit(&self, cx: &mut Context<Self>) {
+        let is = Allowed::of(&self.row.message, self.can_write, &*self.known).remove_previews;
+        self.text.update(cx, |text, cx| text.set_removable(is, cx));
+    }
+
     /// Somebody's called something else, or looks different.
     pub fn faces_changed(&mut self, cx: &mut Context<Self>) {
+        self.permit(cx);
         self.text.update(cx, MessageText::changed);
         if let Some(poll) = &self.poll {
             poll.update(cx, |_, cx| cx.notify());
@@ -229,6 +238,7 @@ impl MessageRow {
         let before = (self.is_answered, self.has_menu, self.is_quiet, self.can_write);
         (self.is_answered, self.has_menu, self.is_quiet, self.can_write) = now;
         if before != now {
+            self.permit(cx);
             cx.notify();
         }
     }
@@ -382,6 +392,7 @@ impl MessageRow {
         if is_other || has_others {
             show_previews(&self.text, &self.row.message, &*self.known, cx);
         }
+        self.permit(cx);
         cx.notify();
         is_other
     }
@@ -448,8 +459,8 @@ pub(super) fn show_previews(
     }
     // Most have none, and never had.
     if words.contains("://") {
-        let previews = message.previews(&known.place());
-        text.update(cx, |text, cx| text.set_previews(previews, cx));
+        let (previews, is_only_gif) = (message.previews(&known.place()), message.is_only_gif());
+        text.update(cx, |text, cx| text.set_previews(previews, is_only_gif, cx));
     }
 }
 

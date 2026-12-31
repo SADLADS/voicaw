@@ -183,7 +183,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/guild-messages/:messageId` | `deleteChannelMessage` | `services/guildService.js`:175 | missing | `components/documents/DocChannelView.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guild-messages/:messageId/edits` | `fetchMessageEditHistory` | `services/guildService.js`:181 | missing | server `editHistory.test.js` |
 | `GET` | `/channels/:channelId/pins` | `fetchChannelPins` | `services/guildService.js`:185 | done | `hooks/useChannel.test.jsx`, server `pins.test.js` |
-| `PUT` | `/guild-messages/:messageId/suppress-embeds` | `setChannelMessageEmbedsSuppressed` | `services/guildService.js`:195 | missing | server `linkPreviews.test.js` |
+| `PUT` | `/guild-messages/:messageId/suppress-embeds` | `setChannelMessageEmbedsSuppressed` | `services/guildService.js`:195 | done | server `linkPreviews.test.js` |
 | `POST` | `/guild-messages/:messageId/reactions` | `addGuildReaction` | `services/guildService.js`:199 | missing | `components/documents/DocChannelView.test.jsx`, server `bots.test.js` |
 | `DELETE` | `/guild-reactions/:reactionId` | `removeGuildReaction` | `services/guildService.js`:203 | missing | `components/documents/DocChannelView.test.jsx`, server `guildLevels.test.js` |
 | `POST` | `/channels/:channelId/read` | `markChannelRead` | `services/guildService.js`:208 | missing | `components/documents/DocChannelView.test.jsx`, server `channelMutes.test.js` |
@@ -3091,7 +3091,7 @@ Verify: `npx vitest run src/utils/linkPreviews.test.js`
 | linkPreviews > finds links as the server does (server/test/linkPreviews.test.js) | partial | unit |
 | linkPreviews > tells pictures and videos by their file names | partial | unit |
 | linkPreviews > knows which links the app draws itself | partial | unit |
-| Whether a message is only a link to a GIF site's page with its GIF as a link preview ('gifv', server/gifLinks.js), so its text is left out and only the GIF shows, as Discord does. | missing | line 40 |
+| Whether a message is only a link to a GIF site's page with its GIF as a link preview ('gifv', server/gifLinks.js), so its text is left out and only the GIF shows, as Discord does. | done | line 40 |
 | Links the app draws in its own way (UrlPreviews: YouTube players, guild invite cards and event cards), so a preview made for them isn't shown as well. | partial | line 56 |
 
 ### `utils/mentions.js`
@@ -6316,17 +6316,17 @@ Verify: no test of its own; through `src/components/MessageEmbeds.test.jsx`, `sr
 
 ### `components/RemovableEmbed.jsx`
 
-**missing** · 26 lines · A link preview with Discord's X beside it, showing while it's hovered (desktop; on a phone the action sheet's "Remove previews" does it).
+**done** · 26 lines · A link preview with Discord's X beside it, showing while it's hovered (desktop; on a phone the action sheet's "Remove previews" does it).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`
 
-Native: with guilds (E3): only their messages have previews to remove
+Native: `MessageText::removable` (`message_text/preview.rs`)
 
 Verify: `node e2e/linkpreviews.mjs`; no test of its own; through `src/components/MessageEmbeds.test.jsx`, `src/components/UrlPreviews.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Remove previews” | 14 | missing | linkpreviews.mjs |
+| click | button “Remove previews” | 14 | done | linkpreviews.mjs |
 
 ### `components/UrlPreviews.jsx`
 
@@ -6383,7 +6383,7 @@ Verify: `npx vitest run src/components/MessageEmbeds.test.jsx`; `node e2e/linkpr
 | MessageEmbeds (link previews) > sizes the author and footer icons by the embed's icon\_size, else leaves it to the stylesheet | done | unit |
 | An image from the embed: another site's ('external': loaded straight from it, no referrer; held back by SiteMediaGate while Settings → Privacy says so) or a file sent with the… | done | line 17 |
 | One of Discord's embeds (a webhook's or a bot's, or a link preview's card): coloured bar, provider, author, title, description (markdown, or plain text without 'renderMarkdown'),… | done | line 48 |
-| A link preview (server/linkPreviews.js): a link straight to a picture or a video shows just that, a GIF site's page its GIF ('gifv', server/gifLinks.js, as a GIF from the picker),… | partial | with guilds (E3) |
+| A link preview (server/linkPreviews.js): a link straight to a picture or a video shows just that, a GIF site's page its GIF ('gifv', server/gifLinks.js, as a GIF from the picker),… | done | unit + compare/channel.mjs |
 | A message's embeds. 'renderMarkdown(text)' draws markdown as the message's own text is drawn; 'ownUrls': the message's own files (an embed showing one isn't another site's… | done | line 122 |
 
 ### `components/MessageFiles.jsx`
@@ -8218,8 +8218,8 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 | A message that couldn't be sent (useUnsentMessages): Retry sends it again, Delete forgets it. | partial | line 384 |
 | The author ends their poll now: an edit that stamps the time (see pollMarkup's endPoll), so it's closed for everyone at once, then the server posts its "poll ended" row. | missing | line 396 |
 | The hover and right-click menus' delete: asks first (with the message shown), unless Shift is held. | partial | line 417 |
-| "Remove previews" on a guild message (useChannel), for its author or a moderator, while it has some: the server's, a bot's, or the app's own (YouTube players, invite cards). | missing | line 434 |
-| The menus' "Remove previews" (asked for already, so no question). | missing | line 451 |
+| "Remove previews" on a guild message (useChannel), for its author or a moderator, while it has some: the server's, a bot's, or the app's own (YouTube players, invite cards). | done | line 434 |
+| The menus' "Remove previews" (asked for already, so no question). | done | line 451 |
 | The X beside a preview (MessageList): asks first, unless Shift is held, as Discord does. | missing | line 454 |
 | Scrolls the chat to message 'id' (loading older history until it's there) and flashes it. | partial | line 460 |
 | A guild channel loads the page around it at once (useChannel's jumpTo: its history can reach years back, imported), then waits for it to be drawn; other chats load older pages… | done | line 465 |

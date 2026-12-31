@@ -405,7 +405,7 @@ only processes you started, by PID.
               reacting, pinning, polls that hide their votes, webhooks' names, the server's previews.
         - [x] Its page (`app/src/channel.rs`): reading and writing, its header and muting, webhooks' and bots' names, names in their roles' colours,
               what one may do there, coming back to the newest, forwarding into channels, reporting.
-        - [ ] Previews of GIF sites (`gifv`), and removing previews (`canRemovePreviews`, `ChatPane.jsx`).
+        - [x] Previews of GIF sites (`gifv`), and removing previews (`canRemovePreviews`, `ChatPane.jsx`).
         - [ ] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
       - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
@@ -1441,3 +1441,7 @@ only processes you started, by PID.
   A poll whose votes were hidden could still say so after it was over. As in today's app, a channel that's left before its messages are there isn't read.
   The Windows build failed at the game's pictures (`shares_what_a_game_draws`): the first one was black, as OBS's hook tells of its picture before there's
   anything in it. The first one of each is let go now; the test is as it was. Today's app has likely the same black moment when a game's shared.
+- 2026-12-31: E3, seventh piece: GIF sites' pages and taking previews away (`compare/channel.mjs`, in all six themes). That a page is a GIF is only believed
+  of a server, for guilds' messages: previews sent in encrypted chats are read as before. Like today's app, a GIF waits to be asked for by the same setting as
+  Klipy's, and says which site it's from. The × beside a preview asks first, unless Shift is held, and the menu doesn't. The script has another site of its own behind
+  a proxy, with a certificate only that run trusts, as the app asks nothing of this computer.

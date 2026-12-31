@@ -4,8 +4,10 @@
 // --pictures: only those. --acting: only what everything does. Two at once: DRIVE_DISPLAY, E2E_WEB_PORT and the like have to
 // be others.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import http from 'node:http';
+import https from 'node:https';
 import { join } from 'node:path';
 import { SIZE, sideBySide, until } from './drive.mjs';
 import { used } from './computer.mjs';
@@ -19,7 +21,7 @@ const themes = wanted[0] === 'all' ? THEMES : wanted.length ? wanted : ['dark', 
 const HEIGHT = SIZE.height - 32;
 /** Of the window under its title bar, what's compared. */
 const PAGE = { x: 332, y: 0, width: SIZE.width - 332, height: HEIGHT };
-const PARTS = ['page', 'closed', 'muting', 'muted', 'older', 'empty'];
+const PARTS = ['page', 'links', 'waiting', 'closed', 'muting', 'muted', 'older', 'empty'];
 const AWAY = [200, 700];
 const [VIEW, ADD_REACTIONS, SEND, MANAGE_MESSAGES, PIN] = [1 << 0, 1 << 2, 1 << 1, 1 << 3, 1 << 15];
 const MANY = 130;
@@ -27,6 +29,33 @@ const rest = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const ok = (what) => console.log(`  ok   ${what}`);
 const check = (is, what) => { if (!is) throw new Error(`Not so: ${what}`); };
 const { signUp } = await import('../../e2e/helpers.mjs');
+/** Another site's GIF. The app is brought there by a proxy, as it asks nothing of this computer, and only this run trusts its certificate. */
+const folder = mkdtempSync(join(tmpdir(), 'voicaw-site-'));
+const [authority, authorityKey, key, cert] = ['authority.pem', 'authority-key.pem', 'key.pem', 'cert.pem'].map((name) => join(folder, name));
+const certifies = (...how) => execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', ...how], { stdio: 'ignore' });
+certifies('-subj', '/CN=Nobody', '-keyout', authorityKey, '-out', authority);
+certifies('-subj', '/CN=pictures.test', '-addext', 'subjectAltName=DNS:pictures.test', '-addext', 'basicConstraints=critical,CA:FALSE', '-CA', authority, '-CAkey', authorityKey, '-keyout', key, '-out', cert);
+execFileSync('convert', ['-delay', '20', '-size', '320x180', 'gradient:#446688-#aaccee', join(folder, 'a.gif')]);
+const site = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_, response) => response.writeHead(200, { 'content-type': 'image/gif' }).end(readFileSync(join(folder, 'a.gif'))));
+const proxy = http.createServer((_, response) => response.writeHead(404).end()).on('connect', (request, socket) => {
+  socket.on('error', () => {});
+  if (request.url !== 'pictures.test:443') return socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
+  socket.write('HTTP/1.1 200 OK\r\n\r\n');
+  return site.emit('connection', socket);
+}).listen(0, '127.0.0.1');
+await new Promise((done) => { proxy.once('listening', done); });
+const through = { https_proxy: `http://127.0.0.1:${proxy.address().port}`, no_proxy: '127.0.0.1,localhost', SSL_CERT_FILE: authority };
+const file = { url: 'https://pictures.test/a.gif', width: 320, height: 180 };
+/** What a server says of the pages that links lead to, as if it had looked. */
+const PAGES = {
+  'https://gifs.test/dance': { type: 'gifv', url: 'https://gifs.test/dance', provider: { name: 'Tenor' }, thumbnail: file },
+  'https://gifs.test/wave': { type: 'gifv', url: 'https://gifs.test/wave', provider: { name: 'Tenor' }, thumbnail: file },
+  'https://news.test/one': { type: 'article', url: 'https://news.test/one', title: 'The news of today', description: 'What happened, and to whom', provider: { name: 'The paper' }, color: 0xe67e22 },
+};
+const looked = (path, said) => {
+  if (!/\/channels\/\d+\/messages/.test(path) || !Array.isArray(said)) return;
+  for (const one of said) one.link_embeds = Object.values(PAGES).filter((page) => one.content.includes(page.url));
+};
 const today = await startToday();
 
 try {
@@ -46,7 +75,7 @@ try {
   const mods = await role('Mods', 0x2ecc71, ann);
   await role('Keepers', 0xe67e22, ben);
   const deny = (channel, bits) => bens('PUT', `guilds/${guild}/channels/${channel}/overrides/role/${everyone.id}`, { allow: 0, deny: bits });
-  const [closed, long, empty] = [await makes('closed', { private: true, roleIds: [mods] }), await makes('long'), await makes('empty')];
+  const [closed, long, empty, links] = [await makes('closed', { private: true, roleIds: [mods] }), await makes('long'), await makes('empty'), await makes('links')];
   const topic = 'What happened here, and what is going to happen, as far as anybody knows, which is told in more words than there is ever room for';
   await bens('PATCH', `guilds/${guild}/channels/${closed}`, { topic });
   await deny(closed, VIEW | SEND | ADD_REACTIONS);
@@ -83,12 +112,20 @@ try {
   await bens('POST', `guild-messages/${lunch}/reactions`, { emoji: 'poll:aaaaaaa1' });
   const told = await says(closed, 'Only this is to be read');
   await bens('POST', `guild-messages/${told}/reactions`, { emoji: '👍' });
+  const [dance, wave, news] = [await says(links, 'https://gifs.test/dance'), await says(links, 'Look at https://gifs.test/wave'), await says(links, 'Read https://news.test/one')];
   const all = [];
   for (let at = 1; at <= MANY; at += 1) all.push(await says(long, `Message ${at}`));
   await bens('PUT', `guild-messages/${all[9]}/pin`);
   await asked(page, 'POST', `channels/${long}/read`, { messageId: all.at(-1) }).catch(() => {});
   ok('a guild with everything in it');
 
+  await page.route('**/api/channels/*/messages*', async (route) => {
+    const response = await route.fetch();
+    const said = await response.json();
+    looked(new URL(route.request().url()).pathname, said);
+    await route.fulfill({ response, json: said });
+  });
+  await page.route('https://pictures.test/**', (route) => route.fulfill({ path: join(folder, 'a.gif') }));
   const opened = async (channel, sees) => {
     await page.goto(`${WEB}/guild/${guild}/${channel}`);
     await page.waitForSelector(sees);
@@ -102,6 +139,9 @@ try {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await opened(general.id, '.message-scroller .poll');
     await shot('page');
+    await opened(links, '.embed');
+    await page.waitForFunction(() => [...document.querySelectorAll('.message-embeds img')].every((it) => it.complete));
+    await shot('links');
     await opened(empty, '.channel-header');
     await shot('empty');
     await opened(closed, saying('Only this'));
@@ -131,7 +171,7 @@ try {
     await page.keyboard.press('Escape');
   };
 
-  await used(out, { display: process.env.DRIVE_DISPLAY ?? ':93', theme: themes[0] }, async (app, { mine, start }) => {
+  await used(out, { display: process.env.DRIVE_DISPLAY ?? ':93', theme: themes[0], change: looked, env: through }, async (app, { mine, start }) => {
     await app.place('name');
     await app.click('name');
     await app.type(ann.name);
@@ -145,6 +185,9 @@ try {
       if (!app.has('channel general')) await app.click('guild Club');
       await goes('general');
       await shot('page');
+      await goes('links');
+      await rest(600);
+      await shot('links');
       await goes('empty');
       await shot('empty');
       await goes('closed');
@@ -181,6 +224,18 @@ try {
         await Promise.all([drawn(theme), seen(theme)]);
         await asked(page, 'PUT', `channels/${closed}/mute`, { duration: null });
         await Promise.all([mutedToday(theme), mutedNative(theme)]);
+        // GIFs that wait to be asked for.
+        await page.evaluate(() => localStorage.setItem('privacy', JSON.stringify({ gifs: false })));
+        mine.wear(theme, { privacy: { gifs: false } });
+        app = await start();
+        await app.click('guild Club');
+        await goes('links');
+        await rest(600);
+        await app.picture(join(out, `waiting-${theme}-native.png`));
+        await opened(links, '.attachment-gif-hidden');
+        await rest(600);
+        await page.screenshot({ path: join(out, `waiting-${theme}-today.png`), clip: PAGE });
+        await page.evaluate(() => localStorage.removeItem('privacy'));
         await asked(page, 'DELETE', `channels/${closed}/mute`);
         for (const what of PARTS) {
           const [native, theirs] = ['native', 'today'].map((whose) => join(out, `${what}-${theme}-${whose}.png`));
@@ -293,6 +348,46 @@ try {
     await until('it not to be', async () => !(await isMuted()));
     ok('muted under the bell, and not any more');
 
+    // What's under a message for its links: hers to take away, and others' as she may delete what they say.
+    const flags = async (id) => (await one(links, id)).flags & 4;
+    await opened(links, '.embed');
+    await goes('links');
+    await rest(600);
+    const [x, y] = await at('.embed');
+    await app.move([x, y]);
+    await rest(300);
+    await app.picture(join(out, 'beside.png'));
+    const button = await at(':nth-match(.remove-embed-button, 3)');
+    await app.move(button);
+    await rest(300);
+    await app.click(button);
+    await app.place('confirm');
+    await rest(300);
+    await app.picture(join(out, 'asked.png'));
+    await app.key('Escape');
+    await app.gone('dialog');
+    check(!(await flags(news)), 'asked first, nothing is taken away');
+    await app.click(button);
+    await app.click('confirm');
+    await app.gone('dialog');
+    await until('the preview to be gone', () => flags(news));
+    await rest(500);
+    await app.click(await at(':nth-match(.message-embeds, 2)'), 3);
+    await app.click('Remove Previews');
+    await until('the GIF to be gone', () => flags(wave));
+    await rest(500);
+    const words = await at(saying('Read https'));
+    await app.click(words, 3);
+    await app.place('Reply');
+    check(!app.has('Remove Previews'), 'there is nothing more to take away');
+    await app.key('Escape');
+    await rest(300);
+    await app.picture(join(out, 'taken.png'));
+    await bens('PUT', `guild-messages/${dance}/suppress-embeds`, { suppress: true });
+    await rest(600);
+    await app.picture(join(out, 'by-others.png'));
+    ok('previews are taken away, by the × and in the menu, and by others');
+
     // Far back, on from there, and back to what's new.
     await goes('long');
     await app.click('pins');
@@ -330,5 +425,7 @@ try {
     ok('one that is gone is left, and one that is renamed called so');
   });
 } finally {
+  proxy.close();
+  rmSync(folder, { recursive: true });
   await today.close();
 }

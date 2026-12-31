@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter,
+    AnyView, App, Bounds, ClipboardItem, Context, Div, DragMoveEvent, Entity, EventEmitter,
     ExternalPaths, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role,
     SharedString, Task, Window, div, prelude::*, px,
 };
@@ -295,6 +295,7 @@ impl ChatPane {
             Act::Versions => {
                 show_versions(self.messages.clone(), message, self.around.clone(), window, cx);
             }
+            Act::RemovePreviews { asks } => self.remove_previews(&message, asks, window, cx),
             Act::Delete { asks } => self.delete(&message, asks, window, cx),
         }
     }
@@ -564,6 +565,43 @@ impl ChatPane {
         ask(question, does, window, cx);
     }
 
+    fn remove_previews(
+        &self,
+        message: &Message,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = message.id.stored() else { return };
+        if !asks {
+            let gone = self.messages.update(cx, |chat, cx| chat.remove_previews(id, cx));
+            return cx
+                .spawn(async move |_, cx| {
+                    let Err(trouble) = gone.await else { return };
+                    cx.update(|cx| {
+                        let title = cx.t("chat.pane.removePreviewsFailed");
+                        toast::error(title, Problem::chat(&trouble, cx.language()), cx);
+                    });
+                })
+                .detach();
+        }
+        let question = Question::new(
+            cx.t("chat.removePreviews.title"),
+            cx.t("chat.removePreviews.confirm"),
+            cx.t("common.remove"),
+        );
+        let question = question.more(cx.new(|_| Hint("chat.removePreviews.shiftTip")).into());
+        let messages = self.messages.clone();
+        let does = move |_: &mut Window, cx: &mut App| {
+            let gone = messages.update(cx, |chat, cx| chat.remove_previews(id, cx));
+            cx.spawn(async move |cx| {
+                let gone = gone.await;
+                gone.map_err(|why| cx.update(|cx| Problem::chat(&why, cx.language()).text.into()))
+            })
+        };
+        ask(question.ready(), does, window, cx);
+    }
+
     fn changed(&mut self, messages: Entity<OpenChat>, cx: &mut Context<Self>) {
         let timeline = messages.read(cx).timeline();
         let is_older = timeline.has_newer();
@@ -741,10 +779,20 @@ impl Render for Doomed {
             .shadow(vec![falls(colours.shadow, 1., 3.)])
             .child(div().font_weight(FontWeight::BOLD).text_color(colour(shade)).child(text(name)))
             .child(div().line_clamp(4).child(text(said)));
-        let tip = div()
-            .mb(px(16.))
-            .text_color(colour(colours.fg_muted))
-            .child(text(cx.t("chat.deleteMessage.shiftTip")));
-        div().child(message).child(tip)
+        div().child(message).child(hint("chat.deleteMessage.shiftTip", cx))
     }
+}
+
+/// Under a question: how it's done without one.
+struct Hint(&'static str);
+
+impl Render for Hint {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        hint(self.0, cx)
+    }
+}
+
+fn hint(says: &'static str, cx: &App) -> Div {
+    let muted = colour(cx.colours().fg_muted);
+    div().mb(px(16.)).text_color(muted).child(text(cx.t(says)))
 }
