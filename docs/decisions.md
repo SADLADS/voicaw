@@ -568,6 +568,10 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   (a dropped connection too) was blamed on the format. Players now hold their copy, failures are
   tried once more, and "can't play" is only for a video whose data is there. Accepted: an
   open chat's played videos can go over the 256 MB until it's left.
+- **Audio files** (2026-12-31, see Audio files in `docs/uploads.md`): the user found sounds sent as
+  files had no player. They chose a player for every format browsers play, webhooks' files
+  included, with a plain seek bar; converting the others (WMA, AIFF) isn't done. They also asked
+  that file boxes always be on a line of their own rather than inline with the text.
 - **Known issues:**
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).

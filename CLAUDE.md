@@ -152,7 +152,7 @@ elsewhere ("see Guilds", "see Polls"...) are headings in these files.
 - `docs/messages.md`: emoji, message markdown, GIFs, YouTube links, link previews, polls, mentions, timestamps, forwarding, pinned messages, drafts, messages that couldn't be sent,
   search in encrypted chats (on the device), the offline copy, the message list and history
   loading.
-- `docs/uploads.md`: the object store, encrypted attachments, video streaming, voice messages, spoilers, the EPUB reader, the PDF
+- `docs/uploads.md`: the object store, encrypted attachments, video streaming, voice messages, audio files, spoilers, the EPUB reader, the PDF
   reader, image viewer.
 - `docs/client.md`: client structure (contexts, translations, Layout, settings, dates, themes, errors and the connection strip, sidebar, phone
   panes, PWA updates, spellcheck, right-click menus, pinned and muted conversations, account preferences),

@@ -14,6 +14,7 @@ import { triggerDownload } from '../utils/saveFile';
 import { ConfigContext, ImageViewerContext, ReaderContext } from '../contexts';
 import { isEpub } from '../utils/epub';
 import { isPdf } from '../utils/pdf';
+import { playableAudioType } from '../utils/audioFile';
 import { positionKeyFor } from '../utils/readerPosition';
 import { galleryAround, galleryItemRef } from '../utils/imageGallery';
 import { parseGifUrl } from '../utils/gifMarkup';
@@ -23,6 +24,7 @@ import { MAX_INLINE_IMAGE_BYTES } from '../utils/mediaDimensions';
 import { useMediaCover } from '../hooks/useMediaCover';
 import { t } from '../i18n';
 import VideoPlayer from './VideoPlayer';
+import AudioPlayer from './AudioPlayer';
 import VoiceMessage from './VoiceMessage';
 import MediaCover from './MediaCover';
 import SiteMediaGate from './SiteMediaGate';
@@ -216,7 +218,11 @@ function LocalAttachment({ local, name }) {
   if (local.voice) {
     return <VoiceMessage src={local.previewUrl} duration={local.duration} waveform={local.waveform} name={name} onDownload={download} />;
   }
-  if (kind === 'file') return <FileBox name={name} size={local.size} onDownload={download} />;
+  if (kind === 'file') {
+    const box = <FileBox name={name} size={local.size} onDownload={download} />;
+    if (!playableAudioType(local.type, name)) return box;
+    return <AudioPlayer src={local.previewUrl} duration={local.duration} name={name} size={local.size} onDownload={download} fallback={box} />;
+  }
   if (kind === 'video') {
     return (
       <VideoView
@@ -319,6 +325,38 @@ function EncryptedVoice({ url, meta, name }) {
       waveform={meta.waveform}
       name={name}
       onDownload={() => saveAttachment(url, meta, name).catch((err) => console.error('Failed to download attachment', err))}
+    />
+  );
+}
+
+// An encrypted sound (`type`, utils/audioFile.js): nothing is downloaded until it's played, then
+// it's streamed or downloaded whole like a video. One the browser can't play is a file box.
+function EncryptedAudio({ url, meta, name, type }) {
+  const typed = { ...meta, type };
+  const loadWhole = (onProgress) => loadDecryptedAttachment(url, typed, onProgress);
+  const load = async (onProgress) => {
+    const whole = getCachedAttachment(url);
+    if (whole) return whole;
+    return meta.version === 2 && await canStream() ? streamUrl(typed) : loadWhole(onProgress);
+  };
+  // As EncryptedVideo's.
+  const recover = async (failedSrc, code, onProgress) => {
+    if (isStreamUrl(failedSrc)) return await streamFailed(failedSrc) ? loadWhole(onProgress) : null;
+    if (code !== MEDIA_ERR_NETWORK && await canReach(failedSrc)) return null;
+    discardObjectUrl(failedSrc);
+    return loadWhole(onProgress);
+  };
+  return (
+    <AudioPlayer
+      src={getCachedAttachment(url)}
+      load={load}
+      recover={recover}
+      release={releaseStream}
+      duration={meta.duration}
+      name={name}
+      size={meta.size}
+      onDownload={(onProgress) => saveAttachment(url, meta, name, onProgress)}
+      fallback={<EncryptedAttachment url={url} meta={meta} name={name} />}
     />
   );
 }
@@ -555,5 +593,7 @@ export default function Attachment({ src, alt, localAttachments }) {
   const readable = readerKind(meta.type, name);
   if (readable) return <EncryptedDocument kind={readable} url={src} meta={meta} name={name} />;
   if (kindOf(meta.type) === 'video') return <EncryptedVideo url={src} meta={meta} name={name} />;
+  const audio = playableAudioType(meta.type, name);
+  if (audio) return <EncryptedAudio url={src} meta={meta} name={name} type={audio} />;
   return <EncryptedAttachment url={src} meta={meta} name={name} />;
 }
