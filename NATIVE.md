@@ -387,7 +387,10 @@ only processes you started, by PID.
             `voicaw-screen`), ourselves as Live, stopping.
       - [x] With its sound, never with the app's own: a window's program's on Windows, or all others' (`sound/src/others.rs`,
             `Call::share_sound`).
-      - [ ] Games on Windows, as `electron/game-capture` does: with OBS's own files, unmodified, beside the program (Answered).
+      - [x] Games on Windows, as `electron/game-capture` does (Answered): which games of Steam's are being played (`desktop/src/games.rs`).
+      - [ ] Their pictures, by `voicaw-capture.exe` (ours, `electron/game-capture/helper`) with OBS's own files, unmodified, beside the program:
+            in place of the window's in the same share, or the window's if it can't be, with why. The Games tab. GitHub's build makes and
+            fetches the files. Games that say themselves what they are (Rich Presence) join the list with E6.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
       Voice channels' pages, the soundboard and Watch Together (phase 9's rows for guilds) are pieces of it as well. A guild's page is opened by
@@ -1400,3 +1403,7 @@ only processes you started, by PID.
   A row is half a pixel less high than today's (35, not 35.5): GPUI puts text on whole pixels. `compare/channels.mjs`: beside today's in all six
   themes, and tried on a real server: read, muted, told of everything, copied, opened, closed, deleted, somebody coming to talk, a channel that's gone closing
   its menu. The host had no file watches left (editors have them), so today's app is served without watching its source there (`E2E_STILL`).
+- 2026-12-31: E2, games on Windows, first half: `voicaw_desktop::games`, for the Games tab now, and for E6's overlay and "Playing X". Read from Steam's own
+  lists and this computer's processes, asking nobody. Windows is asked itself, not through PowerShell as today's app does; a game that guards against
+  cheating may hide where its program is, and is then known by the program's name, as today. Tried here with a process that says it's a game,
+  on Windows only compiled so far.
