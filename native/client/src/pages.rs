@@ -41,11 +41,26 @@ impl Route {
             Self::Guild { thread, .. } => *thread,
             _ => None,
         };
-        self.is_page_of(other) && thread(self) == thread(other)
+        self.is_place_of(other) && thread(self) == thread(other)
     }
 
-    /// The same page, whatever's open beside it.
+    /// The same page: a guild has one for all of its channels.
     pub fn is_page_of(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Guild { guild, .. }, Self::Guild { guild: of, .. }) => guild == of,
+            _ => self == other,
+        }
+    }
+
+    /// `other`'s chat can be seen there, maybe with a thread beside it.
+    pub fn shows(&self, other: &Self) -> bool {
+        let is_covered = matches!(self, Self::Guild { is_full: true, .. });
+        let is_thread = matches!(other, Self::Guild { thread: Some(_), .. });
+        self == other || self.is_place_of(other) && !is_covered && !is_thread
+    }
+
+    /// The same, whatever's open beside it.
+    fn is_place_of(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Guild { guild, channel, .. }, Self::Guild { guild: of, channel: at, .. }) => {
                 (guild, channel) == (of, at)
@@ -236,7 +251,11 @@ mod tests {
         {
             let thread = Route::thread(7, 99, 4, is_full);
             assert_eq!((thread.path().as_str(), Route::read(path)), (path, Some(thread.clone())));
-            assert!(thread.is_page_of(&GUILD) && !thread.is_page_of(&Route::guild(7, None)));
+            assert!(
+                thread.is_page_of(&Route::guild(7, None))
+                    && !thread.is_page_of(&Route::guild(8, None))
+            );
+            assert_eq!((thread.shows(&GUILD), GUILD.shows(&thread)), (!is_full, false));
             assert!(
                 thread.is_chat_of(&Route::thread(7, 99, 4, false)) && !thread.is_chat_of(&GUILD)
             );

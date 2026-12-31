@@ -57,8 +57,6 @@ try {
   const goesToday = async (path, sees) => {
     await page.goto(`${WEB}/guild/${guild}/${path}`);
     await page.waitForSelector(sees);
-    // What comes with later pieces.
-    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.mouse.move(...AWAY);
   };
   const drawn = async (theme) => {

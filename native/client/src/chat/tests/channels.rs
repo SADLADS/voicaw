@@ -385,3 +385,42 @@ fn a_thread_and_what_it_was_started_from() {
     hear(&chat, &mut news, &mut timeline, "guild_thread_delete");
     assert_eq!(thread_of(&timeline, 0), None);
 }
+
+#[test]
+fn a_guild_is_searched_by_the_server() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let guild = wait_for(ann.server.post("guilds", &json!({ "name": "Games" })).send::<Value>());
+    let guild = guild.unwrap();
+    let (id, general) =
+        (guild["id"].as_i64().unwrap(), guild["channels"][0]["id"].as_i64().unwrap());
+    let body = json!({ "name": "other", "categoryId": guild["channels"][0]["category_id"] });
+    let other = ann.server.post(format!("guilds/{id}/channels"), &body).send::<Value>();
+    let other = wait_for(other).unwrap()["id"].as_i64().unwrap();
+    let say = |channel: i64, number: usize, text: &str| {
+        let nonce = format!("a-nonce-for-number-{number}");
+        let sent = wait_for(ann.chats.channel(channel).send(&nonce, text, None)).unwrap();
+        sent.id.stored().unwrap()
+    };
+    let all: Vec<i64> = (0..30).map(|number| say(general, number, "pizza & cake")).collect();
+    let there = say(other, 30, &format!("pizza, {LINK}"));
+
+    let find = |wanted: &Wanted, newest_first, after| {
+        let found = wait_for(ann.chats.search_guild(id, wanted, newest_first, after)).unwrap();
+        let ids = found.messages.iter().map(|(channel, one)| (*channel, one.id.stored().unwrap()));
+        (found.count, ids.collect::<Vec<_>>())
+    };
+    let pizza = Wanted { words: "piz".into(), ..Wanted::default() };
+    let (count, first) = find(&pizza, true, 0);
+    assert_eq!((count, first.len(), first[0]), (31, 25, (other, there)));
+    let (_, more) = find(&pizza, true, 25);
+    assert_eq!((more.len(), more[5]), (6, (general, all[0])));
+    assert_eq!(find(&pizza, false, 0).1[0], (general, all[0]));
+    let wanted = Wanted { channels: vec![other], ..pizza.clone() };
+    assert_eq!(find(&wanted, true, 0), (1, vec![(other, there)]));
+    let wanted = Wanted { has: HAS[0].1, ..Wanted::default() };
+    assert_eq!(find(&wanted, true, 0), (1, vec![(other, there)]));
+    let wanted = Wanted { words: "zebra".into(), ..Wanted::default() };
+    assert_eq!(find(&wanted, true, 0), (0, vec![]));
+}

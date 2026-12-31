@@ -72,7 +72,6 @@ try {
   const opened = async (to) => {
     await page.goto(`${WEB}/guild/${club.id}/${to}`);
     await page.waitForSelector('.ProseMirror');
-    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.mouse.move(...AWAY);
   };
   const BOXED = [['@ann', `@ann`], ['#long', '#long'], [':blobb', ':blobb'], ['@mod', '@mod']];

@@ -318,8 +318,8 @@ impl MessageBox {
     }
 
     /// Of a field: what it's for, which it says until something's typed.
-    pub fn rename(&mut self, label: SharedString, cx: &mut Context<Self>) {
-        self.set_placeholder(label.clone());
+    pub fn rename(&mut self, label: SharedString, says: SharedString, cx: &mut Context<Self>) {
+        self.set_placeholder(says);
         self.set_label(label);
         cx.notify();
     }

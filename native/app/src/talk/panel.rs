@@ -278,17 +278,21 @@ pub fn jump(
         .hover(move |it| it.bg(behind))
 }
 
-/// Whose message it is and when it was sent, `actions`, and what it says.
+/// `above`, whose message it is and when it was sent, `actions`, and what it says.
 pub fn message(
     message: &Arc<Message>,
     said: &Entity<MessageAlone>,
-    actions: impl IntoElement,
+    (above, actions): (Option<AnyElement>, impl IntoElement),
     known: &Between,
     cx: &App,
 ) -> Stateful<Div> {
     let (colours, dates) = (cx.colours(), cx.dates());
     let author = Author::of(message, known);
-    let name = author.name.clone().unwrap_or_default();
+    let name = div()
+        .min_w_0()
+        .font_weight(FontWeight::BOLD)
+        .when_some(author.shade, |it, shade| it.text_color(colour(shade)))
+        .child(text(author.name.clone().unwrap_or_default()));
     let at = Moment::here(message.at * 1000);
     let exactly = format!("{}, {}", dates.date(at), dates.time_with_seconds(at));
     let when = div()
@@ -316,7 +320,7 @@ pub fn message(
         .gap(px(8.))
         .mb(px(4.))
         .child(author.face(px(PICTURE)))
-        .child(div().min_w_0().font_weight(FontWeight::BOLD).child(text(name)))
+        .child(name)
         .child(when)
         .child(actions);
     div()
@@ -332,6 +336,7 @@ pub fn message(
         .border_color(colour(colours.border_dark))
         .rounded(px(6.))
         .bg(colour(colours.bg_subtle))
+        .children(above)
         .child(about)
         .child(div().max_h(px(LONGEST)).overflow_hidden().child(said.clone()))
 }

@@ -104,8 +104,7 @@ try {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name === 'compact' ? 'dark' : name); localStorage.setItem('messageDisplay', name === 'compact' ? name : 'cozy'); }, theme);
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await page.waitForSelector('.bot-select-field');
-    // What comes with later pieces. The dots are brighter by turns.
-    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
+    // The dots are brighter by turns.
     await turn();
     await page.waitForSelector('.ephemeral-footer');
     await shot('chat');

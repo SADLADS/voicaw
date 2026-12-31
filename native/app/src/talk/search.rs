@@ -1,5 +1,5 @@
-//! Searching a chat (`MessageSearch.jsx`, `ChatSearch.jsx`): the box in its header, what's offered while typing in it, and what
-//! was found. It's this device that looks, as nobody else can read it.
+//! Searching a chat or a guild (`MessageSearch.jsx`, `ChatSearch.jsx`, `GuildSearch.jsx`): the box in the header, what's offered
+//! while typing in it, and what was found. In a chat it's this device that looks, as nobody else can read it.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,12 +12,12 @@ use gpui::{
     Task, Window, anchored, deferred, div, point, prelude::*, px, relative, size,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
-use voicaw_client::chat::{Hits, Message, Trouble, Wanted};
+use voicaw_client::chat::{Chats, Hits, InGuild, Message, Trouble, Wanted};
 use voicaw_client::dates::Moment;
 use voicaw_client::editor::{Content, Field};
+use voicaw_client::pages::Route;
 use voicaw_client::problem::Problem;
-use voicaw_client::search_box::{Filter, Item, Offered, offer, read};
-use voicaw_client::suggestions::Person;
+use voicaw_client::search_box::{Filter, Item, Offered, Within, has_values, offer, read};
 
 use super::around::Between;
 use super::days::{Picks, days};
@@ -32,6 +32,7 @@ use crate::look::Looks;
 use crate::message_box::{BoxEvent, MessageBox};
 use crate::messages::{MessageAlone, OpenChat, Told};
 use crate::named::Named;
+use crate::pages::go_to_message;
 use crate::scroll::{Bar, scrolls, show_row};
 use crate::suggestions::{SIDE, note as beside, title_of};
 use crate::ui::{TEXT, colour, falls, icon, placed, text};
@@ -40,11 +41,19 @@ use crate::when::today;
 const WIDTH: f32 = 220.;
 const HEIGHT: f32 = 28.;
 const OFFERS: f32 = 300.;
+/// A channel's sign, and what's said of a message's.
+const SMALL: f32 = 12.;
 /// How many are shown, and how many more each time.
 const PAGE: usize = 25;
 
+/// Where it looks.
+pub enum Of {
+    Chat(Entity<OpenChat>),
+    Guild(i64, Chats),
+}
+
 pub struct Finder {
-    messages: Entity<OpenChat>,
+    of: Of,
     known: Rc<Between>,
     field: Entity<MessageBox>,
     /// While the keyboard's in the field.
@@ -76,28 +85,61 @@ struct Search {
 
 struct Found {
     count: usize,
-    first: Vec<Alone>,
+    /// Each with its channel, in a guild.
+    first: Vec<(Option<i64>, Alone)>,
+    /// How many more there were that aren't for everybody to see.
+    hidden: usize,
+}
+
+impl Found {
+    fn have(&self) -> usize {
+        self.first.len() + self.hidden
+    }
+}
+
+struct Came {
+    count: usize,
+    first: Vec<(Option<i64>, Message)>,
+}
+
+impl From<Hits> for Came {
+    fn from(Hits { count, first }: Hits) -> Self {
+        Self { count, first: first.iter().map(|one| (None, Message::found(one))).collect() }
+    }
+}
+
+impl From<InGuild> for Came {
+    fn from(InGuild { count, messages }: InGuild) -> Self {
+        let first = messages.into_iter().map(|(channel, one)| (Some(channel), one)).collect();
+        Self { count, first }
+    }
 }
 
 /// What's pressed in what was found.
 impl EventEmitter<Told> for Finder {}
 
-fn label(name: &str, cx: &App) -> SharedString {
-    cx.t_with("chat.search.placeholder", &[("name", &name)])
+impl Of {
+    /// What the box is called, and what's in it while it's empty.
+    fn words(&self, name: &str, cx: &App) -> (SharedString, SharedString) {
+        let says = cx.t_with("chat.search.placeholder", &[("name", &name)]);
+        match self {
+            Self::Chat(_) => (says.clone(), says),
+            Self::Guild(..) => (cx.t("guilds.search.label"), says),
+        }
+    }
 }
 
 impl Finder {
     pub fn new(
-        messages: Entity<OpenChat>,
+        of: Of,
         known: Rc<Between>,
         name: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let label = label(name, cx);
+        let (label, says) = of.words(name, cx);
         let field = cx.new(|cx| {
-            let mut field =
-                MessageBox::field(Field::Line, "", None, label.clone(), label, window, cx);
+            let mut field = MessageBox::field(Field::Line, "", None, label, says, window, cx);
             field.set_text(px(14.), px(21.));
             field.set_padding(size(px(8.), px(3.5)));
             field
@@ -117,7 +159,7 @@ impl Finder {
         cx.on_focus(&focus, window, Self::look).detach();
         cx.on_blur(&focus, window, Self::look).detach();
         Self {
-            messages,
+            of,
             known,
             field,
             offered: None,
@@ -134,17 +176,22 @@ impl Finder {
 
     /// Somebody's called something else, or looks different.
     pub fn faces_changed(&mut self, name: &str, cx: &mut Context<Self>) {
-        let label = label(name, cx);
-        self.field.update(cx, |field, cx| field.rename(label, cx));
+        let (label, says) = self.of.words(name, cx);
+        self.field.update(cx, |field, cx| field.rename(label, says, cx));
         let found = self.search.iter().filter_map(|it| it.found.as_ref());
-        for (_, said) in found.flat_map(|found| &found.first) {
+        for (_, (_, said)) in found.flat_map(|found| &found.first) {
             said.update(cx, MessageAlone::faces_changed);
         }
         cx.notify();
     }
 
-    fn people(&self) -> Vec<Person> {
-        self.known.mentionable().people
+    fn is_guild(&self) -> bool {
+        matches!(self.of, Of::Guild(..))
+    }
+
+    fn within(&self) -> Within {
+        let channels = self.is_guild().then(|| self.known.written_in());
+        Within { people: self.known.mentionable().people, channels }
     }
 
     // ---- what's offered
@@ -153,7 +200,7 @@ impl Finder {
         let has_it = self.field.focus_handle(cx).is_focused(window);
         let field = self.field.read(cx);
         let before = has_it.then_some(field.editor().before_cursor());
-        let offered = before.and_then(|before| offer(before, || self.people()));
+        let offered = before.and_then(|before| offer(before, self.is_guild(), || self.within()));
         if let Some(Offered { filter: Some(filter), value, .. }) = &offered
             && filter.is_day()
             && self.day.as_ref().is_none_or(|(typed, _)| typed != value)
@@ -280,7 +327,7 @@ impl Finder {
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.field.read(cx).editor().text().to_owned();
         let (dates, zone) = (cx.dates(), TimeZone::system());
-        let read = read(&query, &self.people(), &dates, cx.language(), today(), &zone);
+        let read = read(&query, &self.within(), &dates, cx.language(), today(), &zone);
         if read.is_empty() {
             return;
         }
@@ -305,10 +352,21 @@ impl Finder {
 
     /// Looks for the first ones, or for more.
     fn go_on(&mut self, cx: &mut Context<Self>) {
-        let chat = self.messages.read(cx).chat().clone();
         let Some(search) = &mut self.search else { return };
-        let have = search.found.as_ref().map(|it| it.first.len());
+        let have = search.found.as_ref().map(Found::have);
         let (wanted, newest_first) = (search.wanted.clone(), search.newest_first);
+        let chat = match &self.of {
+            Of::Chat(messages) => messages.read(cx).chat().clone(),
+            Of::Guild(guild, chats) => {
+                let (guild, chats) = (*guild, chats.clone());
+                search.looking = Some(cx.spawn(async move |this, cx| {
+                    let after = have.unwrap_or(0);
+                    let found = chats.search_guild(guild, &wanted, newest_first, after).await;
+                    let _ = this.update(cx, |this, cx| this.came(found.map(Came::from), cx));
+                }));
+                return cx.notify();
+            }
+        };
         search.looking = Some(cx.spawn(async move |this, cx| {
             let (tell, mut told) = unbounded();
             let progress = move |read| drop(tell.unbounded_send(read));
@@ -326,23 +384,28 @@ impl Finder {
             };
             // It has told everything once it's done.
             let (hits, ()) = futures::join!(hits, tells);
-            let _ = this.update(cx, |this, cx| this.came(hits, cx));
+            let _ = this.update(cx, |this, cx| this.came(hits.map(Came::from), cx));
         }));
         cx.notify();
     }
 
-    fn came(&mut self, hits: Result<Hits, Trouble>, cx: &mut Context<Self>) {
+    fn came(&mut self, came: Result<Came, Trouble>, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
         search.looking = None;
-        match hits {
-            Ok(Hits { count, first }) => {
-                let mut all = search.found.take().map_or_else(Vec::new, |it| it.first);
-                for one in &first {
-                    if !all.iter().any(|(it, _)| it.id.stored() == Some(one.id)) {
-                        all.push(alone(Arc::new(Message::found(one)), &self.known, cx));
+        match came {
+            Ok(Came { count, first }) => {
+                let none = Found { count, first: Vec::new(), hidden: 0 };
+                let mut found = search.found.take().unwrap_or(none);
+                found.count = count;
+                for (channel, one) in first {
+                    // Until they've said that they may see it, which is asked where it's from.
+                    if channel.is_some_and(|channel| self.known.is_nsfw(channel)) {
+                        found.hidden += 1;
+                    } else if !found.first.iter().any(|(_, (it, _))| it.id == one.id) {
+                        found.first.push((channel, alone(Arc::new(one), &self.known, cx)));
                     }
                 }
-                search.found = Some(Found { count, first: all });
+                search.found = Some(found);
             }
             Err(why) => self.trouble = Some(Problem::chat(&why, cx.language()).text.into()),
         }
@@ -372,8 +435,10 @@ impl Finder {
             Item::Filter(filter) => {
                 let hint = match filter {
                     Filter::From | Filter::Mentions => cx.t("guilds.search.hint.user"),
+                    Filter::In => cx.t("guilds.search.hint.channel"),
                     Filter::Has => {
-                        let mut all = voicaw_client::chat::HAS.map(|(name, _)| name).to_vec();
+                        let all = has_values(self.is_guild());
+                        let mut all: Vec<_> = all.iter().map(|(name, _)| *name).collect();
                         let last = all.pop().unwrap_or_default();
                         let values = all.join(", ");
                         cx.t_with("guilds.search.hint.has", &[("values", &values), ("last", &last)])
@@ -388,6 +453,11 @@ impl Finder {
                 vec![word.into_any_element(), beside(&hint, muted).into_any_element()]
             }
             Item::Has(value) => vec![name(value).into_any_element()],
+            Item::Channel(called) => {
+                let sign = icon(icon::HASHTAG).size(px(SMALL * icon::wide(icon::HASHTAG)));
+                let sign = sign.flex_none().text_color(muted);
+                vec![sign.into_any_element(), name(called).into_any_element()]
+            }
             Item::Person(one) => {
                 let shown = self.known.picture(&one.id.to_string());
                 let shown = avatar(one.id, one.username.clone(), shown, SIDE);
@@ -459,6 +529,7 @@ impl Finder {
             let title = match offered.filter {
                 None => options.clone(),
                 Some(Filter::Has) => cx.t("guilds.search.messageContains"),
+                Some(Filter::In) => cx.t("guilds.search.channels"),
                 Some(_) => cx.t("common.members"),
             };
             let at = self.at.min(offered.items.len() - 1);
@@ -487,9 +558,11 @@ impl Finder {
             .shadow(vec![falls(colours.shadow, 8., 24.)])
             .text_color(colour(colours.fg))
             .text_size(px(TEXT))
-            // As the header it's under.
-            .line_height(relative(1.2))
-            .font_weight(FontWeight::SEMIBOLD)
+            .map(|it| match self.is_guild() {
+                true => it.line_height(relative(1.5)).font_weight(FontWeight::NORMAL),
+                // As the header it's under.
+                false => it.line_height(relative(1.2)).font_weight(FontWeight::SEMIBOLD),
+            })
             .child(placed(&self.offers_at))
             .child(inside)
             .named("search-offers");
@@ -561,6 +634,27 @@ impl Finder {
         div().flex_none().flex().px(px(12.)).pt(px(6.)).child(both)
     }
 
+    /// Which channel a message was found in.
+    fn whence(&self, channel: i64, cx: &App) -> AnyElement {
+        let muted = colour(cx.colours().fg_muted);
+        let name = self.known.name_of(channel).map(SharedString::from);
+        let name = name.unwrap_or_else(|| cx.t("guilds.search.unknownChannel"));
+        div()
+            .mb(px(4.))
+            .flex()
+            .items_center()
+            .gap(px(3.))
+            .text_size(px(SMALL))
+            .line_height(px(18.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(muted)
+            .child(
+                icon(icon::HASHTAG).size(px(SMALL * icon::wide(icon::HASHTAG))).text_color(muted),
+            )
+            .child(div().min_w_0().truncate().child(text(name)))
+            .into_any_element()
+    }
+
     fn results(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut inside = Vec::new();
         if let Some(why) = &self.trouble {
@@ -568,21 +662,30 @@ impl Finder {
         }
         let Some(search) = &self.search else { return inside };
         if let Some(found) = &search.found {
-            if found.first.is_empty() {
+            if found.have() == 0 {
                 let (none, how) = ("guilds.search.noResults", "guilds.search.noResultsHint");
                 let none = nothing("no-results", cx.t(none), cx.t(how), cx);
                 inside.push(none.into_any_element());
             }
-            for (one, said) in &found.first {
+            if found.hidden > 0 {
+                let words = cx.t_count("guilds.search.nsfwHidden", found.hidden as u64, &[]);
+                inside.push(note(words, cx).named("hidden-results").into_any_element());
+            }
+            for (channel, (one, said)) in &found.first {
                 let Some(id) = one.id.stored() else { continue };
-                let to = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.messages.update(cx, |chat, cx| chat.find(id, cx));
+                let channel = *channel;
+                let to = cx.listener(move |this, _: &ClickEvent, _, cx| match &this.of {
+                    Of::Chat(messages) => messages.update(cx, |chat, cx| chat.find(id, cx)),
+                    Of::Guild(guild, _) => {
+                        go_to_message(Route::guild(*guild, channel), id, cx);
+                    }
                 });
+                let from = channel.map(|channel| self.whence(channel, cx));
                 // Each has its own of what's drawn in it.
                 let to = window.with_id(("found", id as u64), |window| {
                     jump(to, window, cx).named_as(|| format!("jump {id}"))
                 });
-                inside.push(message(one, said, to, &self.known, cx).into_any_element());
+                inside.push(message(one, said, (from, to), &self.known, cx).into_any_element());
             }
         }
         if search.looking.is_some() {
@@ -591,7 +694,7 @@ impl Finder {
                 read => cx.t_count("chat.search.reading", read as u64, &[]),
             };
             inside.push(note(words, cx).into_any_element());
-        } else if search.found.as_ref().is_some_and(|it| it.first.len() < it.count) {
+        } else if search.found.as_ref().is_some_and(|it| it.have() < it.count) {
             let press = cx.listener(|this, _: &ClickEvent, _, cx| {
                 if let Some(search) = &mut this.search {
                     search.read = 0;

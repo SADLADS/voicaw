@@ -148,7 +148,7 @@ impl Pins {
                 let unpin = unpin.map(|it| it.named_as(|| format!("unpin {id}")));
                 div().flex().items_center().gap(px(4.)).child(to).children(unpin)
             });
-            inside.push(message(one, said, actions, &self.known, cx).into_any_element());
+            inside.push(message(one, said, (None, actions), &self.known, cx).into_any_element());
         }
         inside
     }

@@ -1,4 +1,5 @@
-//! A guild's channel (`GuildView.jsx`): its header, and what's written in it. A guild can be read by the server.
+//! A guild's page (`GuildView.jsx`): the header of the channel that's open, and what's written in it. A guild can be read by the
+//! server.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -27,7 +28,8 @@ use crate::menu;
 use crate::named::Named;
 use crate::pages::Pages;
 use crate::session::Sessions;
-use crate::talk::Talk;
+use crate::talk::search::Finder;
+use crate::talk::{Talk, guild_finder};
 use crate::threads::ThreadPane;
 use crate::ui::{TEXT, colour, icon, placed, text, tip};
 
@@ -41,6 +43,8 @@ pub struct ChannelPage {
     channel: Option<i64>,
     talk: Option<Talk>,
     failed: Option<Entity<Failed>>,
+    /// Searches all of the guild: what it found stays from one channel to the next.
+    finder: Option<Entity<Finder>>,
     /// How long a message may be.
     longest: usize,
     /// The one that's open beside it, or in its place.
@@ -80,6 +84,7 @@ impl ChannelPage {
             channel,
             talk: None,
             failed: None,
+            finder: None,
             longest: 0,
             thread: None,
             is_thread_full: false,
@@ -101,6 +106,7 @@ impl ChannelPage {
     /// Something's different: the channel, what may be done there, who's called what, or what this device has.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+        self.turn_channel(window, cx);
         let (config, home) = (self.sessions.read(cx).shared_config(), self.home.read(cx));
         let Some(chats) = home.chats().map(|opened| opened.chats.clone()) else {
             // Nothing can be kept on this device, so there are no chats either.
@@ -127,7 +133,7 @@ impl ChannelPage {
         self.turn_thread(channel.id, window, cx);
         if self.is_thread_full {
             // It has the page: the channel isn't read meanwhile.
-            (self.talk, self.members) = (None, None);
+            (self.talk, self.members, self.finder) = (None, None, None);
             return;
         }
         let name = SharedString::from(format!("#{}", channel.name));
@@ -147,6 +153,12 @@ impl ChannelPage {
             let (home, guild) = (self.home.clone(), self.guild);
             self.members = Some(cx.new(|cx| MemberList::new(home, guild, channel.id, cx)));
         }
+        let guild = self.home.read(cx).guilds().guild(self.guild).map(|it| it.name.clone());
+        let guild = SharedString::from(guild.unwrap_or_default());
+        match &self.finder {
+            Some(finder) => finder.update(cx, |finder, cx| finder.faces_changed(&guild, cx)),
+            None => self.finder = guild_finder(&self.home, self.guild, guild, window, cx),
+        }
         let Some(talk) = &self.talk else { return };
         talk.set_config(&config);
         let may_write = channel.my_permissions.has(Permissions::SEND_MESSAGES);
@@ -156,6 +168,25 @@ impl ChannelPage {
         if had_keyboard && self.thread.is_none() {
             window.focus(&talk.focus_handle(cx), cx);
         }
+    }
+
+    /// To another channel, if that's open now.
+    fn turn_channel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = match Pages::of(cx).read(cx).now() {
+            Some(Route::Guild { guild, channel, .. }) if *guild == self.guild => *channel,
+            // This page is on its way out.
+            _ => return,
+        };
+        if now == self.channel {
+            return;
+        }
+        // The next one is ready to be written in, if there is any writing there.
+        if self.focus_handle(cx).contains_focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+        self.channel = now;
+        (self.talk, self.members, self.thread) = (None, None, None);
+        (self.is_thread_full, self.muting) = (false, None);
     }
 
     /// What's open beside it now.
@@ -318,6 +349,7 @@ impl ChannelPage {
             .children(pins)
             .children(threads)
             .children(members)
+            .children(self.finder.clone().map(|it| div().flex_none().ml(px(6.)).child(it)))
     }
 
     fn members_button(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {

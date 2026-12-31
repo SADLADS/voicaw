@@ -865,6 +865,6 @@ impl PinRow {
 }
 
 /// The server said something else than it should.
-fn odd_answer() -> Trouble {
+pub(super) fn odd_answer() -> Trouble {
     Trouble::Server(Failure::odd())
 }

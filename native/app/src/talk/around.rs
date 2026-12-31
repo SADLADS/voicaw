@@ -13,7 +13,7 @@ use voicaw_client::emoji::Used;
 use voicaw_client::gifs::Gifs;
 use voicaw_client::guilds::{Channel, Guilds, Layout};
 use voicaw_client::pages::Route;
-use voicaw_client::permissions::Permissions;
+use voicaw_client::permissions::{ChannelType, Permissions};
 use voicaw_client::server::{Config, Place};
 use voicaw_client::suggestions::{Mentionable, Person};
 use voicaw_client::theme::Colour;
@@ -59,9 +59,35 @@ impl Between {
         Some((guild, channel?))
     }
 
-    fn with_layout<T>(&self, read: impl FnOnce(&Layout, i64) -> Option<T>) -> Option<T> {
-        let (guild, channel) = self.in_guild()?;
-        read(self.guilds.borrow().layout(guild)?, channel)
+    /// Which guild's channel or thread it is, or which guild itself.
+    fn guild(&self) -> Option<i64> {
+        let Route::Guild { guild, .. } = self.of else { return None };
+        Some(guild)
+    }
+
+    fn with_layout<T>(&self, read: impl FnOnce(&Layout) -> Option<T>) -> Option<T> {
+        read(self.guilds.borrow().layout(self.guild()?)?)
+    }
+
+    /// Those of the guild that can be written in, as they're listed.
+    pub fn written_in(&self) -> Vec<(i64, String)> {
+        let is_written_in =
+            |it: &&Channel| matches!(it.kind, ChannelType::Text | ChannelType::Voice);
+        let all = self.with_layout(|layout| {
+            let all = layout.channels.iter().filter(is_written_in);
+            Some(all.map(|it| (it.id, it.name.clone())).collect())
+        });
+        all.unwrap_or_default()
+    }
+
+    /// Whether what's in it isn't for everybody to see.
+    pub fn is_nsfw(&self, channel: i64) -> bool {
+        self.with_layout(|layout| Some(layout.channel(channel)?.nsfw)) == Some(true)
+    }
+
+    /// Of the same guild.
+    pub fn name_of(&self, channel: i64) -> Option<String> {
+        self.with_layout(|layout| Some(layout.channel(channel)?.name.clone()))
     }
 
     /// Of any guild.
@@ -76,8 +102,7 @@ impl Between {
 
     /// Of a guild's channel, which this is or a thread of.
     pub fn channel_name(&self) -> String {
-        let name = self.with_layout(|layout, channel| Some(layout.channel(channel)?.name.clone()));
-        name.unwrap_or_default()
+        self.in_guild().and_then(|(_, channel)| self.name_of(channel)).unwrap_or_default()
     }
 
     /// Where one that's mentioned is.
@@ -99,7 +124,7 @@ impl Names for Between {
     }
     fn role(&self, id: &str) -> Option<(String, Option<Colour>)> {
         let id: i64 = id.parse().ok()?;
-        self.with_layout(|layout, _| {
+        self.with_layout(|layout| {
             let role = layout.roles.iter().find(|role| role.id == id && !role.is_everyone)?;
             Some((role.name.clone(), role.color.map(Colour::solid)))
         })
@@ -112,8 +137,8 @@ impl Names for Between {
 
 impl Known for Between {
     fn may(&self) -> May {
-        let of_channel = self.with_layout(|layout, channel| {
-            let may = layout.channel(channel)?.my_permissions;
+        let of_channel = self.with_layout(|layout| {
+            let may = layout.channel(self.in_guild()?.1)?.my_permissions;
             Some(May {
                 react: may.has(Permissions::ADD_REACTIONS),
                 pin: may.has(Permissions::PIN_MESSAGES),
@@ -125,18 +150,17 @@ impl Known for Between {
         // Nothing in a channel that's gone.
         let nothing = May { react: false, pin: false, moderate: false, thread: false };
         let usual = May { react: true, pin: true, ..nothing };
-        of_channel.unwrap_or(if self.in_guild().is_some() { nothing } else { usual })
+        of_channel.unwrap_or(if self.guild().is_some() { nothing } else { usual })
     }
     fn is_my_role(&self, id: &str) -> bool {
-        let is_mine = |id| self.with_layout(|layout, _| Some(layout.my_role_ids.contains(&id)));
+        let is_mine = |id| self.with_layout(|layout| Some(layout.my_role_ids.contains(&id)));
         id.parse().ok().and_then(is_mine) == Some(true)
     }
     fn is_webhook_blocked(&self, id: i64) -> bool {
         self.directory.borrow().is_webhook_blocked(id)
     }
     fn shade(&self, id: &str) -> Option<Colour> {
-        let (guild, _) = self.in_guild()?;
-        self.guilds.borrow().shade(guild, id.parse().ok()?)
+        self.guilds.borrow().shade(self.guild()?, id.parse().ok()?)
     }
     fn channel_icon(&self, id: &str) -> Option<&'static str> {
         let id = id.parse().ok()?;

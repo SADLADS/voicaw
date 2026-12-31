@@ -5,7 +5,7 @@ mod around;
 mod days;
 pub mod panel;
 mod pins;
-mod search;
+pub mod search;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -47,7 +47,7 @@ use crate::viewer;
 
 pub use around::Between;
 use pins::Pins;
-use search::Finder;
+use search::{Finder, Of};
 
 pub struct Talk {
     around: Rc<Between>,
@@ -93,6 +93,25 @@ pub fn around(
     }))
 }
 
+/// The box that searches all of a guild. None if they've logged out meanwhile.
+pub fn guild_finder(
+    home: &Entity<Home>,
+    guild: i64,
+    name: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Entity<Finder>> {
+    let of = Route::guild(guild, None);
+    let around = around(home, of.clone(), name.clone(), cx)?;
+    let chats = home.read(cx).chats()?.chats.clone();
+    let does = Does { home: home.clone(), of, around: around.clone() };
+    let finder = cx.new(|cx| Finder::new(Of::Guild(guild, chats), around, &name, window, cx));
+    window
+        .subscribe(&finder, cx, move |_, told, window, cx| does.told(told, false, window, cx))
+        .detach();
+    Some(finder)
+}
+
 impl Talk {
     /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it, with a bot's or a channel's name
     /// in it.
@@ -127,7 +146,8 @@ impl Talk {
         window
             .subscribe(&pins, cx, move |_, told, window, cx| also.told(told, false, window, cx))
             .detach();
-        let finder = cx.new(|cx| Finder::new(messages, around.clone(), &name, window, cx));
+        let finder =
+            cx.new(|cx| Finder::new(Of::Chat(messages), around.clone(), &name, window, cx));
         let also = does.clone();
         window
             .subscribe(&finder, cx, move |_, told, window, cx| also.told(told, false, window, cx))

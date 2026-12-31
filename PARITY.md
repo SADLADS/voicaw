@@ -226,7 +226,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/channels/:channelId/webhooks` | `createWebhook` | `services/guildService.js`:391 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
 | `PATCH` | `/webhooks/:webhookId` | `updateWebhook` | `services/guildService.js`:396 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
 | `DELETE` | `/webhooks/:webhookId` | `deleteWebhook` | `services/guildService.js`:400 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
-| `GET` | `/guilds/:guildId/messages/search` | `searchGuildMessages` | `services/guildService.js`:409 | missing | server `guildLimits.test.js` |
+| `GET` | `/guilds/:guildId/messages/search` | `searchGuildMessages` | `services/guildService.js`:409 | done | server `guildLimits.test.js` |
 | `POST` | `/guilds/:guildId/audit-log/clear` | `clearAuditLog` | `services/guildService.js`:417 | missing | server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/audit-log` | `fetchAuditLog` | `services/guildService.js`:422 | missing | server `auditLog.test.js` |
 | `GET` | `/channels/:channelId/tasks` | `fetchTasks` | `services/guildService.js`:430 | missing | `components/guild/ListChannelView.test.jsx`, server `botTasks.test.js` |
@@ -3253,26 +3253,26 @@ Native: `app/src/composer.rs`, `client/src/chat/conversation.rs`. Its test `dire
 
 ### `utils/searchQuery.js`
 
-**partial** · 126 lines · The search box's language, Discord's: words, '"exact phrases"', and filters 'from:user', 'mentions:user', 'in:channel', 'has:thing' (a value with spaces in quotes), 'before:date' and 'after:date' (that day not included, as Discord's; dates as shown, utils/dateFormat.js parseDate, on this device's clock). parseSearch turns it into the server's parameters (routes/guildSearch.js; the device's own search of encrypted…
+**done** · 126 lines · The search box's language, Discord's: words, '"exact phrases"', and filters 'from:user', 'mentions:user', 'in:channel', 'has:thing' (a value with spaces in quotes), 'before:date' and 'after:date' (that day not included, as Discord's; dates as shown, utils/dateFormat.js parseDate, on this device's clock). parseSearch turns it into the server's parameters (routes/guildSearch.js; the device's own search of encrypted…
 
 In Rust: splitting what's typed, quoting a value, what's being typed at the caret. Still JS: finding people, dates, putting the parsed search together, the suggestions.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`
 
-Native: `client/src/search_box.rs`. `in:` and `has:embed` come with guilds (E3).
+Native: `client/src/search_box.rs`.
 
 Verify: `cargo test -p voicaw-core search`; `npx vitest run src/utils/searchQuery.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| parseSearch > turns filters into ids and leaves the words | partial | unit |
+| parseSearch > turns filters into ids and leaves the words | done | unit |
 | parseSearch > finds people by display name when only one has it, quoted with spaces | done | unit |
-| parseSearch > reports what it doesn't know | partial | unit |
+| parseSearch > reports what it doesn't know | done | unit |
 | parseSearch > keeps quoted phrases and ignores empty filters | done | unit |
 | parseSearch > turns before: and after: into times, that day left out | done | unit |
 | parseSearch > doesn't take a word that only contains a filter | done | unit |
 | suggestions > offers the filters in an empty box or for a word that starts one | done | unit |
-| suggestions > offers values for the filter at the caret | partial | unit |
+| suggestions > offers values for the filter at the caret | done | unit |
 | fewer filters (DMs and groups) > leaves out in: and has:embed | done | unit |
 | How a value is written in the box (quoted if it has spaces or quotes). | done | line 19 |
 | The member called 'name': by username, else by display name if only one has it. | done | line 24 |
@@ -8295,11 +8295,11 @@ Verify: `node e2e/search.mjs`; no test of its own; through `src/components/Dm.te
 
 ### `components/MessageSearch.jsx`
 
-**partial** · 463 lines · What each filter takes (the has: values are what's typed, so they stay as they are).
+**done** · 463 lines · What each filter takes (the has: values are what's typed, so they stay as they are).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/MessageList.jsx`, `utils/searchQuery.js`, `components/SearchDatePicker.jsx`
 
-Native: `app/src/talk/search.rs`, `days.rs`, `client/src/search_box.rs`. `node native/compare/search.mjs <folder> all`. In guilds (E3): `in:`, `has:embed`, a result's channel, webhooks, and those of NSFW channels.
+Native: `app/src/talk/search.rs`, `days.rs`, `client/src/search_box.rs`. `node native/compare/search.mjs <folder> all`, `node native/compare/guild-search.mjs <folder> all`.
 
 Verify: `node e2e/dmsearch.mjs`, `node e2e/search.mjs`, `node e2e/dmheader.mjs`, `node e2e/pins.mjs`; no test of its own; through `src/components/Dm.test.jsx`, `src/components/guild/GuildView.test.jsx`
 
@@ -8323,7 +8323,7 @@ Verify: `node e2e/dmsearch.mjs`, `node e2e/search.mjs`, `node e2e/dmheader.mjs`,
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A search box and its results, Discord's: words plus the filters in 'keys' (from:, mentions:, in:, has:, before:, after:; utils/searchQuery.js), with suggestions for them while… | partial | line 29 |
+| A search box and its results, Discord's: words plus the filters in 'keys' (from:, mentions:, in:, has:, before:, after:; utils/searchQuery.js), with suggestions for them while… | done | line 29 |
 | Mobile: the full-screen panel is open (with or without results). | n/a (phone) | line 72 |
 | Messages read so far by a search that reads history first (null: not reading). | done | line 79 |
 | before:/after:'s calendar: the day it shows follows what's typed once that's a date, and the arrow keys and month buttons move it. | done | line 93 |
@@ -11869,15 +11869,17 @@ Verify: `npx vitest run src/hooks/useChannel.test.jsx`
 
 ### `components/guild/GuildSearch.jsx`
 
-**missing** · 54 lines · Searching the guild, server side (routes/guildSearch.js), in MessageSearch's box: words plus from:, mentions:, in: and has:.
+**partial** · 54 lines · Searching the guild, server side (routes/guildSearch.js), in MessageSearch's box: words plus from:, mentions:, in: and has:.
 
 Needs: `contexts.js`, `i18n/index.js`, `components/Icon.jsx`, `services/guildService.js`, `utils/preferences.js`, `components/MessageSearch.jsx`, `hooks/useChannel.js`
+
+Native: `app/src/talk/search.rs`, `client/src/chat/in_guild.rs`. `node native/compare/guild-search.mjs`. What NSFW channels have is only counted, until they can be opened (E3).
 
 Verify: `node e2e/search.mjs`; no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A result from an NSFW channel has its media covered, as in the channel, and isn't shown at all until you've said you're 18 or over (NsfwAgeGate). | missing | line 17 |
+| A result from an NSFW channel has its media covered, as in the channel, and isn't shown at all until you've said you're 18 or over (NsfwAgeGate). | partial | line 17 |
 
 ### `components/guild/ChannelMuteMenu.jsx`
 
@@ -12018,7 +12020,7 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | threads > lists the channel's threads from the header, and starts one | done | unit |
 | A guild page (/guild/:guildId/:channelId): the channel's header (name, topic, members button), its chat (ChatPane over useChannel) and the member list. | partial | line 39 |
 | Phones: the member list covers the whole page, closed until asked for; Back (or a swipe to the right, in MemberList) closes it. | n/a (phone) | line 67 |
-| A search result to scroll to ({ channelId, messageId }), once its channel is loaded. | missing | line 104 |
+| A search result to scroll to ({ channelId, messageId }), once its channel is loaded. | done | line 104 |
 | An NSFW channel stays closed (NsfwAgeGate: nothing loaded, nothing marked read) until you've said you're 18 or over; until your preferences have loaded, it's only "Loading…". | missing | line 118 |
 | A voice channel's chat: loaded (and marked read) only while it's open. | missing | line 126 |
 | On a phone it's a page of its own: Back closes it. | missing | line 130 |

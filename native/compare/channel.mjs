@@ -129,8 +129,6 @@ try {
   const opened = async (channel, sees) => {
     await page.goto(`${WEB}/guild/${guild}/${channel}`);
     await page.waitForSelector(sees);
-    // What comes with later pieces.
-    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.mouse.move(...AWAY);
   };
   const saying = (words) => `.message-scroller :text("${words}")`;

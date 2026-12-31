@@ -39,6 +39,8 @@ pub struct Wanted {
     /// By any of these.
     pub by: Vec<i64>,
     pub mentions: Vec<i64>,
+    /// In any of these, if it's a guild's.
+    pub channels: Vec<i64>,
     /// Bits: `voicaw_core::search::LINK` and so on.
     pub has: u32,
     /// In seconds: before this, and not before that.
@@ -560,6 +562,7 @@ mod tests {
                 words: params["content"].as_str().unwrap_or_default().into(),
                 by: ids(&params["author_id"]),
                 mentions: ids(&params["mentions"]),
+                channels: vec![],
                 has: params["has"].as_u64().unwrap() as u32,
                 before: params["before_time"].as_i64(),
                 after: params["after_time"].as_i64(),

@@ -414,8 +414,12 @@ only processes you started, by PID.
         - [x] Bots' commands: with "/" in the message box, and Apps in a message's menu and on a member's card.
       - Threads and searching, in pieces:
         - [x] Threads: beside their channel and in full view, starting one, their list, the line under a message, and what can be done with one.
-        - [ ] Searching a guild.
-      - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
+        - [x] Searching a guild.
+      - Making and changing channels and categories, in pieces:
+        - [ ] Making, changing, copying and deleting them, from the guild's menu, their own and the gear beside a channel.
+        - [ ] Who may do what in one: its permissions, and a category's.
+        - [ ] A channel's webhooks.
+        - [ ] Dragging them to another place or category.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
       - [ ] The soundboard and Watch Together.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
@@ -1505,3 +1509,9 @@ only processes you started, by PID.
   their message or a row of their own. Joining, leaving, renaming, archiving, copying and deleting are in the thread's menu. What's asked of the server is in
   `client/src/guilds/requests.rs`, the rest in `app/src/threads`; `node native/compare/threads.mjs` puts it beside today's app and tries it. A thread is a chat
   of its own (`ChatPane`), so whatever works in a channel works there. Later: a video that goes on in the corner stops when its thread is deleted (with voice channels).
+- 2026-12-31 (E3, fourteenth piece): searching a guild. It's the box that searches a chat (`app/src/talk/search.rs`) with somewhere else to look: the server, which
+  reads along in guilds (`client/src/chat/in_guild.rs`), and with `in:`, `has:embed` and each message's channel. A guild now has one page for all of its
+  channels, as in today's app, so that the box and what was found stay while going from one to another; jumping to a message leaves a thread open that's
+  beside its channel. `node native/compare/guild-search.mjs` puts it beside today's app and tries it. Pinned messages have people's names in their role's colour now
+  too. Later: what's found in NSFW channels is only counted, until those can be opened; and a message found in a voice channel's chat can't be jumped to
+  until that has its page.

@@ -40,7 +40,9 @@ pub fn go(route: Route, cx: &mut App) {
 /// To where a message is.
 pub fn go_to_message(route: Route, message: i64, cx: &mut App) {
     Pages::of(cx).update(cx, |pages, cx| {
-        pages.go(route.clone(), cx);
+        if !pages.now().is_some_and(|now| now.shows(&route)) {
+            pages.go(route.clone(), cx);
+        }
         pages.wanted = Some((route, message));
         cx.emit(Wanted);
     });

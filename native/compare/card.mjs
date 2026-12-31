@@ -99,8 +99,6 @@ try {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await page.waitForSelector('.member-row .activity-line-live');
-    // What comes with later pieces.
-    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.click(row(cid));
     await page.waitForSelector('.member-card');
     await shot('full');
