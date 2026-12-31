@@ -46,6 +46,16 @@ pub struct Choice {
     input_volume: Option<f32>,
     #[serde(deserialize_with = "or_usual")]
     output_volume: Option<f32>,
+    /// What people play from a soundboard is heard.
+    #[serde(deserialize_with = "or_on")]
+    plays_sounds: bool,
+    #[serde(deserialize_with = "or_usual")]
+    sounds_volume: Option<f32>,
+    /// And what they come into a voice channel with.
+    #[serde(deserialize_with = "or_on")]
+    plays_join_sounds: bool,
+    #[serde(deserialize_with = "or_usual")]
+    join_sounds_volume: Option<f32>,
     #[serde(deserialize_with = "or_on")]
     pub echo_cancelling: bool,
     #[serde(deserialize_with = "or_on")]
@@ -74,6 +84,10 @@ impl Default for Choice {
             camera: None,
             input_volume: None,
             output_volume: None,
+            plays_sounds: true,
+            sounds_volume: None,
+            plays_join_sounds: true,
+            join_sounds_volume: None,
             echo_cancelling: true,
             automatic_gain: true,
             noise: Noise::Standard,
@@ -95,6 +109,26 @@ impl Choice {
     /// Of everybody else: 1 is the most.
     pub fn output_volume(&self) -> f32 {
         self.output_volume.unwrap_or(1.).clamp(0., 1.)
+    }
+
+    /// Of a soundboard's sounds, whether they're to be heard or not.
+    pub fn sounds_volume(&self) -> f32 {
+        Self::kind_volume(self.sounds_volume) * self.output_volume()
+    }
+
+    /// Of one that's played, or that somebody comes with: 0 if it isn't to be heard.
+    pub fn played_volume(&self, is_join: bool) -> f32 {
+        match is_join {
+            true if self.plays_join_sounds => {
+                Self::kind_volume(self.join_sounds_volume) * self.output_volume()
+            }
+            false if self.plays_sounds => self.sounds_volume(),
+            _ => 0.,
+        }
+    }
+
+    fn kind_volume(chosen: Option<f32>) -> f32 {
+        chosen.unwrap_or(0.2).clamp(0., 1.)
     }
 
     pub fn sent(&self) -> Sent {
@@ -140,6 +174,19 @@ mod tests {
         assert_eq!((much.input_volume(), much.output_volume()), (2., 1.));
         assert_eq!(much.held_for(), Duration::from_secs(2));
         assert_eq!(read(json!(much)), much);
+    }
+
+    #[test]
+    fn each_kind_of_sound_is_as_loud_as_its_chosen() {
+        let usual = Choice::default();
+        assert_eq!((usual.played_volume(false), usual.played_volume(true)), (0.2, 0.2));
+        let some = json!({ "output_volume": 0.5, "sounds_volume": 0.6, "plays_join_sounds": false, "join_sounds_volume": 1 });
+        let some = read(some);
+        assert!((some.played_volume(false) - 0.3).abs() < 1e-6);
+        assert_eq!(some.played_volume(true), 0.);
+        // Trying one is heard all the same.
+        let off = read(json!({ "plays_sounds": false }));
+        assert_eq!((off.played_volume(false), off.sounds_volume()), (0., 0.2));
     }
 
     #[test]

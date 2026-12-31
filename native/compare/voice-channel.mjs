@@ -91,7 +91,7 @@ try {
     await goes(ann, 'lounge');
     await mutes(ann);
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.guild-events-button, .voice-bar-action[aria-label*="oundboard"], .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
+    await page.addStyleTag({ content: '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
     await page.mouse.move(900, 5);
     for (const theme of themes) {
       await page.evaluate(async (theme) => (await import('/src/utils/theme.js')).setThemeChoice(theme), theme);

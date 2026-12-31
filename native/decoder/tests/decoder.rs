@@ -111,6 +111,19 @@ fn plays_every_kind_of_sound() {
 }
 
 #[test]
+fn one_channel_is_as_loud_as_two() {
+    for channels in [1, 2] {
+        // A tenth of a second, always this loud.
+        let file = wav(channels, vec![i16::MAX / 2; 4800 * usize::from(channels)]);
+        let file = Cursor::new(file);
+        let (_, _, sound) = rest(&mut Video::open(Path::new(DECODER), file, false).unwrap());
+        assert_eq!(sound.len(), 4800);
+        let is_half = |it: &f32| (it - 0.5).abs() < 0.001;
+        assert!(sound.iter().flatten().all(is_half), "{channels}: {:?}", sound[2400]);
+    }
+}
+
+#[test]
 fn goes_to_any_time() {
     for name in VIDEOS {
         let mut video = open(name, false);
@@ -211,27 +224,31 @@ impl Seek for Download {
     }
 }
 
-/// 100 s of sound, each sample saying which second it's in: 19 MB, so it's read in many parts.
-fn long_sound() -> Vec<u8> {
-    let seconds = (0..100_i16).flat_map(|second| vec![second * 100; 2 * 48_000]);
-    let samples: Vec<u8> = seconds.flat_map(i16::to_le_bytes).collect();
+/// A file of these, 48,000 a second for each channel.
+fn wav(channels: u16, samples: Vec<i16>) -> Vec<u8> {
+    let samples: Vec<u8> = samples.into_iter().flat_map(i16::to_le_bytes).collect();
     let mut file = Vec::new();
     file.extend(b"RIFF");
     file.extend((samples.len() as u32 + 36).to_le_bytes());
     file.extend(b"WAVEfmt ");
     file.extend(16_u32.to_le_bytes());
-    for number in [1_u16, 2] {
+    for number in [1, channels] {
         file.extend(number.to_le_bytes());
     }
     file.extend(48_000_u32.to_le_bytes());
-    file.extend((48_000_u32 * 4).to_le_bytes());
-    for number in [4_u16, 16] {
+    file.extend((48_000 * 2 * u32::from(channels)).to_le_bytes());
+    for number in [2 * channels, 16] {
         file.extend(number.to_le_bytes());
     }
     file.extend(b"data");
     file.extend((samples.len() as u32).to_le_bytes());
     file.extend(samples);
     file
+}
+
+/// 100 s of sound, each sample saying which second it's in: 19 MB, so it's read in many parts.
+fn long_sound() -> Vec<u8> {
+    wav(2, (0..100_i16).flat_map(|second| vec![second * 100; 2 * 48_000]).collect())
 }
 
 fn second(sound: Option<Sound>) -> (Duration, f32) {

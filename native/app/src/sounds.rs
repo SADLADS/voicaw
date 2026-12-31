@@ -1,5 +1,5 @@
 //! Plays the app's own sounds, through the speakers that are chosen for calls (`client/src/sounds/sounds.js`). A call's
-//! microphone doesn't hear them, as it's told of all that's played.
+//! microphone doesn't hear them, as it's told of all that's played. Soundboards' are played with them.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -14,6 +14,9 @@ use voicaw_client::sounds::{RATE, Sound};
 use crate::calling::ways::Ways;
 use crate::look::Looks;
 use crate::video::Heard;
+
+/// Left and right, [`RATE`] a second.
+pub type Clip = Arc<[[f32; 2]]>;
 
 /// The same one isn't played again before that: two people may leave at once.
 const GAP: Duration = Duration::from_millis(100);
@@ -33,6 +36,10 @@ enum Does {
     Play(Sound, f32),
     /// Again and again, instead of the one that rang before.
     Ring(Option<(Sound, f32)>),
+    /// Instead of the one that this person played before.
+    Clip(Option<i64>, Option<(Clip, f32)>),
+    /// None of what anybody played any more.
+    EndClips,
 }
 
 struct Sounds {
@@ -92,8 +99,27 @@ pub fn ring(sound: Option<Sound>, cx: &mut App) {
     }
 }
 
+/// Instead of what `whose` played before, or with nothing in its place. Nobody's never ends another.
+pub fn play_clip(whose: Option<i64>, clip: Option<(Clip, f32)>, cx: &mut App) {
+    if clip.is_none() && !cx.has_global::<Sounds>() {
+        return;
+    }
+    let speakers = cx.settings().voice.speakers.clone();
+    Sounds::of(cx).ask(Does::Clip(whose, clip), speakers);
+}
+
+/// Nobody's is heard any more.
+pub fn end_clips(cx: &mut App) {
+    if let Some(sounds) = cx.try_global::<Sounds>() {
+        sounds.ask(Does::EndClips, cx.settings().voice.speakers.clone());
+    }
+}
+
 struct Going {
-    samples: Vec<f32>,
+    /// Whose clip it is.
+    whose: Option<i64>,
+    samples: Clip,
+    loudness: f32,
     at: usize,
     /// It begins again after so many samples.
     every: Option<usize>,
@@ -103,13 +129,15 @@ impl Going {
     fn new(sound: Sound, loudness: f32, rings: bool) -> Self {
         let every = sound.every().filter(|_| rings);
         let every = every.map(|every| (every.as_secs_f32() * RATE) as usize);
-        Self { samples: sound.samples(loudness), at: 0, every }
+        let samples = sound.samples(loudness).into_iter().map(|it| [it; 2]).collect();
+        Self { whose: None, samples, loudness: 1., at: 0, every }
     }
 
     fn add_to(&mut self, out: &mut [[f32; 2]]) {
         for out in out {
             let sample = self.samples.get(self.at).copied().unwrap_or_default();
-            *out = out.map(|it| it + sample);
+            let [left, right] = sample.map(|it| it * self.loudness);
+            *out = [out[0] + left, out[1] + right];
             self.at += 1;
             if self.every == Some(self.at) {
                 self.at = 0;
@@ -139,6 +167,15 @@ impl Board {
         for sample in out {
             *sample = sample.map(|it| it.clamp(-1., 1.));
         }
+    }
+
+    fn clip(&mut self, whose: Option<i64>, clip: Option<(Clip, f32)>) {
+        if whose.is_some() {
+            self.once.retain(|going| going.whose != whose);
+        }
+        let clip =
+            clip.map(|(samples, loudness)| Going { whose, samples, loudness, at: 0, every: None });
+        self.once.extend(clip);
     }
 
     fn is_silent(&self) -> bool {
@@ -184,6 +221,8 @@ fn run(ways: &dyn Ways, asks: &Receiver<Ask>) {
                         // Dropped once the speakers can go on.
                         let _before = std::mem::replace(&mut locked(&board).ring, ring);
                     }
+                    Does::Clip(whose, clip) => locked(&board).clip(whose, clip),
+                    Does::EndClips => locked(&board).once.retain(|going| going.whose.is_none()),
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -292,6 +331,31 @@ mod tests {
                 thread::sleep(Duration::from_millis(5));
             }
         }
+    }
+
+    #[test]
+    fn somebodys_clip_ends_only_their_own() {
+        let mut board = Board::default();
+        let clip = |level: f32| Some((Clip::from(vec![[level, 0.]; 100]), 0.5));
+        let next = |board: &mut Board| {
+            let mut out = [[0.; 2]; 10];
+            board.fill(&mut out);
+            out[0]
+        };
+        board.clip(Some(1), clip(0.2));
+        board.clip(Some(2), clip(0.4));
+        board.clip(None, clip(0.8));
+        assert!((next(&mut board)[0] - 0.7).abs() < 1e-6);
+        board.clip(Some(1), clip(0.6));
+        board.clip(None, clip(0.2));
+        let [left, right] = next(&mut board);
+        assert!((left - 1.).abs() < 1e-6 && right == 0.);
+        board.clip(Some(2), None);
+        assert!((next(&mut board)[0] - 0.8).abs() < 1e-6);
+        for _ in 0..10 {
+            next(&mut board);
+        }
+        assert!(board.is_silent());
     }
 
     #[test]

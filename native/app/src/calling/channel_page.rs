@@ -2,9 +2,9 @@
 //! it too, and joining it, or what's pressed while we are.
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
-    KeystrokeEvent, Pixels, Render, Role, ScrollHandle, SharedString, Size as Room, Stateful,
-    WeakEntity, Window, canvas, div, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle,
+    Focusable, FontWeight, KeystrokeEvent, Pixels, Render, Role, ScrollHandle, SharedString,
+    Size as Room, Stateful, WeakEntity, Window, canvas, div, prelude::*, px, relative,
 };
 use voicaw_client::guilds::{Channel, InVoice};
 use voicaw_client::permissions::Permissions;
@@ -22,10 +22,13 @@ use crate::button::{own_focus, ring};
 use crate::card::Card;
 use crate::home::Home;
 use crate::look::Looks;
+use crate::messages::reactions::kept_picture;
 use crate::named::Named;
+use crate::presence::added;
 use crate::scroll::{Bar, scrolls, sideways};
 use crate::session::Sessions;
-use crate::ui::{Moves, colour, moving, text};
+use crate::soundboard::{SHOWN, SoundboardButton};
+use crate::ui::{Moves, colour, ease, falls, moving, text};
 
 /// Around the tiles.
 const AROUND: f32 = 16.;
@@ -47,6 +50,7 @@ pub struct ChannelPage {
     channel: i64,
     people: People,
     hold_to_talk: Entity<HoldToTalk>,
+    soundboard: Entity<SoundboardButton>,
     /// It was pressed here to join: why that failed is said here too.
     has_tried: bool,
     /// Somebody's, while it's open.
@@ -67,6 +71,29 @@ enum Spot {
     Under,
     /// Of a camera, as wide as this.
     Camera(f32),
+}
+
+/// How somebody's emoji comes and goes (`voice-tile-effect`).
+struct Pops {
+    seen: f32,
+    down: f32,
+    size: f32,
+}
+
+impl Pops {
+    /// `gone`: how much of its time, from 0 to 1.
+    fn at(gone: f32) -> Self {
+        // From one of the times to the next, as `ease-out` goes.
+        let part = |from: f32, to: f32| {
+            ease([0., 0., 0.58, 1.], ((gone - from) / (to - from)).clamp(0., 1.))
+        };
+        let (comes, settles) = (part(0., 0.1), part(0.1, 0.2));
+        Self {
+            seen: if gone < 0.1 { comes } else { 1. - part(0.8, 1.) },
+            down: 8. * (1. - comes) - 6. * part(0.2, 1.),
+            size: 0.6 + 0.55 * comes - 0.15 * settles,
+        }
+    }
 }
 
 /// What's shown.
@@ -112,6 +139,12 @@ impl ChannelPage {
         cx.observe_in(&calling, window, |this, _, window, cx| this.changed(window, cx)).detach();
         cx.observe_keystrokes(Self::key).detach();
         let hold_to_talk = cx.new(|cx| HoldToTalk::new(calling.clone(), Size::Round, window, cx));
+        let sounds = (home.clone(), calling.clone());
+        let soundboard = cx.new(|cx| SoundboardButton::new(sounds.0, sounds.1, Size::Round, cx));
+        // Whose sound it is.
+        if let Some(played) = home.read(cx).soundboard().cloned() {
+            cx.observe(&played, |_, _, cx| cx.notify()).detach();
+        }
         let mut this = Self {
             people: People::new(home.clone(), calling.clone(), cx),
             home,
@@ -119,6 +152,7 @@ impl ChannelPage {
             guild,
             channel,
             hold_to_talk,
+            soundboard,
             has_tried: false,
             card: WeakEntity::new_invalid(),
             tiles: ScrollHandle::new(),
@@ -279,6 +313,8 @@ impl ChannelPage {
                     .child(ring.border_color(line))
             }
         };
+        let played = seen.is_here.then(|| self.played(id, cx)).flatten();
+        let tile = tile.children(played);
         let tile = tile.id(("tile", id.unsigned_abs())).named_as(|| format!("tile {state} {name}"));
         if !seen.is_here || !self.people.can_press(id, cx) {
             return tile.role(Role::ListItem).aria_label(name).into_any_element();
@@ -286,6 +322,55 @@ impl ChannelPage {
         // The pointer's still over it when their card is open.
         let looks = (ROUND, self.card.upgrade().is_none());
         self.people.pressed(tile, (id, name), looks, window, cx).into_any_element()
+    }
+
+    /// The emoji of a sound they've just played, for a moment.
+    fn played(&self, person: i64, cx: &mut Context<Self>) -> Option<AnyElement> {
+        const SIDE: f32 = 36.;
+        let store = Sessions::of(cx).read(cx).config().s3_endpoint.clone();
+        let effect = self.home.read(cx).soundboard()?.read(cx).effect(self.channel, person)?;
+        let (emoji, comes) = (effect.emoji.clone(), ("played", effect.number));
+        let colours = cx.colours();
+        let (behind, front) = (colour(colours.popup), colour(colours.accent_text));
+        let shadow = falls(colours.popup_shadow, 2., 8.);
+        // As large as `size` times what it is once it's there.
+        let drawn = move |size: f32| {
+            let emoji = match &emoji {
+                Some(emoji) => {
+                    let added = |id: &str| added(id, px(22.), &store);
+                    kept_picture(emoji, px(22. * size), &added)()
+                }
+                None => div().child(sign(icon::MUSIC, 16. * size).text_color(front)),
+            };
+            div()
+                .flex_none()
+                .size(px(SIDE * size))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(behind)
+                .shadow(vec![shadow.clone()])
+                .child(emoji)
+        };
+        let place = div()
+            .named_as(|| format!("sound of {}", self.name(person, cx)))
+            .absolute()
+            .top(px(8.))
+            .right(px(8.))
+            .size(px(SIDE))
+            .flex()
+            .items_center()
+            .justify_center();
+        if cx.reduce_motion() {
+            return Some(place.child(drawn(1.)).into_any_element());
+        }
+        let animation = Animation::new(SHOWN);
+        let shown = place.with_animation(comes, animation, move |it, gone| {
+            let Pops { seen, down, size } = Pops::at(gone);
+            it.opacity(seen).top(px(8. + down)).child(drawn(size))
+        });
+        Some(shown.into_any_element())
     }
 
     /// Pressing it opens their card.
@@ -542,6 +627,7 @@ impl ChannelPage {
             .children(self.hold_to_talk.read(cx).is_shown(cx).then(|| self.hold_to_talk.clone()))
             .children(camera(&self.calling, Size::Round, window, cx))
             .children(screen(&self.calling, Size::Round, window, cx))
+            .children(self.soundboard.read(cx).is_shown(cx).then(|| self.soundboard.clone()))
             .child(leave)
     }
 

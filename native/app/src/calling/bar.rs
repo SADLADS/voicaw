@@ -23,12 +23,14 @@ use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pages::{Pages, go};
+use crate::soundboard::SoundboardButton;
 use crate::ui::{colour, icon, text};
 
 pub struct Bar {
     home: Entity<Home>,
     calling: Entity<Calling>,
     hold_to_talk: Entity<HoldToTalk>,
+    soundboard: Entity<SoundboardButton>,
 }
 
 impl Bar {
@@ -43,7 +45,9 @@ impl Bar {
         let pages = Pages::of(cx);
         cx.observe(&pages, |_, _, cx| cx.notify()).detach();
         let hold_to_talk = cx.new(|cx| HoldToTalk::new(calling.clone(), Size::Small, window, cx));
-        Self { home, calling, hold_to_talk }
+        let sounds = (home.clone(), calling.clone());
+        let soundboard = cx.new(|cx| SoundboardButton::new(sounds.0, sounds.1, Size::Wide, cx));
+        Self { home, calling, hold_to_talk, soundboard }
     }
 
     pub fn is_shown(&self, cx: &App) -> bool {
@@ -210,7 +214,10 @@ impl Bar {
         let camera = camera(&self.calling, Size::Wide, window, cx);
         let screen = screen(&self.calling, Size::Wide, window, cx);
         let chat = self.chat(window, cx);
-        let all: Vec<_> = chat.into_iter().chain(camera).chain(screen).collect();
+        let sounds = self.soundboard.read(cx).is_shown(cx);
+        let sounds = sounds.then(|| self.soundboard.clone().into_any_element());
+        let all = chat.into_iter().chain(camera).chain(screen);
+        let all: Vec<_> = all.map(IntoElement::into_any_element).chain(sounds).collect();
         let each = |it| div().flex_1().child(it);
         (!all.is_empty())
             .then(|| div().flex().gap(px(6.)).mt(px(10.)).children(all.into_iter().map(each)))

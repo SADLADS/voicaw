@@ -425,7 +425,11 @@ only processes you started, by PID.
         - [x] Its page: everybody as tiles, cameras and screens, its buttons.
         - [x] Its text chat, beside it and by itself, and the bar's button for it.
         - [x] Moving people to another, by dragging them (today's app has no menu for it, nor anything else to do with them there).
-      - [ ] The soundboard and Watch Together, with their buttons on a voice channel's page and what they show there.
+      - The soundboard and Watch Together, in pieces:
+        - [x] The soundboard: its button and panel, hearing what's played and join sounds, the emoji on somebody's tile.
+        - [ ] Watch Together: the party on a voice channel's page, its player and its button, in step with the others.
+        - [ ] What's added to it: links, YouTube's search, the guild's media server, the queue and what happened.
+        - [ ] It in the corner and in a window of its own.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
@@ -533,6 +537,9 @@ only processes you started, by PID.
 - Found in today's app: with messages on one line each (compact), the message a thread started from still has its picture and the whole date, and the text is
   right against the date (`ThreadStart` in `ThreadPane.jsx` makes its own row, and `dms.css` takes away the space). The native app shows it as any
   other message there. Fix today's?
+
+- Found in today's app: the soundboard's panel goes past the end of the window the first time it's opened over the page's button, once there are other guilds' sounds: it's
+  placed before they've come (`SoundboardPanel.jsx`, the effect that places it only follows the guild's own). The native app keeps it inside. Fix today's?
 
 ## Answered
 
@@ -1577,3 +1584,9 @@ only processes you started, by PID.
   owner and administrators, and never a bot. Their row dims, a copy of it goes with the pointer over everything, and the voice channel it's over is outlined; the
   server moves them and their own app follows. If it refuses, a notice says so. The step said "from their menu" as well, which today's app doesn't have.
   `node native/compare/voice-move.mjs` puts it beside today's app in all six themes and tries it.
+- 2026-12-31 (E3, twenty-third piece): soundboards (`app/src/soundboard.rs`, `soundboard/panel.rs`, `client/src/soundboard.rs`): the button in the bar and on a voice channel's
+  page, its panel with the guild's sounds and those of the others, trying one alone, what others play and come with, and whose it was on their tile. Each kind is as loud as
+  `Settings::voice` says, which can be chosen with E5; choosing one's own join sound comes with one's profile, adding sounds with Guild Settings.
+  Two older faults came out of it. On PulseAudio only one thing at a time could play: all streams had the same `sync_id`, so while a call played, the app's own
+  sounds and anything else were refused (`sound/src/pulse.rs`). And sound with one channel was 3 dB quieter than in today's app, voice messages too (`decoder/src/sound.rs`).
+  `node native/compare/soundboard.mjs` compares and tries it all, through a sound server of its own. That playing too often says nothing wasn't tried: the throwaway server has no limits.

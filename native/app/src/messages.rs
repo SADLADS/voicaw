@@ -10,7 +10,7 @@ mod open;
 mod parts;
 mod poll;
 mod reacted;
-mod reactions;
+pub(crate) mod reactions;
 mod row;
 mod snippet;
 mod tools;

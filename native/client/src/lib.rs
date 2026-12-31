@@ -35,6 +35,7 @@ pub mod search_box;
 pub mod segment;
 pub mod server;
 pub mod settings;
+pub mod soundboard;
 pub mod sounds;
 pub mod spelling;
 pub mod streaming;

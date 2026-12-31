@@ -37,6 +37,7 @@ use crate::menu::Picked;
 use crate::pages::Pages;
 use crate::pictures::{Small, forget_small, small};
 use crate::session::Sessions;
+use crate::soundboard::Soundboard;
 use crate::spelling::Spelling;
 use guilds::Guilded;
 
@@ -88,6 +89,7 @@ pub struct Home {
     guilds: Guilded,
     opened: Option<Opened>,
     calling: Option<Entity<Calling>>,
+    soundboard: Option<Entity<Soundboard>>,
     /// Why there's no list of people.
     trouble: Option<Trouble>,
     /// The lists that are asked for just now, and whether they have to be again after that.
@@ -144,6 +146,7 @@ impl Home {
                 guilds: Guilded::new(account.id),
                 opened: None,
                 calling: None,
+                soundboard: None,
                 trouble: None,
                 asking: HashMap::new(),
                 looks: None,
@@ -182,7 +185,9 @@ impl Home {
         self.unsure = Some(first.clone());
         match opened {
             Ok((opened, orders)) => {
-                self.calling = Some(Calling::new(opened.calls.clone(), orders, cx));
+                let calling = Calling::new(opened.calls.clone(), orders, cx);
+                self.soundboard = Some(Soundboard::new(&cx.entity(), calling.clone(), cx));
+                self.calling = Some(calling);
                 let words = Some(opened.words.clone());
                 Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(words, cx));
                 self.opened = Some(opened);
@@ -306,6 +311,10 @@ impl Home {
     }
 
     /// There's one as soon as there are [`Self::chats`].
+    pub fn soundboard(&self) -> Option<&Entity<Soundboard>> {
+        self.soundboard.as_ref()
+    }
+
     pub fn calling(&self) -> Option<&Entity<Calling>> {
         self.calling.as_ref()
     }

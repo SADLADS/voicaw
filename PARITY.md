@@ -357,9 +357,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/polls/:kind/:messageId/end` | `endPollOnServer` | `services/pollService.js`:14 | partial | server `chatLimits.test.js` |
 | `GET` | `/guild-messages/:messageId/reactions` | `fetchGuildPollReactions` | `services/pollService.js`:21 | done | `hooks/useChannel.test.jsx`, server `bots.test.js` |
 | `DELETE` | `/guild-messages/:messageId/poll-answers/:answerId` | `removeGuildPollAnswer` | `services/pollService.js`:29 | missing | server `polls.test.js` |
-| `GET` | `/guilds/:guildId/soundboard` | `loadSoundboard` | `voice/soundboard.js`:146 | missing | server `soundboard.test.js` |
-| `POST` | `/guilds/:guildId/channels/:channelId/soundboard/:soundId` | `playSoundboardSound` | `voice/soundboard.js`:186 | missing | server `soundboard.test.js` |
-| `GET` | `/soundboard/join-sound` | `loadJoinSound` | `voice/soundboard.js`:196 | missing | `voice/soundboard.test.js`, server `soundboard.test.js` |
+| `GET` | `/guilds/:guildId/soundboard` | `loadSoundboard` | `voice/soundboard.js`:146 | done | server `soundboard.test.js` |
+| `POST` | `/guilds/:guildId/channels/:channelId/soundboard/:soundId` | `playSoundboardSound` | `voice/soundboard.js`:186 | done | server `soundboard.test.js` |
+| `GET` | `/soundboard/join-sound` | `loadJoinSound` | `voice/soundboard.js`:196 | partial (the boards; not one's own) | `voice/soundboard.test.js`, server `soundboard.test.js` |
 | `PUT` | `/soundboard/join-sound` | `setJoinSound` | `voice/soundboard.js`:225 | missing | `voice/soundboard.test.js`, server `soundboard.test.js` |
 | `POST` | `/guilds/:guildId/soundboard` | `addSound` | `voice/soundboard.js`:236 | missing | server `soundboard.test.js` |
 | `POST` | `/guilds/:guildId/soundboard/:soundId/ready` | `addSound` | `voice/soundboard.js`:239 | missing | server `soundboard.test.js` |
@@ -540,8 +540,8 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_reaction_add` | received | `hooks/useChannel.js` | missing | `components/guild/GuildView.test.jsx`, server `guilds.test.js` |
 | `guild_reaction_remove` | received | `hooks/useChannel.js` | missing | `components/guild/GuildView.test.jsx`, server `polls.test.js` |
 | `guild_remove` | received | `voice/soundboard.js`, `hooks/useGuildList.js` | missing | `hooks/useGuildList.test.js`, server `account.test.js` |
-| `guild_soundboard_play` | received | `voice/soundboard.js` | missing | `voice/soundboard.test.js`, server `soundboard.test.js` |
-| `guild_soundboard_update` | received | `voice/soundboard.js` | missing | server `soundboard.test.js` |
+| `guild_soundboard_play` | received | `voice/soundboard.js` | done | `voice/soundboard.test.js`, server `soundboard.test.js` |
+| `guild_soundboard_update` | received | `voice/soundboard.js` | done | server `soundboard.test.js` |
 | `guild_task_comment_delete` | received | `components/guild/TaskDetail.jsx`, `hooks/useTaskBoard.js` | missing | server `guildTasks.test.js` |
 | `guild_task_comment_edit` | received | `components/guild/TaskDetail.jsx` | missing | by hand, two browsers open |
 | `guild_task_comment_new` | received | `components/guild/TaskDetail.jsx`, `hooks/useTaskBoard.js` | missing | server `guildTasks.test.js` |
@@ -587,7 +587,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `keyboardHeight` | The phone keyboard's last height | yes | `utils/keyboardHeight.js` | missing | `utils/keyboardHeight.test.js` |
 | localStorage | `videoPrefs` | Video volume | yes | `utils/videoPlayer.js` | missing | `utils/videoPlayer.test.js` |
 | localStorage | `watchPartyVolume` | Watch Together volume | yes | `components/voice/WatchPartyPlayer.jsx` | missing | by hand: change it, reload |
-| localStorage | `audioSettings` | Microphone, speakers, processing, push to talk | yes | `voice/audioSettings.js` | partial (`Settings::voice`; not in Settings yet, soundboards with E3) | `voice/audioSettings.test.js` |
+| localStorage | `audioSettings` | Microphone, speakers, processing, push to talk | yes | `voice/audioSettings.js` | partial (`Settings::voice`; not in Settings yet) | `voice/audioSettings.test.js` |
 | localStorage | `videoSettings` | Which camera | yes | `voice/videoSettings.js` | missing | `voice/videoSettings.test.js` |
 | localStorage | `voicePrefs` | Muted, deafened | yes | `voice/voiceClient.js` | partial | `voice/voiceClient.test.js` |
 | localStorage | `streamSettings` | Screen share quality | yes | `voice/streamSettings.js` | missing | `voice/streamSettings.test.js` |
@@ -1917,7 +1917,7 @@ Verify: `npx vitest run src/voice/audioSettings.test.js`
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | voice settings (audioSettings.js) > keeps only sensible values | done | unit |
-| voice settings (audioSettings.js) > starts soundboard and join sounds at 20%, keeping a volume someone chose | missing | unit |
+| voice settings (audioSettings.js) > starts soundboard and join sounds at 20%, keeping a volume someone chose | done | unit |
 | voice settings (audioSettings.js) > keeps push to talk to its modes, known keys and up to 2 s of delay | done | unit |
 | voice settings (audioSettings.js) > opens the gate wide with push to talk (the key decides) | done | unit |
 | voice settings (audioSettings.js) > turns noise suppression saved as on/off into Standard/Off | n/a (never saved so here) | unit |
@@ -1931,7 +1931,7 @@ Verify: `npx vitest run src/voice/audioSettings.test.js`
 | microphone level (micTest.js) > is 0 for silence and 1 at full scale | missing | unit |
 | 0–2: a gain on the microphone, before it's sent | done | line 21 |
 | Push to talk (pushToTalk.js): the microphone is only sent while a key or mouse button (pushToTalkKeys.js) is held, and for 'pushToTalkDelay' ms after it's let go. | done | line 28 |
-| Soundboards (voice/soundboard.js): the guild's sounds others play, and the join sounds played when someone joins, each heard or not and at its own volume (0–1). | missing | line 33 |
+| Soundboards (voice/soundboard.js): the guild's sounds others play, and the join sounds played when someone joins, each heard or not and at its own volume (0–1). | done | line 33 |
 | Noise suppression: Standard is RNNoise (noise/rnnoise.js), Strong DeepFilterNet (noise/deepFilterWorklet.js, a big download, computers only), Browser the browser's own (with… | done | line 41 |
 | Voice activity: sent whenever the gate's open. | done | line 47 |
 | Saved before the modes, it was on (now Standard) or off. | n/a (never saved so here) | line 54 |
@@ -3511,7 +3511,7 @@ Verify: `npx vitest run src/services/floatingVideo.test.js`
 
 Needs: `utils/presence.js`, `utils/android.js`, `utils/desktop.js`, `sounds/soundList.js`, `voice/audioSettings.js`
 
-Native: `app/src/sounds.rs`, `client/src/sounds.rs`; `node native/compare/calling.mjs`. The message sound comes with notifications (E6), choosing and trying them with Settings (E5), soundboards with voice channels (E3).
+Native: `app/src/sounds.rs`, `client/src/sounds.rs`; `node native/compare/calling.mjs`. The message sound comes with notifications (E6), choosing and trying them with Settings (E5), Soundboards': `app/src/soundboard.rs`.
 
 Verify: `npx vitest run src/sounds/sounds.test.js`
 
@@ -3546,7 +3546,7 @@ Verify: `npx vitest run src/sounds/sounds.test.js`
 | Starts the audio context on the first click or key press (a context made before one stays suspended), so a sound that comes later (a message, a ring) can play. | n/a (browser) | line 121 |
 | Called while joining voice, from the click: on iPhones it's what lets the sounds that come later without one (people joining, the soundboard) play. | n/a (phone) | line 137 |
 | Plays a sound once, if it's on ('preview': anyway, for Settings). | partial (trying one comes with E5) | line 235 |
-| Soundboard sounds (voice/soundboard.js): a file by its address, decoded once and kept (the last MAX\_CLIPS), played at 'volume' (not the app sounds' volume) for at most… | missing | line 252 |
+| Soundboard sounds (voice/soundboard.js): a file by its address, decoded once and kept (the last MAX\_CLIPS), played at 'volume' (not the app sounds' volume) for at most… | done | line 252 |
 | One looping sound at a time (the rings), every 'every' ms until stopLoop(). | done | line 305 |
 | Asks for the context each time: on iPhones it may only be able to start by a later ring. | n/a (phone) | line 314 |
 | Cuts off anything still sounding. | done | line 332 |
@@ -8799,30 +8799,32 @@ Verify: no test of its own; through `src/components/Sidebar.test.jsx`, `src/comp
 
 ### `voice/soundboard.js`
 
-**missing** · 250 lines · Guild soundboards (server/soundboard.js; docs/voice-and-calls.md, Soundboard).
+**partial** · 250 lines · Guild soundboards (server/soundboard.js; docs/voice-and-calls.md, Soundboard).
 
 Needs: `i18n/index.js`, `utils/api.js`, `voice/audioSettings.js`, `sounds/sounds.js`, `utils/ws-client.js`, `voice/voiceClient.js`
+
+Native: `app/src/soundboard.rs`, `client/src/soundboard.rs`. `node native/compare/soundboard.mjs`. Choosing one's join sound comes with one's profile, adding, changing and deleting sounds with Guild Settings (E3).
 
 Verify: `npx vitest run src/voice/soundboard.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| soundboard > plays sounds at their kind's volume × the sound's × the output | missing | unit |
-| soundboard > plays nothing deafened, in a call, or for a kind that is off | missing | unit |
-| soundboard > plays a sound from the event only on the device in that channel, cut at 5.2 s | missing | unit |
-| soundboard > stops a person's sound when they play another, not anyone else's | missing | unit |
-| soundboard > stops a person's sound even when their next one isn't heard here | missing | unit |
+| soundboard > plays sounds at their kind's volume × the sound's × the output | done | unit |
+| soundboard > plays nothing deafened, in a call, or for a kind that is off | done | unit |
+| soundboard > plays a sound from the event only on the device in that channel, cut at 5.2 s | done | unit |
+| soundboard > stops a person's sound when they play another, not anyone else's | done | unit |
+| soundboard > stops a person's sound even when their next one isn't heard here | done | unit |
 | join sound > loads your join sound and follows changes from your other devices | missing | unit |
-| how many are showing it (reloaded when sounds or guilds change) | missing | line 34 |
-| guildId -> how many are showing it (reloaded after a reconnect) | missing | line 38 |
-| Whether a sound played in 'channelId' (a join sound when 'join') should be heard here, and how loud: 0 for not at all. | missing | line 53 |
-| Plays a sound 'userId' played, stopping theirs before it (still loading or playing). | missing | line 76 |
-| a newer one came while this loaded | missing | line 83 |
-| Starts following the events (Layout, once logged in); 'null' stops and forgets everything. | missing | line 123 |
-| The guild's { sounds }, undefined until loaded (kept loaded while mounted). | missing | line 151 |
-| Only here, at the soundboard volume (the picker's and settings' preview). | missing | line 189 |
+| how many are showing it (reloaded when sounds or guilds change) | done | line 34 |
+| guildId -> how many are showing it (reloaded after a reconnect) | done | line 38 |
+| Whether a sound played in 'channelId' (a join sound when 'join') should be heard here, and how loud: 0 for not at all. | done | line 53 |
+| Plays a sound 'userId' played, stopping theirs before it (still loading or playing). | done | line 76 |
+| a newer one came while this loaded | done | line 83 |
+| Starts following the events (Layout, once logged in); 'null' stops and forgets everything. | done | line 123 |
+| The guild's { sounds }, undefined until loaded (kept loaded while mounted). | done | line 151 |
+| Only here, at the soundboard volume (the picker's and settings' preview). | done | line 189 |
 | Your join sound and what it can be: { joinSoundId, guilds: [{ id, name, sounds }] } (every guild you're in that has sounds), undefined until loaded (kept loaded while mounted). | missing | line 205 |
-| Every guild you're in that has sounds, [{ id, name, sounds }] in your rail's order (the soundboard panel plays any of them anywhere), undefined until loaded. | missing | line 217 |
+| Every guild you're in that has sounds, [{ id, name, sounds }] in your rail's order (the soundboard panel plays any of them anywhere), undefined until loaded. | done | line 217 |
 
 ### `voice/soundClip.js`
 
@@ -9061,38 +9063,42 @@ Verify: `npx vitest run src/components/voice/CameraButton.test.jsx`
 
 ### `components/voice/SoundboardPanel.jsx`
 
-**missing** · 177 lines · The soundboard (like Discord's), opened from the voice controls while you're in one of a guild's voice channels: its sounds as buttons, then every other guild you're in's sounds under that guild's name (any of them plays here), a click playing one for everyone in the channel (Speak and Use Soundboard, not deafened), the speaker beside each playing it to you alone (your join sound is chosen in your profile).
+**done** · 177 lines · The soundboard (like Discord's), opened from the voice controls while you're in one of a guild's voice channels: its sounds as buttons, then every other guild you're in's sounds under that guild's name (any of them plays here), a click playing one for everyone in the channel (Speak and Use Soundboard, not deafened), the speaker beside each playing it to you alone (your join sound is chosen in your profile).
 
 Needs: `contexts.js`, `i18n/index.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `utils/permissions.js`, `utils/menuPlacement.js`, `hooks/useBackCloses.js`, `hooks/useVoice.js`, `components/MessageReactions.jsx`, `voice/soundboard.js`
 
+Native: `app/src/soundboard/panel.rs`. `node native/compare/soundboard.mjs`.
+
 Verify: `node e2e/soundboard.mjs`; no test of its own; through `src/components/voice/VoiceBar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Play {{name}} for everyone here” | 86 | missing | by hand |
-| click | button “Preview {{name}} (only you hear it)” | 96 | missing | by hand |
-| click, contextmenu | div `.action-sheet-backdrop` | 148 | missing | soundboard.mjs |
-| click | div “Soundboard” | 149 | missing | soundboard.mjs |
-| listens | `keydown` on window |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `resize` on window |  | missing | by hand |
+| click | button “Play {{name}} for everyone here” | 86 | done | by hand |
+| click | button “Preview {{name}} (only you hear it)” | 96 | done | by hand |
+| click, contextmenu | div `.action-sheet-backdrop` | 148 | n/a (phone) | soundboard.mjs |
+| click | div “Soundboard” | 149 | n/a (phone) | soundboard.mjs |
+| listens | `keydown` on window |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (phone) | by hand |
+| listens | `resize` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Played too often: that one just doesn't play. | missing | line 73 |
+| Played too often: that one just doesn't play. | partial (not tried) | line 73 |
 
 ### `components/voice/SoundboardButton.jsx`
 
-**missing** · 41 lines · Opens the soundboard (SoundboardPanel), while you're connected to a guild's voice channel.
+**done** · 41 lines · Opens the soundboard (SoundboardPanel), while you're connected to a guild's voice channel.
 
 Needs: `contexts.js`, `i18n/index.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `components/voice/SoundboardPanel.jsx`
+
+Native: `app/src/soundboard/panel.rs`. `node native/compare/soundboard.mjs`.
 
 Verify: `node e2e/soundboard.mjs`; no test of its own; through `src/components/voice/VoiceBar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Soundboard” | 19 | missing | soundboard.mjs |
+| click | button “Soundboard” | 19 | done | soundboard.mjs |
 
 ### `components/voice/PushToTalkButton.jsx`
 
@@ -9132,7 +9138,7 @@ Verify: no test of its own; through `src/components/voice/VoiceBar.test.jsx`; on
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/ScreenShareButton.jsx`, `components/voice/CameraButton.jsx`, `components/voice/SoundboardButton.jsx` and 2 more
 
-Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`, `compare/voice-channel.mjs`. Its chat button: `compare/voice-chat.mjs`. The soundboard's comes with that.
+Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`, `compare/voice-channel.mjs`. Its chat button: `compare/voice-chat.mjs`. The soundboard's: `compare/soundboard.mjs`.
 
 Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`, `node e2e/rejoin.mjs`, `node e2e/voice.mjs` (and 33 more scripts that touch it)
 
@@ -9748,7 +9754,7 @@ Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/permissions.js`, `hooks/useVoice.js`, `components/MessageReactions.jsx`, `voice/soundboard.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js` and 19 more
 
-Native: `app/src/calling/channel_page.rs`. `node native/compare/voice-page.mjs`. Watch Together, the soundboard's button and what it shows on tiles come with those.
+Native: `app/src/calling/channel_page.rs`. `node native/compare/voice-page.mjs`. The soundboard's button and what it shows on tiles: `compare/soundboard.mjs`. Watch Together comes with a later piece.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streampopout.mjs` (and 28 more scripts that touch it); no test of its own; through `src/components/guild/GuildView.test.jsx`
 

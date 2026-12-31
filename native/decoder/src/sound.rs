@@ -1,6 +1,7 @@
 //! Decoding sound, and making it all alike.
 
 use std::collections::VecDeque;
+use std::f32::consts::SQRT_2;
 
 use rsmpeg::avcodec::{AVCodec, AVCodecContext, AVPacket};
 use rsmpeg::avformat::AVStreamRef;
@@ -95,6 +96,12 @@ impl Sound {
         let mut samples = vec![0; alike.get_out_samples(frame.nb_samples).max(0) as usize * SAMPLE];
         let count = convert(alike, frame, &mut samples)?;
         samples.truncate(count * SAMPLE);
+        if frame.ch_layout().nb_channels == 1 {
+            // As loud on both sides as it is, as browsers have it. It was made as loud in all.
+            for sample in samples.as_chunks_mut().0 {
+                *sample = (f32::from_ne_bytes(*sample) * SQRT_2).to_ne_bytes();
+            }
+        }
         Some(samples).filter(|samples| !samples.is_empty())
     }
 }

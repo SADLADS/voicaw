@@ -83,6 +83,7 @@ pub mod session;
 pub mod shell;
 mod side_pane;
 mod slider;
+mod soundboard;
 mod sounds;
 pub mod spaced;
 pub mod spelling;

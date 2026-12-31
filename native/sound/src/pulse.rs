@@ -5,7 +5,7 @@ use std::ffi::{CStr, CString};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 use std::{env, fs, thread};
@@ -29,6 +29,10 @@ const NAME: &str = "Voicaw";
 /// Bytes in a sample; for the speakers there are two at a time.
 const SAMPLE: usize = size_of::<f32>();
 const FRAME_BYTES: u32 = (FRAME * SAMPLE) as u32;
+
+/// How many have been played. Those with the same number would start and stop together: PulseAudio refuses one that's begun
+/// while another already plays.
+static STREAMS: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) struct Pulse(Client);
 
@@ -175,6 +179,7 @@ impl Host for Pulse {
         };
         let stream = block_on(self.0.create_playback_stream(
             PlaybackStreamParams {
+                sync_id: STREAMS.fetch_add(1, Ordering::Relaxed),
                 sample_spec: spec(2),
                 channel_map: ChannelMap::new([
                     ChannelPosition::FrontLeft,
