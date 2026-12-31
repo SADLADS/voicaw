@@ -1,6 +1,7 @@
 //! The guilds whoever's logged in is in (`hooks/useGuildList.js`): asked for, following the news, and which channel one opens
 //! at (`GuildView.jsx`).
 
+use std::cell::{Ref, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -8,10 +9,10 @@ use std::time::Duration;
 use gpui::{Context, Task};
 use serde_json::Value;
 use voicaw_client::guilds::rail::Item;
-use voicaw_client::guilds::{After, Guilds, List, ask_guild, save_rail};
+use voicaw_client::guilds::{After, Guilds, List, ask_guild, ask_members, save_rail};
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::ChannelType;
-use voicaw_client::server::News;
+use voicaw_client::server::{Failure, News};
 
 use super::Home;
 use crate::pages::Pages;
@@ -25,33 +26,54 @@ enum Asked {
     List(List),
     /// What's in one.
     Guild(i64),
+    Members(i64),
 }
 
 pub(super) struct Guilded {
-    guilds: Guilds,
+    guilds: Rc<RefCell<Guilds>>,
     /// What's asked for just now, and whether it has to be again after that.
     asking: HashMap<Asked, bool>,
     /// By list: what's to be asked in a moment.
     soon: HashMap<List, Task<()>>,
     /// A channel that isn't in its guild, as the server's just said again.
     missing: Option<i64>,
+    /// Why what's in a guild couldn't be had.
+    trouble: Option<(i64, Failure)>,
 }
 
 impl Guilded {
     pub(super) fn new(me: i64) -> Self {
-        let guilds = Guilds::new(me);
-        Self { guilds, asking: HashMap::new(), soon: HashMap::new(), missing: None }
+        let guilds = Rc::new(RefCell::new(Guilds::new(me)));
+        let (asking, soon) = (HashMap::new(), HashMap::new());
+        Self { guilds, asking, soon, missing: None, trouble: None }
+    }
+}
+
+impl Guilded {
+    /// The channel that's read now.
+    pub(super) fn open(&self, channel: Option<i64>) {
+        self.guilds.borrow_mut().open(channel, None);
     }
 }
 
 impl Home {
-    pub fn guilds(&self) -> &Guilds {
-        &self.guilds.guilds
+    /// Not to be held on to.
+    pub fn guilds(&self) -> Ref<'_, Guilds> {
+        self.guilds.guilds.borrow()
+    }
+
+    pub(crate) fn shared_guilds(&self) -> Rc<RefCell<Guilds>> {
+        self.guilds.guilds.clone()
+    }
+
+    /// Why it isn't known what's in it.
+    pub fn guild_trouble(&self, guild: i64) -> Option<&Failure> {
+        self.guilds.trouble.as_ref().filter(|(of, _)| *of == guild).map(|(_, why)| why)
     }
 
     /// What the server said of a guild that's just been made, joined or changed.
     pub fn put_guild(&mut self, said: &Value, cx: &mut Context<Self>) {
-        let after = self.guilds.guilds.put(said);
+        let after = self.guilds.guilds.borrow_mut().put(said);
         self.do_after(after, cx);
         self.enter_guild(cx);
         self.changed(cx);
@@ -59,20 +81,20 @@ impl Home {
 
     /// Something else that it answered to a change.
     pub fn change_guilds(&mut self, change: impl FnOnce(&mut Guilds), cx: &mut Context<Self>) {
-        change(&mut self.guilds.guilds);
+        change(&mut self.guilds.guilds.borrow_mut());
         self.changed(cx);
     }
 
     /// They aren't in it any more.
     pub fn left_guild(&mut self, guild: i64, cx: &mut Context<Self>) {
-        self.guilds.guilds.remove(guild);
+        self.guilds.guilds.borrow_mut().remove(guild);
         self.gone(Route::guild(guild, None), cx);
         self.changed(cx);
     }
 
     /// In another order or other folders, at once. If the server won't have it, it's as it was.
     pub fn set_rail(&mut self, items: &[Item], cx: &mut Context<Self>) {
-        let (order, folders) = self.guilds.guilds.set_rail(items);
+        let (order, folders) = self.guilds.guilds.borrow_mut().set_rail(items);
         self.changed(cx);
         let Some(server) = Sessions::of(cx).read(cx).server().cloned() else { return };
         cx.spawn(async move |this, cx| {
@@ -108,18 +130,30 @@ impl Home {
             let answer = match what {
                 Asked::List(list) => list.ask(&server).await,
                 Asked::Guild(guild) => ask_guild(&server, guild).await,
+                Asked::Members(guild) => ask_members(&server, guild).await,
             };
             let _ = this.update(cx, |this, cx| {
                 let is_again = this.guilds.asking.remove(&what) == Some(true);
                 let mut after = Vec::new();
-                let guilds = &mut this.guilds.guilds;
+                let guilds = this.guilds.guilds.clone();
+                let mut guilds = guilds.borrow_mut();
                 match (what, answer) {
                     (Asked::List(list), Ok(answer)) => guilds.take(list, &answer),
-                    (Asked::Guild(_), Ok(answer)) => after = guilds.put(&answer),
+                    (Asked::Guild(_), Ok(answer)) => {
+                        this.guilds.trouble = None;
+                        after = guilds.put(&answer);
+                    }
+                    (Asked::Guild(guild), Err(why)) => this.guilds.trouble = Some((guild, why)),
+                    (Asked::Members(guild), Ok(answer)) => {
+                        let mut directory = this.directory.borrow_mut();
+                        answer.as_array().into_iter().flatten().for_each(|it| directory.meet(it));
+                        guilds.take_members(guild, &answer);
+                    }
                     (Asked::List(List::Folders), Err(_)) => guilds.without_folders(),
                     // It's asked for again with the next connection.
                     (_, Err(_)) => {}
                 }
+                drop(guilds);
                 this.do_after(after, cx);
                 // One that can't be had isn't asked for over and over.
                 if let (Asked::Guild(guild), Some((at, channel))) = (what, this.guild_open(cx))
@@ -144,7 +178,7 @@ impl Home {
     }
 
     pub(super) fn hear_guilds(&mut self, news: &Rc<News>, cx: &mut Context<Self>) {
-        let after = self.guilds.guilds.hear(news);
+        let after = self.guilds.guilds.borrow_mut().hear(news);
         self.do_after(after, cx);
         // It may be the open one's channels that are others now.
         if matches!(&**news, News::Event { kind, .. } if kind == "guild_update") {
@@ -157,6 +191,7 @@ impl Home {
             match after {
                 After::Ask(list) => self.ask_for(Asked::List(list), cx),
                 After::AskGuild(guild) => self.ask_for(Asked::Guild(guild), cx),
+                After::AskMembers(guild) => self.ask_for(Asked::Members(guild), cx),
                 After::AskSoon(list) => {
                     let waiting = cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(SOON).await;
@@ -187,9 +222,17 @@ impl Home {
     /// if none is open there or that one's gone.
     pub(super) fn enter_guild(&mut self, cx: &mut Context<Self>) {
         let Some((guild, channel)) = self.guild_open(cx) else { return };
+        if self.opened.is_none() {
+            return;
+        }
+        if !self.guilds().has_members(guild) {
+            self.ask_unless_asked(Asked::Members(guild), cx);
+        }
         let Some(opened) = self.opened.as_ref() else { return };
-        let Some(layout) = self.guilds.guilds.layout(guild) else {
-            return self.ask_unless_asked(guild, cx);
+        let guilds = self.guilds.guilds.clone();
+        let guilds = guilds.borrow();
+        let Some(layout) = guilds.layout(guild) else {
+            return self.ask_unless_asked(Asked::Guild(guild), cx);
         };
         if let Some(open) = channel.and_then(|id| layout.channel(id)) {
             self.guilds.missing = None;
@@ -202,7 +245,7 @@ impl Home {
         }
         // It may be newer than what's known.
         if channel.is_some() && self.guilds.missing != channel {
-            return self.ask_unless_asked(guild, cx);
+            return self.ask_unless_asked(Asked::Guild(guild), cx);
         }
         if let Some(first) = layout.first(opened.last.channel(guild)) {
             let route = Route::guild(guild, Some(first.id));
@@ -210,8 +253,15 @@ impl Home {
         }
     }
 
-    fn ask_unless_asked(&mut self, guild: i64, cx: &mut Context<Self>) {
-        let what = Asked::Guild(guild);
+    /// For what's in those that nobody has opened yet, too.
+    pub fn ask_all_guilds(&mut self, cx: &mut Context<Self>) {
+        let unopened = self.guilds().unopened();
+        for guild in unopened {
+            self.ask_unless_asked(Asked::Guild(guild), cx);
+        }
+    }
+
+    fn ask_unless_asked(&mut self, what: Asked, cx: &mut Context<Self>) {
         if !self.guilds.asking.contains_key(&what) {
             self.ask_for(what, cx);
         }

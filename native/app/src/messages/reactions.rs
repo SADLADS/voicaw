@@ -98,7 +98,8 @@ impl MessageRow {
         };
         let id = SharedString::from(format!("reaction-{}", of.emoji));
         let focus = own_focus(id.clone().into(), window, cx).tab_stop(true);
-        let can_react = self.allowed().react;
+        // Theirs they can always take back.
+        let can_react = self.allowed().react || is_mine && self.allowed().take_back;
         let place = Rc::new(Cell::new(Bounds::default()));
         let press = of.emoji.clone();
         let (emoji, at) = (of.emoji.clone(), place.clone());

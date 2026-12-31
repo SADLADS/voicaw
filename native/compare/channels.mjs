@@ -221,6 +221,8 @@ try {
 
     // Where they lead.
     await app.click('channel news');
+    // Left before it's there, it isn't read: as in today's app.
+    await until('it to be read', async () => !(await unread()).includes(made.news));
     await app.click('thread An aside');
     await until('the thread to be open', () => app.has('thread An aside'));
     await pick('channel calls', 'Copy Link');

@@ -85,6 +85,7 @@ impl Shown {
     fn told(&mut self, list: &Entity<MessageList>, event: &Event, cx: &mut Context<Self>) {
         match event {
             Event::Pressed(_, target) => println!("pressed {target:?}"),
+            Event::NearsEnd => {}
             Event::NearsStart => {
                 println!("asked");
                 let list = list.clone();

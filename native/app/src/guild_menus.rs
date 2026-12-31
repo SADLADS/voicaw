@@ -1,11 +1,13 @@
 //! What can be done with a guild, a folder of them, a channel or a category, by a right click on it (`guild/GuildMenu.jsx`,
 //! `FolderMenu.jsx`, `ChannelMenu.jsx`, `CategoryMenu.jsx`), and with the guild that's open, under its name (`GuildSidebar.jsx`).
 
-use gpui::{App, AppContext, Bounds, ClipboardItem, Entity, Pixels, Point, SharedString, Window};
+use gpui::{
+    App, AppContext, Bounds, ClipboardItem, Entity, Pixels, Point, SharedString, Window, px,
+};
 use voicaw_client::guilds::rail::{Folder, Item as Row};
 use voicaw_client::guilds::{
-    Category, Channel, Guild, Level, Muted, Unread, ask_guild, delete_category, delete_channel,
-    leave_guild, mark_read, set_channel_level, set_guild_level, set_mute,
+    Category, Channel, Guild, Layout, Level, Muted, Unread, ask_guild, delete_category,
+    delete_channel, leave_guild, mark_read, set_channel_level, set_guild_level, set_mute,
 };
 use voicaw_client::i18n::Values;
 use voicaw_client::permissions::{ChannelType, Permissions};
@@ -14,7 +16,7 @@ use voicaw_client::server::Place;
 use crate::assets::icon;
 use crate::channels::toggle;
 use crate::clock::now;
-use crate::conversation_menu::{Muting, mute_item};
+use crate::conversation_menu::{Muting, mute_entries, mute_item};
 use crate::dialog::{Question, ask};
 use crate::guild_dialogs::{
     change_rail, closes_without, folder_settings, folder_there, invite_to, notification_settings,
@@ -37,9 +39,12 @@ fn read_item(
     cx: &mut App,
 ) -> Option<Item> {
     let home = Home::of(cx)?;
-    let unread = home.read(cx).guilds().unread().iter();
-    let unread = unread.filter(|it| is_there(it) && (it.count > 0 || it.mentions > 0));
-    let channels: Vec<i64> = unread.map(|it| it.channel).collect();
+    let channels: Vec<i64> = {
+        let there = home.read(cx).guilds();
+        let unread = there.unread().iter();
+        let unread = unread.filter(|it| is_there(it) && (it.count > 0 || it.mentions > 0));
+        unread.map(|it| it.channel).collect()
+    };
     if channels.is_empty() {
         return None;
     }
@@ -158,10 +163,13 @@ pub fn show_guild_menu(id: i64, at: Point<Pixels>, window: &mut Window, cx: &mut
 
 fn guild_menu(id: i64, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     let Some(home) = Home::of(cx) else { return };
-    let there = home.read(cx).guilds();
-    let (Some(guild), Some(layout)) = (there.guild(id).cloned(), there.layout(id)) else { return };
-    let (may_invite, level) =
-        (layout.my_permissions.has(Permissions::CREATE_INVITE), layout.my_level);
+    let known = {
+        let there = home.read(cx).guilds();
+        let may_invite = |layout: &Layout| layout.my_permissions.has(Permissions::CREATE_INVITE);
+        let layout = there.layout(id).map(|layout| (may_invite(layout), layout.my_level));
+        there.guild(id).cloned().zip(layout)
+    };
+    let Some((guild, (may_invite, level))) = known else { return };
     let is_owner = guild.owner == home.read(cx).directory().me();
 
     let mut all: Vec<Entry> = Vec::new();
@@ -234,8 +242,10 @@ fn channel_there(home: &Home, guild: i64, channel: i64) -> bool {
 /// A channel's own level, or the guild's.
 fn level_item(guild: i64, channel: i64, cx: &mut App) -> Option<Item> {
     let home = Home::of(cx)?;
-    let there = home.read(cx).guilds();
-    let (own, of_guild) = (there.level(channel), there.layout(guild)?.my_level);
+    let (own, of_guild) = {
+        let there = home.read(cx).guilds();
+        (there.level(channel), there.layout(guild)?.my_level)
+    };
     let change = move |level: Option<Level>, cx: &mut App| {
         Home::ask_there(
             async move |server| set_channel_level(&server, channel, level).await,
@@ -274,8 +284,10 @@ pub fn show_channel_menu(
             all.extend([read.into(), Entry::Line]);
         }
         let what = Muted::Channel(id);
-        let (there, at) = (home.read(cx).guilds(), now() / 1000);
-        let by_category = there.is_muted(what, at) && !there.has_own_mute(what, at);
+        let by_category = {
+            let (there, at) = (home.read(cx).guilds(), now() / 1000);
+            there.is_muted(what, at) && !there.has_own_mute(what, at)
+        };
         let labels = ("guildAdmin.channelMenu.mute", "guildAdmin.channelMenu.unmute");
         let mute = mute_entry(guild, what, labels, cx).map(|mute| match by_category {
             true => mute.hint(cx.t("guildAdmin.channelMenu.categoryMuted")),
@@ -319,14 +331,41 @@ pub fn show_channel_menu(
     show(label, at, all, move |home| channel_there(home, guild, id), window, cx);
 }
 
+/// To mute a channel or not any more, under the bell in its header, which is at `bell` (`guild/ChannelMuteMenu.jsx`).
+pub fn mute_menu(
+    guild: i64,
+    channel: &Channel,
+    bell: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Entity<Menu>> {
+    const WIDTH: Pixels = px(220.);
+    let (home, id) = (Home::of(cx)?, channel.id);
+    let what = Muted::Channel(id);
+    let (muted, by_category) = {
+        let (there, at) = (home.read(cx).guilds(), now() / 1000);
+        let muted = there.has_own_mute(what, at).then(|| there.muted_until(what));
+        (muted, there.is_muted(what, at))
+    };
+    let labels = ("guildAdmin.channelMenu.mute", "guildAdmin.channelMenu.unmute");
+    let note = by_category.then(|| cx.t("guildAdmin.channelMenu.categoryMuted"));
+    let change = move |to: Muting, cx: &mut App| mute(guild, what, to, cx);
+    let entries = mute_entries(labels, muted, note, change, cx);
+    let label = cx.t_with("guildAdmin.channelMenu.muteLabel", &[("name", &channel.name)]);
+    Some(cx.new(|cx| {
+        closes_without(&home, move |home| channel_there(home, guild, id), cx);
+        Menu::new(label, bell, entries, window, cx).at_end(WIDTH)
+    }))
+}
+
 /// What's written there can be unread.
 fn has_messages(channel: &Channel) -> bool {
     matches!(channel.kind, ChannelType::Text | ChannelType::Voice | ChannelType::Doc)
 }
 
 fn may_manage(home: &Entity<Home>, guild: i64, cx: &App) -> bool {
-    let layout = home.read(cx).guilds().layout(guild);
-    layout.is_some_and(|it| it.my_permissions.has(Permissions::MANAGE_CHANNELS))
+    let there = home.read(cx).guilds();
+    there.layout(guild).is_some_and(|it| it.my_permissions.has(Permissions::MANAGE_CHANNELS))
 }
 
 pub fn show_category_menu(
@@ -337,10 +376,13 @@ pub fn show_category_menu(
     cx: &mut App,
 ) {
     let Some(home) = Home::of(cx) else { return };
-    let Some(layout) = home.read(cx).guilds().layout(guild) else { return };
     let id = category.id;
-    let inside = layout.channels.iter().filter(|it| it.category_id == Some(id) && has_messages(it));
-    let inside: Vec<i64> = inside.map(|channel| channel.id).collect();
+    let inside: Vec<i64> = {
+        let there = home.read(cx).guilds();
+        let Some(layout) = there.layout(guild) else { return };
+        let is_in = |it: &&Channel| it.category_id == Some(id) && has_messages(it);
+        layout.channels.iter().filter(is_in).map(|channel| channel.id).collect()
+    };
     let mut all: Vec<Entry> = Vec::new();
     let is_there = |it: &Unread| inside.contains(&it.channel);
     if let Some(read) = read_item("guildAdmin.categoryMenu.markAsRead", is_there, cx) {
@@ -376,8 +418,8 @@ pub fn show_category_menu(
         all.extend([Entry::Line, delete.into()]);
     }
     let is_there = move |home: &Home| {
-        let layout = home.guilds().layout(guild);
-        layout.is_some_and(|layout| layout.categories.iter().any(|it| it.id == id))
+        let there = home.guilds();
+        there.layout(guild).is_some_and(|layout| layout.categories.iter().any(|it| it.id == id))
     };
     show(category.name.clone(), at, all, is_there, window, cx);
 }
@@ -391,8 +433,11 @@ fn invite_item(guild: &Guild, cx: &App) -> Item {
 pub fn show_list_menu(guild: &Guild, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     let Some(home) = Home::of(cx) else { return };
     let id = guild.id;
-    let layout = home.read(cx).guilds().layout(id);
-    if layout.is_some_and(|it| it.my_permissions.has(Permissions::CREATE_INVITE)) {
+    let may_invite = {
+        let there = home.read(cx).guilds();
+        there.layout(id).is_some_and(|it| it.my_permissions.has(Permissions::CREATE_INVITE))
+    };
+    if may_invite {
         let all = vec![invite_item(guild, cx).into()];
         let is_there = move |home: &Home| home.guilds().guild(id).is_some();
         show(guild.name.clone(), at, all, is_there, window, cx);

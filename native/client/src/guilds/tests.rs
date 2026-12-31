@@ -463,3 +463,39 @@ fn a_server_tells_the_same() {
     assert_eq!(hear(&mut guilds, "guild_remove"), [After::Gone(theirs)]);
     assert_eq!(guilds.rail(), [Item::Guild(ours)]);
 }
+
+#[test]
+fn who_is_in_a_guild() {
+    let mut guilds = guilds();
+    let mut said = alpha(&[], &[]);
+    let role = |id: i64, position: i64, color: Value| json!({ "id": id, "name": "", "position": position, "color": color });
+    said["roles"] = json!([
+        role(8, 3, Value::Null),
+        role(7, 2, json!(0x00ff_0000)),
+        role(4, 1, json!(0x0000_00ff))
+    ]);
+    guilds.put(&said);
+    assert!(!guilds.has_members(5));
+    // Nobody asked for them yet.
+    guilds.hear(&news("guild_member_update", json!({ "guildId": 5, "userId": 2, "roleIds": [7] })));
+    assert_eq!(guilds.shade(5, 2), None);
+
+    guilds
+        .take_members(5, &json!([{ "id": 1, "role_ids": [] }, { "id": 2, "role_ids": [4, 8, 7] }]));
+    let shades = |guilds: &Guilds| [1, 2, 3].map(|who| guilds.shade(5, who));
+    // The highest has no colour.
+    assert_eq!(shades(&guilds), [None, Some(Colour::solid(0x00ff_0000)), None]);
+    guilds.hear(&news("guild_member_update", json!({ "guildId": 5, "userId": 1, "roleIds": [4] })));
+    guilds.hear(&news(
+        "guild_member_add",
+        json!({ "guildId": 5, "member": { "id": 3, "role_ids": [7] } }),
+    ));
+    guilds.hear(&news("guild_member_remove", json!({ "guildId": 5, "userId": 2 })));
+    let blue = Some(Colour::solid(0x0000_00ff));
+    assert_eq!(shades(&guilds), [blue, None, Some(Colour::solid(0x00ff_0000))]);
+
+    let after = guilds.hear(&news("presence_snapshot", json!({})));
+    assert_eq!(after.last(), Some(&After::AskMembers(5)));
+    guilds.remove(5);
+    assert!(!guilds.has_members(5));
+}

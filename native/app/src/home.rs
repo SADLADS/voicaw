@@ -22,6 +22,7 @@ use voicaw_client::gifs::Gifs;
 use voicaw_client::last::Last;
 use voicaw_client::member::Member;
 use voicaw_client::pages::Route;
+use voicaw_client::permissions::ChannelType;
 use voicaw_client::problem::Problem;
 use voicaw_client::reading::Reading;
 use voicaw_client::server::{Failure, News, Server};
@@ -129,11 +130,7 @@ impl Home {
         let pages = Pages::of(cx);
         let home = cx.new(|cx| {
             cx.observe(&pages, |this: &mut Self, pages, cx| {
-                let now = pages.read(cx).now().cloned();
-                Connection::of(cx).update(cx, |connection, _| {
-                    connection.set_chat(now.as_ref().and_then(|route| this.chat_of(route)));
-                });
-                this.turned(now, cx);
+                this.turned(pages.read(cx).now().cloned(), cx);
             })
             .detach();
             cx.spawn(async move |this, cx| {
@@ -209,7 +206,20 @@ impl Home {
         }
         self.directory.borrow_mut().open(now);
         self.enter_guild(cx);
+        self.tell_open(cx);
         cx.notify();
+    }
+
+    /// Nobody's told of what's written in the chat that's open, where it's read at once.
+    fn tell_open(&self, cx: &mut Context<Self>) {
+        let now = Pages::of(cx).read(cx).now().cloned();
+        let chat = now.as_ref().and_then(|route| self.chat_of(route));
+        let channel = match now {
+            Some(Route::Guild { channel, .. }) if chat.is_some() => channel,
+            _ => None,
+        };
+        self.guilds.open(channel);
+        Connection::of(cx).update(cx, |connection, _| connection.set_chat(chat));
     }
 
     fn keep_last(Opened { last, .. }: &Opened, cx: &mut Context<Self>) {
@@ -261,6 +271,12 @@ impl Home {
             Route::Notes => Some(self.directory().me().to_string()),
             Route::Group(id) => Some(format!("group-{id}")),
             Route::Bot(id) => Some(format!("bot-dm-{id}")),
+            // Only what's written there: other channels tell of what happens in them.
+            Route::Guild { guild, channel: Some(channel), .. } => {
+                let guilds = self.guilds();
+                let open = guilds.layout(*guild)?.channel(*channel)?;
+                (open.kind == ChannelType::Text && !open.nsfw).then(|| format!("channel-{channel}"))
+            }
             Route::Friends | Route::Guild { .. } | Route::Settings => None,
         }
     }
@@ -366,6 +382,8 @@ impl Home {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        // It may only be known now what's open.
+        self.tell_open(cx);
         self.read_looks(cx);
         self.wait_for_unmuted(cx);
         cx.notify();

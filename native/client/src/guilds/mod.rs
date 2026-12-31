@@ -18,12 +18,14 @@ use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
 pub use requests::{
-    Invite, accept_invite, ask_guild, create_guild, create_invite, delete_category, delete_channel,
-    leave_guild, mark_read, save_rail, set_channel_level, set_guild_level, set_mute, vanity_code,
+    Invite, accept_invite, ask_guild, ask_members, create_guild, create_invite, delete_category,
+    delete_channel, leave_guild, mark_read, save_rail, set_channel_level, set_guild_level,
+    set_mute, vanity_code,
 };
 
-use crate::permissions::yes;
+use crate::permissions::{ChannelType, Permissions, roles_of, yes};
 use crate::server::News;
+use crate::theme::Colour;
 use rail::{Folder, Item};
 
 /// Those that can be read: a newer server may have some that can't.
@@ -66,6 +68,8 @@ pub enum After {
     AskSoon(List),
     /// What's in it, for [`Guilds::put`].
     AskGuild(i64),
+    /// Who's in it, for [`Guilds::take_members`].
+    AskMembers(i64),
     /// They aren't in it any more, or it was deleted.
     Gone(i64),
 }
@@ -116,6 +120,14 @@ pub struct Emoji {
     pub animated: bool,
 }
 
+/// Somebody in a guild. What they're called and look like is in the [`Directory`](crate::directory::Directory).
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Member {
+    pub id: i64,
+    #[serde(default)]
+    pub role_ids: Vec<i64>,
+}
+
 /// Who's in a guild's voice channels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Talking {
@@ -142,6 +154,8 @@ pub struct Guilds {
     folders: Option<Vec<Folder>>,
     /// Of the guilds that were opened.
     layouts: HashMap<i64, Layout>,
+    /// By guild, of those that were opened.
+    members: HashMap<i64, HashMap<i64, Member>>,
     unread: Vec<Unread>,
     /// The category of channels in guilds that weren't opened, as far as it was said.
     categories: HashMap<i64, Option<i64>>,
@@ -164,6 +178,7 @@ impl Guilds {
             guilds: None,
             folders: None,
             layouts: HashMap::new(),
+            members: HashMap::new(),
             unread: Vec::new(),
             categories: HashMap::new(),
             mutes: HashMap::new(),
@@ -288,6 +303,7 @@ impl Guilds {
     pub fn remove(&mut self, guild: i64) {
         self.guilds.iter_mut().for_each(|guilds| guilds.retain(|it| it.id != guild));
         self.layouts.remove(&guild);
+        self.members.remove(&guild);
         self.unread.retain(|it| it.guild != guild);
         self.mutes.retain(|_, mute| mute.guild != guild);
         self.levels.retain(|_, (of, _)| *of != guild);
@@ -319,8 +335,14 @@ impl Guilds {
             "presence_snapshot" => {
                 let mut opened: Vec<i64> = self.layouts.keys().copied().collect();
                 opened.sort_unstable();
-                let lists = List::ALL.map(After::Ask);
-                return lists.into_iter().chain(opened.into_iter().map(After::AskGuild)).collect();
+                let mut inside: Vec<i64> = self.members.keys().copied().collect();
+                inside.sort_unstable();
+                let lists = List::ALL.map(After::Ask).into_iter();
+                let opened = opened.into_iter().map(After::AskGuild);
+                return lists
+                    .chain(opened)
+                    .chain(inside.into_iter().map(After::AskMembers))
+                    .collect();
             }
             "guild_add" | "guild_update" => return self.put(&body["guild"]),
             "guild_remove" => {
@@ -361,10 +383,39 @@ impl Guilds {
                     }
                 }
             }
+            kind if kind.starts_with("guild_member_") => self.hear_member(kind, body),
             kind if kind.starts_with("guild_thread_") => self.hear_thread(kind, body),
             _ => {}
         }
         Vec::new()
+    }
+
+    /// The server's answer to [`ask_members`].
+    pub fn take_members(&mut self, guild: i64, answer: &Value) {
+        let all = each::<Member>(answer).into_iter().map(|member| (member.id, member));
+        self.members.insert(guild, all.collect());
+    }
+
+    /// Somebody joined, left or has other roles. Of a guild that wasn't opened, they're asked for when it is.
+    fn hear_member(&mut self, kind: &str, body: &Value) {
+        let guild = body["guildId"].as_i64().and_then(|guild| self.members.get_mut(&guild));
+        let (Some(members), who) = (guild, body["userId"].as_i64()) else { return };
+        match kind {
+            "guild_member_add" => {
+                if let Ok(member) = Member::deserialize(&body["member"]) {
+                    members.insert(member.id, member);
+                }
+            }
+            "guild_member_remove" => {
+                who.map(|who| members.remove(&who));
+            }
+            "guild_member_update" => {
+                if let Some(member) = who.and_then(|who| members.get_mut(&who)) {
+                    member.role_ids = each(&body["roleIds"]);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Something was muted or not any more, as the server answers and as it tells their other devices.
@@ -539,6 +590,38 @@ impl Guilds {
     /// None if it wasn't opened yet: [`ask_guild`] has it.
     pub fn layout(&self, guild: i64) -> Option<&Layout> {
         self.layouts.get(&guild)
+    }
+
+    /// Those that nobody has opened yet.
+    pub fn unopened(&self) -> Vec<i64> {
+        let all = self.all().iter().map(|guild| guild.id);
+        all.filter(|id| !self.layouts.contains_key(id)).collect()
+    }
+
+    /// The text channels they may write in, of all whose channels are known.
+    pub fn destinations(&self) -> impl Iterator<Item = (&Guild, &Channel)> {
+        let is_one = |channel: &&Channel| {
+            let may = |what| channel.my_permissions.has(what);
+            channel.kind == ChannelType::Text
+                && may(Permissions::VIEW_CHANNEL)
+                && may(Permissions::SEND_MESSAGES)
+        };
+        self.all().iter().flat_map(move |guild| {
+            let channels = self.layout(guild.id).into_iter().flat_map(|layout| &layout.channels);
+            channels.filter(is_one).map(move |channel| (guild, channel))
+        })
+    }
+
+    /// Whether it's known who's in it: [`ask_members`] says so.
+    pub fn has_members(&self, guild: i64) -> bool {
+        self.members.contains_key(&guild)
+    }
+
+    /// The colour of somebody's name there: that of their highest role that has one.
+    pub fn shade(&self, guild: i64, person: i64) -> Option<Colour> {
+        let member = self.members.get(&guild)?.get(&person)?;
+        let mut roles = roles_of(&self.layout(guild)?.roles, &member.role_ids);
+        roles.find_map(|role| role.color).map(Colour::solid)
     }
 
     /// Nothing until the folders are known, so that no guild jumps into one.

@@ -10,6 +10,7 @@ use gpui::{
 };
 use voicaw_client::chat::{Onward, brief};
 use voicaw_client::editor::Field;
+use voicaw_client::pages::Route;
 
 use crate::assets::icon;
 use crate::avatar::avatar;
@@ -17,6 +18,7 @@ use crate::button::{own_focus, ring};
 use crate::clock::now;
 use crate::dialog::{self, Dialog, body};
 use crate::form;
+use crate::home::Home;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_box::{BoxEvent, MessageBox};
@@ -29,8 +31,7 @@ const ROW: f32 = 42.;
 
 /// A chat that something can be sent to.
 pub struct Place {
-    /// `Chat::id`.
-    pub chat: String,
+    pub route: Route,
     pub name: SharedString,
     /// What it's found by, too: somebody's username.
     pub username: Option<String>,
@@ -58,7 +59,9 @@ impl Place {
     }
 }
 
-type Pick = Rc<dyn Fn(&str, Onward, &mut Window, &mut App)>;
+type Pick = Rc<dyn Fn(&Route, Onward, &mut Window, &mut App)>;
+
+type Places = Box<dyn Fn(&App) -> Vec<Place>>;
 
 struct Forwarding {
     what: Onward,
@@ -66,7 +69,7 @@ struct Forwarding {
     said: SharedString,
     /// It comes from a chat that the server can't read.
     is_encrypted: bool,
-    places: Vec<Place>,
+    places: Places,
     search: Entity<MessageBox>,
     pick: Pick,
     list: ScrollHandle,
@@ -81,13 +84,13 @@ impl Focusable for Forwarding {
     }
 }
 
-/// Asks where to. `pick`: given the chat, once the dialog's closed.
+/// Asks where to: to one of `places`, which may be others once more is known. `pick`: given where, once the dialog's closed.
 pub fn forward(
     what: Onward,
     is_encrypted: bool,
     known: &dyn Known,
-    places: Vec<Place>,
-    pick: impl Fn(&str, Onward, &mut Window, &mut App) + 'static,
+    places: impl Fn(&App) -> Vec<Place> + 'static,
+    pick: impl Fn(&Route, Onward, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -101,7 +104,11 @@ pub fn forward(
             }
         })
         .detach();
+        if let Some(home) = Home::of(cx) {
+            cx.observe(&home, |_, _, cx| cx.notify()).detach();
+        }
         let (list, scroll) = (ScrollHandle::new(), ScrollHandle::new());
+        let places = Box::new(places);
         Forwarding { what, said, is_encrypted, places, search, pick: Rc::new(pick), list, scroll }
     });
     let title = cx.t("chat.forward.title");
@@ -165,7 +172,7 @@ impl Forwarding {
                 .child(text(cx.t("chat.forward.notEncrypted")))
         });
         let focus = own_focus(("place", at).into(), window, cx).tab_stop(true);
-        let chat = place.chat.clone();
+        let route = place.route.clone();
         div()
             .id(("place", at))
             .role(Role::Button)
@@ -182,9 +189,9 @@ impl Forwarding {
             .hover(|it| it.bg(colour(colours.bg_hover)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.emit(DismissEvent);
-                let (pick, chat, what) = (this.pick.clone(), chat.clone(), this.what.clone());
+                let (pick, route, what) = (this.pick.clone(), route.clone(), this.what.clone());
                 // The dialog gives the keyboard back first.
-                window.defer(cx, move |window, cx| pick(&chat, what, window, cx));
+                window.defer(cx, move |window, cx| pick(&route, what, window, cx));
             }))
             .child(picture)
             .child(
@@ -216,7 +223,8 @@ impl Render for Forwarding {
             .into_any_element();
         let search = form::framed(&self.search, window, cx).named("search").into_any_element();
         let wanted = self.search.read(cx).editor().text().trim().to_lowercase();
-        let found = self.places.iter().enumerate().filter(|(_, place)| place.is_found(&wanted));
+        let places = (self.places)(cx);
+        let found = places.iter().enumerate().filter(|(_, place)| place.is_found(&wanted));
         let mut rows: Vec<_> = found.map(|(at, place)| self.row(at, place, window, cx)).collect();
         if rows.is_empty() {
             let nothing = div().p(px(8.)).text_color(colour(colours.fg_muted));
@@ -243,7 +251,7 @@ mod tests {
     #[test]
     fn finds_places_by_all_their_names() {
         let place = Place {
-            chat: "channel-1".into(),
+            route: Route::guild(1, Some(1)),
             name: "General".into(),
             username: Some("ann".into()),
             guild: Some("The Shed".into()),

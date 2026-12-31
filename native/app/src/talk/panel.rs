@@ -14,10 +14,9 @@ use voicaw_client::dates::Moment;
 
 use super::around::Between;
 use crate::assets::icon;
-use crate::avatar::avatar;
 use crate::button::{own_focus, ring};
 use crate::frame::Frame;
-use crate::known::Known;
+use crate::known::Author;
 use crate::look::Looks;
 use crate::message_text::Pressed;
 use crate::messages::{MessageAlone, Told};
@@ -276,10 +275,8 @@ pub fn message(
     cx: &App,
 ) -> Stateful<Div> {
     let (colours, dates) = (cx.colours(), cx.dates());
-    let person = message.by.to_string();
-    let username = known.username(&person).unwrap_or_else(|| (*message.by_name).to_owned());
-    let name = voicaw_client::editor::Names::person(known, &person);
-    let name = name.unwrap_or_else(|| (*message.by_name).to_owned());
+    let author = Author::of(message, known);
+    let name = author.name.clone().unwrap_or_default();
     let at = Moment::here(message.at * 1000);
     let exactly = format!("{}, {}", dates.date(at), dates.time_with_seconds(at));
     let when = div()
@@ -306,7 +303,7 @@ pub fn message(
         .items_center()
         .gap(px(8.))
         .mb(px(4.))
-        .child(avatar(message.by, username, known.picture(&person), px(PICTURE)))
+        .child(author.face(px(PICTURE)))
         .child(div().min_w_0().font_weight(FontWeight::BOLD).child(text(name)))
         .child(when)
         .child(actions);

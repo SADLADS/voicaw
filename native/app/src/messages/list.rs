@@ -17,7 +17,7 @@ use voicaw_client::i18n::Language;
 
 use super::row::{Beside, MessageRow};
 use crate::column::{Column, column};
-use crate::known::Known;
+use crate::known::{Known, hides};
 use crate::look::Looks;
 use crate::message_text::{Pressed, Target};
 use crate::scroll::{Bar, Scrolled, around};
@@ -35,6 +35,8 @@ const FIRST: u64 = 1 << 32;
 pub enum Event {
     /// Older ones are wanted soon. Told once, until it's given others.
     NearsStart,
+    /// Likewise newer ones, where there are some.
+    NearsEnd,
     /// Of this message.
     Pressed(Arc<Message>, Target),
 }
@@ -56,6 +58,9 @@ pub struct MessageList {
     has_more: bool,
     /// Older ones were asked for.
     is_asked: bool,
+    has_newer: bool,
+    /// And newer ones.
+    is_newer_asked: bool,
     looking: Option<Looking>,
     around: Beside,
     /// The one that's being edited, and in what.
@@ -79,6 +84,8 @@ impl MessageList {
             selection,
             has_more: false,
             is_asked: false,
+            has_newer: false,
+            is_newer_asked: false,
             looking: None,
             around: Beside::default(),
             editing: None,
@@ -107,6 +114,9 @@ impl MessageList {
         );
         self.set_apart(&mut new);
         (self.has_more, self.is_asked) = (timeline.has_more, false);
+        (self.has_newer, self.is_newer_asked) = (timeline.has_newer(), false);
+        // Its end isn't the chat's.
+        self.column.set_follows(!self.has_newer);
         for step in steps(&self.rows, &new) {
             match step {
                 Step::Swap(old, count) => self.swap(old, count, cx),
@@ -120,8 +130,7 @@ impl MessageList {
     /// What those say who're blocked is hidden, each on its own.
     fn set_apart(&self, rows: &mut [Row]) {
         for at in 0..rows.len() {
-            let message = &rows[at].message;
-            if !message.is_notice() && self.known.is_blocked(&message.by.to_string()) {
+            if hides(&rows[at].message, &*self.known) {
                 rows[at].goes_on = false;
                 if let Some(above) = at.checked_sub(1) {
                     rows[above].is_followed = false;
@@ -130,9 +139,9 @@ impl MessageList {
         }
     }
 
-    /// Nothing older came: they may be asked for again.
+    /// Nothing came: they may be asked for again.
     pub fn did_not_come(&mut self, cx: &mut Context<Self>) {
-        self.is_asked = false;
+        (self.is_asked, self.is_newer_asked) = (false, false);
         cx.notify();
     }
 
@@ -303,6 +312,11 @@ impl MessageList {
         if self.has_more && !self.is_asked && reach.at < reach.seen * NEAR {
             self.is_asked = true;
             cx.emit(Event::NearsStart);
+        }
+        let below = reach.furthest - reach.at;
+        if self.has_newer && !self.is_newer_asked && below < reach.seen * NEAR {
+            self.is_newer_asked = true;
+            cx.emit(Event::NearsEnd);
         }
         let drawn = self.column.drawn();
         let now = self.number(drawn.start)..self.number(drawn.end);

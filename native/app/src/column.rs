@@ -46,6 +46,8 @@ struct State {
     top: Top,
     /// It's at its end, and stays there whatever comes.
     follows: bool,
+    /// It mustn't stay there: more's to come after what's here.
+    goes_on: bool,
     /// Something's different since it was last placed, so if it follows, it goes to its end.
     is_changed: bool,
     width: Pixels,
@@ -136,7 +138,7 @@ impl State {
         self.wanted = None;
         let to = (at + by).clamp(px(0.), furthest);
         self.move_by(to - at);
-        self.follows = furthest - to <= NEARLY + self.room.1;
+        self.follows = !self.goes_on && furthest - to <= NEARLY + self.room.1;
         self.is_changed = false;
     }
 
@@ -202,7 +204,7 @@ impl State {
         if let Some((item, down)) = placed.first() {
             self.top = Top { item: *item, down: -*down };
         }
-        self.follows = true;
+        self.follows = !self.goes_on;
         self.drawing(placed)
     }
 
@@ -274,6 +276,13 @@ impl Column {
     pub fn all_changed(&self) {
         let mut state = self.0.borrow_mut();
         (0..state.items.len()).for_each(|item| state.changed(item));
+    }
+
+    /// Whether it stays at its end once it's there.
+    pub fn set_follows(&self, follows: bool) {
+        let mut state = self.0.borrow_mut();
+        state.goes_on = !follows;
+        state.follows &= follows;
     }
 
     /// To its end, to stay there.

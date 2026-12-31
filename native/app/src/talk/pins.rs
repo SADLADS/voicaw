@@ -14,7 +14,8 @@ use super::panel::{
     Alone, Place, alone, failed, head, jump, message, note, nothing, on_escape, panel, small, title,
 };
 use crate::assets::icon;
-use crate::header_button::{Is, header_button};
+use crate::header_button::{Is, Under, header_button};
+use crate::known::Known;
 use crate::look::Looks;
 use crate::messages::{MessageAlone, OpenChat, Told};
 use crate::named::Named;
@@ -117,7 +118,7 @@ impl Pins {
     fn list(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(open) = &self.open else { return Vec::new() };
         // Only what this device kept is shown: nothing can be done.
-        let can_pin = !self.messages.read(cx).is_kept();
+        let can_pin = !self.messages.read(cx).is_kept() && self.known.may().pin;
         let mut inside = Vec::new();
         if let Some(why) = &open.trouble {
             inside.push(failed(why, cx).into_any_element());
@@ -155,8 +156,11 @@ impl Pins {
 
 impl Render for Pins {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let label = cx.t("chat.pins.title");
-        let under = colour(cx.colours().fg);
+        let is_channel = self.known.of.is_in_guild();
+        let label = if is_channel { "guilds.view.pinnedMessages" } else { "chat.pins.title" };
+        let label = cx.t(label);
+        let shade = colour(cx.colours().fg);
+        let under = if is_channel { Under::Channel(None) } else { Under::Chat(shade) };
         let toggle = cx.listener(
             |this, _: &ClickEvent, _, cx| {
                 if this.open.is_some() { this.close(cx) } else { this.show(cx) }
@@ -172,7 +176,7 @@ impl Render for Pins {
             let close = cx.listener(|this, _: &ClickEvent, _, cx| this.close(cx));
             let close = small("close-pins", cx.t("common.close"), close, window, cx);
             let wide = icon::wide(icon::THUMBTACK);
-            let sign = icon(icon::THUMBTACK).size(px(16. * wide)).text_color(under);
+            let sign = icon(icon::THUMBTACK).size(px(16. * wide)).text_color(shade);
             // As wide as every icon's box.
             let sign = div().flex_none().w(px(20.)).flex().justify_center().child(sign);
             let head = head(cx)

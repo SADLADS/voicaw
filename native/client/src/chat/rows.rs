@@ -8,6 +8,7 @@ use std::sync::Arc;
 use jiff::tz::TimeZone;
 
 use super::message::{Body, Id, Message};
+use super::plain::Webhook;
 use crate::dates::Moment;
 
 /// How long after somebody's message another one of theirs still goes on with it.
@@ -87,12 +88,18 @@ impl Message {
         self.is_unsigned || self.body == Body::Forged
     }
 
+    /// Nobody with an account wrote it: it's from this webhook, under this name and with this picture.
+    fn posed(&self) -> Option<(&Webhook, &str)> {
+        Some((self.plain.as_ref()?.webhook.as_ref()?, &self.by_name))
+    }
+
     fn goes_on_from(&self, before: &Self, is_same_day: bool) -> bool {
         let is_plain = |one: &Self| !one.is_notice() && !one.is_doubtful();
         is_same_day
             && is_plain(before)
             && is_plain(self)
             && before.by == self.by
+            && before.posed() == self.posed()
             && self.parent.is_none()
             && (0..GOES_ON_WITHIN).contains(&(self.at - before.at))
     }
@@ -185,6 +192,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::super::message::Parent;
+    use super::super::plain::Plain;
     use super::*;
 
     fn at(day: i8, hour: i8, minute: i8) -> i64 {
@@ -250,6 +258,15 @@ mod tests {
         assert!(goes_on(first(), message(2, at(30, 12, 6))));
         assert!(!goes_on(first(), message(2, at(30, 12, 7))));
         assert!(!goes_on(first(), Message { by: 2, ..first() }));
+        let posed = |id: i64, name: &str, picture: Option<&str>| {
+            let mut plain = Plain::default();
+            plain.webhook = Webhook::new(Some(id), picture);
+            Message { by: 0, by_name: name.into(), plain: Some(plain.into()), ..first() }
+        };
+        assert!(goes_on(posed(1, "News", Some("a")), posed(1, "News", Some("a"))));
+        assert!(!goes_on(posed(1, "News", None), posed(1, "News", Some("a"))));
+        assert!(!goes_on(posed(1, "News", None), posed(1, "Olds", None)));
+        assert!(!goes_on(posed(1, "News", None), posed(2, "News", None)));
         let parent =
             Parent { id: 5, by: None, by_name: None, body: None, system: None, webhook: None };
         assert!(!goes_on(first(), Message { parent: Some(parent), ..first() }));

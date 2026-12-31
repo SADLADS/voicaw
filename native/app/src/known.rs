@@ -1,6 +1,9 @@
 //! What's written in a chat by its id, and what it's shown as.
 
-use gpui::{ImageSource, SharedString, px};
+use gpui::{
+    AnyElement, ImageSource, ObjectFit, Pixels, SharedString, StyledImage, img, prelude::*, px,
+};
+use voicaw_client::chat::{Message, Parent, Webhook};
 use voicaw_client::editor::{Names, NoNames};
 use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::gifs::Gifs;
@@ -9,13 +12,31 @@ use voicaw_client::server::Place;
 use voicaw_client::suggestions::Mentionable;
 use voicaw_client::theme::Colour;
 
+use crate::avatar::avatar;
 use crate::message_box::Around;
+use crate::pictures::{Small, small};
 use crate::presence::added;
 
 /// How large a picker shows them.
 const EMOJI: f32 = 24.;
 
+/// What somebody may do in a chat, besides writing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct May {
+    pub react: bool,
+    pub pin: bool,
+    /// What others wrote is theirs to delete.
+    pub moderate: bool,
+}
+
 pub trait Known: Names {
+    fn may(&self) -> May {
+        May { react: true, pin: true, moderate: false }
+    }
+    /// As [`Known::is_blocked`], for what has no account.
+    fn is_webhook_blocked(&self, _id: i64) -> bool {
+        false
+    }
     fn is_me(&self, _id: &str) -> bool {
         false
     }
@@ -128,6 +149,86 @@ impl Around for Mine {
     fn label(&self) -> SharedString {
         SharedString::default()
     }
+}
+
+/// Whoever wrote something, as they're shown.
+pub struct Author {
+    /// None if nobody knows their name.
+    pub name: Option<SharedString>,
+    pub shade: Option<Colour>,
+    /// It isn't somebody with an account.
+    webhook: Option<Webhook>,
+    id: i64,
+    username: Option<String>,
+    picture: Option<ImageSource>,
+}
+
+impl Author {
+    fn new(id: i64, said: Option<&str>, webhook: Option<&Webhook>, known: &dyn Known) -> Self {
+        let said = said.map(|name| SharedString::from(name.to_owned()));
+        if webhook.is_some() {
+            let (username, picture) = (None, None);
+            return Self {
+                name: said,
+                shade: None,
+                webhook: webhook.cloned(),
+                id,
+                username,
+                picture,
+            };
+        }
+        let person = id.to_string();
+        Self {
+            name: known.person(&person).map(Into::into).or(said),
+            shade: known.shade(&person),
+            webhook: None,
+            id,
+            username: known.username(&person),
+            picture: known.picture(&person),
+        }
+    }
+
+    pub fn of(message: &Message, known: &dyn Known) -> Self {
+        let webhook = message.plain.as_ref().and_then(|plain| plain.webhook.as_ref());
+        Self::new(message.by, Some(&message.by_name), webhook, known)
+    }
+
+    /// Of what a message answers. None if that's gone.
+    pub fn of_parent(parent: &Parent, known: &dyn Known) -> Option<Self> {
+        let id = parent.by.or(parent.webhook.as_ref().map(|_| 0))?;
+        Some(Self::new(id, parent.by_name.as_deref(), parent.webhook.as_ref(), known))
+    }
+
+    pub fn is_webhook(&self) -> bool {
+        self.webhook.is_some()
+    }
+
+    /// Round, `side` across. A webhook's may be another site's, which isn't told where it's shown.
+    pub fn face(self, side: Pixels) -> AnyElement {
+        let Some(webhook) = self.webhook else {
+            let name = self.username.or_else(|| self.name.map(|name| name.to_string()));
+            return avatar(self.id, name.unwrap_or_default(), self.picture, side);
+        };
+        let nobody = small(Small::Nobody, side);
+        let picture = webhook.picture.map(|url| small(Small::Site(url.to_string()), side));
+        let broken = nobody.clone();
+        img(picture.unwrap_or(nobody))
+            .size(side)
+            .rounded_full()
+            .object_fit(ObjectFit::Cover)
+            .with_fallback(move || img(broken.clone()).size(side).rounded_full().into_any_element())
+            .into_any_element()
+    }
+}
+
+/// Whether what a message says is hidden: whoever it's from is blocked.
+pub fn hides(message: &Message, known: &dyn Known) -> bool {
+    let webhook = message.plain.as_ref().and_then(|plain| plain.webhook.as_ref());
+    !message.is_notice()
+        && match webhook {
+            Some(webhook) => known.is_webhook_blocked(webhook.id),
+            None => known.is_blocked(&message.by.to_string()),
+        }
 }
 
 /// What they react with most, which can be used here.

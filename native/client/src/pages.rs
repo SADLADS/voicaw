@@ -71,6 +71,10 @@ impl Route {
         }
     }
 
+    pub fn is_in_guild(&self) -> bool {
+        matches!(self, Self::Guild { .. })
+    }
+
     /// On the side of the direct messages, where the bird goes.
     pub fn is_direct(&self) -> bool {
         matches!(

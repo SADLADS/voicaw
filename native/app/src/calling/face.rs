@@ -77,7 +77,8 @@ fn glow(online: Hsla, at: f32) -> BoxShadow {
     BoxShadow {
         color: online.opacity(between(0.4, 0.55)),
         offset: point(px(0.), px(0.)),
-        blur_radius: px(between(4., 14.)),
+        // Half a style sheet's (`falls`).
+        blur_radius: px(between(2., 7.)),
         spread_radius: px(between(0., 4.)),
         inset: false,
     }

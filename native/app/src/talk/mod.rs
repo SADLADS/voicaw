@@ -22,11 +22,13 @@ use voicaw_client::pages::Route;
 use voicaw_client::server::{Config, News};
 use voicaw_client::theme::RADIUS_MD;
 
+use crate::channels::sign_of;
 use crate::chat_pane::ChatPane;
 use crate::epub;
 use crate::form::open_link;
 use crate::forward::{self, Picture, Place, forward};
 use crate::home::Home;
+use crate::known::Author;
 use crate::look::Looks;
 use crate::message_text::Target;
 use crate::messages::Told;
@@ -34,7 +36,7 @@ use crate::named::Named;
 use crate::pages::{Pages, Wanted, go};
 use crate::pdf;
 use crate::picture_menu;
-use crate::report_dialog::{self, show_report_dialog};
+use crate::report_dialog::{self, Writer, show_report_dialog};
 use crate::session::Sessions;
 use crate::ui::{colour, text};
 use crate::viewer;
@@ -52,7 +54,8 @@ pub struct Talk {
 }
 
 impl Talk {
-    /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it, with a bot's name in it.
+    /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it, with a bot's or a channel's name
+    /// in it.
     pub fn new(
         home: &Entity<Home>,
         of: Route,
@@ -69,6 +72,7 @@ impl Talk {
         let longest = config.longest_message;
         let around = Rc::new(Between {
             directory: there.shared_directory(),
+            guilds: there.shared_guilds(),
             of: of.clone(),
             place: server.place().clone(),
             used: opened.used.clone(),
@@ -79,7 +83,12 @@ impl Talk {
         });
         let with = around.clone();
         let empty = move |cx: &App| {
-            let name = with.bot().and_then(|bot| with.person(&bot.to_string()));
+            let name = match with.of {
+                Route::Guild { channel, .. } => {
+                    with.channel(&channel.unwrap_or_default().to_string())
+                }
+                _ => with.bot().and_then(|bot| with.person(&bot.to_string())),
+            };
             cx.t_with(empty, &[("name", &name.unwrap_or_default())])
         };
         let known = around.clone();
@@ -229,48 +238,34 @@ impl Does {
     }
 
     fn forward(&self, what: &Onward, window: &mut Window, cx: &mut App) {
-        let home = self.home.read(cx);
-        let Some(opened) = home.chats() else { return };
-        let (chats, store) =
-            (opened.chats.clone(), self.around.config.borrow().s3_endpoint.clone());
-        let directory = home.directory();
-        let mut all = vec![Route::Notes];
-        all.extend(directory.destinations());
-        let place = |route: &Route| {
-            let (name, username, picture) = match route {
-                Route::Direct(id) => {
-                    let profile = directory.profile(*id)?;
-                    let face = home.picture(*id, forward::PICTURE, &store);
-                    let username = Some(profile.username.clone());
-                    (profile.name().to_owned().into(), username, Picture::Person(*id, face))
-                }
-                Route::Group(id) => {
-                    let group = directory.group(id)?;
-                    let face = home.group_picture(id, forward::PICTURE);
-                    let name = directory.group_title(group, cx.language()).into();
-                    (name, None, Picture::Group(face, group.members.len()))
-                }
-                _ => (cx.t("chat.notes.title"), None, Picture::Notes),
-            };
-            Some(Place { chat: home.chat_of(route)?, name, username, guild: None, picture })
+        self.home.update(cx, Home::ask_all_guilds);
+        let (home, around) = (self.home.clone(), self.around.clone());
+        let places = move |cx: &App| {
+            let store = around.config.borrow().s3_endpoint.clone();
+            places(home.read(cx), &store, cx)
         };
-        let places = all.iter().filter_map(place).collect();
-        let routes: Vec<_> =
-            all.iter().filter_map(|it| Some((home.chat_of(it)?, it.clone()))).collect();
-        drop(directory);
-        let pick = move |chat: &str, what: Onward, _: &mut Window, cx: &mut App| {
-            let route = routes.iter().find(|(id, _)| id == chat);
-            let Some((_, route)) = route else { return };
-            chats.set_onward(chat, Some(what));
+        let home = self.home.clone();
+        let pick = move |route: &Route, what: Onward, _: &mut Window, cx: &mut App| {
+            let there = home.read(cx);
+            let Some((opened, chat)) = there.chats().zip(there.chat_of(route)) else { return };
+            opened.chats.set_onward(&chat, Some(what));
             go(route.clone(), cx);
         };
-        forward(what.clone(), true, &*self.around, places, pick, window, cx);
+        let is_encrypted = !self.of.is_in_guild();
+        forward(what.clone(), is_encrypted, &*self.around, places, pick, window, cx);
     }
 
     /// To whoever runs the server.
     fn report(&self, message: &Message, window: &mut Window, cx: &mut App) {
         let Some(id) = message.id.stored() else { return };
         let text = message.body.text().cloned().unwrap_or_default();
+        if self.of.is_in_guild() {
+            let webhook = message.plain.as_ref().and_then(|plain| plain.webhook.as_ref());
+            let by = webhook.map_or(Writer::Person(message.by), |it| Writer::Webhook(it.id));
+            let target = report_dialog::Target::InGuild { message: id, by };
+            let name = Author::of(message, &*self.around).name.unwrap_or_default().to_string();
+            return show_report_dialog(target, name, window, cx);
+        }
         let group = if let Route::Group(id) = &self.of { Some(Arc::from(&**id)) } else { None };
         let target = report_dialog::Target::Message { group, message: id, by: message.by, text };
         let name = self.home.read(cx).directory().name(message.by).to_owned();
@@ -282,6 +277,42 @@ impl Focusable for Talk {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.pane.focus_handle(cx)
     }
+}
+
+/// Where a message can be sent on to: one's own notes, people and groups, and channels they may write in.
+fn places(home: &Home, store: &str, cx: &App) -> Vec<Place> {
+    let directory = home.directory();
+    let place = |route: Route| {
+        let (name, username, picture) = match &route {
+            Route::Direct(id) => {
+                let profile = directory.profile(*id)?;
+                let face = home.picture(*id, forward::PICTURE, store);
+                let username = Some(profile.username.clone());
+                (profile.name().to_owned().into(), username, Picture::Person(*id, face))
+            }
+            Route::Group(id) => {
+                let group = directory.group(id)?;
+                let face = home.group_picture(id, forward::PICTURE);
+                let name = directory.group_title(group, cx.language()).into();
+                (name, None, Picture::Group(face, group.members.len()))
+            }
+            _ => (cx.t("chat.notes.title"), None, Picture::Notes),
+        };
+        Some(Place { route, name, username, guild: None, picture })
+    };
+    let chats = [Route::Notes].into_iter().chain(directory.destinations());
+    let mut all: Vec<_> = chats.filter_map(place).collect();
+    let guilds = home.guilds();
+    let channels = guilds.destinations().map(|(guild, channel)| Place {
+        route: Route::guild(guild.id, Some(channel.id)),
+        name: channel.name.clone().into(),
+        username: None,
+        guild: Some(guild.name.clone().into()),
+        picture: Picture::Channel(sign_of(channel.kind)),
+    });
+    // Not those that can't be shown yet.
+    all.extend(channels.filter(|place| home.chat_of(&place.route).is_some()));
+    all
 }
 
 /// Above a chat, or in its place: somebody's keys aren't what they were. `more`: what can be done about it.

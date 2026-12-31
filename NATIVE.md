@@ -403,8 +403,9 @@ only processes you started, by PID.
       - A text channel (`useChannel.js`), in pieces:
         - [x] Without a window (`With::Channel` in `client/src/chat`): its messages in order of time, going to one from long ago, writing, changing,
               reacting, pinning, polls that hide their votes, webhooks' names, the server's previews.
-        - [ ] Its page: reading and writing (`GuildView.jsx`, `ChatPane.jsx`), its header, webhooks' and bots' names, names in their roles' colours,
-              previews of GIF sites (`gifv`), what one may do there, coming back to the newest.
+        - [x] Its page (`app/src/channel.rs`): reading and writing, its header and muting, webhooks' and bots' names, names in their roles' colours,
+              what one may do there, coming back to the newest, forwarding into channels, reporting.
+        - [ ] Previews of GIF sites (`gifv`), and removing previews (`canRemovePreviews`, `ChatPane.jsx`).
         - [ ] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
       - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
@@ -491,6 +492,10 @@ only processes you started, by PID.
   aren't back (`REJOIN_GRACE_MS`, `server/calls.js`). If they come in again in just that moment (the tenth of a second or two between being let in and
   being in the room), from another device or a restarted app, it takes them out as well while the call goes on: they stay at "Connecting…" without being in it, until they hang up. Should the server look
   again before it takes them out, or the apps say that they're out?
+
+- Found in today's app: once somebody is brought to an old message in a channel, "You're viewing older messages" with "Jump to present" is there, but
+  out of sight under the message box: the list of messages is as high as all of the page (`.message-scroller`, `height: 100%`), so the strip is pushed below,
+  and a second scrollbar comes up beside the first. The native app shows it above the message box, as it's meant. Fix today's too?
 
 ## Answered
 
@@ -1428,3 +1433,11 @@ only processes you started, by PID.
   server's there, checked as those of others in encrypted chats are. Not there yet: threads, bots' buttons and answers only we see, and whose words an archive's are, each with its own piece.
   `only_those_with_the_key_hear_and_see` failed again beside the check for Windows: with a busy processor any of the call's tests may, another one each time,
   as they hear and see what's sent as it happens. The tests are as they were; they're to run by themselves (`cargo test -p voicaw-call`), after what compiles.
+- 2026-12-31: E3, sixth piece: a text channel's page (`compare/channel.mjs`, beside today's in all six themes). It's the page of other chats under a header of
+  its own. Whose guilds, roles and members there are is shared with the messages (`Home::shared_guilds`), so a name's colour and what one may do follow at once.
+  Only text channels open: voice, list, document and NSFW ones are empty pages until their pieces, and so is what's said when a thread is begun. A webhook's or
+  a person's card, and Block Webhook in the menu of its name, come with the cards.
+  GPUI's blur is half of what a style sheet calls one: every shadow was twice as wide as today's, now they're the same (`ui::falls`).
+  A poll whose votes were hidden could still say so after it was over. As in today's app, a channel that's left before its messages are there isn't read.
+  The Windows build failed at the game's pictures (`shares_what_a_game_draws`): the first one was black, as OBS's hook tells of its picture before there's
+  anything in it. The first one of each is let go now; the test is as it was. Today's app has likely the same black moment when a game's shared.

@@ -695,8 +695,9 @@ impl Focusable for Told {
 
 pub fn notification_settings(guild: i64, window: &mut Window, cx: &mut App) {
     let Some(home) = Home::of(cx) else { return };
-    let Some(layout) = home.read(cx).guilds().layout(guild) else { return };
-    let (level, title) = (layout.my_level, cx.t("guildAdmin.guildMenu.notifications"));
+    let level = home.read(cx).guilds().layout(guild).map(|layout| layout.my_level);
+    let Some(level) = level else { return };
+    let title = cx.t("guildAdmin.guildMenu.notifications");
     let inside = cx.new(|cx| {
         closes_without(&home, move |home| home.guilds().guild(guild).is_some(), cx);
         let (scroll, focus) = (ScrollHandle::new(), cx.focus_handle());

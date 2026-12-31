@@ -32,6 +32,8 @@ const IN_MENU: usize = 6;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
     pub react: bool,
+    /// To take back what they reacted with.
+    pub take_back: bool,
     /// To see who did.
     pub reactions: bool,
     pub reply: bool,
@@ -55,7 +57,9 @@ impl Allowed {
         if !can_write {
             return Self { copy, reactions, ..Self::default() };
         }
-        let is_mine = known.is_me(&message.by.to_string());
+        let may = known.may();
+        let is_webhook = message.plain.as_ref().is_some_and(|plain| plain.webhook.is_some());
+        let is_mine = !is_webhook && known.is_me(&message.by.to_string());
         // A poll only until it closes.
         let is_written = text.is_some_and(|text| {
             let is_open = |poll: Poll| !poll.is_over(Some(message.at), now() / 1000);
@@ -65,14 +69,17 @@ impl Allowed {
         let is_whole = is_stored && !known.is_text_only();
         Self {
             reply: is_whole && (!is_notice || matches!(message.body, Body::PollEnded { .. })),
-            react: is_whole,
+            react: is_whole && may.react,
+            take_back: is_whole,
             reactions,
             forward: Onward::of(message).is_some(),
             edit: is_stored && is_mine && is_written,
-            pin: is_whole && !is_notice,
+            pin: is_whole && !is_notice && may.pin,
             copy,
             versions: is_whole && has_versions(message),
-            delete: is_mine && !is_notice && !matches!(message.id, Id::Sending(_)),
+            delete: (is_mine || may.moderate && is_stored)
+                && !is_notice
+                && !matches!(message.id, Id::Sending(_)),
             report: is_whole && !is_mine && !is_notice,
         }
     }
@@ -143,18 +150,22 @@ impl Allowed {
             all.splice(0..0, quick);
         }
         // One that never got there is done with below it.
-        if self.delete && message.id.stored().is_some() {
+        let can_delete = self.delete && message.id.stored().is_some();
+        if self.report || can_delete {
+            all.push(Entry::Line);
+        }
+        if self.report {
+            let report = one("chat.report.menuMessage", icon::FLAG, Act::Report).danger();
+            all.push(report.into());
+        }
+        if can_delete {
             let does = does.clone();
             let delete = Item::new(cx.t("chat.messageMenu.delete")).icon(icon::TRASH).danger();
             let delete = delete.on_pick_waiting(move |held, _, cx| {
                 does(Act::Delete { asks: !held.shift }, cx);
                 gpui::Task::ready(Ok(()))
             });
-            all.extend([Entry::Line, delete.into()]);
-        }
-        if self.report {
-            let report = one("chat.report.menuMessage", icon::FLAG, Act::Report).danger();
-            all.extend([Entry::Line, report.into()]);
+            all.push(delete.into());
         }
         all
     }

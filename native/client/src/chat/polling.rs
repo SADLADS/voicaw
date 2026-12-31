@@ -165,25 +165,26 @@ impl Poll {
         Some(format!("poll:+{}", serde_json::to_string(&added).ok()?))
     }
 
-    /// Whether they may take that answer out of `author`'s poll: whoever added it and the author, as long as nobody else chose
-    /// it. While that's hidden, as long as nobody else voted at all, or it would tell.
+    /// Whether they may take that answer out of `author`'s poll: whoever added it, the author, and who `moderates` if the
+    /// author didn't add it, as long as nobody else chose it. While that's hidden, as long as nobody else voted at all, or it
+    /// would tell: `hidden` says whether anybody did.
     pub fn can_take_out(
         &self,
         at: usize,
         author: i64,
         is_me: impl Fn(i64) -> bool,
+        moderates: bool,
         tally: &Tally,
-        is_hidden: bool,
+        hidden: Option<bool>,
     ) -> bool {
         let Some(added) = self.options.get(at).and_then(|one| one.added.as_ref()) else {
             return false;
         };
         let is_ours = |by: &i64| is_me(*by);
-        (is_me(added.by) || is_me(author))
-            && if is_hidden {
-                tally.voters.iter().flatten().all(is_ours)
-            } else {
-                tally.voters[at].iter().all(|by| *by == added.by || is_ours(by))
+        (is_me(added.by) || is_me(author) || moderates && added.by != author)
+            && match hidden {
+                Some(have_others_voted) => !have_others_voted,
+                None => tally.voters[at].iter().all(|by| *by == added.by || is_ours(by)),
             }
     }
 
@@ -277,9 +278,11 @@ mod tests {
             gone.sort_unstable();
             assert_eq!(json!([gone, votes.new]), case["plan"], "{case}");
             let tally = full.tally(&reactions, None);
-            let can = |(me, is_hidden)| -> Vec<bool> {
-                let all = 0..full.options.len();
-                all.map(|at| full.can_take_out(at, 1, |by| by == me, &tally, is_hidden)).collect()
+            let can = |(me, is_hidden): (i64, bool)| -> Vec<bool> {
+                let have_others = tally.voters.iter().flatten().any(|by| *by != me);
+                let (hidden, all) = (is_hidden.then_some(have_others), 0..full.options.len());
+                let can = |at| full.can_take_out(at, 1, |by| by == me, false, &tally, hidden);
+                all.map(can).collect()
             };
             assert_eq!(json!([(1, false), (2, false), (1, true), (2, true)].map(can)), case["can"]);
             let said = case["said"].as_array().unwrap().iter().map(|one| {

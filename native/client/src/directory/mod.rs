@@ -22,7 +22,7 @@ pub use friends::{Among, Friends, Relation, Request};
 pub use profile::{Activity, Profile, Status};
 pub use requests::{
     Asked, Change, add_friend, add_friend_by_name, change_setting, delete_conversation, mark_read,
-    message_bot, remove_friend, set_blocked, set_own_status,
+    message_bot, remove_friend, set_blocked, set_own_status, set_webhook_blocked,
 };
 
 use crate::chat::{CallLog, GroupRow, Person};
@@ -361,6 +361,7 @@ impl Directory {
                 }
             }
             "user_profile" => self.meet(&body["user"]),
+            "guild_member_add" => self.meet(&body["member"]),
             "friends" => self.friends = Friends::read(body),
             "blocks" => self.take(List::Blocks, body, Kept(false)),
             "conversation_settings" => self.take_setting(&body["setting"]),
@@ -568,6 +569,10 @@ impl Directory {
 
     pub fn is_blocked(&self, id: i64) -> bool {
         self.blocked.contains(&id)
+    }
+
+    pub fn is_webhook_blocked(&self, id: i64) -> bool {
+        self.webhooks.iter().any(|webhook| webhook.id == id)
     }
 
     pub fn blocked_webhooks(&self) -> &[BlockedWebhook] {

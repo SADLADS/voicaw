@@ -7,9 +7,8 @@ use gpui::{
 use voicaw_client::chat::{Body, Parent, brief};
 
 use crate::assets::icon;
-use crate::avatar::avatar;
 use crate::clock::now;
-use crate::known::Known;
+use crate::known::{Author, Known};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::ui::{colour, text};
@@ -27,8 +26,8 @@ pub struct Answered {
 
 /// As it's called and reads now.
 pub fn answered(parent: &Parent, known: &dyn Known, cx: &App) -> Answered {
-    let name = parent.by.and_then(|by| known.person(&by.to_string()));
-    let name = name.or_else(|| parent.by_name.as_deref().map(str::to_owned));
+    let name = Author::of_parent(parent, known).and_then(|author| author.name);
+    let name = name.or_else(|| parent.by_name.as_deref().map(|name| name.to_owned().into()));
     let is_result = parent.system.as_deref() == Some("poll_end");
     let says = match &parent.body {
         _ if is_result => cx.t("chat.pollEnd.replyPreview"),
@@ -37,7 +36,7 @@ pub fn answered(parent: &Parent, known: &dyn Known, cx: &App) -> Answered {
         // It's gone, or isn't from who it's said to be.
         _ => "…".into(),
     };
-    Answered { name: name.unwrap_or_default().into(), says, is_result }
+    Answered { name: name.unwrap_or_default(), says, is_result }
 }
 
 impl Answered {
@@ -57,12 +56,9 @@ pub fn snippet(
     let Answered { name, says, is_result } = answered(parent, known, cx);
     let (line, width, picture_at) =
         if is_compact { (px(40.), px(28.), px(72.)) } else { (px(31.), px(42.), px(78.)) };
-    let id = parent.by.map(|by| by.to_string());
-    let shade = id.as_ref().and_then(|id| known.shade(id)).unwrap_or(colours.fg_muted);
-    let picture = parent.by.zip(id).map(|(by, id)| {
-        let username = known.username(&id).unwrap_or_else(|| name.to_string());
-        avatar(by, username, known.picture(&id), PICTURE)
-    });
+    let author = Author::of_parent(parent, known);
+    let shade = author.as_ref().and_then(|author| author.shade).unwrap_or(colours.fg_muted);
+    let picture = author.map(|author| author.face(PICTURE));
     let muted = colour(colours.fg_muted);
     div()
         .id("answered")

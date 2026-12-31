@@ -146,6 +146,9 @@ try {
     await app.gone('speaker of Alpha');
     await joins(cat, 'Alpha');
     await app.place('speaker of Alpha');
+    // Not of the one that's open: that's read at once.
+    await app.click('bird');
+    await app.place('row Friends');
     await calls('Alpha', 1);
     await app.place('mentions of Alpha');
     await cat.page.close();

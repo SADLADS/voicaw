@@ -78,8 +78,8 @@ struct Face {
 
 impl Rail {
     pub(super) fn guilds(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
-        let home = self.home.clone()?;
-        let there = home.read(cx).guilds();
+        let there = self.home.as_ref()?.read(cx).shared_guilds();
+        let there = there.borrow();
         let (items, open) = (there.rail(), &cx.settings().open_folders);
         if items.is_empty() {
             return None;

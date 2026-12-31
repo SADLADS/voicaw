@@ -60,6 +60,8 @@ pub struct PollCard {
     answer: Option<Entity<MessageBox>>,
     trouble: Option<SharedString>,
     waiting: Option<Task<()>>,
+    /// Who chose what is asked for.
+    is_revealing: bool,
 }
 
 impl EventEmitter<Pressed> for PollCard {}
@@ -83,6 +85,7 @@ impl PollCard {
             answer: None,
             trouble: None,
             waiting: None,
+            is_revealing: false,
         };
         this.count(poll);
         this
@@ -93,7 +96,18 @@ impl PollCard {
         self.message = message;
         self.count(poll);
         self.waiting = None;
+        self.is_revealing &= self.withheld().is_some();
         cx.notify();
+    }
+
+    /// How many voted, where the server doesn't say who.
+    fn withheld(&self) -> Option<usize> {
+        self.message.plain.as_ref()?.hidden_voters.filter(|_| self.poll.is_hidden)
+    }
+
+    fn people(&self) -> usize {
+        // Their own vote can be here before the server has counted it.
+        self.withheld().unwrap_or(self.tally.people).max(usize::from(!self.mine.is_empty()))
     }
 
     fn count(&mut self, poll: &Poll) {
@@ -243,7 +257,7 @@ impl PollCard {
 
     /// Who chose what isn't to be seen yet.
     fn is_hidden(&self) -> bool {
-        self.poll.is_hidden && !self.is_over()
+        self.poll.is_hidden && (!self.is_over() || self.withheld().is_some())
     }
 
     /// The question, and how it's answered.
@@ -253,7 +267,7 @@ impl PollCard {
         let mut hint = cx.t(how).to_string();
         let also = [
             (self.poll.round.is_some(), "chat.poll.openHint"),
-            (self.is_hidden(), "chat.poll.hiddenHint"),
+            (self.poll.is_hidden && !self.is_over(), "chat.poll.hiddenHint"),
         ];
         for (_, key) in also.into_iter().filter(|(is_so, _)| *is_so) {
             hint.push_str(" · ");
@@ -278,6 +292,10 @@ impl PollCard {
 
     /// Draws it again once how long is left reads differently, and when it's over.
     fn wait(&mut self, cx: &mut Context<Self>) {
+        if self.withheld().is_some() && self.is_over() && !self.is_kept && !self.is_revealing {
+            self.is_revealing = true;
+            cx.emit(Pressed(Target::Reveal));
+        }
         let left = self.ends_at.map_or(0, |at| at.saturating_mul(1000) - now());
         if left <= 0 || self.waiting.is_some() || self.is_over() {
             return;
@@ -483,7 +501,7 @@ impl PollCard {
     /// How many voted and how long is left.
     fn status(&self, cx: &App) -> Div {
         let mut status = if self.is_hidden() {
-            cx.t_count("chat.poll.voters", self.tally.people as u64, &[])
+            cx.t_count("chat.poll.voters", self.people() as u64, &[])
         } else {
             cx.t_count("chat.poll.votes", self.tally.cast as u64, &[])
         }
@@ -501,7 +519,10 @@ impl PollCard {
                 .text_color(colour(cx.colours().fg))
                 .child(text(cx.t("chat.poll.closed")))
         });
-        div().mr_auto().flex().flex_wrap().child(text(status)).children(closed)
+        let asking =
+            self.is_revealing.then(|| text(format!(" · {}", cx.t("chat.poll.gettingResults"))));
+        let status = div().mr_auto().flex().flex_wrap().child(text(status));
+        status.children(closed).children(asking)
     }
 }
 
@@ -547,10 +568,11 @@ impl Render for PollCard {
             } else {
                 let option = &self.poll.options[at];
                 let is_me = |by: i64| self.known.is_me(&by.to_string());
-                let is_hidden = self.is_hidden();
-                let by = self.message.by;
+                let hidden = self.is_hidden().then(|| self.people() > usize::from(has_voted));
+                let (by, moderates) = (self.message.by, self.known.may().moderate);
                 let choice = div().flex_1().min_w_0().child(self.to_choose(option, window, cx));
-                let can_take = self.poll.can_take_out(at, by, is_me, &self.tally, is_hidden);
+                let can_take =
+                    self.poll.can_take_out(at, by, is_me, moderates, &self.tally, hidden);
                 let out = can_take.then(|| self.take_out(option, window, cx).named("take-out"));
                 let row = div().flex().items_center().gap(px(4.)).child(choice).children(out);
                 row.into_any_element()

@@ -38,8 +38,10 @@ use crate::voice::tabular;
 const FADED: (f32, f32) = (0.45, 0.8);
 /// How far in what belongs to a voice channel is.
 const INSIDE: f32 = 30.;
+/// The open channel's sign over it at Christmas.
+pub const GOLD: u32 = 0xffc94d;
 /// The lights that channels' signs take turns in at Christmas.
-const LIGHTS: [u32; 5] = [0xff5a5f, 0xffc94d, 0x63aaff, 0x62d88a, 0xffebc2];
+const LIGHTS: [u32; 5] = [0xff5a5f, GOLD, 0x63aaff, 0x62d88a, 0xffebc2];
 
 pub struct Channels {
     home: Entity<Home>,
@@ -166,7 +168,7 @@ impl Channels {
         };
         let guilds = self.home.read(cx).guilds();
         let of = guilds.guild(*guild)?.clone();
-        let now = Now { guilds, channel: *channel, thread: *thread, at: now() / 1000 };
+        let now = Now { guilds: &guilds, channel: *channel, thread: *thread, at: now() / 1000 };
         let Some(layout) = guilds.layout(*guild) else { return Some((of, None)) };
         let closed = &cx.settings().closed_categories;
         let sections = layout.grouped().into_iter().map(|group| {
@@ -603,7 +605,7 @@ fn name_of(name: String) -> Div {
     div().min_w_0().truncate().child(text(name))
 }
 
-fn sign_of(kind: ChannelType) -> &'static str {
+pub fn sign_of(kind: ChannelType) -> &'static str {
     match kind {
         ChannelType::Voice => icon::VOLUME_HIGH,
         ChannelType::List => icon::LIST_CHECK,

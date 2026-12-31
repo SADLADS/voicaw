@@ -1,0 +1,312 @@
+//! A guild's channel (`GuildView.jsx`): its header, and what's written in it. A guild can be read by the server.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    App, Bounds, Context, DismissEvent, Div, Entity, FocusHandle, Focusable, FontWeight, Pixels,
+    Render, Role, SharedString, Stateful, Subscription, Window, div, prelude::*, px, relative, rgb,
+};
+use voicaw_client::guilds::{self, Muted};
+use voicaw_client::pages::Route;
+use voicaw_client::permissions::{ChannelType, Permissions};
+use voicaw_client::problem::Problem;
+use voicaw_client::server::News;
+use voicaw_client::theme::{HEADER_HEIGHT, Theme};
+
+use crate::assets::icon;
+use crate::channels::{GOLD, sign_of};
+use crate::clock::now;
+use crate::failed::Failed;
+use crate::guild_menus::mute_menu;
+use crate::header_button::{Is, Under, header_button};
+use crate::home::Home;
+use crate::look::Looks;
+use crate::menu;
+use crate::named::Named;
+use crate::session::Sessions;
+use crate::talk::Talk;
+use crate::ui::{TEXT, colour, icon, placed, text, tip};
+
+const SIGN: f32 = 18.;
+
+pub struct ChannelPage {
+    home: Entity<Home>,
+    sessions: Entity<Sessions>,
+    guild: i64,
+    /// None: the guild has none, or it isn't known yet which it opens at.
+    channel: Option<i64>,
+    talk: Option<Talk>,
+    failed: Option<Entity<Failed>>,
+    /// How long a message may be.
+    longest: usize,
+    /// Where the bell is, and its menu while that's open.
+    bell: Rc<Cell<Bounds<Pixels>>>,
+    muting: Option<Subscription>,
+    /// While there's no chat.
+    focus: FocusHandle,
+}
+
+impl ChannelPage {
+    pub fn new(
+        home: Entity<Home>,
+        (guild, channel): (i64, Option<i64>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let sessions = Sessions::of(cx);
+        cx.observe_in(&home, window, |this, _, window, cx| this.look(window, cx)).detach();
+        cx.observe_in(&sessions, window, |this, _, window, cx| this.look(window, cx)).detach();
+        cx.subscribe(&home, |this, _, news: &Rc<News>, cx| {
+            if let Some(talk) = &this.talk {
+                talk.hear(news, cx);
+            }
+        })
+        .detach();
+        let mut this = Self {
+            home,
+            sessions,
+            guild,
+            channel,
+            talk: None,
+            failed: None,
+            longest: 0,
+            bell: Rc::default(),
+            muting: None,
+            focus: cx.focus_handle(),
+        };
+        this.look(window, cx);
+        this
+    }
+
+    /// None until what's in the guild is known, or if it isn't there any more.
+    fn channel(&self, cx: &App) -> Option<guilds::Channel> {
+        let guilds = self.home.read(cx).guilds();
+        guilds.layout(self.guild)?.channel(self.channel?).cloned()
+    }
+
+    /// Something's different: the channel, what may be done there, who's called what, or what this device has.
+    fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        let (config, home) = (self.sessions.read(cx).shared_config(), self.home.read(cx));
+        let Some(chats) = home.chats().map(|opened| opened.chats.clone()) else {
+            // Nothing can be kept on this device, so there are no chats either.
+            if self.failed.is_none()
+                && let Some(trouble) = home.trouble()
+            {
+                let problem = Problem::chat(trouble, cx.language());
+                let title = cx.t("errors.titles.loadMessages");
+                self.failed = Some(cx.new(|cx| Failed::pane(problem, window, cx).title(title)));
+            }
+            return;
+        };
+        self.failed = None;
+        // The others have pages of their own. One that isn't for everybody has to be asked about first.
+        let is_shown = |it: &guilds::Channel| it.kind == ChannelType::Text && !it.nsfw;
+        let Some(channel) = self.channel(cx).filter(is_shown) else {
+            self.talk = None;
+            return;
+        };
+        let name = SharedString::from(format!("#{}", channel.name));
+        let longest = config.longest_message;
+        if self.talk.is_none() || self.longest != longest {
+            self.longest = longest;
+            let (of, chat) = (Route::guild(self.guild, self.channel), chats.channel(channel.id));
+            let empty = "guilds.view.welcome";
+            self.talk = Talk::new(&self.home, of, chat, name.clone(), empty, window, cx);
+        }
+        let Some(talk) = &self.talk else { return };
+        talk.set_config(&config);
+        let may_write = channel.my_permissions.has(Permissions::SEND_MESSAGES);
+        let closed =
+            (!may_write).then(|| cx.t_with("guilds.view.cantSend", &[("name", &channel.name)]));
+        talk.faces_changed(name, closed, cx);
+    }
+
+    fn show_mute_menu(
+        &mut self,
+        channel: &guilds::Channel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = mute_menu(self.guild, channel, self.bell.get(), window, cx) else {
+            return;
+        };
+        self.muting = Some(cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
+            this.muting = None;
+            cx.notify();
+        }));
+        menu::show(menu, window, cx);
+        cx.notify();
+    }
+
+    /// Of a channel, with a lock if it's not for everybody in the guild.
+    fn sign(channel: &guilds::Channel, cx: &App) -> Stateful<Div> {
+        let (colours, sign) = (cx.colours(), sign_of(channel.kind));
+        let muted = colour(colours.fg_muted);
+        let shade = if cx.theme() == Theme::Christmas { rgb(GOLD).into() } else { muted };
+        let lock = channel.private.then(|| {
+            div()
+                .absolute()
+                .right(px(-4.))
+                .top(px(-3.))
+                .p(px(1.))
+                .rounded(px(2.))
+                .bg(colour(colours.bg_subtle))
+                .child(icon(icon::LOCK).size(px(0.55 * SIGN)).text_color(shade))
+        });
+        let private = channel.private.then(|| cx.t("guilds.channelIcon.privateChannel"));
+        div()
+            .id("sign")
+            .flex_none()
+            .relative()
+            .w(px(SIGN * 1.25))
+            .flex()
+            .justify_center()
+            .when_some(private, |it, says| it.tooltip(tip(says)))
+            .child(icon(sign).size(px(SIGN * icon::wide(sign))).text_color(shade))
+            .children(lock)
+    }
+
+    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (colours, channel) = (cx.colours(), self.channel(cx));
+        let header = div()
+            .id("header")
+            .named("chat-header")
+            .role(Role::Heading)
+            .aria_level(4)
+            .flex_none()
+            .h(px(HEADER_HEIGHT))
+            .pl(px(16.))
+            .pr(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .border_b_1()
+            .border_color(colour(colours.border_dark));
+        let Some(channel) = channel else { return header };
+        let name = SharedString::from(channel.name.clone());
+        let danger = colour(colours.danger);
+        let nsfw = channel.nsfw.then(|| {
+            div()
+                .id("nsfw")
+                .flex_none()
+                .ml(px(8.))
+                .px(px(5.))
+                .border_1()
+                .border_color(danger)
+                .rounded(px(4.))
+                .text_size(px(11.))
+                .line_height(px(16.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(danger)
+                .tooltip(tip(cx.t("guilds.view.nsfwHint")))
+                .child(text(cx.t("guilds.view.nsfw")))
+        });
+        let topic = channel.topic.clone().filter(|topic| !topic.is_empty()).map(|topic| {
+            let line = div().flex_none().w(px(1.)).h(px(24.)).mx(px(4.));
+            let topic = SharedString::from(topic);
+            let words = div()
+                .id("topic")
+                .named("topic")
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(14.))
+                .text_color(colour(colours.fg_muted))
+                .tooltip(tip(topic.clone()))
+                .child(text(topic));
+            [line.bg(colour(colours.border_light)).into_any_element(), words.into_any_element()]
+        });
+        // Without one, the buttons are at the end all the same.
+        let room = topic.is_none().then(|| div().flex_1());
+        let is_muted =
+            self.home.read(cx).guilds().is_muted(Muted::Channel(channel.id), now() / 1000);
+        let (sign, label) = match is_muted {
+            true => (icon::BELL_SLASH, "guilds.view.unmuteChannel"),
+            false => (icon::BELL, "guilds.view.muteChannel"),
+        };
+        let under = Under::Channel(is_muted.then_some(colours.danger_text));
+        let is = if self.muting.is_some() { Is::On } else { Is::Off };
+        let label = cx.t(label);
+        let press = cx.listener(move |this, _, window, cx| {
+            this.show_mute_menu(&channel, window, cx);
+        });
+        let bell =
+            header_button(("mute", sign), (label.clone(), label), is, under, press, window, cx);
+        let pins = self.talk.as_ref().map(|talk| div().ml(px(2.)).child(talk.pins().clone()));
+        header
+            .aria_label(name.clone())
+            .child(self.channel(cx).map_or_else(|| div().id("sign"), |it| Self::sign(&it, cx)))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(16.))
+                    .line_height(relative(1.2))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text(name)),
+            )
+            .children(nsfw)
+            .children(topic.into_iter().flatten())
+            .children(room)
+            .child(bell.child(placed(&self.bell)))
+            .children(pins)
+    }
+
+    /// Why there's nothing to see, if that's known.
+    fn placeholder(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let home = self.home.read(cx);
+        let is_empty = home.guilds().layout(self.guild).map(|it| it.channels.is_empty());
+        let words: SharedString = match is_empty {
+            Some(true) => cx.t("guilds.view.noChannels"),
+            Some(false) => return None,
+            None => match home.guild_trouble(self.guild)? {
+                why if why.status == Some(404) => cx.t("guilds.view.notFound"),
+                why => Problem::server(why, cx.language()).text.into(),
+            },
+        };
+        let words = div()
+            .id("placeholder")
+            .named("placeholder")
+            .role(Role::Status)
+            .aria_label(words.clone())
+            .p(px(16.))
+            .text_center()
+            .text_color(colour(cx.colours().fg_muted))
+            .child(text(words));
+        Some(div().flex_1().flex().items_center().justify_center().child(words))
+    }
+}
+
+impl Focusable for ChannelPage {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.talk.as_ref().map_or_else(|| self.focus.clone(), |talk| talk.focus_handle(cx))
+    }
+}
+
+impl Render for ChannelPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let failed = self.failed.clone().map(IntoElement::into_any_element);
+        let inside = self.talk.as_ref().map(|talk| talk.pane().clone().into_any_element());
+        let placeholder = self.placeholder(cx).map(IntoElement::into_any_element);
+        let header = self.talk.is_some().then(|| self.header(window, cx));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .when(self.talk.is_none(), |it| it.track_focus(&self.focus))
+            .bg(colour(cx.colours().bg_subtle))
+            .text_size(px(TEXT))
+            .line_height(relative(1.5))
+            .text_color(colour(cx.colours().fg))
+            .children(header)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .children(failed.or(inside).or(placeholder)),
+            )
+    }
+}

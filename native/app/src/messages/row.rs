@@ -10,7 +10,7 @@ use gpui::{
     EventEmitter, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render,
     Role, SharedString, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
-use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Poll, Row};
+use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Plain, Poll, Row};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
@@ -21,9 +21,8 @@ use super::reactions::Card;
 use super::snippet::{answered, snippet};
 use super::tools::{Allowed, has_versions};
 use crate::assets::icon;
-use crate::avatar::avatar;
 use crate::button::{Button, Kind, Size};
-use crate::known::Known;
+use crate::known::{Author, Known, hides};
 use crate::look::Looks;
 use crate::message_text::{Act, Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
 use crate::selecting::Selection;
@@ -135,7 +134,7 @@ impl MessageRow {
     }
 
     fn is_blocked(&self) -> bool {
-        !self.row.message.is_notice() && self.known.is_blocked(&self.row.message.by.to_string())
+        hides(&self.row.message, &*self.known)
     }
 
     fn unhide(&mut self, is_unhidden: bool, cx: &mut Context<Self>) {
@@ -351,7 +350,7 @@ impl MessageRow {
         if self.row.message.is_notice() {
             return;
         }
-        let around = self.around(cx.settings().messages == Display::Compact);
+        let around = self.around(cx.settings().messages == Display::Compact, cx);
         let is_failed = matches!(self.row.message.id, Id::Unsent(_));
         self.text.update(cx, |text, cx| {
             text.set_around(around, cx);
@@ -387,7 +386,7 @@ impl MessageRow {
         is_other
     }
 
-    fn around(&self, is_compact: bool) -> Around {
+    fn around(&self, is_compact: bool, cx: &App) -> Around {
         let Row { message, goes_on, is_misplaced, .. } = &self.row;
         let doubt = match message.body {
             Body::Forged => Some(Doubt::Forged),
@@ -400,13 +399,21 @@ impl MessageRow {
             is_unsigned: message.is_unsigned,
             doubt: doubt.filter(|_| !goes_on),
         };
-        let person = message.by.to_string();
-        let name = (is_compact || !goes_on).then(|| Name {
-            words: self
-                .known
-                .person(&person)
-                .map_or_else(|| (*message.by_name).to_owned().into(), Into::into),
-            shade: self.known.shade(&person),
+        let name = (is_compact || !goes_on).then(|| {
+            let author = Author::of(message, &*self.known);
+            let is_webhook = author.is_webhook();
+            let is_bots = message.plain.as_ref().is_some_and(|plain| plain.is_bots);
+            let tag = match () {
+                () if is_webhook => Some(("chat.message.webhookTag", "chat.message.webhookTitle")),
+                () if is_bots => Some(("chat.message.botTag", "chat.message.botTitle")),
+                () => None,
+            };
+            Name {
+                words: author.name.unwrap_or_default(),
+                shade: author.shade,
+                tag: tag.map(|(tag, hint)| (cx.t(tag), cx.t(hint))),
+                is_pressed: !is_webhook,
+            }
         });
         let at = (!goes_on).then_some(message.at * 1000);
         // Those after its text are gone with that.
@@ -421,7 +428,12 @@ fn is_for_me(message: &Message, known: &dyn Known) -> bool {
     if Forward::read(text).is_some() {
         return false;
     }
-    mentioned(text).any(|person| known.is_me(person))
+    // In a guild the server says who's called besides.
+    let is_called = message.plain.as_ref().is_some_and(|plain| {
+        let Plain { calls, .. } = &**plain;
+        calls.everyone || calls.roles.iter().any(|role| known.is_my_role(&role.to_string()))
+    });
+    is_called || mentioned(text).any(|person| known.is_me(person))
 }
 
 pub(super) fn show_previews(
@@ -547,17 +559,14 @@ impl Render for MessageRow {
                 .child(text(dates.time(at)))
         });
         let picture = (!goes_on && !is_compact).then(|| {
-            let person = message.by.to_string();
-            let username = self.known.username(&person);
-            let username = username.unwrap_or_else(|| (*message.by_name).to_owned());
-            div()
-                .id("picture")
-                .absolute()
-                .left(px(10.))
-                .top(px(6.))
-                .cursor_pointer()
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(Pressed(Target::Author))))
-                .child(avatar(message.by, username, self.known.picture(&person), PICTURE))
+            let author = Author::of(message, &*self.known);
+            let picture = div().id("picture").absolute().left(px(10.)).top(px(6.));
+            picture
+                .when(!author.is_webhook(), |it| {
+                    it.cursor_pointer()
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(Pressed(Target::Author))))
+                })
+                .child(author.face(PICTURE))
         });
         // Reactions have their own room under them.
         let is_followed = *is_followed || reactions.is_some();

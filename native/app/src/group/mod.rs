@@ -23,7 +23,7 @@ use crate::calling::call_button;
 use crate::calling::panel::Panel;
 use crate::failed::Failed;
 use crate::form_dialog::hint;
-use crate::header_button::{Is, header_button};
+use crate::header_button::{Is, Under, header_button};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -336,7 +336,7 @@ impl GroupPage {
         });
         let sign = ("show-members", icon::USERS);
         let is = if is_shown { Is::On } else { Is::Off };
-        header_button(sign, (label.clone(), label), is, under, press, window, cx)
+        header_button(sign, (label.clone(), label), is, Under::Chat(under), press, window, cx)
     }
 }
 

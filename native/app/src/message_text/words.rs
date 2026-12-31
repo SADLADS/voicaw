@@ -40,6 +40,8 @@ pub(super) enum Inline {
     Before(SharedString, SharedString, Hsla),
     /// What's before it, how wide it is, and what it's called.
     Pin(Pixels, Pixels, Hsla, SharedString),
+    /// What somebody is, and its colours: behind it and its own.
+    Tag(SharedString, (Hsla, Hsla)),
     LargeEmoji(String),
     CustomEmoji {
         id: String,
@@ -109,6 +111,8 @@ pub enum Target {
     /// Hidden so far.
     Spoiler(u16),
     Channel(String),
+    /// Who chose what in a poll that's over, which the server hasn't said yet.
+    Reveal,
     /// A link to a page of the app itself: where in it.
     Page(String),
     /// What was picked beside it, or in its menu.
@@ -445,6 +449,7 @@ impl Words {
             Inline::Gap(_) => " ".into(),
             Inline::Before(time, ..) => format!("{time} "),
             Inline::Pin(..) | Inline::Icon(..) => String::new(),
+            Inline::Tag(words, _) => words.to_string(),
             Inline::File(_, name) => name.clone(),
         });
         copied.collect()
@@ -505,6 +510,12 @@ impl Inline {
                 let pin = pin.with_transformation(turned);
                 let room = div().ml(*gap).w(*side * 1.25).flex().justify_center().child(pin);
                 Object { element: room.into_any_element(), below: *side * 0.125, middle: None }
+            }
+            Self::Tag(words, (behind, front)) => {
+                let tag = div().px(px(4.)).rounded(px(3.)).bg(*behind).text_color(*front);
+                let tag = tag.text_size(px(10.)).line_height(px(15.)).whitespace_nowrap();
+                let tag = tag.font_weight(FontWeight::BOLD).child(text(words.clone()));
+                Object { element: tag.into_any_element(), below: px(2.), middle: None }
             }
             Self::LargeEmoji(emoji) => {
                 let emoji = div()

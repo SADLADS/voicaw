@@ -48,6 +48,10 @@ pub struct Name {
     pub words: SharedString,
     /// None: as all text.
     pub shade: Option<Colour>,
+    /// What it is if it's not a person, and what the pointer's told of that.
+    pub tag: Option<(SharedString, SharedString)>,
+    /// There's more to see of whoever it is.
+    pub is_pressed: bool,
 }
 
 pub(super) const SMALL: f32 = 11.;
@@ -82,8 +86,16 @@ impl Around {
         let shade = colour(name.shade.unwrap_or(colours.fg));
         let look = Look { weight: FontWeight::SEMIBOLD, ..Look::plain(px(NAME), shade) };
         let range = row.add(&name.words, Look { underline: is_over, ..look });
-        row.targets.push((range, Target::Author));
+        if name.is_pressed {
+            row.targets.push((range, Target::Author));
+        }
         row.add(" ", Look::plain(px(TEXT), shade));
+        if let Some((words, hint)) = &name.tag {
+            let shades = (colour(colours.accent), colour(colours.on_accent));
+            let range = row.object(Inline::Tag(words.clone(), shades), small, false);
+            row.targets.push((range, Target::Hint(hint.clone())));
+            row.add(" ", Look::plain(px(TEXT), shade));
+        }
         if let Some(at) = self.at {
             let moment = Moment::here(at);
             if !self.is_compact {

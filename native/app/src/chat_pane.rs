@@ -13,8 +13,9 @@ use gpui::{
 use voicaw_client::chat::{Chat, Id, Message, Onward, Poll, Reaction, Trouble, copied, shortened};
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
-use voicaw_client::theme::RADIUS_LG;
+use voicaw_client::theme::{RADIUS_LG, RADIUS_MD, TEXT_SM};
 
+use crate::button::{Button, Kind, Size};
 use crate::clock::now;
 use crate::composer::{Composer, HEIGHT};
 use crate::composer_files::drop_here;
@@ -40,6 +41,8 @@ pub struct ChatPane {
     composer: Entity<Composer>,
     /// The newest message there was.
     newest: Option<i64>,
+    /// There are newer ones than those that are shown.
+    is_older: bool,
     around: Rc<dyn Around>,
     longest: usize,
     editing: Option<Editing>,
@@ -106,6 +109,7 @@ impl ChatPane {
             typing,
             composer,
             newest: None,
+            is_older: false,
             around,
             longest,
             editing: None,
@@ -561,14 +565,46 @@ impl ChatPane {
     }
 
     fn changed(&mut self, messages: Entity<OpenChat>, cx: &mut Context<Self>) {
-        let all = messages.read(cx).timeline().messages().iter().rev();
-        let Some((id, by)) = all.filter_map(|one| Some((one.id.stored()?, one.by))).next() else {
-            return;
-        };
+        let timeline = messages.read(cx).timeline();
+        let is_older = timeline.has_newer();
+        let all = timeline.messages().iter();
+        let newest = all.filter_map(|one| Some((one.id.stored()?, one.by))).max();
+        if std::mem::replace(&mut self.is_older, is_older) != is_older {
+            cx.notify();
+        }
+        let Some((id, by)) = newest.filter(|_| !is_older) else { return };
         if self.newest.replace(id) != Some(id) {
             self.typing.update(cx, |typing, cx| typing.stopped(by, cx));
         }
         cx.notify();
+    }
+
+    /// Under what's shown when somebody was brought far back, and the way back (`.jump-to-present`).
+    fn is_not_present(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let colours = cx.colours();
+        let back = Button::new("to-present", cx.t("chat.pane.jumpToPresent"))
+            .kind(Kind::Link)
+            .size(Size::Bare)
+            .called("to-present")
+            .on_press(cx.listener(|this, _, _, cx| {
+                this.messages.update(cx, |messages, _| messages.to_present());
+            }));
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .mx(px(16.))
+            .py(px(4.))
+            .px(px(10.))
+            .rounded_t(px(RADIUS_MD))
+            .bg(colour(colours.bg_elevated))
+            .text_size(px(TEXT_SM))
+            .line_height(gpui::relative(1.5))
+            .text_color(colour(colours.fg_muted))
+            .child(text(cx.t("chat.pane.viewingOlder")))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(back))
     }
 
     /// Not while there's something else to answer, or nothing can be written.
@@ -672,6 +708,7 @@ impl Render for ChatPane {
             .on_drop(cx.listener(|this, paths, window, cx| this.dropped(paths, window, cx)))
             .children(over)
             .child(div().relative().flex_1().min_h_0().child(messages).child(self.typing.clone()))
+            .children(self.is_older.then(|| self.is_not_present(cx)))
             .child(under)
             .children(self.reaction_picker(window))
     }

@@ -56,20 +56,41 @@ pub fn mute_item(
     cx: &App,
 ) -> Item {
     let change = Rc::new(change);
-    let changes = |item: Item, to: Muting| {
-        let change = change.clone();
-        item.on_pick_waiting(move |_, _, cx| change(to, cx))
-    };
+    if let Some(until) = muted {
+        let unmute = Item::new(cx.t(labels.1)).icon(icon::BELL).hint(muted_until(until, cx));
+        return unmute.on_pick_waiting(move |_, _, cx| change(None, cx));
+    }
+    Item::new(cx.t(labels.0)).icon(icon::BELL_SLASH).submenu(lasting(&change, cx))
+}
+
+/// As [`mute_item`], but to pick how long at once. `note`: what else there is to say.
+pub fn mute_entries(
+    labels: (&'static str, &'static str),
+    muted: Option<Option<i64>>,
+    note: Option<SharedString>,
+    change: impl Fn(Muting, &mut App) -> Picked + 'static,
+    cx: &App,
+) -> Vec<Entry> {
+    let change = Rc::new(change);
     if let Some(until) = muted {
         let unmute = Item::new(cx.t(labels.1)).icon(icon::BELL);
-        return changes(unmute.hint(muted_until(until, cx)), None);
+        let unmute = unmute.on_pick_waiting(move |_, _, cx| change(None, cx));
+        return vec![unmute.into(), Entry::Words(None, muted_until(until, cx))];
     }
-    let lasting = MUTES.iter().map(|(seconds, key, count)| {
-        changes(Item::new(cx.t_count(key, *count, &[])), Some(Some(*seconds))).into()
-    });
-    let always = changes(Item::new(cx.t("guildAdmin.mute.untilTurnedOn")), Some(None)).into();
-    let mute = Item::new(cx.t(labels.0)).icon(icon::BELL_SLASH);
-    mute.submenu(lasting.chain([always]))
+    let title = Entry::Words(Some(icon::BELL_SLASH), cx.t(labels.0));
+    let note = note.map(|note| Entry::Words(None, note));
+    [title].into_iter().chain(note).chain(lasting(&change, cx)).collect()
+}
+
+/// For how long.
+fn lasting<C: Fn(Muting, &mut App) -> Picked + 'static>(change: &Rc<C>, cx: &App) -> Vec<Entry> {
+    let one = |label: SharedString, seconds: Option<u32>| {
+        let change = change.clone();
+        Item::new(label).on_pick_waiting(move |_, _, cx| change(Some(seconds), cx)).into()
+    };
+    let lasting =
+        MUTES.iter().map(|(seconds, key, count)| one(cx.t_count(key, *count, &[]), Some(*seconds)));
+    lasting.chain([one(cx.t("guildAdmin.mute.untilTurnedOn"), None)]).collect()
 }
 
 /// Calls them, over the chat with them, or joins a group's call. None if there's a call already, or it can't be.

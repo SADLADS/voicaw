@@ -108,6 +108,9 @@ pub struct OpenChat {
     keeps: UnboundedSender<Snapshot>,
     _jobs: Task<()>,
     older: Option<Task<()>>,
+    newer: Option<Task<()>>,
+    /// What comes next takes the place of all that's here, and whether somebody's brought to its end then.
+    anew: Option<bool>,
     /// Somebody's to be brought to a message.
     finding: Option<Task<()>>,
     new_line: NewLine,
@@ -123,6 +126,8 @@ pub struct OpenChat {
     reacting: HashSet<(i64, Arc<str>)>,
     /// The polls something's being changed in.
     polling: HashSet<i64>,
+    /// Those that are over, whose votes are asked for.
+    revealing: HashSet<i64>,
 }
 
 impl EventEmitter<Told> for OpenChat {}
@@ -156,9 +161,9 @@ impl OpenChat {
             {}
         });
         let this = Self {
+            timeline: chat.timeline(),
             chat,
             known,
-            timeline: Timeline::default(),
             from: From::Nowhere,
             list,
             empty: Box::new(empty),
@@ -168,6 +173,8 @@ impl OpenChat {
             keeps,
             _jobs: work,
             older: None,
+            newer: None,
+            anew: None,
             finding: None,
             new_line: NewLine::default(),
             changes: (0, Vec::new()),
@@ -177,6 +184,7 @@ impl OpenChat {
             again: None,
             reacting: HashSet::new(),
             polling: HashSet::new(),
+            revealing: HashSet::new(),
         };
         this.ask();
         this
@@ -392,6 +400,10 @@ impl OpenChat {
         answer: &str,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), Trouble>> {
+        if self.chat.is_channel() {
+            let (chat, answer) = (self.chat.clone(), answer.to_owned());
+            return self.make_all(async move { chat.remove_answer(message, &answer).await }, cx);
+        }
         let plan = |poll: &Poll, of: &Message, me: i64| {
             let added = poll.options.iter().find(|one| one.id == answer);
             let Some(added) = added.and_then(|one| one.added.as_ref()) else { return Vec::new() };
@@ -450,12 +462,20 @@ impl OpenChat {
         making: impl Future<Output = Result<Change, Trouble>> + 'static,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), Trouble>> {
+        self.make_all(async move { Ok(vec![making.await?]) }, cx)
+    }
+
+    fn make_all(
+        &self,
+        making: impl Future<Output = Result<Vec<Change>, Trouble>> + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Trouble>> {
         let (done, is_done) = oneshot::channel();
         cx.spawn(async move |this, cx| {
-            let made = making.await.map(|change| {
+            let made = making.await.map(|changes| {
                 // Fails when the chat's been left.
                 let _ = this.update(cx, |this, cx| {
-                    this.apply(change, cx);
+                    changes.into_iter().for_each(|change| this.apply(change, cx));
                 });
             });
             let _ = done.send(made);
@@ -470,7 +490,7 @@ impl OpenChat {
 
     /// The newest one there is.
     fn newest(&self) -> i64 {
-        let newest = self.timeline.messages().iter().rev().find_map(|one| one.id.stored());
+        let newest = self.timeline.highest();
         // Without the server nobody knows what's in it: nothing that's found later passes for one of ours.
         if self.from == From::Server { newest.unwrap_or(0) } else { i64::MAX }
     }
@@ -578,13 +598,21 @@ impl OpenChat {
                     self.add_answer(id, text, cx);
                 }
             }
+            Event::Pressed(message, Target::Reveal) => {
+                if let Some(id) = message.id.stored() {
+                    self.reveal(id, cx);
+                }
+            }
             Event::Pressed(message, Target::Retry) => self.unsent_pressed(message, true, cx),
             Event::Pressed(message, Target::Discard) => self.unsent_pressed(message, false, cx),
             Event::Pressed(message, target) => {
                 cx.emit(Told::Pressed(message.clone(), target.clone()));
             }
             // They come already.
-            Event::NearsStart if self.finding.is_some() => {}
+            Event::NearsStart | Event::NearsEnd if self.finding.is_some() => {}
+            Event::NearsEnd => {
+                self.newer = Some(cx.spawn(async move |this, cx| newer(&this, cx).await));
+            }
             Event::NearsStart => {
                 self.older = Some(cx.spawn(async move |this, cx| older(&this, cx).await));
             }
@@ -593,7 +621,8 @@ impl OpenChat {
 
     /// What's here is different.
     fn changed(&mut self, cx: &mut Context<Self>) {
-        if self.from == From::Server {
+        // What's new comes after all that's here.
+        if self.from == From::Server && !self.timeline.has_newer() {
             let messages = self.timeline.messages().iter().map(|message| &**message);
             // None of the app's windows is.
             let is_away = cx.active_window().is_none();
@@ -630,8 +659,12 @@ impl OpenChat {
     /// Whatever's shown is read, whether somebody's looking or not.
     fn mark_read(&mut self, cx: &mut Context<Self>) {
         let me = self.chat.me();
-        let others = self.timeline.messages().iter().rev().filter(|message| message.by != me);
-        let Some(newest) = others.filter_map(|message| message.id.stored()).next() else { return };
+        let others = self.timeline.messages().iter().filter(|message| message.by != me);
+        let newest = others.filter_map(|message| message.id.stored()).max();
+        // Nothing in a channel may be all that's left of what was unread.
+        let is_first = self.chat.is_channel() && self.read_to.is_none();
+        let nothing = is_first.then(|| self.timeline.highest().unwrap_or(0));
+        let Some(newest) = newest.or(nothing) else { return };
         if self.read_to.is_some_and(|read_to| read_to >= newest) {
             return;
         }
@@ -677,13 +710,54 @@ impl OpenChat {
     /// The server's newest ones.
     fn came(&mut self, page: Page, cx: &mut Context<Self>) {
         (self.problem, self.failed, self.again) = (None, None, None);
-        if self.from == From::Server {
+        let anew = self.anew.take();
+        if self.from == From::Server && anew.is_none() {
             self.timeline.newest(page.messages, page.has_more);
         } else {
             self.timeline.replace(page.messages, page.has_more);
         }
         self.from = From::Server;
         self.changed(cx);
+        if anew == Some(true) {
+            self.list.update(cx, |list, cx| list.to_end(cx));
+        }
+    }
+
+    /// Back from where somebody was brought, to the newest there is.
+    pub fn to_present(&mut self) {
+        self.anew = Some(true);
+        self.ask();
+    }
+
+    /// Asks who chose what in a poll that's over, until the server says: its clock may be behind.
+    fn reveal(&mut self, message: i64, cx: &mut Context<Self>) {
+        const FIRST: Duration = Duration::from_secs(2);
+        const LONGEST: Duration = Duration::from_secs(60);
+        if !self.revealing.insert(message) {
+            return;
+        }
+        let chat = self.chat.clone();
+        cx.spawn(async move |this, cx| {
+            let mut wait = FIRST;
+            loop {
+                let is_done = match chat.votes(message).await {
+                    Ok(change) => {
+                        let is_said = matches!(change, Change::Votes { hidden_voters: None, .. });
+                        // Fails when the chat's been left.
+                        let told = this.update(cx, |this, cx| this.apply(change, cx));
+                        is_said || told.is_err()
+                    }
+                    Err(_) => this.upgrade().is_none(),
+                };
+                if is_done {
+                    break;
+                }
+                cx.background_executor().timer(wait).await;
+                wait = (wait * 2).min(LONGEST);
+            }
+            let _ = this.update(cx, |this, _| this.revealing.remove(&message));
+        })
+        .detach();
     }
 
     fn did_not_come(&mut self, trouble: &Trouble, cx: &mut Context<Self>) {
@@ -798,6 +872,16 @@ async fn newest(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) -> Result<(), Tr
 
 async fn heard(this: &WeakEntity<OpenChat>, news: &News, cx: &mut AsyncApp) -> Result<(), Trouble> {
     let News::Event { kind, body } = news else { return Ok(()) };
+    let is_other = this.update(cx, |this, _| {
+        let is_other = this.chat.is_other(kind, body);
+        if is_other && !this.timeline.has_newer() {
+            this.anew = this.anew.or(Some(false));
+        }
+        is_other && this.anew.is_some()
+    });
+    if matches!(is_other, Ok(true)) {
+        return newest(this, cx).await;
+    }
     let heard = this.read_with(cx, |this, _| {
         // The page that's asked for once more has it.
         let is_open = this.from == From::Server;
@@ -814,14 +898,33 @@ async fn heard(this: &WeakEntity<OpenChat>, news: &News, cx: &mut AsyncApp) -> R
 
 /// Whether it's there.
 async fn find(this: &WeakEntity<OpenChat>, message: i64, cx: &mut AsyncApp) -> bool {
+    let mut is_asked = false;
     loop {
         let shown = this.update(cx, |this, cx| {
             let is_shown = this.list.update(cx, |list, cx| list.show(message, cx));
             // Older ones have smaller ids.
             let is_before = this.timeline.oldest().map(|oldest| message < oldest);
             let is_opening = this.from == From::Nowhere;
-            (is_shown, is_opening, is_before == Some(true) && this.timeline.has_more)
+            let around = this.chat.is_channel().then(|| this.chat.clone());
+            (is_shown, is_opening, is_before == Some(true) && this.timeline.has_more, around)
         });
+        let shown = match shown {
+            Ok((false, false, _, Some(chat))) => {
+                if std::mem::replace(&mut is_asked, true) {
+                    return false;
+                }
+                let Ok(Some((page, has_newer))) = chat.page_around(message).await else {
+                    return false;
+                };
+                let _ = this.update(cx, |this, cx| {
+                    this.timeline.around(page, has_newer);
+                    this.changed(cx);
+                });
+                continue;
+            }
+            Ok((is_shown, is_opening, is_before, _)) => Ok((is_shown, is_opening, is_before)),
+            Err(gone) => Err(gone),
+        };
         match shown {
             Ok((false, true, _)) => cx.background_executor().timer(OPENS).await,
             Ok((false, _, true)) => older(this, cx).await,
@@ -876,6 +979,25 @@ async fn older(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {
         // Unless what it goes before isn't the first any more.
         Ok(page) if this.timeline.oldest() == Some(before) && this.from == from => {
             this.timeline.older(page.messages, page.has_more);
+            this.changed(cx);
+        }
+        _ => this.list.update(cx, |list, cx| list.did_not_come(cx)),
+    });
+}
+
+async fn newer(this: &WeakEntity<OpenChat>, cx: &mut AsyncApp) {
+    let asked = |this: &OpenChat| Some((this.chat.clone(), this.timeline.latest()?));
+    let Ok(Some((chat, after))) = this.read_with(cx, |this, _| asked(this)) else { return };
+    let page = chat.page_after(after).await;
+    if page.is_err() {
+        cx.background_executor().timer(AGAIN).await;
+    }
+    let _ = this.update(cx, |this, cx| match page {
+        // Unless somebody's been brought elsewhere meanwhile.
+        Ok((messages, has_newer))
+            if this.timeline.latest() == Some(after) && this.timeline.has_newer() =>
+        {
+            this.timeline.newer(messages, has_newer);
             this.changed(cx);
         }
         _ => this.list.update(cx, |list, cx| list.did_not_come(cx)),

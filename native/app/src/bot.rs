@@ -17,7 +17,7 @@ use crate::button::{Button, Kind, Size};
 use crate::dialog::{Question, ask};
 use crate::directs::bot_tag;
 use crate::failed::Failed;
-use crate::header_button::{Is, header_button};
+use crate::header_button::{Is, Under, header_button};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -165,7 +165,15 @@ impl BotPage {
                 this.ask_to_delete(&name, window, cx);
             });
             let sign = ("delete-conversation", icon::TRASH);
-            header_button(sign, (label.clone(), label), Is::Off, under, press, window, cx)
+            header_button(
+                sign,
+                (label.clone(), label),
+                Is::Off,
+                Under::Chat(under),
+                press,
+                window,
+                cx,
+            )
         });
         div()
             .id("header")

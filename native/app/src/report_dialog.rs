@@ -18,7 +18,7 @@ use crate::home::Home;
 use crate::look::Looks;
 use crate::message_box::MessageBox;
 use crate::named::Named;
-use crate::safety::set_blocked;
+use crate::safety::{set_blocked, set_webhook_blocked};
 use crate::session::Sessions;
 use crate::ui::{TEXT, colour, text, trouble};
 
@@ -32,6 +32,18 @@ pub enum Target {
         by: i64,
         text: Arc<str>,
     },
+    /// A guild's, which the server can read itself.
+    InGuild {
+        message: i64,
+        by: Writer,
+    },
+}
+
+/// Who can be blocked along with it.
+#[derive(Clone, Copy)]
+pub enum Writer {
+    Person(i64),
+    Webhook(i64),
 }
 
 struct ReportDialog {
@@ -64,7 +76,7 @@ impl Focusable for ReportDialog {
 pub fn show_report_dialog(target: Target, name: String, window: &mut Window, cx: &mut App) {
     let title = match &target {
         Target::Person(_) => cx.t_with("chat.report.userTitle", &[("name", &name)]),
-        Target::Message { .. } => cx.t("chat.report.messageTitle"),
+        Target::Message { .. } | Target::InGuild { .. } => cx.t("chat.report.messageTitle"),
     };
     let label = cx.t("chat.report.note");
     let note = field(Field::Lines, label, Some(LONGEST_NOTE), window, cx);
@@ -92,14 +104,20 @@ pub fn show_report_dialog(target: Target, name: String, window: &mut Window, cx:
 }
 
 impl ReportDialog {
-    fn person(&self) -> i64 {
+    fn writer(&self) -> Writer {
         match &self.target {
-            Target::Person(person) | Target::Message { by: person, .. } => *person,
+            Target::Person(person) | Target::Message { by: person, .. } => Writer::Person(*person),
+            Target::InGuild { by, .. } => *by,
         }
     }
 
     fn can_block(&self, cx: &App) -> bool {
-        Home::of(cx).is_some_and(|it| !it.read(cx).directory().is_blocked(self.person()))
+        let Some(home) = Home::of(cx) else { return false };
+        let directory = home.read(cx).directory();
+        match self.writer() {
+            Writer::Person(id) => !directory.is_blocked(id),
+            Writer::Webhook(id) => !directory.is_webhook_blocked(id),
+        }
     }
 
     fn send(&mut self, cx: &mut Context<Self>) {
@@ -110,6 +128,7 @@ impl ReportDialog {
         }
         let what = match &self.target {
             Target::Person(person) => Reported::Person(*person),
+            Target::InGuild { message, .. } => Reported::InGuild(*message),
             Target::Message { group, message, text, .. } => Reported::Message {
                 group: group.clone(),
                 message: *message,
@@ -117,14 +136,18 @@ impl ReportDialog {
             },
         };
         let note = self.note.read(cx).editor().text().to_owned();
-        let (person, also_blocks) = (self.person(), self.also_blocks && self.can_block(cx));
+        let (writer, also_blocks) = (self.writer(), self.also_blocks && self.can_block(cx));
         self.trouble = None;
         self.sending = Some(cx.spawn(async move |this, cx| {
             let mut done = report(&server, &what, CATEGORIES[category].0, &note)
                 .await
                 .map_err(|why| cx.update(|cx| Problem::server(&why, cx.language()).text.into()));
             if done.is_ok() && also_blocks {
-                done = cx.update(|cx| set_blocked(person, true, cx)).await;
+                let blocked = cx.update(|cx| match writer {
+                    Writer::Person(id) => set_blocked(id, true, cx),
+                    Writer::Webhook(id) => set_webhook_blocked(id, true, cx),
+                });
+                done = blocked.await;
             }
             // It may have been closed meanwhile.
             let _ = this.update(cx, |this, cx| {

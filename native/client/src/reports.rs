@@ -31,6 +31,8 @@ pub enum Reported {
         message: i64,
         text: Option<String>,
     },
+    /// In a guild, where the server can read it itself.
+    InGuild(i64),
 }
 
 pub async fn report(
@@ -41,6 +43,9 @@ pub async fn report(
 ) -> Result<(), Failure> {
     let mut body = match what {
         Reported::Person(person) => json!({ "kind": "user", "userId": person }),
+        Reported::InGuild(message) => {
+            json!({ "kind": "message", "place": "guild", "messageId": message })
+        }
         Reported::Message { group, message, text } => {
             let place = if group.is_some() { "group" } else { "dm" };
             let mut body = json!({ "kind": "message", "place": place, "messageId": message });

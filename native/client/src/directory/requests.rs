@@ -77,6 +77,16 @@ pub async fn set_blocked(server: &Server, person: i64, is_blocked: bool) -> Resu
     server.ask(method, format!("blocks/{person}")).send().await
 }
 
+/// The same for a webhook, whose messages have no person behind them.
+pub async fn set_webhook_blocked(
+    server: &Server,
+    webhook: i64,
+    is_blocked: bool,
+) -> Result<Value, Failure> {
+    let method = if is_blocked { Method::PUT } else { Method::DELETE };
+    server.ask(method, format!("blocks/webhooks/{webhook}")).send().await
+}
+
 /// Gives their profile, for [`Directory::meet`](super::Directory::meet).
 pub async fn set_own_status(
     server: &Server,

@@ -56,7 +56,7 @@ use self::room::{Now, Stage, Trouble, Unshared, Wished, Wishes};
 use self::screen::Shared;
 use self::ways::Source;
 use crate::assets::icon;
-use crate::header_button::{Is, header_button};
+use crate::header_button::{Is, Under, header_button};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::session::Sessions;
@@ -586,7 +586,15 @@ pub fn call_button(
     let is = if is_busy || !can { Is::Disabled } else { Is::Off };
     let under = colour(cx.colours().online);
     let press = move |_: &ClickEvent, _: &mut Window, _: &mut App| press(&calls);
-    Some(header_button(("call", icon::PHONE), (label, says), is, under, press, window, cx))
+    Some(header_button(
+        ("call", icon::PHONE),
+        (label, says),
+        is,
+        Under::Chat(under),
+        press,
+        window,
+        cx,
+    ))
 }
 
 /// Where a call's shown.

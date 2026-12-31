@@ -248,8 +248,8 @@ impl Chat {
         Ok(Page { messages: self.open_rows(rows).await?, has_more })
     }
 
-    /// Whether it can be asked for what's around a message, and after it: else older ones are asked for until it's there.
-    pub fn can_go_around(&self) -> bool {
+    /// It can be asked for what's around a message, and after it; of others older ones are asked for until it's there.
+    pub fn is_channel(&self) -> bool {
         matches!(&self.with, With::Channel { .. })
     }
 

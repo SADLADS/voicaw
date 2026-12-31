@@ -182,7 +182,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PUT` | `/guild-messages/:messageId` | `editChannelMessage` | `services/guildService.js`:171 | missing | `components/documents/DocChannelView.test.jsx`, server `auditLog.test.js` |
 | `DELETE` | `/guild-messages/:messageId` | `deleteChannelMessage` | `services/guildService.js`:175 | missing | `components/documents/DocChannelView.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guild-messages/:messageId/edits` | `fetchMessageEditHistory` | `services/guildService.js`:181 | missing | server `editHistory.test.js` |
-| `GET` | `/channels/:channelId/pins` | `fetchChannelPins` | `services/guildService.js`:185 | missing | `hooks/useChannel.test.jsx`, server `pins.test.js` |
+| `GET` | `/channels/:channelId/pins` | `fetchChannelPins` | `services/guildService.js`:185 | done | `hooks/useChannel.test.jsx`, server `pins.test.js` |
 | `PUT` | `/guild-messages/:messageId/suppress-embeds` | `setChannelMessageEmbedsSuppressed` | `services/guildService.js`:195 | missing | server `linkPreviews.test.js` |
 | `POST` | `/guild-messages/:messageId/reactions` | `addGuildReaction` | `services/guildService.js`:199 | missing | `components/documents/DocChannelView.test.jsx`, server `bots.test.js` |
 | `DELETE` | `/guild-reactions/:reactionId` | `removeGuildReaction` | `services/guildService.js`:203 | missing | `components/documents/DocChannelView.test.jsx`, server `guildLevels.test.js` |
@@ -312,7 +312,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/socket-ticket` | `identifyWithTicket` | `utils/ws-client.js`:214 | missing | `utils/ws-client.test.js`, server `sessionCookie.test.js` |
 | `PUT` | `/blocks/:userId` | `blockUser` | `utils/blocks.js`:29 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/blocks/:userId` | `unblockUser` | `utils/blocks.js`:33 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
-| `PUT` | `/blocks/webhooks/:webhookId` | `blockWebhook` | `utils/blocks.js`:37 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
+| `PUT` | `/blocks/webhooks/:webhookId` | `blockWebhook` | `utils/blocks.js`:37 | done | `components/PageMenus.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/blocks/webhooks/:webhookId` | `unblockWebhook` | `utils/blocks.js`:41 | missing | `components/PageMenus.test.jsx`, server `blocks.test.js` |
 | `GET` | `/friends` | `loadFriends` | `utils/friends.js`:29 | done | `components/Friends.test.jsx`, server `friendPushes.test.js` |
 | `PUT` | `/friends/:userId` | `addFriend` | `utils/friends.js`:41 | done | `components/Friends.test.jsx`, server `friendPushes.test.js` |
@@ -355,7 +355,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/ephemeral-messages/:messageId` | `dismissEphemeral` | `services/interactionService.js`:44 | missing | `components/InteractionNotes.test.jsx` |
 | `POST` | `/polls/:kind/:messageId/timer` | `registerPollTimer` | `services/pollService.js`:8 | partial | server `groupDms.test.js` |
 | `POST` | `/polls/:kind/:messageId/end` | `endPollOnServer` | `services/pollService.js`:14 | partial | server `chatLimits.test.js` |
-| `GET` | `/guild-messages/:messageId/reactions` | `fetchGuildPollReactions` | `services/pollService.js`:21 | missing | `hooks/useChannel.test.jsx`, server `bots.test.js` |
+| `GET` | `/guild-messages/:messageId/reactions` | `fetchGuildPollReactions` | `services/pollService.js`:21 | done | `hooks/useChannel.test.jsx`, server `bots.test.js` |
 | `DELETE` | `/guild-messages/:messageId/poll-answers/:answerId` | `removeGuildPollAnswer` | `services/pollService.js`:29 | missing | server `polls.test.js` |
 | `GET` | `/guilds/:guildId/soundboard` | `loadSoundboard` | `voice/soundboard.js`:146 | missing | server `soundboard.test.js` |
 | `POST` | `/guilds/:guildId/channels/:channelId/soundboard/:soundId` | `playSoundboardSound` | `voice/soundboard.js`:186 | missing | server `soundboard.test.js` |
@@ -531,12 +531,12 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_mention` | received | `hooks/useGuildList.js` | missing | server `mentions.test.js` |
 | `guild_message_delete` | received | `services/floatingVideo.js`, `hooks/useChannel.js`, `hooks/useDocuments.js` | missing | `components/guild/GuildView.test.jsx`, `services/floatingVideo.test.js`, server `threads.test.js` |
 | `guild_message_edit` | received | `hooks/useChannel.js` | missing | `components/guild/GuildView.test.jsx`, `hooks/useChannel.test.jsx`, server `guilds.test.js` |
-| `guild_message_embeds` | received | `hooks/useChannel.js` | missing | server `linkPreviews.test.js` |
+| `guild_message_embeds` | received | `hooks/useChannel.js` | done | server `linkPreviews.test.js` |
 | `guild_message_new` | received | `hooks/useGuildList.js`, `hooks/useChannel.js`, `hooks/useDocuments.js` | missing | `components/documents/DocChannelView.test.jsx`, `components/guild/GuildView.test.jsx`, server `guildDocuments.test.js` |
 | `guild_message_pin` | received | `hooks/useChannel.js` | missing | server `pins.test.js` |
 | `guild_mute` | received | `hooks/useGuildList.js` | missing | `hooks/useGuildList.test.js`, server `channelMutes.test.js` |
 | `guild_order` | received | `hooks/useGuildList.js` | missing | `hooks/useGuildList.test.js`, server `guildEmojis.test.js` |
-| `guild_poll_voters` | received | `hooks/useChannel.js` | missing | `hooks/useChannel.test.jsx`, server `polls.test.js` |
+| `guild_poll_voters` | received | `hooks/useChannel.js` | done | `hooks/useChannel.test.jsx`, server `polls.test.js` |
 | `guild_reaction_add` | received | `hooks/useChannel.js` | missing | `components/guild/GuildView.test.jsx`, server `guilds.test.js` |
 | `guild_reaction_remove` | received | `hooks/useChannel.js` | missing | `components/guild/GuildView.test.jsx`, server `polls.test.js` |
 | `guild_remove` | received | `voice/soundboard.js`, `hooks/useGuildList.js` | missing | `hooks/useGuildList.test.js`, server `account.test.js` |
@@ -5416,7 +5416,7 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `utils/blocks.js`, `services/reportService.js`
 
-Native: `app/src/report_dialog.rs`. `node native/compare/menu.mjs`. Groups' messages come later in D5, guilds' and webhooks' with E3.
+Native: `app/src/report_dialog.rs`. `node native/compare/menu.mjs`. Guilds' and webhooks' messages: `node native/compare/channel.mjs`.
 
 Verify: `npx vitest run src/components/ReportDialog.test.jsx`
 
@@ -5435,7 +5435,7 @@ Verify: `npx vitest run src/components/ReportDialog.test.jsx`
 | reporting > never sends an encrypted message's text unless the reporter ticks to share it | done | unit |
 | reporting > shares the text when ticked, and can block them too | done | unit |
 | reporting > has nothing to share for a guild message (the server has it) | missing | unit |
-| reporting > a webhook's message: Also block blocks the webhook | missing | unit |
+| reporting > a webhook's message: Also block blocks the webhook | done | unit |
 | reporting > reports a person | done | unit |
 | a blocked person’s message > stays collapsed until shown | missing | unit |
 
@@ -7063,7 +7063,7 @@ Verify: `npx vitest run src/components/Poll.test.jsx`; `node e2e/openpolls.mjs`,
 | a poll with hidden results > shows its author only how many voted, with no way to the results | partial | unit |
 | a poll with hidden results > marks your own vote once you voted, and nothing about the others | partial | unit |
 | a poll with hidden results > shows the results once it has closed | partial | unit |
-| a poll with hidden results > asks the server for the votes when it closes, again until they come, not showing wrong results | missing | unit |
+| a poll with hidden results > asks the server for the votes when it closes, again until they come, not showing wrong results | done | unit |
 | Calls 'reveal' (async, whether it's done) once 'waiting', and again ever less often until it is (this device's clock may be ahead of the server's, or the connection gone). | missing | line 39 |
 | A poll message (utils/pollMarkup.js), in two phases like Discord's: - voting: tapping answers only selects them (one, or several in a multiple-choice poll); Vote sends the choice,… | partial | line 63 |
 | Your own vote can be here before the server's count has it. | missing | line 100 |
@@ -7571,7 +7571,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | Discord's red line above the first unread message, "New" at its end; with the date in the middle when a new day starts there too (one line instead of two). | missing | line 943 |
 | Chrome/Firefox keep the visible content still when things above it change size or are inserted (CSS scroll anchoring). | missing | line 957 |
 | A plain (non-virtualized) scrolling list. | missing | line 962 |
-| Older history after a jump (useChannel's jumpTo): newer pages load as you near the bottom, and the list doesn't stick to the bottom meanwhile. | missing | line 1017 |
+| Older history after a jump (useChannel's jumpTo): newer pages load as you near the bottom, and the list doesn't stick to the bottom meanwhile. | done | line 1017 |
 | Following the newest message (true until the user scrolls away from the bottom). | missing | line 1027 |
 | The list's own height when last seen, to tell the list resizing apart from user scrolling. | missing | line 1029 |
 | Manual anchoring only: the first visible row and its position within the content. | missing | line 1033 |
@@ -8196,7 +8196,7 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Jump to present” | 596 | missing | history-import.mjs |
+| click | button “Jump to present” | 596 | done | history-import.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -8222,7 +8222,7 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 | The menus' "Remove previews" (asked for already, so no question). | missing | line 451 |
 | The X beside a preview (MessageList): asks first, unless Shift is held, as Discord does. | missing | line 454 |
 | Scrolls the chat to message 'id' (loading older history until it's there) and flashes it. | partial | line 460 |
-| A guild channel loads the page around it at once (useChannel's jumpTo: its history can reach years back, imported), then waits for it to be drawn; other chats load older pages… | missing | line 465 |
+| A guild channel loads the page around it at once (useChannel's jumpTo: its history can reach years back, imported), then waits for it to be drawn; other chats load older pages… | done | line 465 |
 | Gone if the message was deleted meanwhile. | missing | line 510 |
 | Phone: the message the message box is editing (gone if it was deleted meanwhile). | missing | line 513 |
 | While reacting to a message (or its menu is open), it stays highlighted and the others don't react to hovering. | partial | line 586 |
@@ -11782,42 +11782,44 @@ Verify: `node e2e/threads.mjs`, `node e2e/attachpanel.mjs`, `node e2e/focus.mjs`
 
 ### `hooks/useChannel.js`
 
-**missing** · 461 lines · Older history is fetched in pages this size as you scroll up.
+**partial** · 461 lines · Older history is fetched in pages this size as you scroll up.
 
 Needs: `services/floatingVideo.js`, `utils/botComponents.js`, `utils/catchUp.js`, `utils/ws-client.js`, `services/guildService.js`, `services/pollService.js`, `hooks/useCatchUp.js`, `utils/messageOrder.js`
+
+Native: `client/src/chat` (`With::Channel`), `app/src/messages/open.rs`. `node native/compare/channel.mjs`.
 
 Verify: `npx vitest run src/hooks/useChannel.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useChannel > keeps where the unread messages started, as reading the channel on opening said | missing | unit |
+| useChannel > keeps where the unread messages started, as reading the channel on opening said | done | unit |
 | useChannel > doesn't for a document's replies (the channel's unread may be under other documents) | missing | unit |
 | useChannel and bots > puts an ephemeral reply in time order, edits it, and drops it on delete or Dismiss | missing | unit |
 | useChannel and bots > takes new components from a bot's edit | missing | unit |
-| useChannel and polls with hidden results > follows how many voted, and gets the votes once the server lets them go | missing | unit |
+| useChannel and polls with hidden results > follows how many voted, and gets the votes once the server lets them go | done | unit |
 | useChannel while loading > shows a message that came before the first page did | missing | unit |
 | useChannel while loading > doesn't fetch twice when nothing came, or only in another channel | missing | unit |
-| One guild text channel (or, with 'documentId', one document's replies in a document channel): loads and pages its history, sends, edits and deletes, applies live changes from the… | missing | line 30 |
+| One guild text channel (or, with 'documentId', one document's replies in a document channel): loads and pages its history, sends, edits and deletes, applies live changes from the… | partial | line 30 |
 | Bumped by retry() (an error state's Try again): loads it again. | missing | line 41 |
-| The channel whose history is loaded (null while loading), so a jump waits for it. | missing | line 43 |
-| Where the unread messages started when the channel opened ({ id }; useConversation's). | missing | line 47 |
-| Looking at older history after a jump (jumpTo): there are newer messages than those shown. | missing | line 50 |
-| The channel (and document) being shown, so late responses for a previous one are ignored. | missing | line 61 |
-| A poll that hid its votes has closed: gets them. | missing | line 77 |
-| Load the newest page; the only place history is (re)loaded (older pages are prepended by loadMoreMessages). | missing | line 103 |
-| Marked read even when empty, so the badge goes. | missing | line 128 |
-| A new message from the websocket. Our own echo replaces the matching pending message (or is dropped, if the send's response already did). | missing | line 167 |
-| shown when the list reaches the present again | missing | line 170 |
+| The channel whose history is loaded (null while loading), so a jump waits for it. | done | line 43 |
+| Where the unread messages started when the channel opened ({ id }; useConversation's). | done | line 47 |
+| Looking at older history after a jump (jumpTo): there are newer messages than those shown. | done | line 50 |
+| The channel (and document) being shown, so late responses for a previous one are ignored. | done | line 61 |
+| A poll that hid its votes has closed: gets them. | done | line 77 |
+| Load the newest page; the only place history is (re)loaded (older pages are prepended by loadMoreMessages). | done | line 103 |
+| Marked read even when empty, so the badge goes. | done | line 128 |
+| A new message from the websocket. Our own echo replaces the matching pending message (or is dropped, if the send's response already did). | done | line 167 |
+| shown when the list reaches the present again | done | line 170 |
 | An ephemeral message goes where its time puts it (it's never in a loaded page). | missing | line 186 |
-| The websocket echo may already have replaced it (then it has the real id). | missing | line 230 |
-| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | missing | line 275 |
-| Jumping to a message that isn't loaded (search, pins, a reply far back, a link): the page around it replaces the list, which then loads newer pages as you scroll down ('hasNewer')… | missing | line 288 |
+| The websocket echo may already have replaced it (then it has the real id). | done | line 230 |
+| Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | done | line 275 |
+| Jumping to a message that isn't loaded (search, pins, a reply far back, a link): the page around it replaces the list, which then loads newer pages as you scroll down ('hasNewer')… | done | line 288 |
 | The server doesn't push messages here while this device is looking at the channel. | missing | line 334 |
 | Only this chat's: in a document channel, this document's replies. | missing | line 350 |
-| Link previews the server made after the message was sent or edited (server/linkPreviews.js), or "Remove previews". | missing | line 372 |
+| Link previews the server made after the message was sent or edited (server/linkPreviews.js), or "Remove previews". | done | line 372 |
 | A bot's ephemeral reply, only to you (server/interactions.js): kept here only, in time order, until reload or Dismiss. | missing | line 382 |
-| Someone voted, or took it back, in a poll that hides its votes: only how many have. | missing | line 404 |
-| A history import added, changed or removed messages here (server/guildImports.js): loaded again, unless you're looking further back (it applies when you come back). | missing | line 424 |
+| Someone voted, or took it back, in a poll that hides its votes: only how many have. | done | line 404 |
+| A history import added, changed or removed messages here (server/guildImports.js): loaded again, unless you're looking further back (it applies when you come back). | partial | line 424 |
 
 ### `components/guild/GuildSearch.jsx`
 
@@ -11833,20 +11835,22 @@ Verify: `node e2e/search.mjs`; no test of its own; through `src/components/guild
 
 ### `components/guild/ChannelMuteMenu.jsx`
 
-**missing** · 94 lines · Mute or unmute a channel (your own setting, like Discord's): a menu floating by 'anchor' (a rect: the channel header's bell button; 'align' 'end' lines its right edge up with the anchor's; the channel list's menu, ChannelMenu, has the same choices), kept on screen; closes on a pick, a click elsewhere, Escape or (on a phone) Back.
+**done** · 94 lines · Mute or unmute a channel (your own setting, like Discord's): a menu floating by 'anchor' (a rect: the channel header's bell button; 'align' 'end' lines its right edge up with the anchor's; the channel list's menu, ChannelMenu, has the same choices), kept on screen; closes on a pick, a click elsewhere, Escape or (on a phone) Back.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/channelMutes.js`, `hooks/useBackCloses.js`
+
+Native: `app/src/guild_menus.rs` (`mute_menu`), `app/src/channel.rs`. `node native/compare/channel.mjs`.
 
 Verify: `node e2e/mutes.mjs`; no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Unmute Channel” | 67 | missing | mutes.mjs |
-| click | button `.guild-menu-item` | 77 | missing | by hand |
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button “Unmute Channel” | 67 | done | mutes.mjs |
+| click | button `.guild-menu-item` | 77 | done | by hand |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (phone) | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 ### `components/guild/ThreadDialog.jsx`
 
@@ -11926,39 +11930,41 @@ Verify: `npx vitest run src/components/guild/NsfwAgeGate.test.jsx`; `node e2e/ns
 
 ### `components/guild/GuildView.jsx`
 
-**missing** · 614 lines · Whether a voice channel's chat was last left open (on a computer).
+**partial** · 614 lines · Whether a voice channel's chat was last left open (on a computer).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `hooks/useBackCloses.js`, `utils/personMenu.js`, `components/guild/ChannelIcon.jsx`, `utils/preferences.js` and 16 more
+
+Native: `app/src/channel.rs`: its header and chat. `node native/compare/channel.mjs`.
 
 Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/threads.mjs`, `node e2e/voicechat.mjs`, `node e2e/guilds.mjs`, `node e2e/memberswipe.mjs` (and 13 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Hide chat / Show chat” | 401 | missing | unit |
-| mousedown, touchstart, click | button “Unmute channel / Mute channel” | 413 | missing | mutes.mjs |
-| click | button “Pinned messages” | 433 | missing | by hand |
+| mousedown, touchstart, click | button “Unmute channel / Mute channel” | 413 | done | mutes.mjs |
+| click | button “Pinned messages” | 433 | done | by hand |
 | click | button “Threads” | 446 | missing | unit |
 | click | button “Hide member list / Show member list” | 461 | missing | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| GuildView > opens the first text channel when none is given | missing | unit |
-| GuildView > loads the channel, shows its header, and marks it read | missing | unit |
-| GuildView > sends plain text, and the websocket echo does not duplicate it | missing | unit |
-| GuildView > applies live messages, edits, deletes and reactions for this channel only | missing | unit |
-| GuildView > reacts with plain emoji | missing | unit |
-| GuildView > follows the channel's permissions: no composer or reactions without them | missing | unit |
-| GuildView > colours names by their highest coloured role, and follows role changes | missing | unit |
+| GuildView > opens the first text channel when none is given | done | unit |
+| GuildView > loads the channel, shows its header, and marks it read | done | unit |
+| GuildView > sends plain text, and the websocket echo does not duplicate it | done | unit |
+| GuildView > applies live messages, edits, deletes and reactions for this channel only | done | unit |
+| GuildView > reacts with plain emoji | done | unit |
+| GuildView > follows the channel's permissions: no composer or reactions without them | done | unit |
+| GuildView > colours names by their highest coloured role, and follows role changes | done | unit |
 | GuildView > shows who's in a voice channel, and joins it | missing | unit |
 | GuildView > opens a voice channel's chat beside it without joining, and remembers it open | missing | unit |
 | GuildView > reopens a voice channel with its chat if it was left open | missing | unit |
 | GuildView > says so when voice isn't set up | missing | unit |
 | GuildView > lists and suggests only the people who can see the channel, and tells the server what is open | missing | unit |
-| GuildView > loads a guild it doesn't have yet, and says so if it can't | missing | unit |
+| GuildView > loads a guild it doesn't have yet, and says so if it can't | done | unit |
 | threads > opens ?thread= beside the channel, in place of the member list | missing | unit |
 | threads > opens a thread in full view (&full=1) without the channel, and back beside it | missing | unit |
 | threads > lists the channel's threads from the header, and starts one | missing | unit |
-| A guild page (/guild/:guildId/:channelId): the channel's header (name, topic, members button), its chat (ChatPane over useChannel) and the member list. | missing | line 39 |
+| A guild page (/guild/:guildId/:channelId): the channel's header (name, topic, members button), its chat (ChatPane over useChannel) and the member list. | partial | line 39 |
 | Phones: the member list covers the whole page, closed until asked for; Back (or a swipe to the right, in MemberList) closes it. | missing | line 67 |
 | A search result to scroll to ({ channelId, messageId }), once its channel is loaded. | missing | line 104 |
 | An NSFW channel stays closed (NsfwAgeGate: nothing loaded, nothing marked read) until you've said you're 18 or over; until your preferences have loaded, it's only "Loading…". | missing | line 118 |
@@ -11966,8 +11972,8 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | On a phone it's a page of its own: Back closes it. | missing | line 130 |
 | On a computer, a voice channel opens with its chat if it was left open (however it was opened or closed: the header, the channel list's button, a search result). | missing | line 134 |
 | Storage unavailable: not remembered. | missing | line 152 |
-| Load the guild's layout if this is the first visit (or it just appeared). | missing | line 175 |
-| A channel that isn't in the layout may have just been created: fetch the layout again. | missing | line 184 |
+| Load the guild's layout if this is the first visit (or it just appeared). | done | line 175 |
+| A channel that isn't in the layout may have just been created: fetch the layout again. | partial | line 184 |
 | Who can see the channel (a Set of user ids; null until known): the member list and "@" suggestions only show them. | missing | line 231 |
 | A list channel uses the space for its tasks' details instead, a document channel for replies. | missing | line 343 |
 | Beside the chat on a computer; on a phone over the whole page, header included. | missing | line 372 |

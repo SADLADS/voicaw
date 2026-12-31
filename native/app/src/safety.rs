@@ -18,6 +18,14 @@ pub fn set_blocked(person: i64, is_blocked: bool, cx: &mut App) -> Picked {
     )
 }
 
+pub fn set_webhook_blocked(webhook: i64, is_blocked: bool, cx: &mut App) -> Picked {
+    Home::change_there(
+        async move |server| directory::set_webhook_blocked(&server, webhook, is_blocked).await,
+        |directory, lists| directory.take(List::Blocks, &lists, Kept(false)),
+        cx,
+    )
+}
+
 /// What's in the menu of somebody else.
 pub fn items(person: i64, name: &SharedString, is_blocked: bool, cx: &App) -> [Item; 2] {
     let block = if is_blocked {

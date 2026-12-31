@@ -1,4 +1,5 @@
-//! Who there is and what they're called, for the messages and the message box of a direct chat, one's own notes or a group.
+//! Who there is and what they're called, for the messages and the message box of a direct chat, one's own notes, a group or a
+//! guild's channel.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -8,13 +9,16 @@ use voicaw_client::directory::Directory;
 use voicaw_client::editor::Names;
 use voicaw_client::emoji::Used;
 use voicaw_client::gifs::Gifs;
+use voicaw_client::guilds::{Guilds, Layout};
 use voicaw_client::pages::Route;
+use voicaw_client::permissions::Permissions;
 use voicaw_client::server::{Config, Place};
 use voicaw_client::suggestions::{Mentionable, Person};
 use voicaw_client::theme::Colour;
 
+use crate::channels::sign_of;
 use crate::home::picture_of;
-use crate::known::Known;
+use crate::known::{Known, May};
 use crate::message_box::Around;
 use crate::presence::added;
 
@@ -24,6 +28,7 @@ const EMOJI: f32 = 24.;
 
 pub struct Between {
     pub directory: Rc<RefCell<Directory>>,
+    pub guilds: Rc<RefCell<Guilds>>,
     pub of: Route,
     pub place: Place,
     pub used: Used,
@@ -41,6 +46,17 @@ impl Between {
         self.directory.borrow().bot(id).map(|it| it.bot_id)
     }
 
+    /// The guild and the channel, if it's one's.
+    fn in_guild(&self) -> Option<(i64, i64)> {
+        let Route::Guild { guild, channel, .. } = self.of else { return None };
+        Some((guild, channel?))
+    }
+
+    fn with_layout<T>(&self, read: impl FnOnce(&Layout, i64) -> Option<T>) -> Option<T> {
+        let (guild, channel) = self.in_guild()?;
+        read(self.guilds.borrow().layout(guild)?, channel)
+    }
+
     fn store_address(&self) -> String {
         self.config.borrow().s3_endpoint.clone()
     }
@@ -52,15 +68,49 @@ impl Names for Between {
         let name = directory.name(id.parse().ok()?);
         (!name.is_empty()).then(|| name.to_owned())
     }
-    fn role(&self, _: &str) -> Option<(String, Option<Colour>)> {
-        None
+    fn role(&self, id: &str) -> Option<(String, Option<Colour>)> {
+        let id: i64 = id.parse().ok()?;
+        self.with_layout(|layout, _| {
+            let role = layout.roles.iter().find(|role| role.id == id && !role.is_everyone)?;
+            Some((role.name.clone(), role.color.map(Colour::solid)))
+        })
     }
-    fn channel(&self, _: &str) -> Option<String> {
-        None
+    fn channel(&self, id: &str) -> Option<String> {
+        let id = id.parse().ok()?;
+        self.with_layout(|layout, _| Some(layout.channel(id)?.name.clone()))
     }
 }
 
 impl Known for Between {
+    fn may(&self) -> May {
+        let of_channel = self.with_layout(|layout, channel| {
+            let may = layout.channel(channel)?.my_permissions;
+            Some(May {
+                react: may.has(Permissions::ADD_REACTIONS),
+                pin: may.has(Permissions::PIN_MESSAGES),
+                moderate: may.has(Permissions::MANAGE_MESSAGES),
+            })
+        });
+        // Nothing in a channel that's gone.
+        let nothing = May { react: false, pin: false, moderate: false };
+        let usual = May { react: true, pin: true, moderate: false };
+        of_channel.unwrap_or(if self.in_guild().is_some() { nothing } else { usual })
+    }
+    fn is_my_role(&self, id: &str) -> bool {
+        let is_mine = |id| self.with_layout(|layout, _| Some(layout.my_role_ids.contains(&id)));
+        id.parse().ok().and_then(is_mine) == Some(true)
+    }
+    fn is_webhook_blocked(&self, id: i64) -> bool {
+        self.directory.borrow().is_webhook_blocked(id)
+    }
+    fn shade(&self, id: &str) -> Option<Colour> {
+        let (guild, _) = self.in_guild()?;
+        self.guilds.borrow().shade(guild, id.parse().ok()?)
+    }
+    fn channel_icon(&self, id: &str) -> Option<&'static str> {
+        let id = id.parse().ok()?;
+        self.with_layout(|layout, _| Some(sign_of(layout.channel(id)?.kind)))
+    }
     fn is_me(&self, id: &str) -> bool {
         id.parse() == Ok(self.directory.borrow().me())
     }

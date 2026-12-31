@@ -24,6 +24,7 @@ use voicaw_app::{
     spelling::Spelling,
     ui::colour,
 };
+use voicaw_client::pages::Route;
 use voicaw_client::{
     account::{LogIn, log_in},
     chat::{Chat, Chats, Onward},
@@ -210,11 +211,17 @@ fn pane(chat: Chat, used: Used, window: &mut Window, cx: &mut App) -> Entity<Cha
             let Told::Forward(what) = told else { return };
             let (known, chat) =
                 (Someone(0, 0, None, None), pane.read(cx).messages().read(cx).chat().clone());
-            let to = move |to: &str, what: Onward, _: &mut Window, _: &mut App| {
+            let to = move |to: &Route, what: Onward, _: &mut Window, _: &mut App| {
+                let to = match to {
+                    Route::Direct(id) => id.to_string(),
+                    Route::Group(id) => format!("group-{id}"),
+                    Route::Guild { channel, .. } => format!("channel-{}", channel.unwrap_or(0)),
+                    _ => "notes".to_owned(),
+                };
                 println!("on to {to}");
-                chat.chats().set_onward(to, Some(what));
+                chat.chats().set_onward(&to, Some(what));
             };
-            forward(what.clone(), true, &known, places(), to, window, cx);
+            forward(what.clone(), true, &known, |_| places(), to, window, cx);
         })
         .detach();
     pane
@@ -225,16 +232,22 @@ fn ben() -> i64 {
 }
 
 fn places() -> Vec<To> {
-    let place = |chat: &str, name: &str, username: Option<&str>, guild: Option<&str>, picture| {
+    let place = |route: Route, name: &str, username: Option<&str>, guild: Option<&str>, picture| {
         let (username, guild) = (username.map(Into::into), guild.map(|it| it.to_owned().into()));
-        To { chat: chat.into(), name: name.to_owned().into(), username, guild, picture }
+        To { route, name: name.to_owned().into(), username, guild, picture }
     };
     let ben = ben();
     vec![
-        place("notes", "Notes", None, None, Picture::Notes),
-        place(&ben.to_string(), "ben", Some("ben"), None, Picture::Person(ben, None)),
-        place("group-1", "Some friends", None, None, Picture::Group(None, 3)),
-        place("channel-1", "general", None, Some("The Shed"), Picture::Channel(icon::HASHTAG)),
+        place(Route::Notes, "Notes", None, None, Picture::Notes),
+        place(Route::Direct(ben), "ben", Some("ben"), None, Picture::Person(ben, None)),
+        place(Route::Group("1".into()), "Some friends", None, None, Picture::Group(None, 3)),
+        place(
+            Route::guild(1, Some(1)),
+            "general",
+            None,
+            Some("The Shed"),
+            Picture::Channel(icon::HASHTAG),
+        ),
     ]
 }
 

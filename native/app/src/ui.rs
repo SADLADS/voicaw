@@ -105,12 +105,12 @@ pub fn zooms(event: &ScrollEvent) -> f32 {
     (by * if event.modifiers.control { 0.01 } else { 0.002 }).exp()
 }
 
-/// A shadow, so far down.
+/// A shadow, so far down. `blur` is a style sheet's, which is twice what's asked for here.
 pub fn falls(shade: Colour, down: f32, blur: f32) -> BoxShadow {
     BoxShadow {
         color: colour(shade),
         offset: point(px(0.), px(down)),
-        blur_radius: px(blur),
+        blur_radius: px(blur / 2.),
         spread_radius: px(0.),
         inset: false,
     }

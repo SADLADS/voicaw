@@ -36,6 +36,8 @@ type Picture = Rc<dyn Fn() -> AnyElement>;
 pub enum Entry {
     Item(Item),
     Line,
+    /// Says something of the rest, in bold after an icon if it has one.
+    Words(Option<&'static str>, SharedString),
 }
 
 pub struct Item {
@@ -192,6 +194,8 @@ pub struct Menu {
     is_over: bool,
     /// Of the left side: in its colours, and as wide as that instead of as what's in it.
     side: Option<Pixels>,
+    /// This wide, and ending where what it's of does.
+    ends_at: Option<Pixels>,
     focus: FocusHandle,
 }
 
@@ -246,6 +250,7 @@ impl Menu {
             trouble: None,
             is_over: false,
             side: None,
+            ends_at: None,
             focus: cx.focus_handle(),
         }
     }
@@ -259,6 +264,12 @@ impl Menu {
     /// Of the left side, and as wide as that.
     pub fn on_side(mut self, width: Pixels) -> Self {
         self.side = Some(width);
+        self
+    }
+
+    /// This wide, with its right edge under that of what it's of.
+    pub fn at_end(mut self, width: Pixels) -> Self {
+        self.ends_at = Some(width);
         self
     }
 
@@ -578,6 +589,27 @@ impl Menu {
                 .my(px(4.))
                 .bg(colour(colours.border_dark))
                 .into_any_element(),
+            Entry::Words(path, words) => {
+                let front = colour(colours.fg_muted);
+                let sign = path.map(|path| {
+                    let sign = icon(path).size(px(TEXT_SM * icon::wide(path))).text_color(front);
+                    div().flex_none().w(px(TEXT_SM * 1.25)).flex().justify_center().child(sign)
+                });
+                let weight = if path.is_some() { 700. } else { 500. };
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
+                    .px(px(8.))
+                    .py(px(6.))
+                    .text_size(px(TEXT_SM))
+                    .font_weight(gpui::FontWeight(weight))
+                    .text_color(front)
+                    .children(sign)
+                    .child(text(words.clone()))
+                    .into_any_element()
+            }
         });
         let mut pictures: Vec<_> = rows.collect();
         let rows = pictures.split_off(count_pictures(entries));
@@ -585,7 +617,7 @@ impl Menu {
         let label = match &self.open {
             Some(open) if is_sub => match &self.entries[open.row] {
                 Entry::Item(item) => item.label.clone(),
-                Entry::Line => self.label.clone(),
+                Entry::Line | Entry::Words(..) => self.label.clone(),
             },
             _ => self.label.clone(),
         };
@@ -617,7 +649,9 @@ impl Menu {
             .flex_col()
             .min_w(px(if self.is_over { 190. } else { LOWEST_WIDTH }))
             .max_w(px(280.).min(room.width))
-            .when_some(self.side.filter(|_| !is_sub), |it, width| it.w(width).max_w(width))
+            .when_some(self.side.or(self.ends_at).filter(|_| !is_sub), |it, width| {
+                it.w(width).max_w(width)
+            })
             .max_h(room.height)
             .p(px(PADDING))
             .rounded(px(RADIUS_LG))
@@ -684,7 +718,11 @@ impl Render for Menu {
                     placed.child(div().relative().child(menu)).into_any_element()
                 } else {
                     let under = point(px(0.), gap);
-                    place(menu, self.anchor, Anchor::BottomLeft, under).into_any_element()
+                    let mut of = self.anchor;
+                    if let Some(width) = self.ends_at {
+                        of.origin.x = of.right() - width;
+                    }
+                    place(menu, of, Anchor::BottomLeft, under).into_any_element()
                 })
                 .children(submenu)
                 // Whatever's pressed outside of it gets the press as well.
