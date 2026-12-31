@@ -417,7 +417,7 @@ only processes you started, by PID.
         - [x] Searching a guild.
       - Making and changing channels and categories, in pieces:
         - [x] Making, changing, copying and deleting them, from the guild's menu, their own and the gear beside a channel.
-        - [ ] Who may do what in one: its permissions, and a category's.
+        - [x] Who may do what in one: its permissions, and a category's.
         - [ ] A channel's webhooks.
         - [ ] Dragging them to another place or category.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
@@ -1522,3 +1522,10 @@ only processes you started, by PID.
   today's app and tries them. The dialogs have no tabs yet: those come with permissions and webhooks. Where a dialog is about a channel or a category that's deleted
   somewhere else, it closes; today's stays open and then says that it's not found. The bar beside the channels in earlier comparisons was only there in the
   program that's driven (its name for the driver was inside what's scrolled); nobody else had it.
+- 2026-12-31 (E3, sixteenth piece): who may do what in a channel or a category, on a second page of their dialogs (`app/src/channel_dialogs/overrides.rs`,
+  `client/src/guilds/overrides.rs`): private or not, for each role and person what's denied, left as it is or allowed, and "Sync now" for a channel that isn't
+  as its category any more. What's pressed is shown at once and sent one after another, so two quick presses don't undo each other, as they can in today's app
+  (each says all that's said of somebody, from what it last had back), and closing the dialog loses none; if the server refuses, it's as it was and says why.
+  The row of tabs is a part of its own (`app/src/tabs.rs`), which the screen picker's uses too. A dialog can become wider while it's open.
+  `node native/compare/channel-permissions.mjs` puts it beside today's app, as somebody who isn't the owner, and tries it. The vectors for "in step" said "user"
+  where the server says "member"; corrected.

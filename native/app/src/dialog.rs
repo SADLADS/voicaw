@@ -22,7 +22,7 @@ use crate::ui::{colour, ease_out, lifted, text, trouble};
 
 /// How near the window's edges it comes.
 const MARGIN: f32 = 16.;
-const WIDTH: f32 = 460.;
+pub const WIDTH: f32 = 460.;
 const RADIUS: f32 = 16.;
 const PLAIN_RADIUS: f32 = 10.;
 
@@ -31,7 +31,7 @@ type Instead = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 pub struct Dialog {
     title: SharedString,
     content: AnyView,
-    width: f32,
+    width: Rc<dyn Fn(&App) -> f32>,
     /// Only its content, which has a title and a way to close it.
     is_plain: bool,
     /// Its own: it has the keyboard when nothing in it does.
@@ -71,7 +71,7 @@ impl Dialog {
             title: title.into(),
             first: content.focus_handle(cx),
             content: content.into(),
-            width: WIDTH,
+            width: Rc::new(|_| WIDTH),
             is_plain: false,
             focus: cx.focus_handle(),
             instead: None,
@@ -80,8 +80,13 @@ impl Dialog {
     }
 
     /// At the most.
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+    pub fn width(self, width: f32) -> Self {
+        self.width_by(move |_| width)
+    }
+
+    /// One that isn't always the same.
+    pub fn width_by(mut self, width: impl Fn(&App) -> f32 + 'static) -> Self {
+        self.width = Rc::new(width);
         self
     }
 
@@ -174,7 +179,7 @@ impl Render for Dialog {
             // What's pressed in it isn't pressed behind it.
             .occlude()
             .w_full()
-            .max_w(px(self.width))
+            .max_w(px((self.width)(cx)))
             .max_h_full()
             .flex()
             .flex_col()

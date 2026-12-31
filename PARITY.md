@@ -209,11 +209,11 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/guilds/:guildId/roles/:roleId` | `deleteRole` | `services/guildService.js`:307 | missing | server `auditLog.test.js` |
 | `PUT` | `/guilds/:guildId/roles/order` | `reorderRoles` | `services/guildService.js`:312 | missing | server `bots.test.js` |
 | `PUT` | `/guilds/:guildId/members/:userId/roles` | `setMemberRoles` | `services/guildService.js`:316 | done | `components/ProfilePopover.test.jsx`, server `auditLog.test.js` |
-| `GET` | `/guilds/:guildId/channels/:channelId/overrides` | `fetchChannelOverrides` | `services/guildService.js`:321 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
-| `PUT` | `/guilds/:guildId/channels/:channelId/overrides/:targetType/:targetId` | `setChannelOverride` | `services/guildService.js`:326 | missing | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
-| `GET` | `/guilds/:guildId/categories/:categoryId/overrides` | `fetchCategoryOverrides` | `services/guildService.js`:331 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
-| `PUT` | `/guilds/:guildId/categories/:categoryId/overrides/:targetType/:targetId` | `setCategoryOverride` | `services/guildService.js`:336 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
-| `PUT` | `/guilds/:guildId/channels/:channelId/sync` | `syncChannelPermissions` | `services/guildService.js`:341 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
+| `GET` | `/guilds/:guildId/channels/:channelId/overrides` | `fetchChannelOverrides` | `services/guildService.js`:321 | done | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
+| `PUT` | `/guilds/:guildId/channels/:channelId/overrides/:targetType/:targetId` | `setChannelOverride` | `services/guildService.js`:326 | done | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
+| `GET` | `/guilds/:guildId/categories/:categoryId/overrides` | `fetchCategoryOverrides` | `services/guildService.js`:331 | done | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
+| `PUT` | `/guilds/:guildId/categories/:categoryId/overrides/:targetType/:targetId` | `setCategoryOverride` | `services/guildService.js`:336 | done | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
+| `PUT` | `/guilds/:guildId/channels/:channelId/sync` | `syncChannelPermissions` | `services/guildService.js`:341 | done | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
 | `GET` | `/emojis` | `fetchAllEmojis` | `services/guildService.js`:348 | missing | `components/Layout.test.jsx`, server `guildEmojis.test.js` |
 | `GET` | `/guilds/:guildId/emojis` | `fetchGuildEmojis` | `services/guildService.js`:352 | missing | server `guildEmojis.test.js` |
 | `POST` | `/guilds/:guildId/emojis` | `addGuildEmoji` | `services/guildService.js`:357 | missing | server `guildEmojis.test.js` |
@@ -11478,29 +11478,31 @@ Verify: `npx vitest run src/hooks/useChannelDrag.test.js`
 
 ### `components/guild/ChannelPermissions.jsx`
 
-**missing** · 214 lines · Editing a channel or a category ('category' instead of 'channel') → Permissions (Manage Roles): "Private channel" (hides it from @everyone), then per-role and per-member overrides, each permission denied (✕), inherited (/) or allowed (✓), like Discord.
+**done** · 214 lines · Editing a channel or a category ('category' instead of 'channel') → Permissions (Manage Roles): "Private channel" (hides it from @everyone), then per-role and per-member overrides, each permission denied (✕), inherited (/) or allowed (✓), like Discord.
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`
+
+Native: `app/src/channel_dialogs/overrides.rs`, `client/src/guilds/overrides.rs`. `node native/compare/channel-permissions.mjs <folder> all`.
 
 Verify: `npx vitest run src/components/guild/CategoryPermissions.test.jsx`; `node e2e/roles.mjs`, `node e2e/categorypermissions.mjs`, `node e2e/lists.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Sync now” | 119 | missing | unit |
-| change | checkbox | 125 | missing | by hand |
-| click | button `.override-target` | 146 | missing | by hand |
-| change | select “Add a role or member” | 158 | missing | roles.mjs |
-| click | button `.override-state` | 187 | missing | by hand |
+| click | button “Sync now” | 119 | done | unit |
+| change | checkbox | 125 | done | by hand |
+| click | button `.override-target` | 146 | done | by hand |
+| change | select “Add a role or member” | 158 | done | roles.mjs |
+| click | button `.override-state` | 187 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ChannelPermissions for a category > shows every type of permission, saves to the category and says how many channels followed | missing | unit |
-| a channel in a category > says when it is synced | missing | unit |
-| a channel in a category > offers Sync now when it is not, and is synced after | missing | unit |
-| a channel in a category > has no strip outside every category | missing | unit |
+| ChannelPermissions for a category > shows every type of permission, saves to the category and says how many channels followed | done | unit |
+| a channel in a category > says when it is synced | done | unit |
+| a channel in a category > offers Sync now when it is not, and is synced after | done | unit |
+| a channel in a category > has no strip outside every category | done | unit |
 | CategoryDialog > makes a private category for the roles picked | done | unit |
-| CategoryDialog > edits a category with Overview and Permissions tabs | missing | unit |
-| An override with nothing set yet: listed once something is changed. | missing | line 164 |
+| CategoryDialog > edits a category with Overview and Permissions tabs | done | unit |
+| An override with nothing set yet: listed once something is changed. | done | line 164 |
 
 ### `components/guild/ChannelWebhooks.jsx`
 
@@ -11554,18 +11556,18 @@ Verify: `node e2e/roles.mjs`, `node e2e/categorypermissions.mjs`; no test of its
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`, `utils/permissions.js`, `components/guild/ChannelPermissions.jsx`, `components/guild/ChannelWebhooks.jsx`, `components/guild/VoiceChannelSettings.jsx`, `components/guild/PrivateChoice.jsx`
 
-Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its tabs come with permissions and webhooks (E3).
+Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its permissions: `node native/compare/channel-permissions.mjs <folder> all`. Its webhooks come with E3.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Done” | 92 | missing | by hand |
+| click | button “Done” | 92 | done | by hand |
 | click | button “Delete channel” | 96 | done | by hand |
 | click | button “Cancel” | 109 | done | by hand |
 | click | button “Delete” | 110 | done | by hand |
 | click | button “Cancel” | 116 | done | by hand |
-| click | button `.settings-tab` | 128 | missing | by hand |
+| click | button `.settings-tab` | 128 | done | by hand |
 | submit | form `.vc-form` | 144 | done | by hand |
 | change | radio | 149 | done | by hand |
 | change | radio | 153 | done | by hand |
@@ -11583,20 +11585,20 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 ### `components/guild/CategoryDialog.jsx`
 
-**partial** · 119 lines · Creating a category (no 'category'; with Manage Roles optionally private to some roles) or editing one: Overview (rename, delete: its channels stay, out of it) and, with Manage Roles, Permissions (ChannelPermissions with 'category': its overrides, copied into its synced channels; docs/guilds.md, Category permissions).
+**done** · 119 lines · Creating a category (no 'category'; with Manage Roles optionally private to some roles) or editing one: Overview (rename, delete: its channels stay, out of it) and, with Manage Roles, Permissions (ChannelPermissions with 'category': its overrides, copied into its synced channels; docs/guilds.md, Category permissions).
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`, `utils/permissions.js`, `components/guild/ChannelPermissions.jsx`, `components/guild/PrivateChoice.jsx`
 
-Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its tabs come with permissions (E3).
+Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its permissions: `node native/compare/channel-permissions.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Done” | 57 | missing | by hand |
+| click | button “Done” | 57 | done | by hand |
 | click | button “Delete category” | 61 | done | by hand |
 | click | button “Cancel” | 65 | done | by hand |
-| click | button `.settings-tab` | 75 | missing | by hand |
+| click | button `.settings-tab` | 75 | done | by hand |
 | submit | form `.vc-form` | 90 | done | by hand |
 | change | input “New category” | 92 | done | by hand |
 

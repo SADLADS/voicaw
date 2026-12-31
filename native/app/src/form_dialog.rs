@@ -35,6 +35,10 @@ pub trait Form: Sized + 'static {
     fn other(&self, _is_busy: bool, _: &mut Context<FormDialog<Self>>) -> Option<Button> {
         None
     }
+    /// At the most.
+    fn width(&self) -> f32 {
+        dialog::WIDTH
+    }
     /// In the place of all the buttons.
     fn instead(&self, _is_busy: bool, _: &mut Context<FormDialog<Self>>) -> Vec<AnyElement> {
         Vec::new()
@@ -137,7 +141,9 @@ pub fn fill_in<F: Form>(
         scroll: ScrollHandle::new(),
         focus: cx.focus_handle(),
     });
-    let dialog = cx.new(|cx| Dialog::new(title, inside, cx));
+    let of = inside.clone();
+    let width = move |cx: &App| of.read(cx).form.width();
+    let dialog = cx.new(|cx| Dialog::new(title, inside, cx).width_by(width));
     dialog::open(dialog, window, cx);
 }
 

@@ -131,7 +131,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await row('film-club').waitFor();
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.settings-tabs, .guild-events-button, .guild-channel-chat-button { display: none !important; }' });
+    await page.addStyleTag({ content: '.settings-tab:nth-child(3), .guild-events-button, .guild-channel-chat-button { display: none !important; }' });
     await rest(600);
     for (const [what, open] of Object.entries(theirs)) {
       await open();
@@ -262,7 +262,7 @@ try {
     await app.click('confirm');
     await app.gone('dialog');
     const late = await comes('late-talk');
-    check(late.type === 'voice' && late.private && late.user_limit === 3 && late.bitrate === 64000 && late.category_id == null, `a voice channel for a few: ${JSON.stringify([late.type, late.private, late.user_limit, late.bitrate, late.category_id])}`);
+    check(late.type === 'voice' && late.private && late.user_limit === 3 && late.bitrate === 64000 && late.category_id == null, 'a voice channel for a few');
     ok('a private voice channel, after the server refused it once');
 
     await ways.menu('channel films', 'Duplicate Channel');

@@ -7,6 +7,7 @@
 mod layout;
 mod making;
 mod named;
+mod overrides;
 mod people;
 pub mod rail;
 mod requests;
@@ -25,6 +26,7 @@ pub use making::{
     ask_regions, change_channel, copy_channel, create_category, create_channel, rename_category,
     roles_below,
 };
+pub use overrides::{Line, Overrides, Whose, ask_overrides, set_override, sync_channel};
 pub use people::{Deed, Levels, Listed, Roles, Together, compact};
 pub use requests::{
     Change, Earned, Invite, LONGEST_THREAD_NAME, accept_invite, archive_thread, ask_earned,

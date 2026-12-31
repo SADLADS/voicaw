@@ -227,14 +227,54 @@ impl ChannelType {
     }
 }
 
+/// For whom something's different.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(tag = "target_type", content = "target_id", rename_all = "lowercase")]
+pub enum Target {
+    Role(i64),
+    Member(i64),
+}
+
+/// What's said of one permission there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Says {
+    Deny,
+    /// As it is without.
+    Inherit,
+    Allow,
+}
+
 /// For whom a channel's different, and how.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Override {
-    /// "role" or "user".
-    pub target_type: String,
-    pub target_id: i64,
+    #[serde(flatten)]
+    pub target: Target,
     pub allow: Permissions,
     pub deny: Permissions,
+}
+
+impl Override {
+    /// It says nothing.
+    pub fn none(target: Target) -> Self {
+        Self { target, allow: Permissions::default(), deny: Permissions::default() }
+    }
+
+    pub fn says(&self, of: Permissions) -> Says {
+        match (self.deny.has(of), self.allow.has(of)) {
+            (true, _) => Says::Deny,
+            (false, true) => Says::Allow,
+            (false, false) => Says::Inherit,
+        }
+    }
+
+    pub fn saying(mut self, of: Permissions, says: Says) -> Self {
+        for (which, is_on) in
+            [(&mut self.allow, says == Says::Allow), (&mut self.deny, says == Says::Deny)]
+        {
+            which.0 = if is_on { which.0 | of.0 } else { which.0 & !of.0 };
+        }
+        self
+    }
 }
 
 /// Whether two channels are different for the same ones in the same way: one's in step with its category then.

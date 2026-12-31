@@ -21,6 +21,7 @@ use crate::form::tick;
 use crate::form_dialog::{hint, small};
 use crate::look::Looks;
 use crate::named::Named;
+use crate::tabs::tabs;
 use crate::ui::{self, TEXT, colour, text, trouble};
 
 /// How often what there is is looked at anew.
@@ -282,38 +283,17 @@ impl Picker {
         let has_games = self.there.iter().flatten().any(|it| it.is_game);
         let games = (has_games || self.tab == Tab::Games).then_some(("tab-games", Tab::Games));
         let usual = [("tab-screens", Tab::Screens), ("tab-windows", Tab::Windows)];
-        let tabs = games.into_iter().chain(usual).map(|(id, tab)| {
-            let (label, is_open) = (tab.label(cx), self.tab == tab);
-            let focus = own_focus(id.into(), window, cx).tab_stop(true);
-            let colours = cx.colours();
-            let (front, accent) = (colour(colours.fg), colour(colours.accent));
-            div()
-                .id(id)
-                .named(id)
-                .role(Role::Tab)
-                .aria_label(label.clone())
-                .aria_selected(is_open)
-                .track_focus(&focus)
-                .relative()
-                .px(px(12.))
-                .py(px(6.))
-                .border_b_2()
-                .border_color(if is_open { accent } else { gpui::transparent_black() })
-                .text_color(if is_open { front } else { colour(colours.fg_muted) })
-                .hover(|it| it.text_color(front))
-                .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    (this.tab, this.is_tab_chosen) = (tab, true);
-                    cx.notify();
-                }))
-                .child(text(label))
-                .children(ring(&focus, 0., 0., window, cx))
-        });
-        let tabs: Vec<_> = tabs.collect();
-        let row = div().id("kinds").role(Role::TabList).flex().gap(px(4.)).children(tabs);
-        let line = colour(cx.colours().border_dark);
-        div().mt(px(4.)).mb(px(12.)).border_b_1().border_color(line).child(row)
+        let all: Vec<_> = games.into_iter().chain(usual).collect();
+        let open = all.iter().position(|(_, tab)| *tab == self.tab).unwrap_or_default();
+        let names = all.iter().map(|(id, tab)| (*id, tab.label(cx))).collect();
+        let picker = cx.weak_entity();
+        let choose = move |at: usize, _: &mut Window, cx: &mut App| {
+            let _ = picker.update(cx, |this, cx| {
+                (this.tab, this.is_tab_chosen) = (all[at].1, true);
+                cx.notify();
+            });
+        };
+        tabs(names, open, choose, window, cx)
     }
 
     /// Of a screen, which has none itself.

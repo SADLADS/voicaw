@@ -86,6 +86,7 @@ mod sounds;
 pub mod spaced;
 pub mod spelling;
 pub mod suggestions;
+mod tabs;
 mod talk;
 mod threads;
 mod timestamp_dialog;

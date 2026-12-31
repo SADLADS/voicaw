@@ -137,6 +137,13 @@ impl Guilds {
         rank_of(self.layout(guild).map_or(&[][..], |layout| &layout.roles), ids, is_owner)
     }
 
+    /// How high whoever's logged in is.
+    pub fn my_rank(&self, guild: i64) -> i64 {
+        let is_owner = self.guild(guild).is_some_and(|it| it.owner == self.me);
+        let layout = self.layout(guild);
+        layout.map_or(0, |layout| rank_of(&layout.roles, &layout.my_role_ids, is_owner))
+    }
+
     /// Whether whoever's logged in is above them.
     fn outranks(&self, guild: i64, person: i64) -> bool {
         self.rank(guild, self.me) > self.rank(guild, person)

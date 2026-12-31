@@ -731,3 +731,38 @@ fn channels_are_made_and_changed_on_the_server() {
     }
     assert_eq!(wait_for(ask_regions(&ann)).unwrap().len(), 1);
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn who_may_do_what_is_changed_on_the_server() {
+    use crate::permissions::{Override, Says, Target};
+    use crate::server::wait_for;
+    use crate::throwaway::Throwaway;
+
+    const PASSWORD: &str = "correct horse";
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let (ann, session) = throwaway.log_in("ann", PASSWORD).unwrap();
+    let guild = wait_for(create_guild(&ann, "Club")).unwrap()["id"].as_i64().unwrap();
+    let layout = Layout::read(&wait_for(ask_guild(&ann, guild)).unwrap()).unwrap();
+    let everyone = Target::Role(layout.roles.iter().find(|it| it.is_everyone).unwrap().id);
+    let (category, channel) = (layout.categories[0].id, layout.channels[0].id);
+    assert_eq!(layout.channels[0].category_id, Some(category));
+    let (category, channel_too) = (Whose::Category(category), Whose::Channel(channel));
+    let ask = |whose| wait_for(ask_overrides(&ann, guild, whose)).unwrap();
+    let set = |whose, one: &Override| wait_for(set_override(&ann, guild, whose, one)).unwrap();
+
+    // The channel follows its category until it has its own.
+    let quiet = Override::none(everyone).saying(Permissions::SEND_MESSAGES, Says::Deny);
+    assert!(set(category, &quiet) >= 1);
+    assert_eq!(ask(channel_too).of(everyone), quiet);
+    let own = Override::none(Target::Member(session.account.id));
+    let own = own.saying(Permissions::SEND_MESSAGES, Says::Allow);
+    assert_eq!(set(channel_too, &own), 0);
+    assert_eq!(ask(channel_too).of(own.target), own);
+    assert!(!ask(channel_too).are_as(&ask(category)));
+    wait_for(sync_channel(&ann, guild, channel)).unwrap();
+    assert!(ask(channel_too).are_as(&ask(category)));
+    set(category, &Override::none(everyone));
+    assert!(ask(category).are_as(&Overrides::default()));
+}

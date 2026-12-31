@@ -9,7 +9,7 @@ const roles = [
 const members = [[], [1], [3, 2], [3], [1, 2, 3, 4], [9]].map((ids) => ({
   ids, roles: app.memberRoles(roles, ids).map(({ id }) => id), color: app.memberColor(roles, ids), rank: app.memberRank({ owner: 7, roles }, 8, ids),
 }));
-const some = [{ target_type: 'role', target_id: 1, allow: 1, deny: 2 }, { target_type: 'user', target_id: 1, allow: 0, deny: 4 }];
+const some = [{ target_type: 'role', target_id: 1, allow: 1, deny: 2 }, { target_type: 'member', target_id: 1, allow: 0, deny: 4 }];
 const empty = { target_type: 'role', target_id: 5, allow: 0, deny: 0 };
 const overrides = [[some, [...some].reverse()], [some, [...some, empty]], [some, some.slice(1)], [some, [some[0], { ...some[1], target_type: 'role' }]], [[], [empty]]]
   .map(([a, b]) => ({ a, b, same: app.sameOverrides(a, b) }));

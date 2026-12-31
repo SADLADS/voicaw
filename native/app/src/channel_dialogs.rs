@@ -1,15 +1,16 @@
 //! Making a channel or a category, changing one and copying a channel (`guild/ChannelDialog.jsx`, `CategoryDialog.jsx`,
 //! `CloneChannelDialog.jsx`).
 
+mod overrides;
 mod private;
 mod voice;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight, SharedString,
-    Window, div, prelude::*, px,
+    AnyElement, App, Context, DismissEvent, Div, Entity, FocusHandle, Focusable, FontWeight,
+    SharedString, Window, div, prelude::*, px,
 };
 use voicaw_client::guilds::{
-    Category, Channel, Draft, LONGEST_CHANNEL_NAME, LONGEST_TOPIC, MayMake, VoiceSettings,
+    Category, Channel, Draft, LONGEST_CHANNEL_NAME, LONGEST_TOPIC, MayMake, VoiceSettings, Whose,
     as_channel_name, ask_guild, change_channel, copy_channel, create_category, create_channel,
     delete_category, delete_channel, rename_category,
 };
@@ -19,6 +20,7 @@ use voicaw_client::permissions::ChannelType;
 use crate::button::{Button, Kind, Size};
 use crate::channels::sign_of;
 use crate::choices::{Lines, Select, Toggle};
+use crate::dialog::WIDTH;
 use crate::form::framed_on_dialog;
 use crate::form_dialog::{Form, FormDialog, fill_in, hint, small};
 use crate::guild_dialogs::{closes_without, field, label};
@@ -29,7 +31,9 @@ use crate::message_box::{BoxEvent, MessageBox};
 use crate::named::Named;
 use crate::pages::go;
 use crate::presence::sign_in_line;
+use crate::tabs::tabs;
 use crate::ui::{colour, text};
+use overrides::Page;
 use private::Private;
 use voice::Voice;
 
@@ -104,8 +108,66 @@ fn make_and_open<F: Future<Output = Result<i64, voicaw_client::server::Failure>>
     )
 }
 
+const WIDE: f32 = 640.;
+
+/// Which page of its dialog a channel or a category is on.
+struct Pages {
+    guild: i64,
+    /// None: it's a new one, which has only the one that's filled in.
+    whose: Option<Whose>,
+    /// None: it's that one.
+    permissions: Option<Entity<Page>>,
+}
+
+impl Pages {
+    fn new(guild: i64, whose: Option<Whose>) -> Self {
+        Self { guild, whose, permissions: None }
+    }
+
+    /// `it`: where the form has this. None: there's only one.
+    fn tabs<F: Form>(
+        &self,
+        it: fn(&mut F) -> &mut Self,
+        window: &mut Window,
+        cx: &mut Context<FormDialog<F>>,
+    ) -> Option<Div> {
+        let (guild, whose) = (self.guild, self.whose?);
+        if !may_make(guild, cx)?.private {
+            return None;
+        }
+        let all = vec![
+            ("tab-overview", cx.t("guildAdmin.channelDialog.tabs.overview")),
+            ("tab-permissions", cx.t("guildAdmin.channelDialog.tabs.permissions")),
+        ];
+        let dialog = cx.weak_entity();
+        let choose = move |at: usize, _: &mut Window, cx: &mut App| {
+            let _ = dialog.update(cx, |this, cx| {
+                let pages = it(&mut this.form);
+                if pages.permissions.is_some() != (at == 1) {
+                    pages.permissions = (at == 1).then(|| cx.new(|cx| Page::new(guild, whose, cx)));
+                }
+                cx.notify();
+            });
+        };
+        Some(tabs(all, usize::from(self.permissions.is_some()), choose, window, cx))
+    }
+
+    fn width(&self) -> f32 {
+        if self.permissions.is_some() { WIDE } else { WIDTH }
+    }
+
+    /// The only button of the others, which have nothing to save.
+    fn done<F: Form>(&self, cx: &mut Context<FormDialog<F>>) -> Option<AnyElement> {
+        self.permissions.as_ref()?;
+        let done = Button::new("done", cx.t("common.done")).kind(Kind::Secondary);
+        let done = done.size(Size::Small).called("done");
+        Some(done.on_press(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))).into_any_element())
+    }
+}
+
 struct ChannelForm {
     guild: i64,
+    pages: Pages,
     /// The one that's changed, as it was. None: a new one.
     before: Option<Channel>,
     kind: ChannelType,
@@ -164,6 +226,7 @@ fn open_channel(
         let settings = before.as_ref().map_or_else(VoiceSettings::default, VoiceSettings::of);
         let mut form = ChannelForm {
             guild,
+            pages: Pages::new(guild, id.map(Whose::Channel)),
             kind,
             name,
             topic,
@@ -281,7 +344,15 @@ impl Form for ChannelForm {
         Some(self.name.focus_handle(cx))
     }
 
+    fn width(&self) -> f32 {
+        self.pages.width()
+    }
+
     fn parts(&self, _: bool, window: &mut Window, cx: &mut Context<Dialog>) -> Vec<AnyElement> {
+        let tabs = self.pages.tabs(|form: &mut Self| &mut form.pages, window, cx);
+        if let Some(page) = &self.pages.permissions {
+            return vec![div().children(tabs).child(page.clone()).into_any_element()];
+        }
         let is_new = self.before.is_none();
         let kinds = is_new.then(|| self.kinds(cx));
         let name = framed_on_dialog(&self.name, window, cx).named("channel-name");
@@ -321,7 +392,7 @@ impl Form for ChannelForm {
             .children(is_read.then(|| self.covers(cx)))
             .children(voice)
             .children(private.into_iter().flatten());
-        vec![all.into_any_element()]
+        vec![div().children(tabs).child(all).into_any_element()]
     }
 
     fn act(&mut self, cx: &mut App) -> Picked {
@@ -347,6 +418,9 @@ impl Form for ChannelForm {
     }
 
     fn instead(&self, is_busy: bool, cx: &mut Context<Dialog>) -> Vec<AnyElement> {
+        if let Some(done) = self.pages.done(cx) {
+            return vec![done];
+        }
         let Some(before) = self.before.as_ref().filter(|_| self.is_deleting) else {
             return Vec::new();
         };
@@ -380,6 +454,7 @@ impl Form for ChannelForm {
 
 struct CategoryForm {
     guild: i64,
+    pages: Pages,
     /// The one that's changed. None: a new one.
     id: Option<i64>,
     name: Entity<MessageBox>,
@@ -412,7 +487,7 @@ pub fn category_settings(
         let name = category.map_or("", |it| &it.name);
         let name = field_of(LONGEST_CHANNEL_NAME, named, name, window, cx);
         let private = (id.is_none() && may.private).then(|| Private::new(guild, cx));
-        CategoryForm { guild, id, name, private }
+        CategoryForm { guild, pages: Pages::new(guild, id.map(Whose::Category)), id, name, private }
     };
     fill_in(title, make, window, cx);
 }
@@ -439,6 +514,10 @@ impl Form for CategoryForm {
         window: &mut Window,
         cx: &mut Context<FormDialog<Self>>,
     ) -> Vec<AnyElement> {
+        let tabs = self.pages.tabs(|form: &mut Self| &mut form.pages, window, cx);
+        if let Some(page) = &self.pages.permissions {
+            return vec![div().children(tabs).child(page.clone()).into_any_element()];
+        }
         let name = framed_on_dialog(&self.name, window, cx).named("category-name");
         let about = self.id.map(|_| hint(cx.t("guildAdmin.categoryDialog.deleteHint"), cx));
         let private = self.private.as_ref().map(|private| {
@@ -453,7 +532,15 @@ impl Form for CategoryForm {
             .child(name)
             .children(about)
             .children(private.into_iter().flatten());
-        vec![all.into_any_element()]
+        vec![div().children(tabs).child(all).into_any_element()]
+    }
+
+    fn width(&self) -> f32 {
+        self.pages.width()
+    }
+
+    fn instead(&self, _: bool, cx: &mut Context<FormDialog<Self>>) -> Vec<AnyElement> {
+        self.pages.done(cx).into_iter().collect()
     }
 
     fn act(&mut self, cx: &mut App) -> Picked {
