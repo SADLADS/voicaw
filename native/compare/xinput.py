@@ -222,6 +222,7 @@ def time_typing(a, b, width, height, times):
 
 COMMANDS = {"find": find, "front": front, "close": close, "hidden": hidden, "size": size, "time": time_typing, "move": move, "click": click, "wheel": wheel, "drag": drag,
             "down": lambda name: hold(name, True), "up": lambda name: hold(name, False),
+            "grab": lambda a, b: (move(a, b), button(1, True)) and None, "drop": lambda: button(1, False),
             "double": lambda a, b: click(a, b, times=2), "triple": lambda a, b: click(a, b, times=3)}
 for line in sys.stdin:
     name, _, rest = line.strip().partition(" ")

@@ -124,17 +124,21 @@ impl MessageBox {
         }
         let has_selection = !self.editor.selection().is_empty();
         if has_selection && !self.is_secret() {
-            let cut = Item::new(cx.t("app.pageMenus.cut")).icon(icon::SCISSORS);
-            entries.push(does(cut, |this, window, cx| this.cut(window, cx)));
+            if !self.editor.is_fixed() {
+                let cut = Item::new(cx.t("app.pageMenus.cut")).icon(icon::SCISSORS);
+                entries.push(does(cut, |this, window, cx| this.cut(window, cx)));
+            }
             let copy = Item::new(cx.t("common.copy")).icon(icon::COPY);
             entries.push(does(copy, |this, _, cx| this.copy(cx)));
         }
-        let paste = Item::new(cx.t("app.pageMenus.paste")).icon(icon::PASTE);
-        entries.push(does(paste, |this, window, cx| {
-            if let Some(item) = cx.read_from_clipboard() {
-                this.paste_item(&item, window, cx);
-            }
-        }));
+        if !self.editor.is_fixed() {
+            let paste = Item::new(cx.t("app.pageMenus.paste")).icon(icon::PASTE);
+            entries.push(does(paste, |this, window, cx| {
+                if let Some(item) = cx.read_from_clipboard() {
+                    this.paste_item(&item, window, cx);
+                }
+            }));
+        }
         let all = Item::new(cx.t("app.pageMenus.selectAll"));
         entries.push(does(all, |this, window, cx| this.select_all(window, cx)));
         if !self.is_secret() {

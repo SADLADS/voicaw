@@ -6,7 +6,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Context, Task};
-use voicaw_client::guilds::{After, Guilds, List, ask_guild};
+use serde_json::Value;
+use voicaw_client::guilds::rail::Item;
+use voicaw_client::guilds::{After, Guilds, List, ask_guild, save_rail};
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::ChannelType;
 use voicaw_client::server::News;
@@ -45,6 +47,43 @@ impl Guilded {
 impl Home {
     pub fn guilds(&self) -> &Guilds {
         &self.guilds.guilds
+    }
+
+    /// What the server said of a guild that's just been made, joined or changed.
+    pub fn put_guild(&mut self, said: &Value, cx: &mut Context<Self>) {
+        let after = self.guilds.guilds.put(said);
+        self.do_after(after, cx);
+        self.enter_guild(cx);
+        self.changed(cx);
+    }
+
+    /// Something else that it answered to a change.
+    pub fn change_guilds(&mut self, change: impl FnOnce(&mut Guilds), cx: &mut Context<Self>) {
+        change(&mut self.guilds.guilds);
+        self.changed(cx);
+    }
+
+    /// They aren't in it any more.
+    pub fn left_guild(&mut self, guild: i64, cx: &mut Context<Self>) {
+        self.guilds.guilds.remove(guild);
+        self.gone(Route::Guild { guild, channel: None }, cx);
+        self.changed(cx);
+    }
+
+    /// In another order or other folders, at once. If the server won't have it, it's as it was.
+    pub fn set_rail(&mut self, items: &[Item], cx: &mut Context<Self>) {
+        let (order, folders) = self.guilds.guilds.set_rail(items);
+        self.changed(cx);
+        let Some(server) = Sessions::of(cx).read(cx).server().cloned() else { return };
+        cx.spawn(async move |this, cx| {
+            if save_rail(&server, &order, &folders).await.is_err() {
+                let _ = this.update(cx, |this, cx| {
+                    this.ask_for(Asked::List(List::Guilds), cx);
+                    this.ask_for(Asked::List(List::Folders), cx);
+                });
+            }
+        })
+        .detach();
     }
 
     pub(super) fn ask_guilds(&mut self, cx: &mut Context<Self>) {

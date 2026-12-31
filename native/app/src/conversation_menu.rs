@@ -1,5 +1,7 @@
 //! What can be done with a conversation, by a right click on it in the list (`DmMenu.jsx`).
 
+use std::rc::Rc;
+
 use gpui::{App, Entity, Pixels, Point, SharedString, Window};
 use voicaw_client::dates::Moment;
 use voicaw_client::directory::{Change, Conversation, change_setting, mark_read};
@@ -14,6 +16,9 @@ use crate::pages::go;
 use crate::person_menu::copy_id;
 use crate::safety;
 use crate::session::Sessions;
+
+/// For how many seconds, or until it's taken back. None: not any more.
+pub type Muting = Option<Option<u32>>;
 
 const MINUTE: u32 = 60;
 const HOUR: u32 = 60 * MINUTE;
@@ -41,6 +46,30 @@ fn muted_until(until: Option<i64>, cx: &App) -> SharedString {
     let is_today = (end.year, end.month, end.day) == (today.year, today.month, today.day);
     let time = if is_today { cx.dates().time(end) } else { cx.dates().date_and_time(end) };
     cx.t_with("guildAdmin.mute.until", &[("time", &time)])
+}
+
+/// To mute something for as long as somebody picks, or not any more. `labels`: of the one and of the other. `muted`: until when.
+pub fn mute_item(
+    labels: (&'static str, &'static str),
+    muted: Option<Option<i64>>,
+    change: impl Fn(Muting, &mut App) -> Picked + 'static,
+    cx: &App,
+) -> Item {
+    let change = Rc::new(change);
+    let changes = |item: Item, to: Muting| {
+        let change = change.clone();
+        item.on_pick_waiting(move |_, _, cx| change(to, cx))
+    };
+    if let Some(until) = muted {
+        let unmute = Item::new(cx.t(labels.1)).icon(icon::BELL);
+        return changes(unmute.hint(muted_until(until, cx)), None);
+    }
+    let lasting = MUTES.iter().map(|(seconds, key, count)| {
+        changes(Item::new(cx.t_count(key, *count, &[])), Some(Some(*seconds))).into()
+    });
+    let always = changes(Item::new(cx.t("guildAdmin.mute.untilTurnedOn")), Some(None)).into();
+    let mute = Item::new(cx.t(labels.0)).icon(icon::BELL_SLASH);
+    mute.submenu(lasting.chain([always]))
 }
 
 /// Calls them, over the chat with them, or joins a group's call. None if there's a call already, or it can't be.
@@ -86,10 +115,6 @@ pub fn show_menu(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let changes = |item: Item, to: Change| {
-        let route = of.route.clone();
-        item.on_pick_waiting(move |_, _, cx| change(route.clone(), to, cx))
-    };
     let mut all: Vec<Entry> = Vec::new();
     if of.unread > 0 {
         let route = of.route.clone();
@@ -109,21 +134,14 @@ pub fn show_menu(
     }
     let pin = if of.is_pinned { "chat.dmMenu.unpin" } else { "chat.dmMenu.pin" };
     let pin = Item::new(cx.t(pin)).icon(icon::THUMBTACK);
-    all.push(changes(pin, Change::Pin(!of.is_pinned)).into());
-    all.push(if of.is_muted {
-        let until = home.read(cx).directory().muted_until(&of.route);
-        let unmute = Item::new(cx.t("chat.dmMenu.unmute")).icon(icon::BELL);
-        changes(unmute.hint(muted_until(until, cx)), Change::Unmute).into()
-    } else {
-        let lasting = MUTES.iter().map(|(seconds, key, count)| {
-            let item = Item::new(cx.t_count(key, *count, &[]));
-            changes(item, Change::Mute(Some(*seconds))).into()
-        });
-        let always = Item::new(cx.t("guildAdmin.mute.untilTurnedOn"));
-        let always = changes(always, Change::Mute(None)).into();
-        let mute = Item::new(cx.t("chat.dmMenu.mute")).icon(icon::BELL_SLASH);
-        mute.submenu(lasting.chain([always])).into()
-    });
+    let (route, to) = (of.route.clone(), Change::Pin(!of.is_pinned));
+    all.push(pin.on_pick_waiting(move |_, _, cx| change(route.clone(), to, cx)).into());
+    let muted = of.is_muted.then(|| home.read(cx).directory().muted_until(&of.route));
+    let route = of.route.clone();
+    let mute = move |to: Muting, cx: &mut App| {
+        change(route.clone(), to.map_or(Change::Unmute, Change::Mute), cx)
+    };
+    all.push(mute_item(("chat.dmMenu.mute", "chat.dmMenu.unmute"), muted, mute, cx).into());
 
     let directory = home.read(cx).directory();
     let person = match &of.route {

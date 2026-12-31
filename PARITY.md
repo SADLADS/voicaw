@@ -10921,47 +10921,51 @@ Guilds, their channels and everything set in them. Needs phases 1, 2, 3, 5, 8, 9
 
 ### `components/guild/AddGuildDialog.jsx`
 
-**missing** · 83 lines · The rail's "+": create a guild, or join one with an invite link.
+**done** · 83 lines · The rail's "+": create a guild, or join one with an invite link.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`
 
+Native: `app/src/guild_dialogs.rs`. `node native/compare/rail.mjs`.
+
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| submit | form `.vc-form` | 49 | missing | by hand |
-| change | input “Guild name” | 52 | missing | by hand |
-| submit | form `.vc-form` | 65 | missing | by hand |
-| change | input “https://app.voicaw.com/invite/hTKzmak or hTKzmak” | 68 | missing | by hand |
+| submit | form `.vc-form` | 49 | done | by hand |
+| change | input “Guild name” | 52 | done | by hand |
+| submit | form `.vc-form` | 65 | done | by hand |
+| change | input “https://app.voicaw.com/invite/hTKzmak or hTKzmak” | 68 | done | by hand |
 
 ### `components/guild/GuildMenu.jsx`
 
-**missing** · 122 lines · A guild's menu on the rail (right-click its icon, or touch and hold on a phone): the guild menu's options that aren't about channels: Mark As Read, Invite People, Mute Guild (for how long) or Unmute, Notification Settings (your level for the guild), Guild Settings, Audit Log, Copy Link, Copy Guild ID and Leave Guild, each as your permissions allow.
+**partial** · 122 lines · A guild's menu on the rail (right-click its icon, or touch and hold on a phone): the guild menu's options that aren't about channels: Mark As Read, Invite People, Mute Guild (for how long) or Unmute, Notification Settings (your level for the guild), Guild Settings, Audit Log, Copy Link, Copy Guild ID and Leave Guild, each as your permissions allow.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `utils/levels.js`, `components/ContextMenu.jsx`
+
+Native: `app/src/rail/menus.rs`. `node native/compare/rail.mjs`. Guild Settings, Leaderboard and Audit Log come with what they open (E3).
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Mark As Read” |  | missing | by hand |
-| menu item | “Invite People” |  | missing | by hand |
-| menu item | “Unmute Guild” |  | missing | by hand |
-| menu item | “Mute Guild” |  | missing | by hand |
-| menu item | “Notification Settings” |  | missing | by hand |
+| menu item | “Mark As Read” |  | done | by hand |
+| menu item | “Invite People” |  | done | by hand |
+| menu item | “Unmute Guild” |  | done | by hand |
+| menu item | “Mute Guild” |  | done | by hand |
+| menu item | “Notification Settings” |  | done | by hand |
 | menu item | “Guild Settings” |  | missing | by hand |
 | menu item | “Leaderboard” |  | missing | by hand |
 | menu item | “Audit Log” |  | missing | by hand |
-| menu item | “Copy Link” |  | missing | by hand |
-| menu item | “Leave Guild” |  | missing | by hand |
+| menu item | “Copy Link” |  | done | by hand |
+| menu item | “Leave Guild” |  | done | by hand |
 
 ### `utils/guildFolders.js`
 
-**partial** · 163 lines · Guild folders in the rail (as Discord's): the rail is a list of items, each a guild or a folder of guilds, saved as the order of every guild plus the folders (PUT /guilds-order).
+**done** · 163 lines · Guild folders in the rail (as Discord's): the rail is a list of items, each a guild or a folder of guilds, saved as the order of every guild plus the folders (PUT /guilds-order).
 
 Needs: `utils/server.js`
 
-Native: `client/src/guilds/rail.rs`, `app/src/rail/guilds.rs`. `cargo test -p voicaw-client guilds::`, `node native/compare/guilds.mjs`. Dragging comes with the rail's menus. Which folders are open is in the settings of this device, for every server together: their ids are random.
+Native: `client/src/guilds/rail.rs`, `app/src/rail/guilds.rs`, `app/src/rail/dragging.rs`. `cargo test -p voicaw-client guilds::`, `node native/compare/guilds.mjs`, `node native/compare/rail.mjs`. Which folders are open is in the settings of this device, for every server together: their ids are random.
 
 Verify: `npx vitest run src/utils/guildFolders.test.js`
 
@@ -10971,69 +10975,75 @@ Verify: `npx vitest run src/utils/guildFolders.test.js`
 | buildRail > shows a folder with one guild left as that guild | done | unit |
 | buildRail > round-trips through the saved layout | done | unit |
 | folderLabel > is the name, or the guilds’ names | done | unit |
-| dropTarget > combines on a guild’s middle, and goes between near its edges | partial | unit |
-| dropTarget > goes into folders | partial | unit |
-| dropTarget > only goes between rows when dragging a folder | partial | unit |
-| applyDrop > makes a folder from a guild dropped on another | partial | unit |
-| applyDrop > adds a guild to a folder and takes one out | partial | unit |
-| applyDrop > moves a folder whole | partial | unit |
-| applyDrop > says when nothing moved | partial | unit |
+| dropTarget > combines on a guild’s middle, and goes between near its edges | done | unit |
+| dropTarget > goes into folders | done | unit |
+| dropTarget > only goes between rows when dragging a folder | done | unit |
+| applyDrop > makes a folder from a guild dropped on another | done | unit |
+| applyDrop > adds a guild to a folder and takes one out | done | unit |
+| applyDrop > moves a folder whole | done | unit |
+| applyDrop > says when nothing moved | done | unit |
 | The rail's items from the guilds (in rail order) and the folders ({ id, name, color, guildIds }). | done | line 11 |
-| Where a dragged item would land, from the rail's rows as drawn and the pointer's height 'y'. | partial | line 53 |
-| The items after dropping the item 'key' at 'target' (dropTarget's), or null if nothing moved. | partial | line 79 |
-| A guild inside a folder: in the folder beside it (a folder dragged there goes beside the folder instead). | partial | line 117 |
+| Where a dragged item would land, from the rail's rows as drawn and the pointer's height 'y'. | done | line 53 |
+| The items after dropping the item 'key' at 'target' (dropTarget's), or null if nothing moved. | done | line 79 |
+| A guild inside a folder: in the folder beside it (a folder dragged there goes beside the folder instead). | done | line 117 |
 | Which folders are open on this device (as Discord, not synced): a Set of ids. | done | line 143 |
 | Private mode or storage off: it just isn't remembered. | n/a (browser) | line 160 |
 
 ### `components/guild/FolderMenu.jsx`
 
-**missing** · 44 lines · A guild folder's menu on the rail (right-click it, or touch and hold on a phone), as Discord's: Mark Folder As Read (every unread channel in its guilds), Folder Settings ('onSettings': the rail's dialog, since the menu closes on a pick) and Ungroup (its guilds back on the rail).
+**done** · 44 lines · A guild folder's menu on the rail (right-click it, or touch and hold on a phone), as Discord's: Mark Folder As Read (every unread channel in its guilds), Folder Settings ('onSettings': the rail's dialog, since the menu closes on a pick) and Ungroup (its guilds back on the rail).
 
 Needs: `contexts.js`, `i18n/index.js`, `services/guildService.js`, `components/ContextMenu.jsx`, `utils/guildFolders.js`
+
+Native: `app/src/rail/menus.rs`. `node native/compare/rail.mjs`.
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Mark Folder As Read” |  | missing | by hand |
-| menu item | “Folder Settings” |  | missing | by hand |
-| menu item | “Ungroup Folder” |  | missing | by hand |
+| menu item | “Mark Folder As Read” |  | done | by hand |
+| menu item | “Folder Settings” |  | done | by hand |
+| menu item | “Ungroup Folder” |  | done | by hand |
 
 ### `components/guild/FolderSettingsDialog.jsx`
 
-**missing** · 78 lines · A guild folder's name and colour (as Discord's Folder Settings).
+**done** · 78 lines · A guild folder's name and colour (as Discord's Folder Settings).
 
 Needs: `contexts.js`, `i18n/index.js`, `components/guild/Modal.jsx`, `utils/permissions.js`
+
+Native: `app/src/guild_dialogs.rs`, `app/src/colour_picker.rs`. `node native/compare/rail.mjs`. Any other colour is picked in the dialog itself: a browser has a window for it.
 
 Verify: `node e2e/guildfolders.mjs`; no test of its own; through `src/components/Sidebar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 31 | missing | by hand |
-| click | button “Save” | 32 | missing | guildfolders.mjs |
-| submit | form `.vc-form` | 36 | missing | by hand |
-| change | input `.form-control` | 38 | missing | by hand |
-| click | button “Default” | 49 | missing | by hand |
-| click | button `.role-color` | 59 | missing | guildfolders.mjs |
-| change | color “Custom colour” | 71 | missing | by hand |
+| click | button “Cancel” | 31 | done | by hand |
+| click | button “Save” | 32 | done | guildfolders.mjs |
+| submit | form `.vc-form` | 36 | done | by hand |
+| change | input `.form-control` | 38 | done | by hand |
+| click | button “Default” | 49 | done | by hand |
+| click | button `.role-color` | 59 | done | guildfolders.mjs |
+| change | color “Custom colour” | 71 | done | by hand |
 
 ### `components/guild/InviteDialog.jsx`
 
-**missing** · 112 lines · "Invite people": makes a link straight away (7 days, any number of uses, like Discord), with settings for a different one, and the guild's vanity URL if it has one.
+**done** · 112 lines · "Invite people": makes a link straight away (7 days, any number of uses, like Discord), with settings for a different one, and the guild's vanity URL if it has one.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`
+
+Native: `app/src/guild_dialogs.rs`. `node native/compare/rail.mjs`.
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`, `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| focus | input `.form-control` | 71 | missing | by hand |
-| click | button “Copied / Copy” | 72 | missing | by hand |
-| focus | input `.form-control` | 82 | missing | by hand |
-| click | button “Copied / Copy” | 83 | missing | by hand |
-| change | select `.form-select` | 94 | missing | by hand |
-| change | select `.form-select` | 100 | missing | by hand |
-| click | button “Generate a new link” | 105 | missing | by hand |
+| focus | input `.form-control` | 71 | done | by hand |
+| click | button “Copied / Copy” | 72 | done | by hand |
+| focus | input `.form-control` | 82 | done | by hand |
+| click | button “Copied / Copy” | 83 | done | by hand |
+| change | select `.form-select` | 94 | done | by hand |
+| change | select `.form-select` | 100 | done | by hand |
+| click | button “Generate a new link” | 105 | done | by hand |
 
 ### `utils/auditLog.js`
 
@@ -11084,15 +11094,17 @@ Verify: `node e2e/levels.mjs`; no test of its own; through `src/components/Sideb
 
 ### `hooks/useRailDrag.js`
 
-**missing** · 94 lines · Dragging guilds and folders in the rail (utils/guildFolders.js), on usePointerDrag: between items, a guild onto another to make a folder, into a folder or out of one, a folder whole.
+**done** · 94 lines · Dragging guilds and folders in the rail (utils/guildFolders.js), on usePointerDrag: between items, a guild onto another to make a folder, into a folder or out of one, a folder whole.
 
 Needs: `utils/guildFolders.js`, `hooks/usePointerDrag.js`
+
+Native: `app/src/rail/dragging.rs`. `node native/compare/rail.mjs`.
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A touch held down: the long press (or drag) handles it, not the browser's link menu. | missing | line 80 |
+| A touch held down: the long press (or drag) handles it, not the browser's link menu. | n/a (phone) | line 80 |
 
 ### `components/guild/RolesSettings.jsx`
 
@@ -11360,14 +11372,14 @@ Verify: `npx vitest run src/components/guild/GuildSettingsDialog.test.jsx`; `nod
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `utils/lastChat.js`, `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `services/guildService.js`, `components/guild/AddGuildDialog.jsx`, `utils/permissions.js` and 12 more
 
-Native: `app/src/rail.rs`, `app/src/rail/guilds.rs`. `node native/compare/guilds.mjs`, `compare/menu.mjs`. "+", the menus and dragging come with the next piece of E3.
+Native: `app/src/rail.rs`, `app/src/rail`. `node native/compare/rail.mjs`, `compare/guilds.mjs`, `compare/menu.mjs`. The green speaker comes with voice channels, a guild's settings with Guild Settings (E3).
 
 Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`, `node e2e/birdbutton.mjs`, `node e2e/christmas.mjs` (and 21 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button `.nav-icon` | 178 | done | birdbutton.mjs |
-| click | button “Add a guild” | 252 | missing | railvoice.mjs |
+| click | button “Add a guild” | 252 | done | railvoice.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -11381,14 +11393,14 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 | clicking where you already are > stays in the open guild's channel, and still opens another guild | done | unit |
 | the guild rail voice speaker > is grey where others are in voice, green where you are, and none elsewhere | partial (green once voice channels can be joined) | unit |
 | the guild rail voice speaker > is green as soon as this device joins, and moves above a mention badge | partial (green once voice channels can be joined) | unit |
-| the guild rail menu > offers the owner's guild options (no Leave), and a member's (no settings) | missing | unit |
-| the guild rail menu > marks a guild read and sets its notification level | missing | unit |
-| the guild rail menu > mutes a guild for a while, and unmutes a muted one | missing | unit |
-| the guild rail menu > leaves a guild after asking, and loads a layout not opened yet | missing | unit |
+| the guild rail menu > offers the owner's guild options (no Leave), and a member's (no settings) | partial (its settings come with Guild Settings) | unit |
+| the guild rail menu > marks a guild read and sets its notification level | done | unit |
+| the guild rail menu > mutes a guild for a while, and unmutes a muted one | done | unit |
+| the guild rail menu > leaves a guild after asking, and loads a layout not opened yet | done | unit |
 | guild folders > shows a closed folder as its guilds together, and opens it on a click (remembered here) | done | unit |
-| guild folders > marks a folder read, renames and recolours it, and ungroups it | missing | unit |
-| The guild rail down the left (like Discord's): the bird (DMs), then each guild (a pill on the left marks unread messages, a taller one the open guild), then "+" to create or join… | partial ("+" is missing) | line 33 |
-| A folder that's gone (ungrouped on another device) closes its menu and dialog. | missing | line 78 |
+| guild folders > marks a folder read, renames and recolours it, and ungroups it | done | unit |
+| The guild rail down the left (like Discord's): the bird (DMs), then each guild (a pill on the left marks unread messages, a taller one the open guild), then "+" to create or join… | done | line 33 |
+| A folder that's gone (ungrouped on another device) closes its menu and dialog. | done | line 78 |
 | Helper to check if path is active (starts with) | done | line 83 |
 | Clicking the DMs or the guild you're already in does nothing (as in Discord): following the link would open bare /dm or /guild/:id, which shows an empty page for a moment before… | done | line 85 |
 | The bird logo is the DM button. It faces left in the encrypted chats (DMs, group DMs, notes) and Friends, and turns round to face right everywhere else, bot DMs included (they… | done | line 92 |
@@ -11703,7 +11715,7 @@ Verify: `npx vitest run src/hooks/useGuildList.test.js`
 | useGuildList guild mutes > drops a channel read on another device, mentions and all, and recounts a partly read one | partial | unit |
 | useGuildList guild mutes > leaves a muted guild's unread messages out, but not its mentions, until unmuted or run out | partial | unit |
 | useGuildList category mutes > leaves a muted category's channels and threads out, but not their mentions, until unmuted or run out | partial | unit |
-| useGuildList folders > builds the rail from the folders, saves a new one and follows other devices | partial (saving one comes with dragging) | unit |
+| useGuildList folders > builds the rail from the folders, saves a new one and follows other devices | done | unit |
 | The rail waits for the folders the first time, so its guilds don't jump into them. | done | line 64 |
 | A live message in a channel whose category isn't known yet (its guild not opened, no unread row from the server), in a guild with a muted category: the unread list is fetched… | partial | line 100 |
 | Mutes changed on another device, voice joins and leaves, and emoji added or removed, while this one was offline are caught up on. | partial | line 244 |

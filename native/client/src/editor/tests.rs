@@ -386,3 +386,22 @@ fn a_secret_stays_one() {
     secret.delete(Direction::Back, By::Word);
     assert_eq!(secret.text(), "");
 }
+
+#[test]
+fn what_is_fixed_is_only_read_and_copied() {
+    let mut editor = Editor::field(Field::Line, "", None);
+    editor.fix("a link");
+    editor.select_all();
+    editor.type_text("x");
+    editor.paste("y", "y", &People);
+    editor.delete(Direction::Back, By::Word);
+    editor.compose(None, "z", None);
+    editor.commit(None, "z");
+    editor.undo();
+    editor.drag_to(0, true);
+    assert_eq!(editor.cut(), None);
+    assert_eq!(editor.text(), "a link");
+    assert_eq!(editor.copy().as_deref(), Some("a link"));
+    editor.fix("another");
+    assert_eq!(editor.text(), "another");
+}

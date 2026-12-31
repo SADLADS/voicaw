@@ -126,6 +126,9 @@ export async function startNative({ program = 'voicaw', args = [], env = {}, siz
       /** A key that's held until `up`. */
       down: (name) => send(`down ${name}`),
       up: (name) => send(`up ${name}`),
+      /** The mouse's button, held there until `drop`. */
+      grab: async (target) => send(`grab ${await middle(target)}`),
+      drop: () => send('drop'),
       /** Puts the app's window over the others, or the one that's called that. */
       front: (title = '') => send(`front ${title}`.trim()),
       /** Asks the app's window to close, or the one that's called that. */

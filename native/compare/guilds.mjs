@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SIZE, sideBySide, until } from './drive.mjs';
 import { used } from './computer.mjs';
-import { WEB, startToday } from './today.mjs';
+import { WEB, asked, startToday } from './today.mjs';
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'voicaw-guilds-'));
 mkdirSync(out, { recursive: true });
@@ -22,11 +22,6 @@ const ok = (what) => console.log(`  ok   ${what}`);
 const { fakeMicArgs, signUp } = await import('../../e2e/helpers.mjs');
 const today = await startToday(fakeMicArgs());
 
-const asked = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
-  const answer = await fetch(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json', 'X-Voicaw-Session': JSON.parse(localStorage.getItem('login')).sid }, body: body && JSON.stringify(body) });
-  if (!answer.ok) throw new Error(`${path}: ${answer.status} ${await answer.text()}`);
-  return answer.json().catch(() => null);
-}, [method, path, body]);
 /** One colour with another's corner. */
 const pictured = (page, guild, colour) => page.evaluate(async ([guild, colour]) => {
   const canvas = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
@@ -88,8 +83,6 @@ try {
   const drawn = async (theme) => {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); localStorage.setItem('openGuildFolders', '[12]'); }, theme);
     await page.goto(`${WEB}/dm/friends`);
-    // Making one isn't there yet.
-    await page.addStyleTag({ content: '.nav-item:has(.rail-add) { display: none !important; }' });
     await page.waitForSelector('.rail-guild[aria-label="Eta"]');
     await page.waitForSelector('.nav-item:has([aria-label="Beta News"]) .rail-voice-badge');
     await page.mouse.move(900, 5);

@@ -49,3 +49,10 @@ export async function startToday(args = []) {
     throw error;
   }
 }
+
+/** Asks the API as whoever's logged in on that page. */
+export const asked = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
+  const answer = await fetch(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json', 'X-Voicaw-Session': JSON.parse(localStorage.getItem('login')).sid }, body: body && JSON.stringify(body) });
+  if (!answer.ok) throw new Error(`${path}: ${answer.status} ${await answer.text()}`);
+  return answer.json().catch(() => null);
+}, [method, path, body]);

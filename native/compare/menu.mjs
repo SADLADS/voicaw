@@ -75,8 +75,6 @@ try {
     const shot = (what) => page.screenshot({ path: join(out, `${what}-${theme}-today.png`), clip: PARTS[what] });
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await page.goto(`${WEB}/dm/friends`);
-    // What guilds have on the rail isn't there yet.
-    await page.addStyleTag({ content: '.rail-separator, .nav-item:has(.rail-add) { display: none !important; }' });
     await page.waitForSelector('.rail-unread-chat:nth-of-type(4)');
     await page.mouse.move(900, 5);
     await rest(700);

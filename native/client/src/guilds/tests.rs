@@ -376,12 +376,16 @@ fn a_server_tells_the_same() {
     };
     hear(&mut guilds, "presence_snapshot");
     // Made on another device, and by ben, who asks ann in.
-    let ours = post(&ann, "guilds".into(), json!({ "name": "Test Guild" }))["id"].as_i64().unwrap();
+    let ours = wait_for(create_guild(&ann, "Test Guild")).unwrap()["id"].as_i64().unwrap();
     assert_eq!(hear(&mut guilds, "guild_add"), [After::Ask(List::Emoji)]);
     let theirs = post(&ben, "guilds".into(), json!({ "name": "Club" }))["id"].as_i64().unwrap();
-    let invite = post(&ben, format!("guilds/{theirs}/invites"), json!({}));
-    let invite = invite["code"].as_str().unwrap();
-    post(&ann, format!("invites/{invite}"), json!({}));
+    let invite = wait_for(create_invite(&ben, theirs, 3600, 5)).unwrap();
+    assert!(invite.expires_at.is_some() && invite.max_uses == Some(5));
+    assert_eq!(wait_for(vanity_code(&ben, theirs)).unwrap(), None);
+    let joined = wait_for(accept_invite(&ann, &invite.code)).unwrap();
+    assert_eq!(joined["id"], theirs);
+    let endless = wait_for(create_invite(&ben, theirs, 0, 0)).unwrap();
+    assert_eq!((endless.expires_at, endless.max_uses), (None, None));
     hear(&mut guilds, "guild_add");
     assert_eq!(guilds.all().iter().map(|it| it.id).collect::<Vec<_>>(), [ours, theirs]);
 
@@ -426,6 +430,16 @@ fn a_server_tells_the_same() {
         guilds.take_mute(&wait_for(ann.ask(Method::DELETE, path).send()).unwrap());
         assert!(!guilds.is_muted(what, now));
     }
+    guilds.take_mute(&wait_for(mute_guild(&ann, club, None)).unwrap());
+    assert_eq!(guilds.muted_until(Muted::Guild(club)), None);
+    assert!(guilds.has_own_mute(Muted::Guild(club), 0));
+    guilds.take_mute(&wait_for(unmute_guild(&ann, club)).unwrap());
+    assert!(!guilds.has_own_mute(Muted::Guild(club), 0));
+    guilds.put(&wait_for(set_guild_level(&ann, club, Level::None)).unwrap());
+    assert_eq!(guilds.layout(club).unwrap().my_level, Level::None);
+    wait_for(mark_read(&ann, &[general, thread])).unwrap();
+    ask_all(&mut guilds);
+    assert_eq!(guilds.unread(), []);
     let level = ann.ask(Method::PUT, format!("channels/{general}/notifications"));
     guilds.take_level(&wait_for(level.with(&json!({ "level": "all" })).send()).unwrap());
     ask_all(&mut guilds);
@@ -439,7 +453,7 @@ fn a_server_tells_the_same() {
     assert_eq!(other.rail(), [Item::Folder(folder.clone())]);
     assert_eq!(other.folder_name(&folder), "Club, Test Guild");
 
-    wait_for(ann.ask(Method::DELETE, format!("guilds/{theirs}/members/me")).done()).unwrap();
+    wait_for(leave_guild(&ann, theirs)).unwrap();
     assert_eq!(hear(&mut guilds, "guild_remove"), [After::Gone(theirs)]);
     assert_eq!(guilds.rail(), [Item::Guild(ours)]);
 }

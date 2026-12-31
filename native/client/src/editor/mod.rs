@@ -123,6 +123,8 @@ pub struct Editor {
     max_length: Option<usize>,
     /// None: a message.
     field: Option<Field>,
+    /// Only to be read and copied.
+    is_fixed: bool,
 }
 
 impl Editor {
@@ -148,6 +150,16 @@ impl Editor {
         this.type_text(text);
         this.history = History::default();
         this
+    }
+
+    /// What it says can only be read and copied from now on, until this says something else.
+    pub fn fix(&mut self, text: &str) {
+        let field = self.field.unwrap_or(Field::Line);
+        *self = Self { is_fixed: true, ..Self::field(field, text, None) };
+    }
+
+    pub fn is_fixed(&self) -> bool {
+        self.is_fixed
     }
 
     /// A form's done with it: empty, and nothing brings back what was in it. Not for a message.
@@ -221,6 +233,9 @@ impl Editor {
     ) -> bool {
         if range.is_empty() && with.is_empty() {
             return true;
+        }
+        if self.is_fixed {
+            return false;
         }
         let before = self.selection;
         let old_length = self.max_length.map(|_| length(&self.content));
@@ -542,7 +557,7 @@ impl Editor {
     pub fn drag_to(&mut self, place: usize, copies: bool) {
         let range = self.selection.range();
         let stays = !copies && (range.start..=range.end).contains(&place);
-        if range.is_empty() || stays || self.field == Some(Field::Secret) {
+        if range.is_empty() || stays || self.is_fixed || self.field == Some(Field::Secret) {
             return;
         }
         self.stop_composing();
@@ -564,7 +579,7 @@ impl Editor {
     }
 
     pub fn cut(&mut self) -> Option<String> {
-        let text = self.copy()?;
+        let text = self.copy().filter(|_| !self.is_fixed)?;
         self.end_step();
         self.insert(&Content::default());
         self.end_step();

@@ -40,6 +40,7 @@ unicode-segmentation.workspace = true
 raw-window-handle.workspace = true
 resvg.workspace = true
 rtrb.workspace = true
+serde_json.workspace = true
 voicaw-call.workspace = true
 voicaw-camera.workspace = true
 voicaw-client.workspace = true
@@ -58,7 +59,6 @@ hmac = "0.13"
 sha2.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }
 voicaw-helper.workspace = true
-serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gpui_platform_linux.workspace = true

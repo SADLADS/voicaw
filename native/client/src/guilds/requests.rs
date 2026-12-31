@@ -1,10 +1,11 @@
 //! What's asked of the server about guilds, and changed there (`services/guildService.js`).
 
 use reqwest::Method;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::List;
 use super::rail::Folder;
+use super::{Level, List};
 use crate::server::{Failure, Server};
 
 impl List {
@@ -36,4 +37,74 @@ pub async fn ask_guild(server: &Server, guild: i64) -> Result<Value, Failure> {
 pub async fn save_rail(server: &Server, guilds: &[i64], folders: &[Folder]) -> Result<(), Failure> {
     let body = json!({ "guildIds": guilds, "folders": folders });
     server.ask(Method::PUT, "guilds-order").with(&body).done().await
+}
+
+/// Made with its first channels, for [`Guilds::put`](super::Guilds::put).
+pub async fn create_guild(server: &Server, name: &str) -> Result<Value, Failure> {
+    server.post("guilds", &json!({ "name": name })).send().await
+}
+
+/// `code`: as [`invite_code`](crate::server::invite_code) finds it. Gives the guild, as [`create_guild`] does.
+pub async fn accept_invite(server: &Server, code: &str) -> Result<Value, Failure> {
+    server.ask(Method::POST, format!("invites/{code}")).send().await
+}
+
+pub async fn leave_guild(server: &Server, guild: i64) -> Result<(), Failure> {
+    server.ask(Method::DELETE, format!("guilds/{guild}/members/me")).done().await
+}
+
+/// All that's in these channels and threads is read.
+pub async fn mark_read(server: &Server, channels: &[i64]) -> Result<(), Failure> {
+    let read = |channel: &i64| {
+        let path = format!("channels/{channel}/read");
+        server.post(path, &json!({ "latest": true })).done()
+    };
+    futures::future::try_join_all(channels.iter().map(read)).await.map(drop)
+}
+
+/// For how many seconds, if not until it's taken back. The answer is for [`Guilds::take_mute`](super::Guilds::take_mute).
+pub async fn mute_guild(
+    server: &Server,
+    guild: i64,
+    seconds: Option<u32>,
+) -> Result<Value, Failure> {
+    let path = format!("guilds/{guild}/mute");
+    server.ask(Method::PUT, path).with(&json!({ "duration": seconds })).send().await
+}
+
+pub async fn unmute_guild(server: &Server, guild: i64) -> Result<Value, Failure> {
+    server.ask(Method::DELETE, format!("guilds/{guild}/mute")).send().await
+}
+
+/// Theirs, for every channel there without its own. Gives the guild, for [`Guilds::put`](super::Guilds::put).
+pub async fn set_guild_level(server: &Server, guild: i64, level: Level) -> Result<Value, Failure> {
+    let path = format!("guilds/{guild}/notifications");
+    server.ask(Method::PUT, path).with(&json!({ "level": level })).done().await?;
+    ask_guild(server, guild).await
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Invite {
+    pub code: String,
+    /// In seconds. None: never.
+    pub expires_at: Option<i64>,
+    /// None: any number.
+    pub max_uses: Option<u32>,
+}
+
+/// `max_age`: in seconds. 0 of either: without an end.
+pub async fn create_invite(
+    server: &Server,
+    guild: i64,
+    max_age: u32,
+    max_uses: u32,
+) -> Result<Invite, Failure> {
+    let body = json!({ "maxAge": max_age, "maxUses": max_uses });
+    server.post(format!("guilds/{guild}/invites"), &body).send().await
+}
+
+/// The code its owner chose for it, if they did.
+pub async fn vanity_code(server: &Server, guild: i64) -> Result<Option<String>, Failure> {
+    let answer: Value = server.get(format!("guilds/{guild}/vanity-url")).send().await?;
+    Ok(answer["code"].as_str().map(str::to_owned))
 }

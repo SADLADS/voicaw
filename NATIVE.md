@@ -395,7 +395,7 @@ only processes you started, by PID.
       Piece by piece:
       - [x] The guilds without a window (`client/src/guilds`): what's in them, unread and muted, who's in voice, folders and dragging them.
       - [x] They're in the app (`Home` asks and hears) and on the rail: pictures, pills, mentions, the speaker, folders opened and closed, the title bar.
-      - [ ] The rail's menus and dialogs: a guild's and a folder's, + to make or join one, inviting, dragging.
+      - [x] The rail's menus and dialogs: a guild's and a folder's, + to make or join one, inviting, dragging.
       - [ ] The list of channels: categories, threads, who's in voice, what's unread; its menus, muting and notification levels.
       - [ ] A text channel: its messages (`useChannel.js`), writing, reacting, pinning, mentions of people, roles and channels, guilds' emoji.
       - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
@@ -1390,3 +1390,10 @@ only processes you started, by PID.
   and "+" isn't drawn until it does something. Which folders are open is kept with the device's settings, not by server as today: their ids are random. The
   green speaker (we're in voice there) can't be tried before voice channels are; only the grey one was. `compare/guilds.mjs`: the rail beside today's in all six themes, within a step of
   colour and a pixel, and what others do being seen at once. Its bar wasn't compared with today's, which only its desktop app has: looked at only.
+- 2026-12-31: E3, third piece: what's done with guilds on the rail (`app/src/rail/menus.rs`, `rail/dragging.rs`, `guild_dialogs.rs`). A guild's menu is
+  without Guild Settings, Leaderboard and Audit Log until there's something for them to open. Links to copy are in a field that's only read and copied
+  (`Editor::fix`). A browser has a window for picking any colour; here it's in the dialog (`colour_picker.rs`: a square, a bar and the code; the arrow
+  keys move in both), to be used for roles too. In today's Folder Settings the swatch for it is 8 px lower than the others, by a label's margin: here it's
+  in line. What's dragged onto something shrinks as today's, but not a badge on it. `compare/rail.mjs`: beside today's in all six themes, and everything
+  tried on a real server: read, muted, copied, left, made, joined, invited with a limit, a guild's own link, dragged beside, onto, into and out of,
+  and a folder that's taken apart on another device closing its menu and settings. `drive.mjs` can hold the mouse's button now (`grab`, `drop`).

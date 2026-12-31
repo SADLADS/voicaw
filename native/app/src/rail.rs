@@ -1,6 +1,8 @@
 //! The narrow strip down the left (`Sidebar.jsx`): the bird, which goes to the direct messages, and under it the guilds.
 
+mod dragging;
 mod guilds;
+mod menus;
 
 use std::time::{Duration, Instant};
 
@@ -17,6 +19,7 @@ use crate::avatar::cornered;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
 use crate::directs::{badge, group_face};
+use crate::guild_dialogs::add_guild;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -25,9 +28,14 @@ use crate::scroll::{Bar, scrolls};
 use crate::session::Sessions;
 use crate::ui::{Moves, colour, ease, falls, icon, moving, tip};
 
+use dragging::Dragging;
+
 pub const WIDTH: f32 = 72.;
 
 const TURNS: Moves = Moves { lasts: Duration::from_millis(280), ease: [0.45, 0.05, 0.55, 0.95] };
+/// Of a guild's corners.
+const FACE_MOVES: Moves =
+    Moves { lasts: Duration::from_millis(DURATION_FAST as u64), ease: [0.23, 1., 0.32, 1.] };
 const POPS: Duration = Duration::from_millis(160);
 
 pub struct Rail {
@@ -37,6 +45,7 @@ pub struct Rail {
     sessions: Entity<Sessions>,
     popped: Option<Instant>,
     scroll: ScrollHandle,
+    dragging: Dragging,
 }
 
 impl Rail {
@@ -47,7 +56,14 @@ impl Rail {
         if let Some(home) = &home {
             cx.observe(home, |_, _, cx| cx.notify()).detach();
         }
-        Self { pages, home, sessions, popped: None, scroll: ScrollHandle::new() }
+        Self {
+            pages,
+            home,
+            sessions,
+            popped: None,
+            scroll: ScrollHandle::new(),
+            dragging: Dragging::default(),
+        }
     }
 
     /// It looks to the left where the server can't read what's written, and to the right everywhere else.
@@ -105,7 +121,9 @@ impl Rail {
         let home = self.home.as_ref().map(|home| home.read(cx));
         let has_news = home.is_some_and(|home| home.directory().has_news(now() / 1000));
         let under = under("bird-item", window, cx);
-        item("bird-item", (has_news, is_open), &under, window, cx)
+        let is_under = *under.read(cx) && !self.dragging.is_going_on();
+        let marked = Marked { is_unread: has_news, is_open, is_under };
+        item("bird-item", Some(marked), &under, window, cx)
             .flex_none()
             .h(px(HEADER_HEIGHT))
             .items_center()
@@ -236,16 +254,25 @@ fn under(id: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> Enti
     window.use_keyed_state(ElementId::NamedInteger(id.into(), 0), cx, |_, _| false)
 }
 
-/// One of the rail's, with the mark at its left that says it has something new or is open, and grows under the pointer.
+/// What the mark beside it says.
+#[derive(Clone, Copy)]
+struct Marked {
+    is_unread: bool,
+    is_open: bool,
+    is_under: bool,
+}
+
+/// One of the rail's, with the mark at its left that says it has something new or is open, and grows under the pointer. `is`: None
+/// without a mark.
 fn item(
     id: impl Into<SharedString>,
-    is: (bool, bool),
+    is: Option<Marked>,
     under: &Entity<bool>,
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Stateful<Div> {
     let id = id.into();
-    let (is_under, under) = (*under.read(cx), under.clone());
+    let under = under.clone();
     div()
         .id(id.clone())
         .relative()
@@ -258,13 +285,12 @@ fn item(
                 cx.notify();
             });
         })
-        .child(mark(&id, is, is_under, window, cx))
+        .children(is.map(|is| mark(&id, is, window, cx)))
 }
 
 fn mark(
     id: &SharedString,
-    (is_unread, is_open): (bool, bool),
-    is_under: bool,
+    Marked { is_unread, is_open, is_under }: Marked,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
@@ -318,12 +344,49 @@ fn mark(
         .child(mark)
 }
 
+impl Rail {
+    /// To make a guild, or join one.
+    fn add(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (id, label) = ("add-guild", cx.t("app.sidebar.addGuild"));
+        let focus = own_focus(id.into(), window, cx).tab_stop(true);
+        let under = under(id, window, cx);
+        let is_under = *under.read(cx) && !self.dragging.is_going_on();
+        let (colours, corner) = (cx.side_colours(), if is_under { RADIUS_LG } else { 16. });
+        let corner = moving((id, 9_u32), corner, FACE_MOVES, window, cx);
+        let (front, behind) = match is_under {
+            true => (colours.on_accent, colours.success),
+            false => (colours.online, colours.bg_elevated),
+        };
+        let face = div()
+            .id("add")
+            .named("add-guild")
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .tooltip(tip(label))
+            .track_focus(&focus)
+            .relative()
+            .size(px(48.))
+            .rounded(px(corner))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .bg(colour(behind))
+            .on_click(|_, window, cx| add_guild(window, cx))
+            .child(icon(icon::PLUS).size(px(19.2)).text_color(colour(front)))
+            .children(ring(&focus, corner, 0., window, cx));
+        item(id, None, &under, window, cx).flex_none().my(px(8.)).child(face)
+    }
+}
+
 impl Render for Rail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let unread = self.all_unread(window, cx);
         let all = div().id("inside").flex().flex_col();
         let all = all.child(self.bird(window, cx)).children(unread).pb(px(2.));
         let all = all.children(self.guilds(window, cx));
+        let all = all.children(self.home.is_some().then(|| self.add(window, cx)));
+        let all = all.child(Self::follow(cx));
         scrolls("rail", &self.scroll, Bar::Hidden, all, window, cx)
             .role(Role::Navigation)
             .aria_label(cx.t("app.sidebar.guilds"))

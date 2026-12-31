@@ -1,17 +1,18 @@
 //! The guilds on the rail, some of them in folders (`Sidebar.jsx`).
 
-use std::time::Duration;
-
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, Hsla, Role, SharedString,
-    Stateful, Window, div, prelude::*, px,
+    AnyElement, App, BoxShadow, Context, CursorStyle, Div, ElementId, Entity, FocusHandle, Hsla,
+    MouseButton, MouseDownEvent, Pixels, Point, Role, SharedString, Stateful, Window, deferred,
+    div, prelude::*, px,
 };
-use voicaw_client::guilds::rail::{Folder, Item};
+use voicaw_client::guilds::rail::{Folder, Item, Key};
 use voicaw_client::guilds::{Guild, Talking};
 use voicaw_client::pages::Route;
-use voicaw_client::theme::{Colour, DURATION_FAST, RADIUS_LG};
+use voicaw_client::theme::{Colour, RADIUS_LG};
 
-use super::{Rail, corner_sign, item, under};
+use super::dragging::{Drawn, Mark};
+use super::menus::{show_folder_menu, show_guild_menu};
+use super::{FACE_MOVES, Marked, Rail, corner_sign, item, under};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
@@ -20,7 +21,7 @@ use crate::guild_icon::{Look, guild_icon};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pages::go;
-use crate::ui::{Moves, colour, icon, moving, tip};
+use crate::ui::{colour, falls, icon, moving, placed, tip};
 
 const SIDE: f32 = 48.;
 /// Between one and the next.
@@ -55,11 +56,24 @@ impl Signs {
 
 /// One that's drawn.
 struct Tile {
-    id: SharedString,
+    key: Key,
     label: SharedString,
     signs: Signs,
     /// Its mentions are, at Christmas.
     is_gold: bool,
+    drawn: Drawn,
+    /// By a right click.
+    menu: ShowMenu,
+}
+
+type ShowMenu = Box<dyn Fn(Point<Pixels>, &mut Window, &mut App)>;
+
+/// How large it is by now, its corners, and whether the pointer's over it.
+#[derive(Clone, Copy)]
+struct Face {
+    scale: f32,
+    corner: f32,
+    is_under: bool,
 }
 
 impl Rail {
@@ -97,7 +111,8 @@ impl Rail {
             })
             .collect();
         let store = self.sessions.read(cx).config().s3_endpoint.clone();
-        let mut all = div().w_full().flex().flex_col().gap(px(GAP)).py(px(GAP));
+        let is_at_end = self.dragging.is_at_end();
+        let mut all = div().relative().w_full().flex().flex_col().gap(px(GAP)).py(px(GAP));
         for (at, (folder, guilds)) in items.into_iter().enumerate() {
             all = match folder {
                 Some((folder, name)) => {
@@ -105,45 +120,48 @@ impl Rail {
                     all.child(self.folder((&folder, name), is_open, &guilds, &store, window, cx))
                 }
                 None => all.children(guilds.iter().map(|(guild, signs)| {
-                    Self::guild(guild, *signs, !at.is_multiple_of(2), &store, window, cx)
+                    self.guild(guild, *signs, !at.is_multiple_of(2), &store, window, cx)
                 })),
             };
         }
+        let all = all.when(is_at_end, |it| it.pb(px(2. * GAP)).child(line_there(cx).bottom_0()));
         let line = div().flex_none().w(px(32.)).h(px(2.)).my(px(4.)).mx_auto().rounded(px(1.));
         let line = line.bg(colour(cx.side_colours().border_dark));
         Some(div().w_full().flex().flex_col().child(line).child(all))
     }
 
     fn guild(
+        &self,
         guild: &Guild,
         signs: Signs,
         is_gold: bool,
         store: &str,
         window: &mut Window,
-        cx: &mut App,
-    ) -> Stateful<Div> {
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let id = guild.id;
-        let tile = Tile {
-            id: format!("guild {id}").into(),
-            label: guild.name.clone().into(),
-            signs,
-            is_gold,
-        };
+        let key = Key::Guild(id);
+        let drawn = self.dragging.drawn(key);
+        let menu: ShowMenu = Box::new(move |at, window, cx| show_guild_menu(id, at, window, cx));
+        let dragged = drawn.dragged;
+        let label = guild.name.clone().into();
+        let tile = Tile { key, label, signs, is_gold, drawn, menu };
         let colours = cx.side_colours();
         let shades = (colour(colours.fg), colour(colours.bg_elevated));
-        let name = guild.name.clone();
-        tile.draw(window, cx, |face, corner, _, _| {
-            let look = Look { side: SIDE, corner, letters: 15., shades };
+        let (name, is_click) = (guild.name.clone(), self.dragging.is_click());
+        let tile = tile.draw(window, cx, |face, Face { scale, corner, .. }, _| {
+            let look = Look { side: SIDE * scale, corner, letters: 15. * scale, shades };
             face.named_as(|| format!("guild {name}"))
                 .role(Role::Link)
-                // Where they are already, nothing happens.
-                .when(!signs.is_open, |it| {
-                    it.on_click(move |_, _, cx| {
+                .on_click(move |_, _, cx| {
+                    // Where they are already, nothing happens.
+                    if is_click() && !signs.is_open {
                         go(Route::Guild { guild: id, channel: None }, cx);
-                    })
+                    }
                 })
                 .child(guild_icon(guild, look, store))
-        })
+        });
+        over_others(tile, dragged)
     }
 
     /// Closed, it stands for its guilds. Open, they're under it.
@@ -154,22 +172,25 @@ impl Rail {
         guilds: &[(Guild, Signs)],
         store: &str,
         window: &mut Window,
-        cx: &mut App,
-    ) -> Div {
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colours = cx.side_colours();
         let own = folder.color.map(|own| colour(Colour(own << 8 | 0xff)));
         let muted = own.unwrap_or(colour(colours.fg_muted));
         let elevated = colour(colours.bg_elevated);
         let all = guilds.iter().map(|(_, signs)| *signs);
         let signs = if is_open { Signs::default() } else { all.fold(Signs::default(), Signs::and) };
-        let id = folder.id;
-        let tile = Tile {
-            id: format!("folder {id}").into(),
-            label: name.clone().into(),
-            signs,
-            is_gold: false,
+        let (id, key) = (folder.id, Key::Folder(folder.id));
+        let drawn = self.dragging.drawn(key);
+        let dragged = drawn.dragged;
+        let menu: ShowMenu = {
+            let (folder, name) = (folder.clone(), name.clone());
+            Box::new(move |at, window, cx| show_folder_menu(&folder, name.clone(), at, window, cx))
         };
-        let top = tile.draw(window, cx, |face, _, is_under, cx| {
+        let label = name.clone().into();
+        let tile = Tile { key, label, signs, is_gold: false, drawn, menu };
+        let is_click = self.dragging.is_click();
+        let top = tile.draw(window, cx, |face, Face { is_under, .. }, cx| {
             let behind = if is_open {
                 gpui::transparent_black()
             } else if is_under {
@@ -182,6 +203,9 @@ impl Rail {
                 .aria_expanded(is_open)
                 .bg(behind)
                 .on_click(move |_, _, cx| {
+                    if !is_click() {
+                        return;
+                    }
                     cx.change_settings(|settings| {
                         if !settings.open_folders.remove(&id) {
                             settings.open_folders.insert(id);
@@ -197,8 +221,9 @@ impl Rail {
                 })
         });
         let place = div().relative().w_full().flex().flex_col().gap(px(GAP));
+        let place = place.child(placed(&self.dragging.folder_place(id)));
         if !is_open {
-            return place.child(top);
+            return over_others(place.child(top), dragged);
         }
         let behind = div()
             .absolute()
@@ -210,10 +235,24 @@ impl Rail {
             .bg(muted.opacity(0.18));
         let inside: Vec<_> = guilds
             .iter()
-            .map(|(guild, signs)| Self::guild(guild, *signs, false, store, window, cx))
+            .map(|(guild, signs)| self.guild(guild, *signs, false, store, window, cx))
             .collect();
-        place.child(behind).child(top).children(inside)
+        over_others(place.child(behind).child(top).children(inside), dragged)
     }
+}
+
+/// So far from its place, over all the others.
+fn over_others<E: IntoElement + Styled>(what: E, dragged: Option<f32>) -> AnyElement {
+    match dragged {
+        None => what.into_any_element(),
+        Some(down) => deferred(what.top(px(down)).opacity(0.85)).into_any_element(),
+    }
+}
+
+/// Where what's dragged would land.
+fn line_there(cx: &App) -> Div {
+    let line = div().absolute().left(px(16.)).right(px(16.)).h(px(3.)).rounded(px(2.));
+    line.bg(colour(cx.side_colours().accent))
 }
 
 /// The first of a folder's, small.
@@ -233,43 +272,76 @@ fn few<'a>(
 }
 
 impl Tile {
-    /// `fills` is given the face with its corners, and whether the pointer's over it.
+    /// `fills` puts in its face what's shown there.
     fn draw(
         self,
         window: &mut Window,
-        cx: &mut App,
-        fills: impl FnOnce(Stateful<Div>, f32, bool, &mut App) -> Stateful<Div>,
+        cx: &mut Context<Rail>,
+        fills: impl FnOnce(Stateful<Div>, Face, &mut App) -> Stateful<Div>,
     ) -> Stateful<Div> {
-        const MOVES: Moves = Moves {
-            lasts: Duration::from_millis(DURATION_FAST as u64),
-            ease: [0.23, 1., 0.32, 1.],
+        let Self { key, label, signs, is_gold, drawn, menu } = self;
+        let id: SharedString = match key {
+            Key::Guild(id) => format!("guild {id}").into(),
+            Key::Folder(id) => format!("folder {id}").into(),
         };
-        let Self { id, label, signs, is_gold } = self;
-        let of = label.clone();
-        let key = |what: u64| ElementId::NamedInteger(format!("{id} face").into(), what);
+        let part = |what: u64| ElementId::NamedInteger(format!("{id} face").into(), what);
         let under: Entity<bool> = under(id.clone(), window, cx);
-        let is_under = *under.read(cx);
-        let corner = if is_under || signs.is_open { RADIUS_LG } else { CORNER };
-        let corner = moving(key(0), corner, MOVES, window, cx);
-        let focus: FocusHandle = own_focus(key(1), window, cx).tab_stop(true);
+        let is_onto = drawn.mark == Some(Mark::Onto);
+        let is_dragged = drawn.dragged.is_some();
+        // Small enough for the ring round what it would go into to be seen.
+        let scale = if is_dragged && drawn.is_joining { 0.7 } else { 1. };
+        let is_under = *under.read(cx) && !drawn.is_going_on;
+        let is_round = !is_under && !signs.is_open && !is_onto;
+        let corner = if is_round { CORNER } else { RADIUS_LG };
+        let corner = moving(part(0), corner, FACE_MOVES, window, cx) * scale;
+        let focus: FocusHandle = own_focus(part(1), window, cx).tab_stop(true);
+        let accent = colour(cx.side_colours().accent);
         let face = div()
-            .id(key(2))
+            .id(part(2))
             .aria_label(label.clone())
-            .tooltip(tip(label))
+            .when(!drawn.is_going_on, |it| it.tooltip(tip(label.clone())))
             .track_focus(&focus)
             .relative()
-            .size(px(SIDE))
+            .size(px(SIDE * scale))
             .rounded(px(corner))
             .flex()
             .items_center()
             .justify_center()
-            .cursor_pointer();
-        let face = fills(face, corner, is_under, cx).children(ring(&focus, corner, 0., window, cx));
-        item(id, (signs.is_unread, signs.is_open), &under, window, cx)
+            .cursor(if is_dragged { CursorStyle::ClosedHand } else { CursorStyle::PointingHand })
+            .when(is_onto, |it| {
+                let shadow = falls(cx.side_colours().shadow, 0., 0.);
+                it.shadow(vec![BoxShadow { color: accent, spread_radius: px(3.), ..shadow }])
+            });
+        let face = fills(face, Face { scale, corner, is_under }, cx);
+        let face = face.children(ring(&focus, corner, 0., window, cx));
+        let is = (!is_dragged).then_some(Marked {
+            is_unread: signs.is_unread,
+            is_open: signs.is_open,
+            is_under,
+        });
+        let line = match drawn.mark {
+            Some(Mark::Before) => Some(line_there(cx).top(px(-6.))),
+            Some(Mark::After) => Some(line_there(cx).bottom(px(-6.))),
+            _ => None,
+        };
+        item(id, is, &under, window, cx)
             .flex_none()
+            .h(px(SIDE))
+            .items_center()
+            .child(placed(&drawn.place))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |rail, press: &MouseDownEvent, _, cx| {
+                    rail.press(key, press.position, cx);
+                }),
+            )
+            .on_mouse_down(MouseButton::Right, move |press, window, cx| {
+                menu(press.position, window, cx);
+            })
             .child(face)
-            .children(speaker(signs, &of, cx))
-            .children((signs.mentions > 0).then(|| mentions(signs.mentions, &of, is_gold, cx)))
+            .children(speaker(signs, &label, cx))
+            .children((signs.mentions > 0).then(|| mentions(signs.mentions, &label, is_gold, cx)))
+            .children(line)
     }
 }
 

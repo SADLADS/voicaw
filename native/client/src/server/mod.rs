@@ -6,6 +6,7 @@ mod failure;
 mod live;
 mod login;
 mod own_links;
+pub use own_links::invite_code;
 mod reach;
 
 use std::sync::{Arc, LazyLock, OnceLock};

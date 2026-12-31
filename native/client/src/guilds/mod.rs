@@ -17,7 +17,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
-pub use requests::{ask_guild, save_rail};
+pub use requests::{
+    Invite, accept_invite, ask_guild, create_guild, create_invite, leave_guild, mark_read,
+    mute_guild, save_rail, set_guild_level, unmute_guild, vanity_code,
+};
 
 use crate::permissions::yes;
 use crate::server::News;

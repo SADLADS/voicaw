@@ -15,12 +15,35 @@ static CHANNEL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(https?://[^/]+)/guild/([0-9]+)/([0-9]+)/?$").expect("it's one")
 });
 
+static INVITE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?:/invite/|^)([A-Za-z0-9-]{1,32})(/?)$").expect("it's one"));
+
+/// The code of an invite in what's pasted: its link, whatever it's in front of, or only the code.
+pub fn invite_code(text: &str) -> Option<&str> {
+    let found = INVITE.captures(text.trim())?;
+    let is_link = found[0].starts_with('/');
+    found.get(1).filter(|_| is_link || found[2].is_empty()).map(|code| code.as_str())
+}
+
 impl Place {
     /// `https://app.voicaw.com/guild/12?event=34` as `/guild/12?event=34`.
     pub fn own_page(&self, link: &str) -> Option<String> {
         let url = Url::parse(link).ok()?;
         let is_own = url.origin() == self.api().origin() && PAGE.is_match(url.path());
         is_own.then(|| url[url::Position::BeforePath..].to_owned())
+    }
+
+    fn page(&self, path: &str) -> String {
+        format!("{}/{path}", self.api().origin().ascii_serialization())
+    }
+
+    /// To share for an invite's code.
+    pub fn invite_link(&self, code: &str) -> String {
+        self.page(&format!("invite/{code}"))
+    }
+
+    pub fn guild_link(&self, guild: i64) -> String {
+        self.page(&format!("guild/{guild}"))
     }
 
     /// The guild and the channel in a link to one.
@@ -65,6 +88,21 @@ mod tests {
             Some("/guild/7?event=34")
         );
         assert_eq!(other.own_page("https://app.voicaw.com/guild/7"), None);
+    }
+
+    #[test]
+    fn an_invites_code_is_found_in_its_link_or_by_itself() {
+        let ours = Place::ours();
+        let link = ours.invite_link("hTKzmak");
+        assert_eq!(link, "https://app.voicaw.com/invite/hTKzmak");
+        assert_eq!(ours.guild_link(7), "https://app.voicaw.com/guild/7");
+        for text in [&link, " hTKzmak ", "https://chat.example.com/invite/hTKzmak/"] {
+            assert_eq!(invite_code(text), Some("hTKzmak"), "{text}");
+        }
+        for text in ["", "not an invite", "hTKzmak/", "https://example.com/hTKzmak", "a_b"] {
+            assert_eq!(invite_code(text), None, "{text}");
+        }
+        assert_eq!(invite_code(&"a".repeat(33)), None);
     }
 
     #[test]

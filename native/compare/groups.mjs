@@ -65,8 +65,6 @@ try {
   ok('some people and a group');
 
   await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
-  // What guilds have on the rail isn't there yet.
-  const hides = '.rail-separator, .nav-item:has(.rail-add) { display: none !important; }';
   const AWAY = [600, 300];
   const drawn = async (theme) => {
     const shot = async (what) => {
@@ -77,7 +75,6 @@ try {
     const closes = async () => { await page.keyboard.press('Escape'); await page.waitForSelector('.vc-dialog', { state: 'detached' }); };
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await page.goto(`${WEB}/dm/g/${climbers}`);
-    await page.addStyleTag({ content: hides });
     await page.waitForSelector('.message-scroller :text("Not without me")');
     await page.waitForSelector('.group-member .status-icon.online');
     await shot('page');

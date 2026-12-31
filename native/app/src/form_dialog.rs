@@ -16,6 +16,10 @@ pub trait Form: Sized + 'static {
     /// On the button. `is_busy`: it's being done.
     fn button(&self, is_busy: bool, cx: &App) -> SharedString;
     fn is_ready(&self, cx: &App) -> bool;
+    /// What has the keyboard first.
+    fn first(&self, _: &App) -> Option<FocusHandle> {
+        None
+    }
     fn parts(
         &self,
         is_busy: bool,
@@ -36,13 +40,13 @@ pub struct FormDialog<F> {
 impl<F: Form> EventEmitter<DismissEvent> for FormDialog<F> {}
 
 impl<F: Form> Focusable for FormDialog<F> {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.form.first(cx).unwrap_or_else(|| self.focus.clone())
     }
 }
 
 impl<F: Form> FormDialog<F> {
-    fn act(&mut self, cx: &mut Context<Self>) {
+    pub fn act(&mut self, cx: &mut Context<Self>) {
         if self.acting.is_some() || !self.form.is_ready(cx) {
             return;
         }
