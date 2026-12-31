@@ -6,6 +6,7 @@ mod camera;
 pub(crate) mod controls;
 pub mod elsewhere;
 pub mod face;
+mod games;
 pub mod looking;
 mod microphone;
 mod mix;

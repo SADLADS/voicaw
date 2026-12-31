@@ -647,7 +647,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | Desktop | `startStreamSound` | `voice/voiceClient.js` | missing | by hand in the app itself |
 | Desktop | `stopStreamSound` | `voice/voiceClient.js` | missing | by hand in the app itself |
 | Desktop | `processSound` | `voice/voiceClient.js` | partial (tried by GitHub, not yet in a call) | `voice/voiceClient.test.js` |
-| Desktop | `gameCapture` | `components/voice/ScreenPicker.jsx`, `voice/gameCapture.js`, `voice/voiceClient.js` | missing | `voice/gameCapture.test.js`, `voice/voiceClient.test.js` |
+| Desktop | `gameCapture` | `components/voice/ScreenPicker.jsx`, `voice/gameCapture.js`, `voice/voiceClient.js` | partial (not tried with a real game) | `voice/gameCapture.test.js`, `voice/voiceClient.test.js` |
 | Desktop | `paste` | `utils/editActions.js` | missing | by hand in the app itself |
 | Desktop | `spelling` | `components/Settings.jsx`, `utils/editActions.js` | missing | `components/Settings.test.jsx` |
 | Desktop | `setSpellingWords` | `spellcheck/personalDictionary.js` | missing | by hand in the app itself |
@@ -8405,22 +8405,24 @@ Verify: `npx vitest run src/voice/noise/noise.test.js`
 
 ### `voice/gameCapture.js`
 
-**missing** · 106 lines · Game capture's page side (the desktop app on Windows; see Game capture in docs/desktop-and-site.md): the app hooks the game and hands this page each frame it draws, as a GPU texture (desktop.gameCapture, electron/preload.js).
+**partial** · 106 lines · Game capture's page side (the desktop app on Windows; see Game capture in docs/desktop-and-site.md): the app hooks the game and hands this page each frame it draws, as a GPU texture (desktop.gameCapture, electron/preload.js).
+
+Native: `screen/src/windows/game.rs`, `told.rs`, `sharing.rs`. `cargo test -p voicaw-screen` (on Windows with a game of its own, if `VOICAW_GAME_CAPTURE` is set). Not yet tried with a real game.
 
 Verify: `npx vitest run src/voice/gameCapture.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| game capture frames (voice/gameCapture.js) > starts the app's capture and writes each frame into a video track | missing | unit |
-| game capture frames (voice/gameCapture.js) > drops frames rather than queueing them while the track is behind | missing | unit |
-| game capture frames (voice/gameCapture.js) > rejects with the app's reason, letting everything go | missing | unit |
-| game capture frames (voice/gameCapture.js) > hears its own capture's end and resizes, not another one's | missing | unit |
-| game capture frames (voice/gameCapture.js) > stop() stops the app's capture once | missing | unit |
-| game capture sizes and messages > scales LiveKit's layers down to the chosen resolution, never up | missing | unit |
-| game capture sizes and messages > picks what to tell the sharer from the reason | missing | unit |
-| Starts capturing the game whose window is 'hwnd' at up to 'fps' frames a second. | missing | line 11 |
-| The encodings for game frames 'nativeHeight' high when the sharer chose 'targetHeight' (Infinity for Source): LiveKit lays a screen share's layers out at the track's own size (the… | missing | line 86 |
-| What to tell the sharer when the game couldn't be captured and its window is shared instead (a translation key, under voice.errors). | missing | line 98 |
+| game capture frames (voice/gameCapture.js) > starts the app's capture and writes each frame into a video track | partial (not tried with a real game) | unit |
+| game capture frames (voice/gameCapture.js) > drops frames rather than queueing them while the track is behind | partial (not tried with a real game) | unit |
+| game capture frames (voice/gameCapture.js) > rejects with the app's reason, letting everything go | partial (not tried with a real game) | unit |
+| game capture frames (voice/gameCapture.js) > hears its own capture's end and resizes, not another one's | partial (not tried with a real game) | unit |
+| game capture frames (voice/gameCapture.js) > stop() stops the app's capture once | partial (not tried with a real game) | unit |
+| game capture sizes and messages > scales LiveKit's layers down to the chosen resolution, never up | partial (not tried with a real game) | unit |
+| game capture sizes and messages > picks what to tell the sharer from the reason | done | unit |
+| Starts capturing the game whose window is 'hwnd' at up to 'fps' frames a second. | partial (not tried with a real game) | line 11 |
+| The encodings for game frames 'nativeHeight' high when the sharer chose 'targetHeight' (Infinity for Source): LiveKit lays a screen share's layers out at the track's own size (the… | partial (not tried with a real game) | line 86 |
+| What to tell the sharer when the game couldn't be captured and its window is shared instead (a translation key, under voice.errors). | partial (not tried with a real game) | line 98 |
 
 ### `voice/speaking.js`
 
@@ -8552,7 +8554,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient screen share quality > on Windows, shares the sound the app records itself, never getDisplayMedia's | partial (tried by GitHub, not yet in a call) | unit |
 | voiceClient screen share quality > shares a game: its window first, then its own frames swapped in at the chosen resolution | missing | unit |
 | voiceClient screen share quality > keeps sharing the window, and says why, when the game can't be captured | missing | unit |
-| voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | missing | unit |
+| voiceClient screen share quality > stops the game capture with the share, and drops one that comes too late | partial (not tried with a real game) | unit |
 | voiceClient screen share quality > lists who's in the room, you first, as people come and go | partial (known, not shown yet) | unit |
 | voiceClient screen share quality > says whose stream you watch, and lists the others watching each stream | done | unit |
 | voiceClient screen share quality > in a call, never plays a track that isn't end-to-end encrypted, and ends the call | done | unit |
@@ -8646,8 +8648,8 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Shares your screen (a voice channel, with Video). | missing | line 1269 |
 | The share's sound recorded by the desktop app, published beside the screen as its sound: on Linux ('device', deviceStreamSound.js) the app's microphone of every other program's… | done | line 1306 |
 | the MediaStreamTrack while shared | missing | line 1311 |
-| Game capture (voice/gameCapture.js; Game capture in docs/desktop-and-site.md): a game in exclusive full screen never reaches the desktop, so its window's capture shows a frozen… | missing | line 1358 |
-| Ours, not LiveKit's (true): it won't stop it or try to capture it again itself. | missing | line 1397 |
+| Game capture (voice/gameCapture.js; Game capture in docs/desktop-and-site.md): a game in exclusive full screen never reaches the desktop, so its window's capture shows a frozen… | partial (not tried with a real game) | line 1358 |
+| Ours, not LiveKit's (true): it won't stop it or try to capture it again itself. | partial (not tried with a real game) | line 1397 |
 | LiveKit set the encodings for the frames' own size: keep the chosen resolution instead. | missing | line 1410 |
 | Can this browser share a screen at all? (Phones' browsers can't; they can still watch.) | missing | line 1452 |
 | Shows 'identity''s stream on this device (null: stop watching). | done | line 1457 |
@@ -8927,7 +8929,7 @@ Verify: `node e2e/streamquality.mjs`, `node e2e/gamecapture.mjs`; no test of its
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `voice/voiceClient.js`, `components/guild/Modal.jsx`, `hooks/useVoice.js`, `components/voice/StreamQualityPicker.jsx`
 
-Native: `app/src/calling/screen_picker.rs`, `looks` in `voicaw-screen`, `Others` in `voicaw-sound`. `node native/compare/screen.mjs`, `cargo test -p voicaw-screen -p voicaw-sound`. Games come next in E2.
+Native: `app/src/calling/screen_picker.rs`, `looks` in `voicaw-screen`, `Others` in `voicaw-sound`. `node native/compare/screen.mjs`, `cargo test -p voicaw-screen -p voicaw-sound`. Games: `node native/compare/games.mjs`.
 
 Verify: `npx vitest run src/components/voice/ScreenPicker.test.jsx`; `node e2e/gamecapture.mjs`, `node e2e/streamsound.mjs`
 
@@ -8943,11 +8945,11 @@ Verify: `npx vitest run src/components/voice/ScreenPicker.test.jsx`; `node e2e/g
 |---|---|---|
 | ScreenPicker > lists screens, then windows, and goes live with the one picked and its sound | done | unit |
 | ScreenPicker > shares sound from the app's own microphone where that's how the system gives it (Linux) | done | unit |
-| ScreenPicker > opens on the games running, shared through their window and then captured from inside | missing | unit |
+| ScreenPicker > opens on the games running, shared through their window and then captured from inside | partial (not tried with a real game) | unit |
 | ScreenPicker > has no Games tab while no game runs | done | unit |
 | ScreenPicker > offers no sound where the system can't share it, and picks again if the source went | done | unit |
 | ScreenPicker > picks the stream's quality, greying out what the server doesn't allow | done | unit |
-| A game running: start on it. With only windows to show (no screens listed), there. | partial (games come later) | line 42 |
+| A game running: start on it. With only windows to show (no screens listed), there. | done | line 42 |
 
 ### `components/voice/GoLiveDialog.jsx`
 

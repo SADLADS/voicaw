@@ -15,13 +15,15 @@ mod pipewire;
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
 mod system;
+#[cfg(any(windows, test))]
+mod told;
 #[cfg(target_os = "linux")]
 mod watching;
 #[cfg(target_os = "linux")]
 mod x11;
 
 #[cfg(windows)]
-pub use system::{Sharing, looks, sources};
+pub use system::{Sharing, can_look_into_games, looks, sources};
 #[cfg(target_os = "linux")]
 pub use watching::Sharing;
 #[cfg(target_os = "linux")]
@@ -108,6 +110,20 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Why a game's own pictures can't be had. Its window is shared instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unhooked {
+    /// It runs as administrator, and we don't.
+    Elevated,
+    /// It keeps others out, or an antivirus does.
+    Blocked,
+    /// It draws in a way that can't be shared.
+    Unsupported,
+    Failed,
+    /// They could be, until now: this ends the sharing.
+    Lost,
+}
 
 /// A picture that doesn't change is given again this often, for those who've just started watching.
 const AGAIN: Duration = Duration::from_secs(1);

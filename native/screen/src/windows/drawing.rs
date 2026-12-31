@@ -14,7 +14,8 @@ use windows::Win32::Graphics::Direct3D::{
 };
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8_UNORM, DXGI_SAMPLE_DESC,
+    DXGI_FORMAT, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
+    DXGI_SAMPLE_DESC,
 };
 use windows::core::{Error, PCSTR, Result, s};
 
@@ -82,7 +83,7 @@ impl Drawing {
 
         let mut about = None;
         let described = D3D11_BUFFER_DESC {
-            ByteWidth: size_of::<[f32; 4]>() as u32,
+            ByteWidth: size_of::<[f32; 8]>() as u32,
             BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
             ..Default::default()
         };
@@ -133,6 +134,10 @@ impl Drawing {
             size.1 as f32 / whole.Height as f32,
             0.25 / width as f32,
             0.25 / height as f32,
+            f32::from(u8::from(whole.Format == DXGI_FORMAT_R16G16B16A16_FLOAT)),
+            0.,
+            0.,
+            0.,
         ];
         let mut view = None;
         unsafe { self.device.CreateShaderResourceView(texture, None, Some(&mut view)) }?;

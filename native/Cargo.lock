@@ -9174,6 +9174,8 @@ dependencies = [
  "libloading",
  "pic-scale",
  "rustix",
+ "serde",
+ "serde_json",
  "voicaw-desktop",
  "windows 0.62.2",
  "x11rb",

@@ -5,6 +5,7 @@ use tokio::task::spawn_blocking;
 use voicaw_camera::{Filming, Seen};
 use voicaw_sound::{Error, Heard, Microphone, Others, Settings, Speakers, Whose};
 
+use super::games;
 use crate::video;
 
 /// Takes what the microphone hears.
@@ -17,6 +18,9 @@ pub type Fill = Box<dyn FnMut(&mut [[f32; 2]]) + Send>;
 /// Takes pictures of a screen. Dropped when there are no more.
 pub type OnPicture = Box<dyn FnMut(voicaw_screen::Picture<'_>) + Send>;
 
+/// Told why a game's own pictures can't be had: its window is shared instead, or nothing any more.
+pub type OnTrouble = Box<dyn FnMut(voicaw_screen::Unhooked) + Send>;
+
 /// Takes what's heard with a screen, left and right. Dropped when there's no more.
 pub type OnSound = Box<dyn FnMut(&[[f32; 2]]) + Send>;
 
@@ -24,6 +28,8 @@ pub type OnSound = Box<dyn FnMut(&[[f32; 2]]) + Send>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     This(voicaw_screen::Id),
+    /// What's drawn in that window by a game.
+    Game(isize),
     /// Whatever the person says when the desktop asks them, as it does on Wayland.
     #[cfg(target_os = "linux")]
     Asked,
@@ -63,6 +69,7 @@ pub trait Ways: Send + Sync {
         source: Source,
         quality: voicaw_screen::Quality,
         on_picture: OnPicture,
+        on_trouble: OnTrouble,
     ) -> BoxFuture<'static, Sharing>;
 
     /// What other programs play, until what's given is dropped.
@@ -108,11 +115,16 @@ impl Ways for video::Heard {
         source: Source,
         quality: voicaw_screen::Quality,
         on_picture: OnPicture,
+        on_trouble: OnTrouble,
     ) -> BoxFuture<'static, Sharing> {
         Box::pin(async move {
             match source {
                 Source::This(id) => {
                     let start = move || voicaw_screen::Sharing::start(id, quality, on_picture);
+                    Ok(Some(Box::new(begun(start).await?) as Box<dyn Send>))
+                }
+                Source::Game(window) => {
+                    let start = move || games::share(window, quality, on_picture, on_trouble);
                     Ok(Some(Box::new(begun(start).await?) as Box<dyn Send>))
                 }
                 #[cfg(target_os = "linux")]

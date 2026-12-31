@@ -19,6 +19,7 @@ use voicaw_client::muting::Muting;
 use voicaw_client::settings::ViewQuality;
 use voicaw_client::streaming::Limit;
 use voicaw_client::voice::Choice;
+use voicaw_screen::Unhooked;
 
 use super::mix::{Comes, Mix, Volumes};
 use super::screen::Shared;
@@ -116,6 +117,8 @@ pub enum Unshared {
     Screen,
     /// The screen is.
     Sound,
+    /// Its window is, unless it's lost.
+    Game(Unhooked),
 }
 
 /// The call this device is in.

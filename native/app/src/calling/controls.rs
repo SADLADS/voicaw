@@ -6,6 +6,7 @@ use gpui::{
     MouseButton, Render, Role, SharedString, Stateful, Svg, Toggled, Window, div, prelude::*, px,
 };
 use voicaw_client::theme::{Colours, RADIUS_MD};
+use voicaw_screen::Unhooked;
 
 use super::room::{Stage, Trouble, Unshared};
 use super::{Calling, screen_picker, toggle_deafened, toggle_silent};
@@ -222,6 +223,11 @@ pub fn screen_words(what: Unshared) -> &'static str {
     match what {
         Unshared::Screen => "voice.errors.screenShareFailed",
         Unshared::Sound => "voice.errors.streamSoundFailed",
+        Unshared::Game(Unhooked::Elevated) => "voice.errors.gameCaptureElevated",
+        Unshared::Game(Unhooked::Blocked) => "voice.errors.gameCaptureBlocked",
+        Unshared::Game(Unhooked::Unsupported) => "voice.errors.gameCaptureUnsupported",
+        Unshared::Game(Unhooked::Failed) => "voice.errors.gameCaptureFailed",
+        Unshared::Game(Unhooked::Lost) => "voice.errors.gameCaptureLost",
     }
 }
 

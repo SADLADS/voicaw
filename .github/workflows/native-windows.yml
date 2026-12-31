@@ -12,6 +12,7 @@ on:
       # What the program's text and colours are made from.
       - 'client/src/i18n/**'
       - 'client/src/assets/css/**'
+      - 'electron/game-capture/**'
       - '.github/workflows/native-windows.yml'
 
 permissions:
@@ -76,6 +77,18 @@ jobs:
           if ((Get-FileHash $file).Hash -ne 'e539e7d2f75807b9c9202cd2a0bf2cb3d52fc4c52978a6953e0f47bc339fe77f') { throw 'Another file' }
           Expand-Archive $file "$env:RUNNER_TEMP\livekit"
           "VOICAW_LIVEKIT=$env:RUNNER_TEMP\livekit\livekit-server.exe" >> $env:GITHUB_ENV
+      # As desktop-release.yml has it. For screen/tests, which play a game of their own.
+      - name: Get what looks into games
+        shell: bash
+        working-directory: .
+        run: |
+          node electron/game-capture/prepare.mjs
+          cmake -S electron/game-capture/helper -B build/capture -A x64
+          cmake --build build/capture --config Release
+          mkdir -p native/target/release
+          cp build/capture/Release/voicaw-capture.exe electron/game-capture/dist/
+          cp -r electron/game-capture/dist native/target/release/game-capture
+          echo "VOICAW_GAME_CAPTURE=$(cygpath -w "$PWD/native/target/release/game-capture")" >> "$GITHUB_ENV"
       # rustup, already on the runner, installs rust-toolchain.toml's Rust on first use.
       - run: cargo test --workspace --locked --release --no-fail-fast
       - run: cargo build --workspace --locked --release
@@ -102,6 +115,7 @@ jobs:
             native/target/release/voicaw.exe
             native/target/release/voicaw-decoder.exe
             native/target/release/*.dll
+            native/target/release/game-capture
             native/tried
             native/try
           retention-days: 5

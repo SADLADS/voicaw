@@ -267,6 +267,7 @@ mod tests {
             _: Source,
             _: voicaw_screen::Quality,
             _: OnPicture,
+            _: crate::calling::ways::OnTrouble,
         ) -> BoxFuture<'static, Sharing> {
             Box::pin(async { Ok(None) })
         }

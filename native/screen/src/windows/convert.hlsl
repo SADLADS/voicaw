@@ -9,6 +9,9 @@ cbuffer About : register(b0) {
     float2 used;
     // A quarter of a pixel of what's drawn, brightness's.
     float2 quarter;
+    // 1 if it's light itself, as games draw for screens with more of it, and not yet as a screen takes it.
+    float is_light;
+    float3 nothing;
 };
 
 struct Corner {
@@ -25,6 +28,12 @@ Corner corner(uint number : SV_VertexID) {
     return corner;
 }
 
+// As a usual screen takes it, sRGB: what's brighter than that has is its brightest.
+float3 shown(float3 light) {
+    light = saturate(light);
+    return light <= 0.0031308 ? light * 12.92 : 1.055 * pow(light, 1 / 2.4) - 0.055;
+}
+
 float3 look(float2 from, float2 apart) {
     // Not beyond the edge, where the texture can have what was there before.
     float2 size;
@@ -35,7 +44,7 @@ float3 look(float2 from, float2 apart) {
     all += picture.Sample(between, min((from + apart * float2(1, -1)) * used, last)).rgb;
     all += picture.Sample(between, min((from + apart * float2(-1, 1)) * used, last)).rgb;
     all += picture.Sample(between, min((from + apart * float2(1, 1)) * used, last)).rgb;
-    return all / 4;
+    return is_light ? shown(all / 4) : all / 4;
 }
 
 float brightness(Corner corner) : SV_Target {

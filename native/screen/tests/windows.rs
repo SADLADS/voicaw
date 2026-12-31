@@ -2,13 +2,27 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used, unsafe_code)]
 
-use std::process::Command;
+use std::path::PathBuf;
+use std::process::{Child, Command};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use voicaw_screen::{Id, Look, Picture, Quality, Sharing, Source, looks, sources};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::{CreateSolidBrush, GetDC, ReleaseDC, SetPixel};
+use voicaw_screen::{
+    Id, Look, Picture, Quality, Sharing, Source, Unhooked, can_look_into_games, looks, sources,
+};
+use windows::Win32::Foundation::{COLORREF, HMODULE, HWND, LPARAM, WPARAM};
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_FLAG, D3D11_SDK_VERSION, D3D11CreateDeviceAndSwapChain, ID3D11Texture2D,
+};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_MODE_DESC, DXGI_SAMPLE_DESC,
+};
+use windows::Win32::Graphics::Dxgi::{
+    DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC, DXGI_SWAP_EFFECT_FLIP_DISCARD,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT,
+};
+use windows::Win32::Graphics::Gdi::{CreateSolidBrush, GetDC, HBRUSH, ReleaseDC, SetPixel};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
     RegisterClassW, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, WM_CLOSE, WNDCLASSW, WS_EX_TOPMOST,
@@ -30,21 +44,17 @@ extern "system" fn received(
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
-#[test]
-#[ignore = "only started by the other, to be looked at"]
-fn shows() {
-    let name = std::env::var("SHOWS").unwrap();
-    let [red, green, blue] = COLOUR.map(u32::from);
+fn opened(name: &str, brush: HBRUSH) -> HWND {
     let class = w!("voicaw.test");
     let about = WNDCLASSW {
         lpfnWndProc: Some(received),
         lpszClassName: class,
-        hbrBackground: unsafe { CreateSolidBrush(COLORREF(red | green << 8 | blue << 16)) },
+        hbrBackground: brush,
         ..Default::default()
     };
     unsafe { RegisterClassW(&about) };
     let (style, title) = (WS_POPUP | WS_VISIBLE, HSTRING::from(name));
-    let window = unsafe {
+    unsafe {
         CreateWindowExW(
             WS_EX_TOPMOST,
             class,
@@ -60,16 +70,20 @@ fn shows() {
             None,
         )
     }
-    .unwrap();
+    .unwrap()
+}
+
+#[test]
+#[ignore = "only started by the other, to be looked at"]
+fn shows() {
+    let name = std::env::var("SHOWS").unwrap();
+    let [red, green, blue] = COLOUR.map(u32::from);
+    let window =
+        opened(&name, unsafe { CreateSolidBrush(COLORREF(red | green << 8 | blue << 16)) });
     let from = Instant::now();
     while from.elapsed() < Duration::from_secs(30) {
-        let mut message = MSG::default();
-        while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
-            // Closed: Windows has taken it away already.
-            if message.message == WM_CLOSE {
-                return;
-            }
-            unsafe { DispatchMessageW(&message) };
+        if is_closed() {
+            return;
         }
         // Something changes all the time, in a corner.
         unsafe {
@@ -132,23 +146,166 @@ fn first(seen: &Receiver<Seen>, size: (u32, u32)) -> Seen {
     panic!("no picture of {size:?}, the last was {last:?}");
 }
 
+/// Does what windows are told to.
+fn is_closed() -> bool {
+    let mut message = MSG::default();
+    while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+        // Closed: Windows has taken it away already.
+        if message.message == WM_CLOSE {
+            return true;
+        }
+        unsafe { DispatchMessageW(&message) };
+    }
+    false
+}
+
+/// A game: what it draws is larger than its window, so that they can be told apart. `LIGHT` has it draw light itself, as for
+/// screens with more of it.
+#[test]
+#[ignore = "only started by the other, to be looked at"]
+fn plays() {
+    let window = opened(&std::env::var("SHOWS").unwrap(), HBRUSH::default());
+    let is_light = std::env::var_os("LIGHT").is_some();
+    let about = DXGI_SWAP_CHAIN_DESC {
+        BufferDesc: DXGI_MODE_DESC {
+            Width: 1280,
+            Height: 720,
+            Format: if is_light {
+                DXGI_FORMAT_R16G16B16A16_FLOAT
+            } else {
+                DXGI_FORMAT_R8G8B8A8_UNORM
+            },
+            ..Default::default()
+        },
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+        BufferCount: 2,
+        OutputWindow: window,
+        Windowed: true.into(),
+        SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+        ..Default::default()
+    };
+    let (mut chain, mut device, mut context) = (None, None, None);
+    let begun = [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP].into_iter().any(|with| {
+        unsafe {
+            D3D11CreateDeviceAndSwapChain(
+                None,
+                with,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_FLAG::default(),
+                None,
+                D3D11_SDK_VERSION,
+                Some(&about),
+                Some(&mut chain),
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )
+        }
+        .is_ok()
+    });
+    assert!(begun);
+    let (chain, device, context) = (chain.unwrap(), device.unwrap(), context.unwrap());
+    let [red, green, blue] = COLOUR.map(|it| {
+        let shown = f32::from(it) / 255.;
+        if is_light { ((shown + 0.055) / 1.055).powf(2.4) } else { shown }
+    });
+    let from = Instant::now();
+    while from.elapsed() < Duration::from_secs(60) && !is_closed() {
+        let mut target = None;
+        unsafe {
+            let drawn: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
+            device.CreateRenderTargetView(&drawn, None, Some(&mut target)).unwrap();
+            context.ClearRenderTargetView(target.as_ref().unwrap(), &[red, green, blue, 1.]);
+            chain.Present(1, DXGI_PRESENT::default()).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+}
+
+/// Another program that shows a window, and that window.
+fn started(test: &str, name: &str, is_light: bool) -> (Child, Source) {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", test, "--ignored"]).env("SHOWS", name);
+    if is_light {
+        command.env("LIGHT", "1");
+    }
+    let mut other = command.spawn().unwrap();
+    let until = Instant::now() + SOON;
+    while Instant::now() < until {
+        if let Some(source) = sources().into_iter().find(|source| source.name == name) {
+            return (other, source);
+        }
+    }
+    let _ = other.kill();
+    let _ = other.wait();
+    panic!("{name} isn't there: {:#?}", sources());
+}
+
+fn share_game(source: &Source, files: PathBuf) -> (Sharing, Receiver<Seen>, Receiver<Unhooked>) {
+    let Id::Window(window) = source.id else { panic!("{source:?}") };
+    let ((see, seen), (tell, told)) = (channel(), channel());
+    let on_picture = move |picture: Picture<'_>| see.send(look(picture)).unwrap_or_default();
+    let on_trouble = move |why| tell.send(why).unwrap_or_default();
+    let quality = Quality { height: None, per_second: 30 };
+    let sharing = Sharing::start_game(window, files, quality, on_picture, on_trouble).unwrap();
+    (sharing, seen, told)
+}
+
+/// With the real helper and OBS's files, where there are any.
+#[test]
+fn shares_what_a_game_draws() {
+    let Some(files) = std::env::var_os("VOICAW_GAME_CAPTURE").map(PathBuf::from) else { return };
+    assert!(can_look_into_games(&files));
+    for is_light in [false, true] {
+        let name = format!("Played by {} {is_light}", std::process::id());
+        let (mut game, source) = started("plays", &name, is_light);
+        let (_sharing, seen, told) = share_game(&source, files.clone());
+        // The hook takes a moment, and its window is shared until then.
+        let until = Instant::now() + Duration::from_secs(40);
+        let drawn = loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let seen = seen.recv_timeout(left);
+            let Ok(seen) = seen else { panic!("only its window: {:?}", told.try_recv()) };
+            if seen.size == (1280, 720) {
+                break seen;
+            }
+            assert_eq!(seen.size, (640, 480));
+        };
+        assert!(is_right(drawn.middle) && is_right(drawn.corner), "{is_light}: {drawn:?}");
+        std::thread::sleep(Duration::from_secs(2));
+        let count = seen.try_iter().filter(|it| it.size == (1280, 720)).count();
+        assert!((40..=64).contains(&count), "{count} in 2 seconds");
+
+        // It's closed, and nothing's wrong.
+        game.kill().unwrap();
+        game.wait().unwrap();
+        while seen.recv_timeout(SOON).is_ok() {
+            assert!(Instant::now() < until, "it goes on without the game");
+        }
+        assert!(told.try_recv().is_err());
+    }
+}
+
+#[test]
+fn shares_a_games_window_if_it_must() {
+    let name = format!("Kept by {}", std::process::id());
+    let (mut other, source) = started("shows", &name, false);
+    let nowhere = std::env::temp_dir().join("voicaw-nowhere");
+    assert!(!can_look_into_games(&nowhere));
+    let (sharing, seen, told) = share_game(&source, nowhere);
+    assert_eq!(told.recv_timeout(SOON), Ok(Unhooked::Failed));
+    first(&seen, (640, 480));
+    drop(sharing);
+    other.kill().unwrap();
+    other.wait().unwrap();
+}
+
 #[test]
 fn shares_a_window_until_its_closed() {
     let name = format!("Shared by {}", std::process::id());
-    let mut other = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "shows", "--ignored"])
-        .env("SHOWS", &name)
-        .spawn()
-        .unwrap();
-    let until = Instant::now() + SOON;
-    let source = loop {
-        let there = sources();
-        assert!(matches!(there[0].id, Id::Screen(_)), "{there:#?}");
-        if let Some(source) = there.iter().find(|source| source.name == name) {
-            break source.clone();
-        }
-        assert!(Instant::now() < until, "{there:#?}");
-    };
+    let (mut other, source) = started("shows", &name, false);
+    assert!(matches!(sources()[0].id, Id::Screen(_)));
     assert_eq!(source.process, other.id());
     let Id::Window(window) = source.id else { panic!("{source:?}") };
     let window = HWND(window as *mut _);

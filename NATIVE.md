@@ -1407,3 +1407,12 @@ only processes you started, by PID.
   lists and this computer's processes, asking nobody. Windows is asked itself, not through PowerShell as today's app does; a game that guards against
   cheating may hide where its program is, and is then known by the program's name, as today. Tried here with a process that says it's a game,
   on Windows only compiled so far.
+- 2026-12-31: E2, games on Windows, second half: a game's own pictures. Today's helper and OBS's files are used as they are, as programs of their own in
+  `game-capture` beside ours. `Sharing::start_game` has the window's pictures first and then the game's in the same share, on the same thread and
+  through the same drawing, so size and rate are kept to in one place. Which windows are games' is known from the processes of the windows
+  listed anyway, without asking the helper. Pictures with more light than usual screens have (HDR) are turned into usual ones, the brightest cut off.
+  The Games tab was looked at beside today's in all six themes (`compare/games.mjs`), where a pretend game is found, but only its window can be shared.
+  On GitHub's Windows a test plays a game of its own, with the real helper and hook (`screen/tests/windows.rs`): the step is ticked once that has passed.
+  Real games, full screen ones above all, and those that guard against cheating have to be tried by somebody on a Windows PC.
+  `only_those_with_the_key_hear_and_see` (`call/tests`) failed once in the full run, one colour of the first picture 5 off where 4 is allowed, and then passed
+  five times in a row: nothing of it was changed. To be looked into if it comes back.

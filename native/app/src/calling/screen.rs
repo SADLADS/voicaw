@@ -185,9 +185,13 @@ async fn start(
     let quality = wished.quality.within(limit);
     let (height, per_second) = (quality.height.pixels(), quality.rate.per_second());
     let taken = voicaw_screen::Quality { height, per_second };
-    let sharing = inside.ways.screen(wished.source, taken, on_picture);
+    let (press, theirs) = (wished.wished.press, inside.clone());
+    let on_trouble = Box::new(move |why| {
+        theirs.change(|now| now.screen_trouble = Some((press, Unshared::Game(why))));
+    });
+    let sharing = inside.ways.screen(wished.source, taken, on_picture, on_trouble);
     let Some(sharing) = sharing.await.map_err(|_| Failed)? else { return Ok(None) };
-    let on = On { press: wished.wished.press, sharing: Some(sharing), sound: None, over };
+    let on = On { press, sharing: Some(sharing), sound: None, over };
     let bits_per_second = quality.bits_per_second();
     let show = async |(width, height)| {
         call.show_screen(&Showing { width, height, per_second, bits_per_second }).await

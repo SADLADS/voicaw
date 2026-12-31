@@ -20,7 +20,7 @@ use tokio::time::{sleep, timeout};
 use voicaw_app::calling::room::{Now, Stage, Trouble, Unshared, Wished, Wishes, run};
 use voicaw_app::calling::screen::Shared;
 use voicaw_app::calling::ways::{
-    Fill, Hears, OnHeard, OnPicture, OnSeen, OnSound, Sharing, Source, Ways,
+    Fill, Hears, OnHeard, OnPicture, OnSeen, OnSound, OnTrouble, Sharing, Source, Ways,
 };
 use voicaw_call::{
     Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Size, Space, VideoBuffer, Voice, What,
@@ -30,7 +30,7 @@ use voicaw_client::calls::{Order, Room, Told};
 use voicaw_client::settings::ViewQuality;
 use voicaw_client::streaming::{Limit, Quality, Rate};
 use voicaw_client::voice::Choice;
-use voicaw_screen::Id;
+use voicaw_screen::{Id, Unhooked};
 use voicaw_sound::{Chain, Error, Heard, Settings, Whose};
 
 const KEY: [u8; 32] = [3; 32];
@@ -92,6 +92,8 @@ struct Pretend {
     screen_is_gone: AtomicBool,
     /// Other programs' sound can't be had.
     refuses_others: AtomicBool,
+    /// What's told if a game is shared.
+    game: Mutex<Option<OnTrouble>>,
     /// Whether it's heard.
     others: Mutex<Weak<()>>,
 }
@@ -196,8 +198,10 @@ impl Ways for Computer {
         source: Source,
         quality: voicaw_screen::Quality,
         on_picture: OnPicture,
+        on_trouble: OnTrouble,
     ) -> BoxFuture<'static, Sharing> {
         let pretend = self.0.clone();
+        *pretend.game.lock().unwrap() = matches!(source, Source::Game(_)).then_some(on_trouble);
         Box::pin(async move {
             if source == GONE {
                 return Err(voicaw_screen::Error::Gone);
@@ -861,12 +865,32 @@ async fn our_screen_is_seen_until_its_over() {
     #[cfg(target_os = "linux")]
     the_desktop_asks(&mut app, &other).await;
 
+    a_game_or_its_window(&mut app, &other).await;
+
     its_sound_goes_with_it(&mut app, &mut other).await;
 
     app.share(12, WINDOW);
     app.is("it's all well", |now| now.has_screen && now.screen_trouble.is_none()).await;
     app.orders.send(Order::Leave).unwrap();
     until("it's over when we leave", || !app.screens().1).await;
+}
+
+async fn a_game_or_its_window(app: &mut App, other: &Other) {
+    let pretend = app.pretend.clone();
+    let says = |why| pretend.game.lock().unwrap().as_mut().unwrap()(why);
+    app.share(8, Source::Game(7));
+    app.is("it's shared", |now| now.has_screen && now.screen_trouble.is_none()).await;
+    // Its window still is.
+    says(Unhooked::Elevated);
+    let why = Some((8, Unshared::Game(Unhooked::Elevated)));
+    app.is("why", |now| now.has_screen && now.screen_trouble == why).await;
+    until("it's seen", || is_shared(other)).await;
+    // Nothing is any more, and it's still said why.
+    says(Unhooked::Lost);
+    pretend.screen_is_gone.store(true, Ordering::Relaxed);
+    app.shares_nothing(other).await;
+    let why = Some((8, Unshared::Game(Unhooked::Lost)));
+    assert_eq!(app.now.borrow().as_ref().unwrap().screen_trouble, why);
 }
 
 async fn its_sound_goes_with_it(app: &mut App, other: &mut Other) {

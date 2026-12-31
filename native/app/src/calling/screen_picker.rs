@@ -13,11 +13,12 @@ use voicaw_client::streaming::{Height, Limit, Rate};
 use voicaw_screen::{Id, Look, Small, Source, looks, sources};
 use voicaw_sound::{Others, Whose};
 
+use super::games::Games;
 use super::{Calling, ways};
 use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::dialog::{self, Dialog, actions, body};
 use crate::form::tick;
-use crate::form_dialog::hint;
+use crate::form_dialog::{hint, small};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::ui::{self, TEXT, colour, text, trouble};
@@ -33,6 +34,7 @@ const GAP: f32 = 12.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    Games,
     Screens,
     Windows,
 }
@@ -47,14 +49,23 @@ impl Tab {
 
     fn label(self, cx: &App) -> SharedString {
         match self {
+            Self::Games => cx.t("voice.screenPicker.games"),
             Self::Screens => cx.t("voice.screenPicker.screens"),
             Self::Windows => cx.t("voice.screenPicker.windows"),
         }
     }
 }
 
+/// A game is its window too, which can be chosen as that as well.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Chosen {
+    id: Id,
+    is_game: bool,
+}
+
 struct Choice {
     source: Source,
+    is_game: bool,
     look: Look,
     picture: Option<Arc<RenderImage>>,
     icon: Option<Arc<RenderImage>>,
@@ -69,7 +80,7 @@ struct Picker {
     tab: Tab,
     /// By a press.
     is_tab_chosen: bool,
-    chosen: Option<Id>,
+    chosen: Option<Chosen>,
     /// The one that was chosen isn't there any more.
     is_gone: bool,
     /// Whether this computer can share what's heard.
@@ -153,12 +164,12 @@ pub fn open(calling: Entity<Calling>, window: &mut Window, cx: &mut App) {
 }
 
 impl Choice {
-    fn new(source: Source, look: Look) -> Self {
+    fn new((source, is_game): (Source, bool), look: Look) -> Self {
         let drawn = |small: &Option<Small>| {
             let small = small.clone()?;
             ui::image(small.pixels, small.width, small.height)
         };
-        Self { picture: drawn(&look.picture), icon: drawn(&look.icon), source, look }
+        Self { picture: drawn(&look.picture), icon: drawn(&look.icon), source, is_game, look }
     }
 
     /// Their pictures would stay in the graphics card.
@@ -173,13 +184,21 @@ impl Picker {
     /// Again and again.
     fn look(cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
+            let mut games = Games::default();
             loop {
-                let there = cx.background_spawn(async {
+                let there = cx.background_spawn(async move {
                     let sources = sources();
                     let ids: Vec<_> = sources.iter().map(|it| it.id).collect();
-                    sources.into_iter().zip(looks(&ids)).collect::<Vec<_>>()
+                    let there = sources.into_iter().zip(looks(&ids));
+                    let there = there.map(|(source, look)| {
+                        let is_window = matches!(source.id, Id::Window(_));
+                        let is_game = is_window && games.has(source.process);
+                        ((source, is_game), look)
+                    });
+                    (there.collect::<Vec<_>>(), games)
                 });
-                let there = there.await;
+                let (there, back) = there.await;
+                games = back;
                 if this.update(cx, |this, cx| this.found(there, cx)).is_err() {
                     return;
                 }
@@ -188,14 +207,14 @@ impl Picker {
         })
     }
 
-    fn found(&mut self, there: Vec<(Source, Look)>, cx: &mut Context<Self>) {
+    fn found(&mut self, there: Vec<((Source, bool), Look)>, cx: &mut Context<Self>) {
         let mut before = self.there.take().unwrap_or_default();
-        let choices = there.into_iter().map(|(source, look)| {
+        let choices = there.into_iter().map(|((source, is_game), look)| {
             // Most look as they did.
             let same = before.iter().position(|it| it.source.id == source.id && it.look == look);
             match same.map(|at| before.swap_remove(at)) {
-                Some(same) => Choice { source, ..same },
-                None => Choice::new(source, look),
+                Some(same) => Choice { source, is_game, ..same },
+                None => Choice::new((source, is_game), look),
             }
         });
         let choices: Vec<_> = choices.collect();
@@ -204,16 +223,23 @@ impl Picker {
         }
         if !self.is_tab_chosen {
             let has_screens = choices.iter().any(|it| Tab::of(it.source.id) == Tab::Screens);
-            self.tab = if has_screens { Tab::Screens } else { Tab::Windows };
+            self.tab = match has_screens {
+                _ if choices.iter().any(|it| it.is_game) => Tab::Games,
+                true => Tab::Screens,
+                false => Tab::Windows,
+            };
         }
         self.there = Some(choices);
         cx.notify();
     }
 
     /// The one that's chosen, if it's still there.
-    fn chosen(&self) -> Option<Id> {
-        let there = self.there.iter().flatten();
-        self.chosen.filter(|id| there.into_iter().any(|it| it.source.id == *id))
+    fn chosen(&self) -> Option<Chosen> {
+        let mut there = self.there.iter().flatten();
+        let is_it = |it: &Choice, chosen: &Chosen| {
+            it.source.id == chosen.id && (it.is_game || !chosen.is_game)
+        };
+        self.chosen.filter(|chosen| there.any(|it| is_it(it, chosen)))
     }
 
     fn share(&mut self, source: ways::Source, whose: Whose, cx: &mut Context<Self>) {
@@ -227,7 +253,9 @@ impl Picker {
         if self.does_desktop_ask {
             return self.share(ways::Source::Asked, Whose::AllButOurs, cx);
         }
-        let Some(id) = self.chosen().filter(|_| self.starting.is_none()) else { return };
+        let Some(Chosen { id, is_game }) = self.chosen().filter(|_| self.starting.is_none()) else {
+            return;
+        };
         // It may have been closed since they were looked for.
         let there = cx
             .background_spawn(async move { sources().into_iter().find(|source| source.id == id) });
@@ -237,7 +265,11 @@ impl Picker {
             let _ = this.update(cx, |this, cx| {
                 this.starting = None;
                 if let Some(source) = there {
-                    return this.share(ways::Source::This(id), whose(&source), cx);
+                    let shared = match id {
+                        Id::Window(window) if is_game => ways::Source::Game(window),
+                        _ => ways::Source::This(id),
+                    };
+                    return this.share(shared, whose(&source), cx);
                 }
                 (this.is_gone, this.chosen) = (true, None);
                 this.looking = Self::look(cx);
@@ -247,8 +279,10 @@ impl Picker {
     }
 
     fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let tabs = [("tab-screens", Tab::Screens), ("tab-windows", Tab::Windows)];
-        let tabs = tabs.map(|(id, tab)| {
+        let has_games = self.there.iter().flatten().any(|it| it.is_game);
+        let games = (has_games || self.tab == Tab::Games).then_some(("tab-games", Tab::Games));
+        let usual = [("tab-screens", Tab::Screens), ("tab-windows", Tab::Windows)];
+        let tabs = games.into_iter().chain(usual).map(|(id, tab)| {
             let (label, is_open) = (tab.label(cx), self.tab == tab);
             let focus = own_focus(id.into(), window, cx).tab_stop(true);
             let colours = cx.colours();
@@ -276,6 +310,7 @@ impl Picker {
                 .child(text(label))
                 .children(ring(&focus, 0., 0., window, cx))
         });
+        let tabs: Vec<_> = tabs.collect();
         let row = div().id("kinds").role(Role::TabList).flex().gap(px(4.)).children(tabs);
         let line = colour(cx.colours().border_dark);
         div().mt(px(4.)).mb(px(12.)).border_b_1().border_color(line).child(row)
@@ -303,8 +338,9 @@ impl Picker {
     ) -> Stateful<Div> {
         let id = choice.source.id;
         let name = self.name(&choice.source, cx);
-        let is_chosen = self.chosen == Some(id);
-        let key: ElementId = SharedString::from(format!("{id:?}")).into();
+        let it = Chosen { id, is_game: self.tab == Tab::Games };
+        let is_chosen = self.chosen == Some(it);
+        let key: ElementId = SharedString::from(format!("{id:?} {}", it.is_game)).into();
         let focus = own_focus(key.clone(), window, cx).tab_stop(true);
         let colours = cx.colours();
         let under = colour(colours.bg_elevated_hover);
@@ -352,7 +388,7 @@ impl Picker {
             .hover(move |it| it.bg(under))
             .cursor_pointer()
             .on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
-                (this.chosen, this.is_gone) = (Some(id), false);
+                (this.chosen, this.is_gone) = (Some(it), false);
                 if click.click_count() == 2 {
                     this.go_live(cx);
                 }
@@ -390,10 +426,14 @@ impl Picker {
         let Some(there) = &self.there else {
             return hint(cx.t("voice.screenPicker.looking"), cx);
         };
-        let shown = there.iter().filter(|it| Tab::of(it.source.id) == self.tab);
+        let shown = there.iter().filter(|it| match self.tab {
+            Tab::Games => it.is_game,
+            tab => Tab::of(it.source.id) == tab,
+        });
         let shown: Vec<_> = shown.map(|it| self.choice(it, window, cx)).collect();
         if shown.is_empty() {
             let none = match self.tab {
+                Tab::Games => cx.t("voice.screenPicker.noGames"),
                 Tab::Screens => cx.t("voice.screenPicker.noScreens"),
                 Tab::Windows => cx.t("voice.screenPicker.noWindows"),
             };
@@ -560,6 +600,10 @@ impl Render for Picker {
                 inside.push(gone.into_any_element());
             }
             inside.push(self.choices(window, cx));
+            if self.tab == Tab::Games {
+                let note = small(cx.t("voice.screenPicker.gamesNote"), cx).mt(px(12.));
+                inside.push(note.text_size(px(13.6)).line_height(px(20.4)).into_any_element());
+            }
         }
         inside.push(quality(self.limit, window, cx).into_any_element());
         if self.does_desktop_ask {
