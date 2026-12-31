@@ -9,7 +9,9 @@ use std::time::Duration;
 use gpui::{Context, Task};
 use serde_json::Value;
 use voicaw_client::guilds::rail::Item;
-use voicaw_client::guilds::{After, Guilds, List, ask_guild, ask_members, ask_viewers, save_rail};
+use voicaw_client::guilds::{
+    After, Goes, Guilds, List, Moving, ask_guild, ask_members, ask_viewers, save_move, save_rail,
+};
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::ChannelType;
 use voicaw_client::server::{Failure, News};
@@ -107,6 +109,22 @@ impl Home {
                     this.ask_for(Asked::List(List::Guilds), cx);
                     this.ask_for(Asked::List(List::Folders), cx);
                 });
+            }
+        })
+        .detach();
+    }
+
+    /// What was dragged in the list of a guild's channels.
+    pub fn move_there(&mut self, guild: i64, what: Moving, goes: Goes, cx: &mut Context<Self>) {
+        if !self.guilds.guilds.borrow_mut().shift(guild, what, &goes) {
+            return;
+        }
+        self.changed(cx);
+        let Some(server) = Sessions::of(cx).read(cx).server().cloned() else { return };
+        cx.spawn(async move |this, cx| {
+            if save_move(&server, guild, what, goes).await.is_err() {
+                // Back to where it is.
+                let _ = this.update(cx, |this, cx| this.ask_for(Asked::Guild(guild), cx));
             }
         })
         .detach();

@@ -6,6 +6,7 @@
 
 mod layout;
 mod making;
+mod moving;
 mod named;
 mod overrides;
 mod people;
@@ -27,6 +28,7 @@ pub use making::{
     ask_regions, change_channel, copy_channel, create_category, create_channel, rename_category,
     roles_below,
 };
+pub use moving::{Beside, Block, Goes, Moving, category_goes, channel_goes, save_move};
 pub use overrides::{Line, Overrides, Whose, ask_overrides, set_override, sync_channel};
 pub use people::{Deed, Levels, Listed, Roles, Together, compact};
 pub use requests::{
@@ -326,6 +328,11 @@ impl Guilds {
         }
         self.layouts.insert(id, layout);
         after
+    }
+
+    /// Before the server says so. False: it's there already, or not there any more.
+    pub fn shift(&mut self, guild: i64, what: Moving, goes: &Goes) -> bool {
+        self.layouts.get_mut(&guild).is_some_and(|layout| layout.shift(what, goes))
     }
 
     /// They left it, were taken out, or it's deleted.

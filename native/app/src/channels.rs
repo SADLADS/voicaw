@@ -1,6 +1,8 @@
 //! The list beside a guild's pages (`guild/GuildSidebar.jsx`): its name, with a menu, and its channels in their categories,
 //! each with the threads somebody follows and whoever's in it to talk.
 
+mod dragging;
+
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -10,11 +12,13 @@ use gpui::{
     Subscription, Window, div, prelude::*, px, relative, rgb,
 };
 use voicaw_client::guilds::{
-    Category, Channel, Guild, Guilds, InVoice, Layout, Muted, Thread, Watched,
+    Category, Channel, Guild, Guilds, InVoice, Layout, Moving, Muted, Thread, Watched,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::{ChannelType, Permissions};
 use voicaw_client::theme::{HEADER_HEIGHT, RADIUS_MD, TEXT_BODY, TEXT_LG, TEXT_MD, Theme};
+
+use dragging::{Dragging, lifted};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
@@ -54,6 +58,7 @@ pub struct Channels {
     menu: Option<Subscription>,
     /// The press before a click closed the menu.
     has_closed: bool,
+    dragging: Dragging,
 }
 
 /// Its channels are listed again, or not any more.
@@ -165,7 +170,15 @@ impl Channels {
         cx.observe(&home, |_, _, cx| cx.notify()).detach();
         cx.observe(&pages, |_, _, cx| cx.notify()).detach();
         let (scroll, head) = (ScrollHandle::new(), Rc::default());
-        Self { home, pages, scroll, head, menu: None, has_closed: false }
+        Self {
+            home,
+            pages,
+            scroll,
+            head,
+            menu: None,
+            has_closed: false,
+            dragging: Dragging::default(),
+        }
     }
 
     /// The guild that's open, and what's in it once that's known.
@@ -517,17 +530,29 @@ impl Channels {
         div().child(list)
     }
 
-    /// Everything of one category, and how many lines each has: at Christmas they take turns.
+    /// Everything of one category. The second is what's dragged of it, or all of it.
     fn section(
         &self,
         guild: i64,
         section: &Section,
         window: &mut Window,
-        cx: &mut App,
-    ) -> Stateful<Div> {
-        let mut all: Vec<AnyElement> = Vec::new();
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, Option<AnyElement>) {
+        let (mut all, mut dragged): (Vec<AnyElement>, _) = (Vec::new(), None);
         for row in &section.rows {
-            all.push(self.channel(guild, row, all.len(), window, cx).into_any_element());
+            // How many lines are over it: at Christmas they take turns.
+            let line = self.channel(guild, row, all.len(), window, cx);
+            let what = Moving::Channel(row.channel.id);
+            let line = line.child(placed(&self.dragging.place(what)));
+            let press = section.may_change.then(|| Self::press(what, cx));
+            let line =
+                line.when_some(press, |it, press| it.on_mouse_down(MouseButton::Left, press));
+            if self.dragging.is_dragged(what) {
+                dragged = Some(lifted(line, row.signs.is_open, cx));
+                all.push(self.dragging.gap().my(px(1.)).into_any_element());
+            } else {
+                all.push(line.into_any_element());
+            }
             let watched = row.channel.watch_party.as_ref().map(|watched| watching(watched, cx));
             all.extend(watched.map(IntoElement::into_any_element));
             if !row.channel.voice.is_empty() {
@@ -537,11 +562,22 @@ impl Channels {
                 all.push(Self::thread(guild, thread, *signs, window, cx).into_any_element());
             }
         }
-        let category = section.category.as_ref();
-        let id = category.map_or(0, |category| category.id.unsigned_abs());
-        let head = category.map(|it| Self::category(guild, it, section, window, cx));
-        let is_first = category.is_none();
-        div().id(("section", id)).when(!is_first, |it| it.mt(px(16.))).children(head).children(all)
+        let Some(category) = &section.category else {
+            return (div().id("section").children(all).into_any_element(), dragged);
+        };
+        let what = Moving::Category(category.id);
+        let head = Self::category(guild, category, section, window, cx);
+        let press = section.may_change.then(|| Self::press(what, cx));
+        let head = head
+            .child(placed(&self.dragging.head(category.id)))
+            .when_some(press, |it, press| it.on_mouse_down(MouseButton::Left, press));
+        let whole = div().id(("section", category.id.unsigned_abs())).child(head).children(all);
+        let whole = whole.child(placed(&self.dragging.place(what)));
+        if self.dragging.is_dragged(what) {
+            let gap = self.dragging.gap().mt(px(16.)).into_any_element();
+            return (gap, Some(lifted(whole, false, cx)));
+        }
+        (whole.mt(px(16.)).into_any_element(), dragged)
     }
 }
 
@@ -773,17 +809,21 @@ impl Render for Channels {
                 .text_color(colour(cx.side_colours().fg_muted))
                 .child(text(cx.t("guilds.sidebar.noChannels")))
         });
-        let all: Vec<_> =
-            sections.iter().map(|it| self.section(guild.id, it, window, cx)).collect();
+        let (all, dragged): (Vec<_>, Vec<_>) =
+            sections.iter().map(|it| self.section(guild.id, it, window, cx)).unzip();
+        let dragged = dragged.into_iter().flatten().next();
+        let dragged = dragged.and_then(|dragged| self.over_others(dragged, cx));
         let list = div()
             .id("inside")
             .role(Role::List)
             .aria_label(cx.t("guilds.sidebar.channels"))
-            .pt(px(8.))
-            .px(px(8.))
-            .pb(px(16.))
+            .pt(dragging::OVER)
+            .px(dragging::SIDE)
+            .pb(dragging::UNDER)
             .children(all)
-            .children(empty);
+            .children(empty)
+            .children(dragged)
+            .child(Self::follow(cx));
         let list = scrolls("channels", &self.scroll, Bar::Side, list, window, cx);
         // Only where no channel or category has a menu of its own.
         let list = list.flex_1().named("channels").on_mouse_down(

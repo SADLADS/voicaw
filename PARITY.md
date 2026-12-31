@@ -188,8 +188,8 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/guild-reactions/:reactionId` | `removeGuildReaction` | `services/guildService.js`:203 | missing | `components/documents/DocChannelView.test.jsx`, server `guildLevels.test.js` |
 | `POST` | `/channels/:channelId/read` | `markChannelRead` | `services/guildService.js`:208 | missing | `components/documents/DocChannelView.test.jsx`, server `channelMutes.test.js` |
 | `POST` | `/channels/:channelId/read` | `markChannelReadToLatest` | `services/guildService.js`:213 | missing | `components/Sidebar.test.jsx`, server `channelMutes.test.js` |
-| `PUT` | `/guilds/:guildId/channels/:channelId/move` | `moveChannel` | `services/guildService.js`:219 | missing | `components/guild/GuildSidebar.test.jsx`, server `categoryPermissions.test.js` |
-| `PUT` | `/guilds/:guildId/categories/:categoryId/move` | `moveCategory` | `services/guildService.js`:224 | missing | `components/guild/GuildSidebar.test.jsx`, server `channelMove.test.js` |
+| `PUT` | `/guilds/:guildId/channels/:channelId/move` | `moveChannel` | `services/guildService.js`:219 | done | `components/guild/GuildSidebar.test.jsx`, server `categoryPermissions.test.js` |
+| `PUT` | `/guilds/:guildId/categories/:categoryId/move` | `moveCategory` | `services/guildService.js`:224 | done | `components/guild/GuildSidebar.test.jsx`, server `channelMove.test.js` |
 | `GET` | `/channels/:channelId/members` | `fetchChannelMembers` | `services/guildService.js`:229 | done | `components/documents/DocChannelView.test.jsx`, server `mentions.test.js` |
 | `PUT` | `/guilds/:guildId/notifications` | `setGuildNotifications` | `services/guildService.js`:234 | missing | `components/Sidebar.test.jsx`, server `channelMutes.test.js` |
 | `GET` | `/channel-mutes` | `fetchChannelMutes` | `services/guildService.js`:239 | missing | `hooks/useGuildList.test.js`, server `channelMutes.test.js` |
@@ -4312,24 +4312,26 @@ Verify: no test of its own; through `src/components/BotDm.test.jsx`, `src/compon
 
 ### `hooks/usePointerDrag.js`
 
-**missing** · 129 lines · A touch drag in progress anywhere, so the phone's pane swipe (useSwipePanes) leaves it alone.
+**done** · 129 lines · A touch drag in progress anywhere, so the phone's pane swipe (useSwipePanes) leaves it alone.
+
+Native: `app/src/channels/dragging.rs`, `app/src/rail/dragging.rs`. `node native/compare/channel-drag.mjs`, `node native/compare/rail.mjs`.
 
 Verify: no test of its own; through `src/components/guild/ListChannelView.test.jsx`, `src/hooks/useChannelDrag.test.js`; on screen through `node e2e/lists.mjs`, `node e2e/tasklabels.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `click` on window |  | missing | by hand |
-| listens | `pointermove` on window |  | missing | by hand |
-| listens | `pointerup` on window |  | missing | by hand |
-| listens | `pointercancel` on window |  | missing | by hand |
-| listens | `touchmove` on window |  | missing | by hand |
+| listens | `click` on window |  | done | by hand |
+| listens | `pointermove` on window |  | done | by hand |
+| listens | `pointerup` on window |  | done | by hand |
+| listens | `pointercancel` on window |  | n/a (phone) | by hand |
+| listens | `touchmove` on window |  | n/a (phone) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The pointer side of dragging things around (useDragReorder builds a list on it): a mouse drag starts after moving a few pixels, a touch drag after holding still for a moment (so a… | missing | line 11 |
-| Moving after the hold (with a long press waiting): the drag starts here. | missing | line 60 |
-| Moving before the hold is up: it's a scroll, not a drag. | missing | line 66 |
-| The click that follows lifting the finger or mouse doesn't reach what was under it. | missing | line 76 |
+| The pointer side of dragging things around (useDragReorder builds a list on it): a mouse drag starts after moving a few pixels, a touch drag after holding still for a moment (so a… | done | line 11 |
+| Moving after the hold (with a long press waiting): the drag starts here. | n/a (phone) | line 60 |
+| Moving before the hold is up: it's a scroll, not a drag. | n/a (phone) | line 66 |
+| The click that follows lifting the finger or mouse doesn't reach what was under it. | done | line 76 |
 
 ### `utils/imageCrop.js`
 
@@ -11459,24 +11461,26 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 
 ### `hooks/useChannelDrag.js`
 
-**missing** · 182 lines · Dragging channels and categories into a new order in the channel list (GuildSidebar), like Discord: a channel can go anywhere, into another category or above them all; a category moves with its channels.
+**done** · 182 lines · Dragging channels and categories into a new order in the channel list (GuildSidebar), like Discord: a channel can go anywhere, into another category or above them all; a category moves with its channels.
 
 Needs: `hooks/usePointerDrag.js`
+
+Native: `app/src/channels/dragging.rs`, `client/src/guilds/moving.rs`. `node native/compare/channel-drag.mjs <folder> all`.
 
 Verify: `npx vitest run src/hooks/useChannelDrag.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| channelDropTarget > goes before the first row whose middle is below the pointer | missing | unit |
-| channelDropTarget > puts it at the end of the section above a category's header | missing | unit |
-| channelDropTarget > puts it in the last section below everything, even an empty category | missing | unit |
-| categoryDropTarget > goes before the first category whose header's middle is below the pointer, else last | missing | unit |
-| applying moves > moves a channel before another, to the end of a category, or out of them | missing | unit |
-| applying moves > moves categories | missing | unit |
-| Where a dragged channel lands for pointer height 'y', given the other rows in order ([{ kind: 'channel' \| 'category', id, categoryId, top, bottom }]): before the first row whose… | missing | line 24 |
-| Where a dragged category lands: before the first other category whose header's middle is below the pointer, else last. | missing | line 41 |
-| The guild's layout with a channel moved (as the server does it): into 'categoryId', before 'beforeId', or at the end of that category. | missing | line 52 |
-| The drop target for the pointer at 'y' while dragging 'item' ({ kind, id }). | missing | line 96 |
+| channelDropTarget > goes before the first row whose middle is below the pointer | done | unit |
+| channelDropTarget > puts it at the end of the section above a category's header | done | unit |
+| channelDropTarget > puts it in the last section below everything, even an empty category | done | unit |
+| categoryDropTarget > goes before the first category whose header's middle is below the pointer, else last | done | unit |
+| applying moves > moves a channel before another, to the end of a category, or out of them | done | unit |
+| applying moves > moves categories | done | unit |
+| Where a dragged channel lands for pointer height 'y', given the other rows in order ([{ kind: 'channel' \| 'category', id, categoryId, top, bottom }]): before the first row whose… | done | line 24 |
+| Where a dragged category lands: before the first other category whose header's middle is below the pointer, else last. | done | line 41 |
+| The guild's layout with a channel moved (as the server does it): into 'categoryId', before 'beforeId', or at the end of that category. | done | line 52 |
+| The drop target for the pointer at 'y' while dragging 'item' ({ kind, id }). | done | line 96 |
 
 ### `components/guild/ChannelPermissions.jsx`
 
@@ -11685,7 +11689,7 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `services/voiceService.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `utils/levels.js`, `hooks/useBackCloses.js`, `components/ContextMenu.jsx` and 28 more
 
-Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Dragging channels, joining and moving in voice, Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
+Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Dragging: `node native/compare/channel-drag.mjs <folder> all`. Joining and moving in voice, Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
 
 Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`, `node e2e/categorymute.mjs`, `node e2e/categorypermissions.mjs` (and 84 more scripts that touch it)
 

@@ -419,8 +419,12 @@ only processes you started, by PID.
         - [x] Making, changing, copying and deleting them, from the guild's menu, their own and the gear beside a channel.
         - [x] Who may do what in one: its permissions, and a category's.
         - [x] A channel's webhooks.
-        - [ ] Dragging them to another place or category.
-      - [ ] Voice channels: joining, the page, moving people, their text chat.
+        - [x] Dragging them to another place or category.
+      - Voice channels, in pieces:
+        - [ ] Being in one: joining and leaving, the bar over one's own name, who's in it and talking in the list, coming back after a lost connection.
+        - [ ] Its page: everybody as tiles, cameras and screens, its buttons.
+        - [ ] Its text chat, beside it and by itself.
+        - [ ] Moving people to another, by dragging and from their menu, and what else can be done with them there.
       - [ ] The soundboard and Watch Together.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
@@ -443,6 +447,9 @@ only processes you started, by PID.
 
 ## Questions for the user
 
+- Found in today's app: while a channel or category is dragged and the list scrolls at its edge, it's left behind by as much as was scrolled,
+  though it's meant to follow the pointer (`useChannelDrag.js`, `dy`). And the channel under it lights up as under any pointer, so its gear
+  shows through the open channel, which is half transparent. The native app has neither. Fix today's?
 - Found in today's app: on somebody's card, "Change" (their level) is the plain blue of a web page's links, and the lists to choose from beside
   the amount are Bootstrap's own grey, in every theme: the card is outside of what the app's own look is for (`.vc-column` and the like). The
   native app has them in the theme's colours. Fix today's?
@@ -1534,3 +1541,9 @@ only processes you started, by PID.
   cropper gives a GIF whole with the part that was cut out, as the server then cuts it itself and it goes on moving; everything else is cut here. A webhook's
   token isn't in anything that's logged. "Remove picture" is in Bootstrap's blue, as today (`Kind::BlueLink`), not the theme's link colour.
   `node native/compare/webhooks.mjs` puts it beside today's app and tries it, also sending something to a copied address.
+- 2026-12-31 (E3, eighteenth piece): dragging channels, and categories with theirs, to another place in the list (`app/src/channels/dragging.rs`,
+  `client/src/guilds/moving.rs`). It's moved at once and then saved; what the server refuses goes back. A drop is no click on what's under it. What's dragged
+  is drawn last, in a box exactly as high as the lines: GPUI counts whatever lies past a scrolled list's lines as its length, padding and all, and gave a list
+  that fits a scroll bar. Two small things are other than today: when the list scrolls at its edge, what's dragged stays under the pointer (today it's left behind
+  by as much as was scrolled), and the line under it doesn't light up. `node native/compare/channel-drag.mjs` holds each beside today's app and tries them on
+  the server.
