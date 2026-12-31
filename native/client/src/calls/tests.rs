@@ -9,7 +9,9 @@ use tokio::time::timeout;
 
 use super::*;
 use crate::device::Keyring;
+use crate::guilds::{Draft, VoiceSettings};
 use crate::i18n::Language;
+use crate::permissions::ChannelType;
 use crate::server::{Live, Presence, wait_for};
 use crate::throwaway::Throwaway;
 use crate::throwaway::chats::Today;
@@ -104,7 +106,16 @@ impl Native {
         assert_eq!(room.token.split('.').count(), 3);
         // What the server has until an admin says otherwise.
         assert_eq!(room.limit, Limit::NONE);
-        json!({ "call": room.call, "key": *room.key })
+        json!({ "call": room.call, "key": *room.key.unwrap() })
+    }
+
+    #[track_caller]
+    fn enters_channel(&mut self, channel: i64) -> Room {
+        let order = wait_for(async { timeout(Duration::from_secs(10), self.orders.recv()).await });
+        let Ok(Some(Order::Enter(room))) = order else { panic!("{:?}", self.said()) };
+        assert!(room.key.is_none());
+        assert_eq!(room.call, format!("channel {channel}"));
+        room
     }
 
     fn has_left(&mut self) -> bool {
@@ -174,7 +185,7 @@ fn with_somebody() {
     assert_eq!(ann.enters(), theirs);
     assert_eq!(ann.calls.now().unwrap().stage, Stage::Active);
     // One that's lost its room isn't over while the server has it.
-    ann.calls.tell(&call.id, Told::Out);
+    ann.calls.tell(&call.id, Told::Out(Ended::Lost));
     ben.does(json!(["hangUp", call.id]));
     ann.until_stage(None);
     assert_eq!((ann.said(), ann.has_left()), (None, false));
@@ -367,7 +378,7 @@ fn in_a_group() {
     unaware.start_in_group(&group);
     let order = wait_for(async { timeout(Duration::from_secs(10), orders.recv()).await });
     let Ok(Some(Order::Enter(room))) = order else { panic!() };
-    assert_eq!(json!({ "call": room.call, "key": *room.key }), theirs);
+    assert_eq!(json!({ "call": room.call, "key": *room.key.unwrap() }), theirs);
 
     // One that says it's from somebody else, or without its caller's signature.
     let News::Event { body: mut lie, .. } = ann.hear("call_incoming") else { panic!() };
@@ -395,4 +406,94 @@ fn in_a_group() {
     assert_eq!(tell(&|call| call["caller_id"] = cat.id.into()), unverified);
     let joined_after = tell(&|call| call["key_epoch"] = 77.into());
     assert!(joined_after.starts_with("You joined the group after this call started"));
+}
+
+#[test]
+fn voice_channels_are_joined_and_left() {
+    use crate::guilds::{create_channel, create_guild};
+
+    let throwaway = Throwaway::start();
+    for name in ["ann", "ben"] {
+        throwaway.register(name, PASSWORD);
+    }
+    let mut ben = throwaway.todays_app("ben", PASSWORD);
+    let mut ann = Native::new(&throwaway, "ann");
+    ann.befriend(&mut ben);
+    let server = ann.chats.server().clone();
+    let guild = wait_for(create_guild(&server, "Club")).unwrap()["id"].as_i64().unwrap();
+    let [first, second] = ["Lounge", "Games"].map(|name| {
+        let draft = Draft {
+            name: name.into(),
+            kind: ChannelType::Voice,
+            topic: String::new(),
+            category: None,
+            nsfw: false,
+            voice: VoiceSettings { bitrate: 96_000, ..VoiceSettings::default() },
+        };
+        wait_for(create_channel(&server, guild, &draft, None)).unwrap()
+    });
+    let is_in = |calls: &Calls| calls.channel().map(|it| (it.channel, it.is_lost));
+
+    ann.calls.join_channel(guild, first);
+    assert_eq!(is_in(&ann.calls), Some((first, false)));
+    let room = ann.enters_channel(first);
+    assert_eq!(*room.bits.borrow(), 96_000);
+    ann.calls.tell(&room.call, Told::Entered);
+    // Another bitrate, and one of another channel.
+    let hears = |calls: &Calls, kind: &str, body: Value| {
+        calls.hear(&News::Event { kind: kind.into(), body });
+    };
+    for (channel, bits) in [(first, 32_000), (second, 8_000)] {
+        let body =
+            json!({ "guildId": guild, "channelId": channel, "bitrate": bits, "moved": false });
+        hears(&ann.calls, "guild_voice_channel", body);
+    }
+    assert_eq!(*room.bits.borrow(), 32_000);
+
+    // It's lost: it's joined again by itself, and what comes of the one before counts no more.
+    ann.calls.tell(&room.call, Told::Out(Ended::Lost));
+    assert_eq!(is_in(&ann.calls), Some((first, true)));
+    ann.enters_channel(first);
+    ann.calls.tell(&room.call, Told::NotEntered);
+    ann.enters_channel(first);
+    ann.calls.tell(&room.call, Told::Entered);
+    assert_eq!((is_in(&ann.calls), ann.said()), (Some((first, false)), None));
+
+    // The channel goes to another region: she joins it there.
+    let moved = json!({ "guildId": guild, "channelId": first, "bitrate": 32_000, "moved": true });
+    hears(&ann.calls, "guild_voice_channel", moved);
+    assert!(ann.has_left());
+    let room = ann.enters_channel(first);
+    ann.calls.tell(&room.call, Told::Entered);
+    assert_eq!(is_in(&ann.calls), Some((first, false)));
+
+    // Somebody moves her.
+    let moved = json!({ "guildId": guild, "fromChannelId": first, "channelId": second });
+    hears(&ann.calls, "guild_voice_move", moved.clone());
+    assert!(ann.has_left());
+    let room = ann.enters_channel(second);
+    hears(&ann.calls, "guild_voice_move", moved);
+    assert_eq!(is_in(&ann.calls), Some((second, false)));
+
+    // A call takes its place, and the other way round.
+    ann.calls.start(ann.person(ben.id));
+    let call = ann.enters()["call"].clone();
+    assert_eq!(is_in(&ann.calls), None);
+    ann.calls.tell(&room.call, Told::Out(Ended::Removed));
+    assert_eq!(ann.said(), None);
+    assert!(ann.calls.now().is_some_and(|now| call == now.id.as_str()));
+    ann.calls.join_channel(guild, first);
+    assert_eq!(ann.calls.now(), None);
+    assert!(ann.has_left());
+    let room = ann.enters_channel(first);
+
+    // Somebody takes her out.
+    ann.calls.tell(&room.call, Told::Out(Ended::Removed));
+    assert_eq!(is_in(&ann.calls), None);
+    assert_eq!(ann.said().as_deref(), Some("You were disconnected from voice."));
+    // There's no such channel.
+    ann.calls.join_channel(guild, 1234);
+    ann.until("refused", |calls| calls.channel().is_none());
+    assert_eq!(ann.said().as_deref(), Some("Channel not found"));
+    assert!(ann.calls.leave_channel().is_none());
 }

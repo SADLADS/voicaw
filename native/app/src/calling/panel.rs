@@ -7,9 +7,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Corners, DismissEvent, Div, Entity, FocusHandle,
-    Focusable, FontWeight, KeystrokeEvent, MouseButton, MouseDownEvent, Pixels, Render, Role,
-    SharedString, Stateful, Task, Toggled, Window, div, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, Context, Corners, Div, Entity, FocusHandle, Focusable,
+    FontWeight, KeystrokeEvent, MouseButton, MouseDownEvent, Pixels, Render, Role, SharedString,
+    Stateful, Task, Toggled, Window, div, prelude::*, px,
 };
 use voicaw_call::What;
 use voicaw_client::calls::{Call, Stage, With};
@@ -297,20 +297,18 @@ impl Panel {
 
     fn open_menu(
         &mut self,
-        (person, name): (i64, SharedString),
+        who: (i64, SharedString),
         by: Bounds<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let menu = cx.new(|cx| VolumeMenu::new(person, name, by, window, cx));
-        cx.subscribe_in(&menu, window, |this, menu, _: &DismissEvent, window, cx| {
+        let person = who.0;
+        let closes = |this: &mut Self, menu: &_, window: &mut _, cx: &mut Context<Self>| {
             if this.menu.as_ref().is_some_and(|(_, open)| open == menu) {
                 this.close_menu(window, cx);
             }
-        })
-        .detach();
-        window.focus(&menu.focus_handle(cx), cx);
-        self.menu = Some((person, menu));
+        };
+        self.menu = Some((person, VolumeMenu::open(who, by, closes, window, cx)));
         cx.notify();
     }
 

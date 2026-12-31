@@ -10,11 +10,11 @@ use futures::Stream;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tokio::task::{JoinSet, spawn_blocking};
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 use voicaw_call::{
-    Allowed, Call, Camera, Event, Events, I420Buffer, Person, Size, Sound, Speaking, What,
+    Allowed, Call, Camera, Ended, Event, Events, I420Buffer, Person, Size, Sound, Speaking, What,
 };
-use voicaw_client::calls::{Order, Room, Told};
+use voicaw_client::calls::{self, Order, Room, Told};
 use voicaw_client::muting::Muting;
 use voicaw_client::settings::ViewQuality;
 use voicaw_client::streaming::Limit;
@@ -29,6 +29,10 @@ use super::{camera, microphone, screen};
 
 /// The most there is of a camera while data's saved.
 const SMALL_CAMERA: (u32, u32) = (640, 360);
+/// A voice channel that's still lost after this is joined anew, which may be sooner than LiveKit gives up.
+const JOINED_ANEW: Duration = Duration::from_secs(15);
+/// How soon it's known that a call is lost once something in it fails.
+const KNOWN_LOST: Duration = Duration::from_secs(1);
 /// Before looking for speakers again when there are none.
 const SPEAKERS_AGAIN: Duration = Duration::from_secs(2);
 
@@ -198,6 +202,17 @@ impl Inside {
         });
     }
 
+    /// Whether we've just lost the call. It's there again after that.
+    pub(super) async fn was_lost(&self) -> bool {
+        let mut now = self.now.subscribe();
+        let is_at =
+            |stage| move |now: &Option<Now>| now.as_ref().is_some_and(|now| now.stage == stage);
+        // What fails may be known before that it's lost.
+        let is_lost = timeout(KNOWN_LOST, now.wait_for(is_at(Stage::Reconnecting))).await.is_ok();
+        // Fails when nobody's in anything any more, and this ends with that.
+        is_lost && now.wait_for(is_at(Stage::Connected)).await.is_ok()
+    }
+
     pub(super) fn speaks(&self, who: &str, is_speaking: bool) {
         self.change(|now| {
             if is_speaking {
@@ -227,7 +242,7 @@ pub async fn run(
         next = match order {
             Order::Leave => orders.recv().await,
             Order::Enter(room) => {
-                let next = be_in(&room, &inside, &mut orders).await;
+                let next = be_in(&room, &inside, &mut orders, &tell).await;
                 inside.now.send_replace(None);
                 match next {
                     Ok(next) => next,
@@ -247,6 +262,7 @@ async fn be_in(
     room: &Room,
     inside: &Arc<Inside>,
     orders: &mut UnboundedReceiver<Order>,
+    tell: &UnboundedSender<(String, Told)>,
 ) -> Result<Option<Order>, Told> {
     inside.now.send_replace(Some(Now {
         call: room.call.clone(),
@@ -268,7 +284,7 @@ async fn be_in(
     }));
     let (address, token, key) = (room.address.clone(), room.token.clone(), room.key.clone());
     let mut joining =
-        tokio::spawn(async move { Call::join(&address, &token, Some(&*key)).await.ok() });
+        tokio::spawn(async move { Call::join(&address, &token, key.as_deref()).await.ok() });
     let joined = tokio::select! {
         biased;
         next = orders.recv() => {
@@ -283,12 +299,15 @@ async fn be_in(
         joined = &mut joining => joined,
     };
     let Ok(Some((call, mut events))) = joined else { return Err(Told::NotEntered) };
+    // Nobody's there to be told once they've logged out.
+    let _ = tell.send((room.call.clone(), Told::Entered));
     let allowed = watch::Sender::new(call.allowed());
+    let joined_anew = room.key.is_none().then_some(JOINED_ANEW);
     let over = tokio::select! {
         biased;
         next = orders.recv() => Ok(next),
-        end = follow(&call, &mut events, inside, &allowed) => Err(end),
-        never = microphone::speak(&call, inside, allowed.subscribe()) => match never {},
+        end = follow(&call, &mut events, inside, &allowed, joined_anew) => Err(end),
+        never = microphone::speak(&call, inside, allowed.subscribe(), room.bits.clone()) => match never {},
         never = camera::film(&call, &room.call, inside, allowed.subscribe()) => match never {},
         never = screen::share(&call, (&room.call, room.limit), inside, allowed.subscribe()) => match never {},
         never = play(inside) => match never {},
@@ -299,16 +318,18 @@ async fn be_in(
     over
 }
 
-/// Takes what happens in it as it comes, until it's over by itself.
+/// Takes what happens in it as it comes, until it's over by itself. `joined_anew`: how long it may be lost before.
 async fn follow(
     call: &Call,
     events: &mut Events,
     inside: &Arc<Inside>,
     allowed: &watch::Sender<Allowed>,
+    joined_anew: Option<Duration>,
 ) -> Told {
     // They end with this.
     let mut voices = JoinSet::new();
     let mut stage = Stage::Connected;
+    let mut lost_at: Option<Instant> = None;
     loop {
         // While it's lost nobody seems to be there.
         if stage == Stage::Connected {
@@ -322,22 +343,42 @@ async fn follow(
         } else {
             inside.change(|now| now.stage = stage);
         }
-        match events.next().await {
+        let until = lost_at.and_then(|at| at.checked_add(joined_anew?));
+        let event = tokio::select! {
+            event = events.next() => event,
+            () = sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => {
+                return Told::Out(calls::Ended::Lost);
+            }
+        };
+        match event {
             Event::Sound { from, what, sound } => {
                 while voices.try_join_next().is_some() {}
                 let comes = inside.mix.add((from.clone(), what));
                 voices.spawn(hear(from, what, sound, comes, inside.clone()));
             }
-            Event::Reconnecting => stage = Stage::Reconnecting,
-            Event::Reconnected => stage = Stage::Connected,
+            Event::Reconnecting => {
+                stage = Stage::Reconnecting;
+                lost_at.get_or_insert_with(Instant::now);
+            }
+            Event::Reconnected => (stage, lost_at) = (Stage::Connected, None),
             Event::NotEncrypted { .. } => return Told::Unencrypted,
-            Event::Over(_) => return Told::Out,
+            Event::Over(end) => return Told::Out(why(end)),
             Event::Pictures { from, what, pictures } => {
                 let sight = Sight::new(from, what);
                 voices.spawn(see(sight, pictures.stream(), inside.clone()));
             }
             Event::Joined | Event::Left | Event::Changed => {}
         }
+    }
+}
+
+fn why(end: Ended) -> calls::Ended {
+    match end {
+        Ended::Elsewhere => calls::Ended::Elsewhere,
+        Ended::Removed => calls::Ended::Removed,
+        // We only leave when nobody waits for this any more.
+        Ended::Closed | Ended::Left => calls::Ended::Closed,
+        Ended::Lost => calls::Ended::Lost,
     }
 }
 

@@ -26,7 +26,7 @@ use voicaw_call::{
     Call, Camera, Event, Events, FRAME, RATE, Showing, Shown, Size, Space, VideoBuffer, Voice, What,
 };
 use voicaw_camera::{Picture, Seen};
-use voicaw_client::calls::{Order, Room, Told};
+use voicaw_client::calls::{BITS_PER_SECOND, Ended, Order, Room, Told};
 use voicaw_client::settings::ViewQuality;
 use voicaw_client::streaming::{Limit, Quality, Rate};
 use voicaw_client::voice::Choice;
@@ -303,7 +303,8 @@ struct App {
 fn enter(port: u16, call: &str, token: String) -> Order {
     let address = format!("ws://127.0.0.1:{port}");
     let limit = Limit::NONE;
-    Order::Enter(Room { call: call.into(), address, token, key: KEY.into(), limit })
+    let bits = watch::channel(BITS_PER_SECOND).1;
+    Order::Enter(Room { call: call.into(), address, token, key: Some(KEY.into()), limit, bits })
 }
 
 /// It's all sent as it is, with these.
@@ -333,6 +334,16 @@ impl App {
         let is_it = |now: &Option<Now>| now.as_ref().is_some_and(&is_it);
         if timeout(SOON, self.now.wait_for(is_it)).await.is_err() {
             panic!("{what}: {:?}", self.now.borrow());
+        }
+    }
+
+    /// What came of the next one that ends without having been told to.
+    async fn ends(&mut self) -> (String, Told) {
+        loop {
+            let told = timeout(SOON, self.told.recv()).await.unwrap().unwrap();
+            if told.1 != Told::Entered {
+                return told;
+            }
         }
     }
 
@@ -566,6 +577,7 @@ async fn we_hear_and_are_heard_as_we_wish() {
     other.sees_us(|there| there.is_none()).await;
     until("nothing's on", || app.now.borrow().is_none()).await;
     app.has_microphone(4, false).await;
+    assert_eq!(app.told.try_recv().unwrap().1, Told::Entered);
     assert!(app.told.try_recv().is_err(), "we were told to leave");
 }
 
@@ -660,7 +672,7 @@ async fn what_goes_wrong_is_told() {
     // One after the other: only the last one counts.
     let mut app = App::start(enter(server.1, "one", "nobody's".into()));
     app.orders.send(enter(server.1, "two", "nobody's".into())).unwrap();
-    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
+    let told = app.ends().await;
     assert_eq!(told, ("two".into(), Told::NotEntered));
     assert!(app.now.borrow().is_none());
 
@@ -684,19 +696,52 @@ async fn what_goes_wrong_is_told() {
 
     // The same person comes with something else.
     let (elsewhere, _events) = server.join("us", Some(&KEY)).await;
-    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
-    assert_eq!(told, ("three".into(), Told::Out));
+    let told = app.ends().await;
+    assert_eq!(told, ("three".into(), Told::Out(Ended::Elsewhere)));
     elsewhere.leave().await.unwrap();
 
     app.orders.send(enter(server.1, "four", token())).unwrap();
     app.is("in it again", |now| now.stage == Stage::Connected).await;
     let _spy = Other::join(&server, "spy", None).await;
-    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
+    let told = app.ends().await;
     assert_eq!(told, ("four".into(), Told::Unencrypted));
     app.has_microphone(2, false).await;
     assert!(app.now.borrow().is_none());
     let played = app.pretend.played.lock().unwrap();
     assert!(loud(THEIRS, &played) < 0.001, "it was played");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_voice_channel_has_no_key_and_may_sound_better() {
+    let server = Server::start();
+    let (better, bits) = watch::channel(BITS_PER_SECOND);
+    let Order::Enter(room) = enter(server.1, "channel 5", Server::token("us")) else { panic!() };
+    let mut app = App::start(Order::Enter(Room { key: None, bits, ..room }));
+    let told = timeout(SOON, app.told.recv()).await.unwrap().unwrap();
+    assert_eq!(told, ("channel 5".into(), Told::Entered));
+    let mut other = Other::join(&server, "other", None).await;
+    other.hears(|loud| loud > 0.2).await;
+    app.plays(0.3).await;
+
+    better.send_replace(128_000);
+    app.has_microphone(2, true).await;
+    sleep(Duration::from_millis(300)).await;
+    other.hears(|loud| loud > 0.2).await;
+    // The same again changes nothing, and muted it stays so.
+    better.send_replace(128_000);
+    app.wish(|it| it.muting.mute());
+    app.has_microphone(2, false).await;
+    better.send_replace(64_000);
+    sleep(Duration::from_millis(300)).await;
+    app.has_microphone(2, false).await;
+    other.sees_us(|muted| muted != Some(false)).await;
+    app.wish(|it| it.muting.toggle_silent());
+    other.hears(|loud| loud > 0.2).await;
+    other.sees_us(|muted| muted == Some(false)).await;
+
+    let (elsewhere, _events) = server.join("us", None).await;
+    assert_eq!(app.ends().await, ("channel 5".into(), Told::Out(Ended::Elsewhere)));
+    elsewhere.leave().await.unwrap();
 }
 
 /// Waits until we see ourselves, as in a mirror.

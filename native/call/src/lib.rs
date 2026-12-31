@@ -5,7 +5,6 @@
 //! All of it needs a Tokio runtime.
 
 mod drawn;
-pub mod rejoin;
 mod room;
 mod speaking;
 
@@ -130,7 +129,7 @@ pub enum Ended {
     Removed,
     /// There's no such call any more.
     Closed,
-    /// Nobody meant it to be: a voice channel is joined again (`rejoin`).
+    /// Nobody meant it to be: a voice channel is joined again.
     Lost,
 }
 

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use futures::channel::mpsc::{UnboundedSender, unbounded};
-use futures::future::select;
+use futures::future::{join_all, select};
 use futures::{StreamExt, pin_mut};
 use gpui::{App, AppContext, AsyncApp, Context, Entity, Global, Task, WeakEntity};
 use voicaw_client::account::{self, Account, Session, Trouble};
@@ -328,12 +328,10 @@ impl Sessions {
             let timer = cx.background_executor().timer(LOGOUT);
             // Before the login's over, or the others would wait for us.
             let calling = Home::of(cx).and_then(|home| home.read(cx).calling().cloned());
-            let hung_up = calling.and_then(|calling| calling.read(cx).hang_up());
+            let left = calling.map(|calling| calling.read(cx).leave()).unwrap_or_default();
             let telling = async move {
                 let told = async {
-                    if let Some(hung_up) = hung_up {
-                        let _ = hung_up.await;
-                    }
+                    drop(join_all(left).await);
                     account::log_out(&server, login).await
                 };
                 pin_mut!(told, timer);

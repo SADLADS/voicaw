@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use gpui::{
     Anchor, Animation, AnimationExt, App, Bounds, ClickEvent, ClipboardItem, Context, DismissEvent,
-    EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseDownEvent, Pixels, Render,
-    Role, SharedString, Stateful, Window, anchored, canvas, deferred, div, point, prelude::*, px,
+    Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseDownEvent, Pixels,
+    Render, Role, SharedString, Stateful, Window, anchored, canvas, deferred, div, point,
+    prelude::*, px,
 };
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG};
 use voicaw_client::volumes::LOUDEST;
@@ -41,7 +42,24 @@ impl Focusable for VolumeMenu {
 }
 
 impl VolumeMenu {
-    pub fn new(
+    /// Opens one, with the keyboard. `closes`: what's done when it's to go.
+    pub fn open<V: 'static>(
+        (person, name): (i64, SharedString),
+        by: Bounds<Pixels>,
+        closes: fn(&mut V, &Entity<Self>, &mut Window, &mut Context<V>),
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Entity<Self> {
+        let menu = cx.new(|cx| Self::new(person, name, by, window, cx));
+        cx.subscribe_in(&menu, window, move |this, menu, _: &DismissEvent, window, cx| {
+            closes(this, menu, window, cx);
+        })
+        .detach();
+        window.focus(&menu.focus_handle(cx), cx);
+        menu
+    }
+
+    fn new(
         person: i64,
         name: SharedString,
         by: Bounds<Pixels>,

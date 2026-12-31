@@ -1,18 +1,19 @@
-//! Over whoever's logged in, while there's a call (`VoiceBar.jsx`): how it's connected, with whom, and the way out. Or why
+//! Over whoever's logged in, while there's a call or a voice channel (`VoiceBar.jsx`): how it's connected, which, and the way
+//! out. Or why
 //! there's none any more.
 
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FontWeight, MouseButton, Render, Role, SharedString,
     Stateful, Window, div, prelude::*, px, relative,
 };
-use voicaw_client::calls::{Call, With};
+use voicaw_client::calls::{Call, InChannel, With};
 use voicaw_client::theme::{Colour, DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
 
 use super::controls::{
     HoldToTalk, Shades, Size, button, camera, camera_words, screen, screen_words, sign,
 };
-use super::room::{Now, Stage, Trouble};
-use super::{Calling, group_title, name_of, route_of};
+use super::room::{Stage, Trouble};
+use super::{Calling, group_title, name_of};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::home::Home;
@@ -42,11 +43,25 @@ impl Bar {
 
     pub fn is_shown(&self, cx: &App) -> bool {
         let calling = self.calling.read(cx);
-        calling.now().is_some() || calling.calls().read_notice(|_| ()).is_some()
+        calling.stage().is_some() || calling.calls().read_notice(|_| ()).is_some()
     }
 
     fn title(&self, call: Option<&Call>, cx: &App) -> SharedString {
         let home = self.home.read(cx);
+        if let Some(InChannel { guild, channel, .. }) = self.calling.read(cx).channel() {
+            let guilds = home.guilds();
+            let layout = guilds.layout(guild);
+            let channel = layout.and_then(|it| it.channels.iter().find(|it| it.id == channel));
+            let channel =
+                channel.map_or_else(|| cx.t("voice.bar.voice"), |it| it.name.clone().into());
+            return match guilds.guild(guild) {
+                Some(guild) => cx.t_with(
+                    "voice.bar.channelInGuild",
+                    &[("channel", &channel), ("guild", &guild.name)],
+                ),
+                None => channel,
+            };
+        }
         match call.map(|call| &call.with) {
             Some(With::Person(who)) => {
                 cx.t_with("voice.bar.callWith", &[("name", &name_of(who, home))])
@@ -59,12 +74,14 @@ impl Bar {
         }
     }
 
-    fn head(&self, now: &Now, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn head(&self, stage: Stage, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let colours = cx.side_colours();
-        let (says, shade) = match now.stage {
+        let is_call = self.calling.read(cx).channel().is_none();
+        let (says, shade) = match stage {
             Stage::Joining => ("voice.bar.connecting", colours.warning),
             Stage::Reconnecting => ("voice.bar.reconnecting", colours.warning),
-            Stage::Connected => ("voice.bar.callConnected", colours.online),
+            Stage::Connected if is_call => ("voice.bar.callConnected", colours.online),
+            Stage::Connected => ("voice.bar.connected", colours.online),
         };
         let shade = colour(shade);
         let signal = div()
@@ -76,10 +93,9 @@ impl Bar {
             .justify_center()
             .bg(shade.opacity(0.16))
             .child(sign(icon::SIGNAL, 15.).text_color(shade));
-        // Between two calls it may be another one already.
-        let call = self.calling.read(cx).calls().now().filter(|call| call.id == now.call);
-        let title = self.title(call.as_ref(), cx);
-        let to = call.map(|call| route_of(&call.with));
+        let calling = self.calling.read(cx);
+        let to = calling.route();
+        let title = self.title(calling.calls().now().as_ref(), cx);
         let focus = own_focus("call-title".into(), window, cx).tab_stop(true);
         let front = colour(colours.fg);
         let title = div()
@@ -99,6 +115,7 @@ impl Bar {
             .child(div().truncate().child(text(title)))
             .children(ring(&focus, 0., 0., window, cx));
         let state = div()
+            .named_as(|| format!("voice {stage:?}"))
             .text_size(px(TEXT_MD))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(shade)
@@ -113,9 +130,12 @@ impl Bar {
             .child(state)
             .child(title);
         let calls = self.calling.read(cx).calls().clone();
-        let leave = move |_: &ClickEvent, _: &mut Window, _: &mut App| drop(calls.hang_up());
-        let leave =
-            self.small(("hang-up", icon::PHONE_SLASH), "voice.bar.hangUp", leave, window, cx);
+        let leave = move |_: &ClickEvent, _: &mut Window, _: &mut App| match is_call {
+            true => drop(calls.hang_up()),
+            false => drop(calls.leave_channel()),
+        };
+        let says = if is_call { "voice.bar.hangUp" } else { "voice.bar.disconnect" };
+        let leave = self.small(("hang-up", icon::PHONE_SLASH), says, leave, window, cx);
         div().flex().items_center().gap(px(10.)).child(signal).child(words).child(leave)
     }
 
@@ -239,14 +259,21 @@ fn line(id: &'static str, words: SharedString, shade: Colour) -> Stateful<Div> {
 
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = self.calling.read(cx).now();
-        let inside = match &now {
-            Some(now) => {
-                let head = self.head(now, window, cx);
-                let why = now.trouble.map(|why| cx.t(microphone_words(why)));
+        let calling = self.calling.read(cx);
+        let now = calling.now();
+        let inside = match calling.stage() {
+            Some(stage) => {
+                let head = self.head(stage, window, cx);
+                let why =
+                    now.as_ref().and_then(|now| now.trouble).map(|why| cx.t(microphone_words(why)));
                 let trouble = why.map(|words| trouble("call-trouble", words, cx));
-                let sharing = now.has_screen.then(|| {
+                let sharing = now.as_ref().is_some_and(|now| now.has_screen).then(|| {
                     line("bar-sharing", cx.t("voice.bar.sharing"), cx.side_colours().online)
+                });
+                let is_silent =
+                    stage == Stage::Connected && now.as_ref().is_some_and(|now| !now.allowed.voice);
+                let no_speaking = is_silent.then(|| {
+                    line("bar-no-speaking", cx.t("voice.bar.noSpeak"), cx.side_colours().fg_muted)
                 });
                 div()
                     .child(head)
@@ -256,6 +283,7 @@ impl Render for Bar {
                     .children(sharing)
                     .children(self.screen_trouble(window, cx))
                     .children(self.camera_trouble(window, cx))
+                    .children(no_speaking)
             }
             None => match self.notice(window, cx) {
                 Some(notice) => div().child(notice),

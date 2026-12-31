@@ -11,6 +11,11 @@ pub struct Muting {
 }
 
 impl Muting {
+    /// By themselves, not as they hear nobody.
+    pub(crate) fn is_muted(self) -> bool {
+        self.is_muted
+    }
+
     /// Nobody hears them: whoever hears nobody isn't heard either.
     pub fn is_silent(self) -> bool {
         self.is_muted || self.is_deafened

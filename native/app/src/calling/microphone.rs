@@ -12,15 +12,13 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep, sleep_until};
-use voicaw_call::{Allowed, Call, Speaking, Voice};
+use voicaw_call::{Allowed, Call, Speaking, Voice, What};
 use voicaw_client::voice::{Choice, Noise, Sent};
 use voicaw_sound::{ALWAYS_OPEN_DB, Error, Heard, Opens, Settings};
 
 use super::room::{Inside, Trouble, Wishes};
 use super::ways::{Hears, OnHeard};
 
-/// As today's app sends a voice.
-pub(super) const BITS_PER_SECOND: u64 = 64_000;
 /// Before looking for another microphone once one's gone: one that keeps failing isn't opened without end.
 const AGAIN: Duration = Duration::from_millis(300);
 
@@ -100,9 +98,11 @@ pub(super) async fn speak(
     call: &Call,
     inside: &Arc<Inside>,
     mut allowed: watch::Receiver<Allowed>,
+    mut bits: watch::Receiver<u64>,
 ) -> Infallible {
     let mut wishes = inside.wishes.clone();
-    let voice: Arc<OnceLock<Voice>> = Arc::default();
+    let mut voice: Arc<OnceLock<Voice>> = Arc::default();
+    let mut sent_with = *bits.borrow();
     let (lose, mut lost) = unbounded_channel();
     let mut on: Option<On> = None;
     let mut key = Key::default();
@@ -113,6 +113,20 @@ pub(super) async fn speak(
         has_failed &= !wished.muting.is_silent();
         let is_wanted =
             allowed.borrow_and_update().voice && !wished.muting.is_silent() && !has_failed;
+        let new_bits = *bits.borrow_and_update();
+        if new_bits != sent_with {
+            sent_with = new_bits;
+            if voice.get().is_some() {
+                // It can only be sent anew. If the old one can't be stopped the call's lost, and everything is sent anew.
+                if let Some(it) = on.take() {
+                    it.off().await;
+                    inside.speaks(&call.own_id(), false);
+                }
+                let _ = call.stop(What::Voice).await;
+                voice = Arc::default();
+                continue;
+            }
+        }
         let chosen = &wished.choice.microphone;
         let is_held_back = key.is_held_back(&wished, Instant::now());
         let is_held = !is_held_back && wished.choice.sent() == Sent::Held;
@@ -136,14 +150,20 @@ pub(super) async fn speak(
         }
         if is_wanted && on.is_none() {
             let heard = hears(call.own_id(), inside.clone(), voice.clone(), lose.clone());
-            let turned_on = turn_on(call, inside, (chosen.clone(), settings), heard, &voice).await;
+            let turned_on =
+                turn_on(call, inside, (chosen.clone(), settings), heard, (&voice, new_bits)).await;
+            if matches!(turned_on, Err(Off::NotSent)) && inside.was_lost().await {
+                // There's nothing wrong with the microphone.
+                continue;
+            }
             has_failed = turned_on.is_err();
             let trouble = match turned_on {
                 Ok(it) => {
                     on = Some(it);
                     None
                 }
-                Err(why) => Some(why),
+                Err(Off::Broken(why)) => Some(why),
+                Err(Off::NotSent) => Some(Trouble::Failed),
             };
             inside.change(|now| {
                 now.trouble = trouble;
@@ -157,6 +177,8 @@ pub(super) async fn speak(
                 std::future::pending().await
             },
             Ok(()) = allowed.changed() => {}
+            // A call's never does.
+            Ok(()) = bits.changed() => {}
             Some(()) = lost.recv() => {
                 if let Some(it) = on.take() {
                     it.off().await;
@@ -172,28 +194,41 @@ pub(super) async fn speak(
     }
 }
 
+/// Why it isn't on.
+enum Off {
+    Broken(Trouble),
+    /// It would be, but the server doesn't take what it hears.
+    NotSent,
+}
+
+impl From<Error> for Off {
+    fn from(why: Error) -> Self {
+        Self::Broken(match why {
+            Error::NotAllowed => Trouble::Blocked,
+            Error::NoDevice => Trouble::Missing,
+            Error::Busy | Error::Other(_) => Trouble::Failed,
+        })
+    }
+}
+
 async fn turn_on(
     call: &Call,
     inside: &Inside,
     (chosen, settings): (Option<String>, Settings),
     heard: OnHeard,
-    voice: &OnceLock<Voice>,
-) -> Result<On, Trouble> {
+    (voice, bits): (&OnceLock<Voice>, u64),
+) -> Result<On, Off> {
     let (ways, device, with) = (inside.ways.clone(), chosen.clone(), settings.clone());
     let opening = spawn_blocking(move || ways.microphone(device.as_deref(), with, heard));
-    let microphone = opening.await.map_err(|_| Trouble::Failed)?.map_err(|why| match why {
-        Error::NotAllowed => Trouble::Blocked,
-        Error::NoDevice => Trouble::Missing,
-        Error::Busy | Error::Other(_) => Trouble::Failed,
-    })?;
+    let microphone = opening.await.map_err(|_| Off::Broken(Trouble::Failed))??;
     let on = On { microphone: Some(microphone), chosen, settings };
     match voice.get() {
         Some(voice) => voice.mute(false),
-        None => match call.speak(BITS_PER_SECOND).await {
+        None => match call.speak(bits).await {
             Ok(new) => drop(voice.set(new)),
             Err(_) => {
                 on.off().await;
-                return Err(Trouble::Failed);
+                return Err(Off::NotSent);
             }
         },
     }

@@ -7,8 +7,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::channel::Channel;
 use super::notice::Notice;
 use super::{Call, Order, Room, Somebody, Stage, With};
+use crate::muting::Muting;
 
 /// A call as the server tells of it.
 #[derive(Clone, Debug, Deserialize)]
@@ -80,8 +82,12 @@ pub(super) struct State {
     pub finished: HashSet<String>,
     /// What the server said is over: the same, for a group's.
     ended: HashSet<String>,
-    /// The call whose sound this device has, or is about to.
+    /// The call or channel whose sound this device has, or is about to.
     pub room: Option<String>,
+    pub channel: Option<Channel>,
+    /// How often a channel was joined.
+    pub turns: u64,
+    pub muting: Muting,
     orders: UnboundedSender<Order>,
 }
 
@@ -97,6 +103,9 @@ impl State {
             finished: HashSet::new(),
             ended: HashSet::new(),
             room: None,
+            channel: None,
+            turns: 0,
+            muting: Muting::default(),
             orders,
         }
     }
@@ -122,16 +131,21 @@ impl State {
 
     pub fn enter(&mut self, room: Room) {
         self.room = Some(room.call.clone());
+        self.channel = None;
         self.notice = None;
+        self.order(Order::Enter(room));
+    }
+
+    pub fn order(&self, order: Order) {
         // Whoever has the other end is gone when the app is.
-        let _ = self.orders.send(Order::Enter(room));
+        let _ = self.orders.send(order);
     }
 
     pub fn leave(&mut self, call: &str) {
         if self.room.as_deref() == Some(call) {
             self.room = None;
             self.notice = None;
-            let _ = self.orders.send(Order::Leave);
+            self.order(Order::Leave);
         }
     }
 
@@ -304,8 +318,9 @@ mod tests {
         let ours = offer("a", json!({})).call(ANN, Stage::Ringing, NOW);
         state.begin(Call { with: With::Person(them), ..ours });
         let (address, token) = Default::default();
-        let (key, limit) = (Zeroizing::new([0; 32]), Limit::NONE);
-        state.enter(Room { call: "a".into(), address, token, key, limit });
+        let (key, limit) = (Some(Zeroizing::new([0; 32])), Limit::NONE);
+        let bits = tokio::sync::watch::channel(0).1;
+        state.enter(Room { call: "a".into(), address, token, key, limit, bits });
         (state, orders)
     }
 

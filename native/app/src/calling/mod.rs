@@ -23,13 +23,14 @@ pub mod sight;
 mod stage;
 pub mod stage_bar;
 mod streams;
-mod volume;
+pub(crate) mod volume;
 pub mod ways;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use futures::future::join_all;
 use gpui::{
     App, AppContext, ClickEvent, Context, Div, Entity, EntityId, FocusHandle, SharedString,
     Stateful, Task, Window,
@@ -39,7 +40,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use voicaw_call::What;
-use voicaw_client::calls::{self, Calls, Order, Somebody, With};
+use voicaw_client::calls::{self, Calls, InChannel, Order, Somebody, With};
 use voicaw_client::pages::Route;
 use voicaw_client::settings::Settings;
 use voicaw_client::sounds::Sound;
@@ -79,6 +80,8 @@ pub struct Calling {
     awake: Option<Awake>,
     /// How it was when it was last looked at.
     before: Option<Now>,
+    /// We were in something, and are on the way to something else, or back.
+    goes_on: bool,
     looking: Looking,
     /// Where cameras are shown, by whose and what shows them, and how large in pixels.
     cameras: HashMap<(String, EntityId), (u32, u32)>,
@@ -117,6 +120,7 @@ impl Calling {
         let settings = cx.settings();
         let mut wishes = Wishes::default();
         follow(&mut wishes, settings);
+        calls.set_muting(settings.muting);
         let (wishes, wished) = watch::channel(wishes);
         let (say, mut now) = watch::channel(None);
         let (tell, mut told) = unbounded_channel();
@@ -130,12 +134,8 @@ impl Calling {
         let mut changes = calls.changes();
         cx.new(|cx| {
             cx.on_app_quit(|this: &mut Self, _| {
-                let done = this.calls.hang_up();
-                async move {
-                    if let Some(done) = done {
-                        let _ = done.await;
-                    }
-                }
+                let done = join_all(this.calls.leave());
+                async move { drop(done.await) }
             })
             .detach();
             let follows = vec![
@@ -169,6 +169,7 @@ impl Calling {
                 held: None,
                 awake: None,
                 before: None,
+                goes_on: false,
                 looking: Looking::default(),
                 cameras: HashMap::new(),
                 is_in_window: false,
@@ -190,6 +191,30 @@ impl Calling {
     /// The call this device is in, as far as its sound goes.
     pub fn now(&self) -> Option<Now> {
         self.now.borrow().clone()
+    }
+
+    /// The voice channel we're in, or about to be.
+    pub fn channel(&self) -> Option<InChannel> {
+        self.calls.channel()
+    }
+
+    /// How we're connected to a call or a voice channel, for as long as we mean to be in it.
+    pub fn stage(&self) -> Option<Stage> {
+        let now = self.now.borrow();
+        let now = now.as_ref().filter(|now| self.calls.is_in_room(&now.call));
+        match self.channel() {
+            Some(channel) if channel.is_lost => Some(Stage::Reconnecting),
+            Some(_) => Some(now.map_or(Stage::Joining, |now| now.stage)),
+            None => now.map(|now| now.stage),
+        }
+    }
+
+    /// Where what we're in is shown.
+    pub fn route(&self) -> Option<Route> {
+        match self.channel() {
+            Some(channel) => Some(Route::guild(channel.guild, Some(channel.channel))),
+            None => self.calls.now().map(|call| route_of(&call.with)),
+        }
     }
 
     pub fn looking(&self) -> &Looking {
@@ -392,8 +417,8 @@ impl Calling {
     }
 
     /// Before logging out: done once the server knows, which it only learns from whoever's logged in.
-    pub fn hang_up(&self) -> Option<JoinHandle<()>> {
-        self.calls.hang_up()
+    pub fn leave(&self) -> Vec<JoinHandle<()>> {
+        self.calls.leave()
     }
 
     /// Something's chosen, or somebody's muted.
@@ -404,6 +429,7 @@ impl Calling {
             let Some(calling) = calling else { return };
             calling.update(cx, |this, cx| {
                 this.wishes.send_if_modified(|now| follow(now, cx.settings()));
+                this.calls.set_muting(cx.settings().muting);
                 this.listen();
             });
         });
@@ -411,7 +437,7 @@ impl Calling {
 
     fn changed(&mut self, cx: &mut Context<Self>) {
         let now = self.now();
-        self.wishes.send_if_modified(|it| it.is_in(now.as_ref().map(|now| now.call.as_str())));
+        self.stays_on();
         self.listen();
         // Our own is seen at once.
         let is_new = |now: &&Now| now.has_screen && !self.is_shared_before(now);
@@ -424,11 +450,18 @@ impl Calling {
             },
             cx,
         );
-        if now.is_none() {
+        if now.is_none() && !self.calls.is_somewhere() {
             self.awake = None;
         } else if self.awake.is_none() {
             self.awake = Some(shell::keep_awake(cx.t("calls.group.inTheCall")));
         }
+        self.sounds(cx);
+        cx.notify();
+    }
+
+    /// What's to be heard of how it is now, and of that the microphone doesn't work.
+    fn sounds(&mut self, cx: &mut Context<Self>) {
+        let now = self.now();
         let before = std::mem::replace(&mut self.before, now.clone());
         let failures = |now: &Option<Now>| now.as_ref().map_or(0, |now| now.failures);
         if failures(&now) > failures(&before) {
@@ -436,24 +469,44 @@ impl Calling {
             cx.change_settings(|settings| settings.muting.mute());
         }
         let is_heard = !cx.settings().muting.is_silent();
-        for sound in sounds_of(before.as_ref(), now.as_ref()) {
+        let is_in = |it: &Option<Now>| it.as_ref().is_some_and(|it| it.stage != Stage::Joining);
+        self.goes_on |= is_in(&before) && !is_in(&now);
+        let ends = self.goes_on && !is_in(&now) && !self.calls.is_somewhere();
+        self.goes_on &= !is_in(&now) && !ends;
+        let changes = sounds_of(before.as_ref(), now.as_ref());
+        for sound in ends.then_some(Sound::Disconnect).into_iter().chain(changes) {
             // What's sent while the key's held is only worth a sound if it's heard.
             if is_heard || !matches!(sound, Sound::PushToTalkOn | Sound::PushToTalkOff) {
                 sounds::play(sound, cx);
             }
         }
-        cx.notify();
+    }
+
+    /// Our camera and screen are only on in what they were turned on in. A camera waits for a channel that's lost.
+    fn stays_on(&self) {
+        let now = self.now.borrow().as_ref().map(|now| now.call.clone());
+        let is_there = now.is_some();
+        let call = || self.calls.now().map(|call| call.id);
+        let at = now.or_else(|| self.channel().map(|channel| channel.room())).or_else(call);
+        self.wishes.send_if_modified(|wishes| {
+            let is_new = wishes.is_in(at.as_deref());
+            let had_screen = !is_there && wishes.screen.take().is_some();
+            is_new || had_screen
+        });
     }
 
     fn is_shared_before(&self, now: &Now) -> bool {
         self.before.as_ref().is_some_and(|before| before.call == now.call && before.has_screen)
     }
 
-    /// There's another call, or none, or it's been answered.
+    /// There's another call or channel, or none, or it's been answered.
     fn rings(&mut self, cx: &mut Context<Self>) {
+        self.stays_on();
+        self.sounds(cx);
+        if !self.calls.is_somewhere() && self.now.borrow().is_none() {
+            self.awake = None;
+        }
         let call = self.calls.now();
-        let id = call.as_ref().map(|call| call.id.as_str());
-        self.wishes.send_if_modified(|wishes| wishes.is_in(id));
         let ringing = call.filter(|call| call.stage == calls::Stage::Ringing);
         let sound = ringing.map(|call| match call.is_ours {
             true => Sound::OutgoingRing,
@@ -544,8 +597,8 @@ fn sounds_of(before: Option<&Now>, now: Option<&Now>) -> Vec<Sound> {
         // Into another one: that's one sound.
         return match (before, now) {
             (_, Some(_)) => vec![Sound::UserJoin],
-            (Some(_), None) => vec![Sound::Disconnect],
-            (None, None) => Vec::new(),
+            // That's only the end if there's nothing else.
+            (_, None) => Vec::new(),
         };
     };
     let has = |it: &Now, who: &str| it.others.iter().any(|one| one.id == who);
@@ -752,8 +805,7 @@ mod tests {
             (Some(&held), Some(&both), vec![Sound::PushToTalkOff]),
             (Some(&both), Some(&lost), vec![]),
             (Some(&lost), Some(&both), vec![]),
-            (Some(&lost), None, vec![Sound::Disconnect]),
-            (Some(&both), None, vec![Sound::Disconnect]),
+            (Some(&both), None, vec![]),
             (Some(&both), Some(&another), vec![Sound::UserJoin]),
         ] {
             assert_eq!(sounds_of(before, now), heard, "{before:?} {now:?}");

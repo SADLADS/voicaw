@@ -14,7 +14,6 @@ use voicaw_client::zoom::{MOST, STEP, Screen};
 use super::controls::sign;
 use super::face::{Face, face};
 use super::room::Now;
-use super::route_of;
 use super::stage::{Popup, Spot, StageView};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
@@ -537,9 +536,8 @@ impl StageView {
     fn ways(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         type Press = fn(&mut StageView, &mut Window, &mut Context<StageView>);
         let to_call: Press = |this, _, cx| {
-            let call = this.calling.read(cx).calls().now();
-            if let Some(call) = call {
-                pages::go(route_of(&call.with), cx);
+            if let Some(route) = this.calling.read(cx).route() {
+                pages::go(route, cx);
             }
         };
         let out: Press = |this, window, cx| {

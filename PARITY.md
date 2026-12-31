@@ -554,8 +554,8 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_thread_member` | received | `hooks/useGuildList.js`, `components/guild/ThreadPane.jsx` | done | `components/guild/GuildView.test.jsx` |
 | `guild_thread_update` | received | `hooks/useGuildList.js`, `hooks/useChannel.js`, `components/guild/ThreadPane.jsx`, `components/guild/ThreadList.jsx` | done | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
 | `guild_update` | received | `hooks/useGuildEvents.js`, `hooks/useGuildList.js` | missing | `components/guild/GuildView.test.jsx`, `hooks/useGuildList.test.js`, server `auditLog.test.js` |
-| `guild_voice_channel` | received | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js`, server `voiceRegions.test.js` |
-| `guild_voice_move` | received | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js`, server `voice.test.js` |
+| `guild_voice_channel` | received | `voice/voiceClient.js` | done | `voice/voiceClient.test.js`, server `voiceRegions.test.js` |
+| `guild_voice_move` | received | `voice/voiceClient.js` | done | `voice/voiceClient.test.js`, server `voice.test.js` |
 | `guild_voice_state` | received | `hooks/useGuildList.js` | missing | `hooks/useGuildList.test.js`, server `voice.test.js` |
 | `guild_watch_party` | received | `voice/watchParty.js`, `hooks/useGuildList.js` | missing | `voice/watchParty.test.js`, server `watchParty.test.js` |
 
@@ -612,7 +612,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `privateKey` | From before the keys moved to IndexedDB: only removed | removed | `services/keyStore.js` | missing | `services/keyStore.test.js` |
 | localStorage | `interactionMode` | No longer used: only removed | removed | `App.jsx` | missing | `App.test.jsx` |
 | sessionStorage | `voicaw-suspended` | Why the account was suspended, shown once | yes, on purpose | `components/Login.jsx` | missing | `components/Login.test.jsx` |
-| sessionStorage | `voiceResume` | Rejoining voice after a reload | no | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js` |
+| sessionStorage | `voiceResume` | Rejoining voice after a reload | no | `voice/voiceClient.js` | n/a (browser) | `voice/voiceClient.test.js` |
 | IndexedDB | `voicaw-keys` | Your keys, non-extractable | no | `services/keyStore.js` | missing | `services/keyStore.test.js` |
 | IndexedDB | `voicaw-contacts` | Contacts' keys pinned on first use, and verified marks | yes, on purpose: a changed key must still be noticed | `services/contactKeys.js` | missing | `services/contactKeys.test.js` |
 | IndexedDB | `voicaw-groups` | Checked group names and keys | no | `services/groupCache.js` | missing | `services/groupCache.test.js` |
@@ -2243,9 +2243,11 @@ Verify: `npx vitest run src/utils/saveFile.test.js`
 
 ### `services/voiceService.js`
 
-**missing** · 34 lines · The voice API (server/routes/voice.js). The audio itself goes to LiveKit (voice/voiceClient.js).
+**partial** · 34 lines · The voice API (server/routes/voice.js). The audio itself goes to LiveKit (voice/voiceClient.js).
 
 Needs: `utils/api.js`
+
+Native: `client/src/calls/channel.rs`, `client/src/calls/mod.rs`, `client/src/guilds/making.rs` (regions). `node native/compare/voice-channel.mjs`. Moving people comes with a later piece of E3.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`, `src/voice/voiceClient.test.js`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
@@ -8531,23 +8533,23 @@ Verify: `npx vitest run src/voice/pushToTalk.test.js`
 
 ### `voice/rejoin.js`
 
-**partial** · 45 lines · When a lost voice channel connection is joined again (voiceClient.js).
+**done** · 45 lines · When a lost voice channel connection is joined again (voiceClient.js).
 
-Native: `call/src/rejoin.rs` and `Ended` in `call/src/lib.rs`. `cargo test -p voicaw-call`. Nothing joins again yet (E2)
+Native: `client/src/calls/channel.rs`, `app/src/calling/room.rs`. `cargo test -p voicaw-client calls::`, `node native/compare/voice-channel.mjs`.
 
 Verify: `npx vitest run src/voice/rejoin.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| shouldRejoin > rejoins after a lost connection | partial | unit |
-| shouldRejoin > stays out when leaving was meant | partial | unit |
-| rejoinDelay > tries at once, then backs off to 10 s | partial | unit |
-| joinRefused > gives up when the API refuses | partial | unit |
-| joinRefused > keeps trying without an answer or on a passing error | partial | unit |
+| shouldRejoin > rejoins after a lost connection | done | unit |
+| shouldRejoin > stays out when leaving was meant | done | unit |
+| rejoinDelay > tries at once, then backs off to 10 s | done | unit |
+| joinRefused > gives up when the API refuses | done | unit |
+| joinRefused > keeps trying without an answer or on a passing error | done | unit |
 | A phone back from the background after longer than this: its connection is most likely gone (LiveKit's server lets go after ~20 s), so rejoin at once rather than wait for LiveKit… | n/a (phone) | line 11 |
-| Milliseconds before rejoin attempt number 'tries' (0 first). | partial | line 18 |
-| LiveKit's DisconnectReason numbers (@livekit/protocol) that mean we were meant to be out: we left, joined from another device, were removed (lost permission, kicked, moved to… | partial | line 23 |
-| The API said no to a new token (no longer allowed, channel gone, voice off): stop trying. | partial | line 38 |
+| Milliseconds before rejoin attempt number 'tries' (0 first). | done | line 18 |
+| LiveKit's DisconnectReason numbers (@livekit/protocol) that mean we were meant to be out: we left, joined from another device, were removed (lost permission, kicked, moved to… | done | line 23 |
+| The API said no to a new token (no longer allowed, channel gone, voice off): stop trying. | done | line 38 |
 
 ### `voice/processStreamSound.js`
 
@@ -8571,16 +8573,16 @@ Verify: `npx vitest run src/voice/processStreamSound.test.js`
 
 Needs: `i18n/index.js`, `utils/presence.js`, `utils/android.js`, `utils/errors.js`, `utils/desktop.js`, `voice/deviceStreamSound.js`, `voice/audioSettings.js`, `sounds/sounds.js`, `utils/ws-client.js`, `services/voiceService.js`, `voice/voiceChain.js`, `voice/noise/noiseStages.js` and 11 more
 
-Native: `native/call`, and `app/src/calling` for the microphone, playing the others and doing what's ordered; `cargo test -p voicaw-call`, `app/tests/calling.rs`. The rest comes with E2 and E3
+Native: `native/call`, `client/src/calls/channel.rs` for being in a voice channel, and `app/src/calling` for the microphone, playing the others and doing what's ordered; `cargo test -p voicaw-call`, `app/tests/calling.rs`, `cargo test -p voicaw-client calls::`, `node native/compare/voice-channel.mjs`. The rest comes with E3 and E5
 
 Verify: `npx vitest run src/voice/voiceClient.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `visibilitychange` on document |  | missing | unit |
-| listens | `online` on window |  | missing | by hand |
-| listens | `pagehide` on window |  | missing | unit |
-| listens | `pageshow` on window |  | missing | by hand |
+| listens | `visibilitychange` on document |  | n/a (browser) | unit |
+| listens | `online` on window |  | done (once the server answers again) | by hand |
+| listens | `pagehide` on window |  | n/a (browser) | unit |
+| listens | `pageshow` on window |  | n/a (browser) | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
@@ -8593,9 +8595,9 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient mute and deafen > a stream’s sound follows the stream’s volume, the microphone the person’s | done | unit |
 | voiceClient mute and deafen > without Web Audio, a stream at 0 has its element muted | n/a (browser) | unit |
 | voiceClient mute and deafen > starts an interrupted audio context again when the page is back | n/a (browser) | unit |
-| voiceClient channel settings > sends the microphone at the channel's bitrate, and follows a change | missing | unit |
-| voiceClient channel settings > joins the channel again (a new token, another server) when it moves to another region | missing | unit |
-| voiceClient channel settings > joins the channel an administrator moved it to, only from the channel it was in | missing | unit |
+| voiceClient channel settings > sends the microphone at the channel's bitrate, and follows a change | done | unit |
+| voiceClient channel settings > joins the channel again (a new token, another server) when it moves to another region | done | unit |
+| voiceClient channel settings > joins the channel an administrator moved it to, only from the channel it was in | done | unit |
 | voiceClient speakers > keeps voices on the system default, whatever device LiveKit resolves it to | done | unit |
 | voiceClient speakers > plays on the chosen speakers, and goes back to the default when that is chosen | done | unit |
 | voiceClient screen share quality > shares at this device's quality, brought down to the server's cap | done | unit |
@@ -8619,17 +8621,17 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | voiceClient camera > turns a phone's camera off when it can't come back | n/a (phone) | unit |
 | voiceClient camera > keeps a computer's camera going while the page is hidden | missing | unit |
 | voiceClient camera > goes back to the camera it had when the other one fails | missing | unit |
-| voiceClient lost connections > the Android app rejoins at once with the screen off, and brings the camera back when shown | missing | unit |
-| voiceClient lost connections > a phone browser waits until it is shown, and still rejoins after a long time away | missing | unit |
-| voiceClient lost connections > a computer rejoins at once while hidden | missing | unit |
-| voiceClient on an Android phone browser with the screen off > holds the microphone while muted or deafened in voice, and lets it go otherwise | missing | unit |
-| voiceClient on an Android phone browser with the screen off > a phone browser keeps the screen on while in voice and shown | missing | unit |
-| voiceClient on an Android phone browser with the screen off > a computer and the Android app leave the screen alone without a camera | missing | unit |
-| voiceClient on an Android phone browser with the screen off > never holds it elsewhere | missing | unit |
-| voiceClient after the browser threw the page away > remembers the channel while in it, and forgets it on leaving | missing | unit |
-| voiceClient after the browser threw the page away > joins the remembered channel again on the next load, once | missing | unit |
-| voiceClient after the browser threw the page away > not after RESUME\_WITHIN\_MS | missing | unit |
-| voiceClient after the browser threw the page away > forgets it when the page is closed or reloaded on purpose | missing | unit |
+| voiceClient lost connections > the Android app rejoins at once with the screen off, and brings the camera back when shown | n/a (phone) | unit |
+| voiceClient lost connections > a phone browser waits until it is shown, and still rejoins after a long time away | n/a (phone) | unit |
+| voiceClient lost connections > a computer rejoins at once while hidden | done | unit |
+| voiceClient on an Android phone browser with the screen off > holds the microphone while muted or deafened in voice, and lets it go otherwise | n/a (phone) | unit |
+| voiceClient on an Android phone browser with the screen off > a phone browser keeps the screen on while in voice and shown | n/a (phone) | unit |
+| voiceClient on an Android phone browser with the screen off > a computer and the Android app leave the screen alone without a camera | n/a (phone) | unit |
+| voiceClient on an Android phone browser with the screen off > never holds it elsewhere | n/a (phone) | unit |
+| voiceClient after the browser threw the page away > remembers the channel while in it, and forgets it on leaving | n/a (browser) | unit |
+| voiceClient after the browser threw the page away > joins the remembered channel again on the next load, once | n/a (browser) | unit |
+| voiceClient after the browser threw the page away > not after RESUME\_WITHIN\_MS | n/a (browser) | unit |
+| voiceClient after the browser threw the page away > forgets it when the page is closed or reloaded on purpose | n/a (browser) | unit |
 | status: 'idle' \| 'connecting' \| 'connected' \| 'reconnecting'. | done | line 95 |
 | An Android phone browser holds the microphone open while you're in voice but muted or deafened, so it keeps the page running with the screen off (holdMicrophone.js). | n/a (phone) | line 160 |
 | Rooms that finished joining: a Disconnected before that is a failed join, which connect() handles (LiveKit emits one for it too). | done | line 179 |
@@ -8657,7 +8659,7 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Everything that changes the microphone runs one at a time, each reading the state when its turn comes. | done | line 539 |
 | Our chain goes on once per track (LiveKit keeps it through mute and mic changes). | done | line 564 |
 | Always asked, even with nothing published: LiveKit waits for a publish (or its republish after a reconnect) that's under way, then mutes it. | done | line 574 |
-| No microphone, or not allowed: stay in the channel, muted. | partial (muted, and why is known; not said yet) | line 580 |
+| No microphone, or not allowed: stay in the channel, muted. | done | line 580 |
 | Push to talk: its key works anywhere in the page, and a sound says when it starts and stops sending (only when that's heard: in voice, allowed to speak and not muted). | partial (without its sounds yet) | line 594 |
 | A device plugged in or out while voices play: the chosen speakers may be back. | missing | line 603 |
 | Voice settings changed (Settings → Voice & video): a new microphone or processing means capturing it again (or, while muted, dropping the track so unmuting captures it afresh). | done | line 615 |
@@ -8673,24 +8675,24 @@ Verify: `npx vitest run src/voice/voiceClient.test.js`
 | Connects to a room: 'target' is what the snapshot says we're in, 'getToken()' resolves to { url, token }, 'e2eeKey' (calls) turns on end-to-end encryption. | done | line 854 |
 | Only a chosen device: given "default", LiveKit would pin the device that's the default now (see newPlaybackContext). | n/a (browser) | line 883 |
 | Subscriptions are ours (syncSubscriptions): screen shares only while watched. | partial | line 893 |
-| A lost channel connection rejoined: the camera comes back on if it was (on a phone with the screen off, once it's back: Android refuses a camera in the background). | missing | line 920 |
-| Joins a voice channel (leaving any other, or a call). | missing | line 935 |
+| A lost channel connection rejoined: the camera comes back on if it was (on a phone with the screen off, once it's back: Android refuses a camera in the background). | partial (written, not tried) | line 920 |
+| Joins a voice channel (leaving any other, or a call). | done | line 935 |
 | Joins a DM call's room (callClient.js has the token, the server's screen share limit and the call's key). | partial (without the limit for screens) | line 945 |
-| The voice channel's bitrate changed: the microphone goes out at it from now on (its sender's limit; LiveKit's server allows Opus up to 510 kbps), and when published again. | missing | line 953 |
-| The server says our voice channel's settings changed ('guild\_voice\_channel'): its bitrate, or it moved to another region, whose server we join instead (with a new token). | missing | line 971 |
-| An administrator moved us ('guild\_voice\_move') from our voice channel into another: this device joins it, if it's the one in that channel (the others ignore it). | missing | line 982 |
-| LiveKit retrying a voice channel connection: after TAKE\_OVER\_AFTER\_MS we rejoin instead. | missing | line 1020 |
-| Phone browsers stop a hidden page's microphone and connection (iOS freezes it), so a rejoin waits until it's shown again. | missing | line 1047 |
-| visibilitychange tries again | missing | line 1073 |
-| Back in view (or back online): rejoin now. | missing | line 1104 |
-| A page the browser threw away while you were in a voice channel (a phone's browser short of memory with the screen off, or Chrome discarding a background tab; iOS kills a… | missing | line 1134 |
-| after pagehide: nothing is remembered any more | missing | line 1144 |
-| No sessionStorage: not resumed, then. | missing | line 1155 |
-| Joins the voice channel this tab was in when the browser threw the page away (above), once, if that was within RESUME\_WITHIN\_MS. | missing | line 1159 |
-| kept in the back/forward cache: still this page | missing | line 1177 |
-| Going into the background is when a page gets thrown away: note when, for RESUME\_WITHIN\_MS. | missing | line 1191 |
+| The voice channel's bitrate changed: the microphone goes out at it from now on (its sender's limit; LiveKit's server allows Opus up to 510 kbps), and when published again. | done | line 953 |
+| The server says our voice channel's settings changed ('guild\_voice\_channel'): its bitrate, or it moved to another region, whose server we join instead (with a new token). | done | line 971 |
+| An administrator moved us ('guild\_voice\_move') from our voice channel into another: this device joins it, if it's the one in that channel (the others ignore it). | done | line 982 |
+| LiveKit retrying a voice channel connection: after TAKE\_OVER\_AFTER\_MS we rejoin instead. | done | line 1020 |
+| Phone browsers stop a hidden page's microphone and connection (iOS freezes it), so a rejoin waits until it's shown again. | n/a (phone) | line 1047 |
+| visibilitychange tries again | n/a (phone) | line 1073 |
+| Back in view (or back online): rejoin now. | done | line 1104 |
+| A page the browser threw away while you were in a voice channel (a phone's browser short of memory with the screen off, or Chrome discarding a background tab; iOS kills a… | n/a (browser) | line 1134 |
+| after pagehide: nothing is remembered any more | n/a (browser) | line 1144 |
+| No sessionStorage: not resumed, then. | n/a (browser) | line 1155 |
+| Joins the voice channel this tab was in when the browser threw the page away (above), once, if that was within RESUME\_WITHIN\_MS. | n/a (browser) | line 1159 |
+| kept in the back/forward cache: still this page | n/a (browser) | line 1177 |
+| Going into the background is when a page gets thrown away: note when, for RESUME\_WITHIN\_MS. | n/a (browser) | line 1191 |
 | While the microphone test runs (Settings → Voice & video) you're muted and deafened, so a call doesn't hear the test or play over it: what mute and deafen were before, put back… | missing | line 1204 |
-| Unmuting while deafened undeafens too (like Discord). | partial | line 1235 |
+| Unmuting while deafened undeafens too (like Discord). | done | line 1235 |
 | After the browser refused to play sound without a click: call from one. | n/a (browser) | line 1248 |
 | A screen's sound never includes Voicaw's own (the call's voices, our sounds), like Discord: restrictOwnAudio (Chromium 140+, Windows and macOS) leaves it out of system sound. | done | line 1262 |
 | Shares your screen (a voice channel, with Video). | missing | line 1269 |
@@ -8932,16 +8934,18 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 ### `components/guild/VoiceChannelMembers.jsx`
 
-**missing** · 52 lines · Who's in a voice channel, under it in the channel list (like Discord): picture (ringed while they talk, when you're in the channel too and can hear it), name, Live while sharing their screen, a camera while theirs is on, mute/deafen icons, and an ear on a bot that can hear the channel (Listen).
+**partial** · 52 lines · Who's in a voice channel, under it in the channel list (like Discord): picture (ringed while they talk, when you're in the channel too and can hear it), name, Live while sharing their screen, a camera while theirs is on, mute/deafen icons, and an ear on a bot that can hear the channel (Listen).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx`, `components/voice/UserVolumeMenu.jsx`, `components/voice/VoiceIcons.jsx`
+
+Native: `app/src/channels/talking.rs`. `node native/compare/voice-channel.mjs`, `compare/channels.mjs`. Dragging them comes with a later piece of E3.
 
 Verify: `npx vitest run src/components/guild/VoiceChannelMembers.test.jsx`; `node e2e/profilecards.mjs`, `node e2e/voicemove.mjs`, `node e2e/camera.mjs`, `node e2e/screenshare.mjs` (and 3 more scripts that touch it)
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| VoiceChannelMembers > puts an ear on bots that can hear the channel, and only on them | missing | unit |
-| VoiceChannelMembers > opens someone's profile card from their picture | missing | unit |
+| VoiceChannelMembers > puts an ear on bots that can hear the channel, and only on them | done | unit |
+| VoiceChannelMembers > opens someone's profile card from their picture | done | unit |
 | Bots join voice by themselves, so they can't be moved. | missing | line 33 |
 
 ### `components/voice/VoiceControls.jsx`
@@ -9110,11 +9114,11 @@ Verify: `npx vitest run src/components/voice/PushToTalkButton.test.jsx`; `node e
 
 ### `utils/voiceTitle.js`
 
-**partial** · 20 lines · What you're in voice with, as the voice bar shows it and the Android app's ongoing-call notification: "Call with Sam", "Call in Weekend", "General / Our guild".
+**done** · 20 lines · What you're in voice with, as the voice bar shows it and the Android app's ongoing-call notification: "Call with Sam", "Call in Weekend", "General / Our guild".
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/groupDisplay.js`
 
-Native: `app/src/calling/bar.rs`. Voice channels come with E3.
+Native: `app/src/calling/bar.rs`. `node native/compare/voice-channel.mjs`, `compare/calls.mjs`.
 
 Verify: no test of its own; through `src/components/voice/VoiceBar.test.jsx`; on screen through `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`
 
@@ -9124,14 +9128,14 @@ Verify: no test of its own; through `src/components/voice/VoiceBar.test.jsx`; on
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/ScreenShareButton.jsx`, `components/voice/CameraButton.jsx`, `components/voice/SoundboardButton.jsx` and 2 more
 
-Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`. The screen and what goes wrong with it come later in E2, voice channels with E3.
+Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`, `compare/voice-channel.mjs`. Its chat button comes with the voice channel's chat, the soundboard's with that.
 
 Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`, `node e2e/rejoin.mjs`, `node e2e/voice.mjs` (and 33 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Dismiss” | 45 | done | calls.mjs |
-| click | button “Hang up / Disconnect” | 81 | partial (voice channels come with E3) | calls.mjs |
+| click | button “Hang up / Disconnect” | 81 | done | calls.mjs |
 | click | button “Click to turn on sound” | 109 | n/a (browser) | by hand |
 | click | button “Dismiss” | 118 | missing | calls.mjs |
 | click | button “Dismiss” | 126 | done | calls.mjs |

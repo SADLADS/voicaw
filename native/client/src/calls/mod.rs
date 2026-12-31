@@ -1,10 +1,12 @@
 //! Calls with somebody, and in groups: ringing, being rung, answering, declining, hanging up
-//! (`client/src/voice/callClient.js`, `server/calls.js`). Each has a key of its own that the server can't read.
+//! (`client/src/voice/callClient.js`, `server/calls.js`). Each has a key of its own that the server can't read. And being in
+//! a guild's voice channel, which has none.
 //!
 //! What carries the sound is somebody else's (`voicaw-call`, which this is built and checked without): it does what the
 //! [`Order`]s say, and tells what comes of it with [`Calls::tell`].
 
 mod answered;
+mod channel;
 mod notice;
 mod state;
 #[cfg(test)]
@@ -22,6 +24,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use self::answered::Answered;
+pub use self::channel::InChannel;
 pub use self::notice::Notice;
 use self::notice::Stopped;
 use self::state::{Offer, State};
@@ -31,6 +34,9 @@ use crate::device::Device;
 use crate::encryption;
 use crate::server::{Failure, News, Server, heavy, network};
 use crate::streaming::Limit;
+
+/// As a voice is sent in a call, and in a channel where nobody chose anything else.
+pub const BITS_PER_SECOND: u64 = 64_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Somebody {
@@ -77,14 +83,18 @@ impl Call {
     }
 }
 
-/// Where a call's sound and pictures are.
+/// Where the sound and pictures of a call or a voice channel are.
 pub struct Room {
+    /// Its id, or [`InChannel::room`].
     pub call: String,
     pub address: String,
     pub token: String,
-    pub key: CallKey,
+    /// None: it's a voice channel, which isn't private to the server.
+    pub key: Option<CallKey>,
     /// Of our screen.
     pub limit: Limit,
+    /// How well our voice is sent, in bits a second. It may change in a voice channel.
+    pub bits: watch::Receiver<u64>,
 }
 
 /// One that comes later takes the place of those before it.
@@ -93,13 +103,25 @@ pub enum Order {
     Leave,
 }
 
+/// Why somebody's out of a room without having left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// They joined it with something else.
+    Elsewhere,
+    Removed,
+    Closed,
+    /// The connection is.
+    Lost,
+}
+
 /// What came of being in a call's room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Told {
+    Entered,
     /// It couldn't be entered. Not if another order took its place.
     NotEntered,
     /// Without being told to leave: the others hung up, or the connection's gone for good.
-    Out,
+    Out(Ended),
     /// Somebody sends without the call's key. It isn't to be played.
     Unencrypted,
 }
@@ -117,7 +139,10 @@ struct Granted {
 impl Granted {
     fn room(self, key: CallKey) -> Room {
         let limit = Limit::read(&self.limit);
-        Room { call: self.call.id, address: self.url, token: self.token, key, limit }
+        // It stays as it is.
+        let bits = watch::channel(BITS_PER_SECOND).1;
+        let (address, token) = (self.url, self.token);
+        Room { call: self.call.id, address, token, key: Some(key), limit, bits }
     }
 }
 
@@ -197,6 +222,7 @@ impl Calls {
     /// What the server tells of.
     pub fn hear(&self, news: &News) {
         let News::Event { kind, body } = news else { return };
+        self.hear_of_channel(kind, body);
         let offer = || Offer::deserialize(&body["call"]).ok();
         match kind.as_str() {
             // It's connected again: a call may have begun, been answered or ended meanwhile.
@@ -227,9 +253,14 @@ impl Calls {
     }
 
     pub fn tell(&self, call: &str, what: Told) {
+        let is_channel = self.state().is_channel(call);
+        if is_channel {
+            return self.tell_channel(what);
+        }
         match what {
+            Told::Entered => {}
             Told::Unencrypted => self.end(call, "calls.errors.unencrypted"),
-            Told::Out => {
+            Told::Out(_) => {
                 let was_there = self.change(|state| {
                     let was_there = state.room.take_if(|room| room == call).is_some();
                     was_there && state.is_at(call)
@@ -512,6 +543,22 @@ impl Calls {
         if let Some(call) = declined {
             self.ask(Method::POST, format!("dm-calls/{}/decline", call.id));
         }
+    }
+
+    /// Whether that's what this device is in, or on its way to.
+    pub fn is_in_room(&self, room: &str) -> bool {
+        self.state().room.as_deref() == Some(room)
+    }
+
+    /// In a call or a voice channel, or about to be in its room.
+    pub fn is_somewhere(&self) -> bool {
+        let state = self.state();
+        state.room.is_some() || state.channel.is_some()
+    }
+
+    /// Out of everything. Each is done once the server knows.
+    pub fn leave(&self) -> Vec<JoinHandle<()>> {
+        self.hang_up().into_iter().chain(self.leave_channel()).collect()
     }
 
     /// Hangs up, or leaves a group's call. Done once the server knows, for whoever needs to wait for that.

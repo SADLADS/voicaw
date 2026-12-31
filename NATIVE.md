@@ -421,9 +421,9 @@ only processes you started, by PID.
         - [x] A channel's webhooks.
         - [x] Dragging them to another place or category.
       - Voice channels, in pieces:
-        - [ ] Being in one: joining and leaving, the bar over one's own name, who's in it and talking in the list, coming back after a lost connection.
+        - [x] Being in one: joining and leaving, the bar over one's own name, who's in it and talking in the list, coming back after a lost connection.
         - [ ] Its page: everybody as tiles, cameras and screens, its buttons.
-        - [ ] Its text chat, beside it and by itself.
+        - [ ] Its text chat, beside it and by itself, and the bar's button for it.
         - [ ] Moving people to another, by dragging and from their menu, and what else can be done with them there.
       - [ ] The soundboard and Watch Together.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
@@ -1547,3 +1547,11 @@ only processes you started, by PID.
   that fits a scroll bar. Two small things are other than today: when the list scrolls at its edge, what's dragged stays under the pointer (today it's left behind
   by as much as was scrolled), and the line under it doesn't light up. `node native/compare/channel-drag.mjs` holds each beside today's app and tries them on
   the server.
+- 2026-12-31 (E3, nineteenth piece): being in a voice channel. Pressing one is being in it; `Calls` holds which (`client/src/calls/channel.rs`), beside the
+  calls, as it's always one or the other. The bar says how it's connected and leads to it, whoever talks has a ring in the list, pressing them is how loud they
+  are and pressing their picture their card (`app/src/channels/talking.rs`). A lost one is joined again for five minutes, and after 15 s of LiveKit's own
+  tries; the rules for that moved here from `voicaw-call`, where nothing used them. Being moved, another region and another bitrate are followed. LiveKit's Rust
+  library can't change the bitrate of what's sent already, so the voice is sent anew, with a gap of a moment. A voice that can't be sent because the
+  connection has just gone isn't a broken microphone any more, which left people muted once they were back; it's the same in calls.
+  `node native/compare/voice-channel.mjs` puts it beside today's app and tries it, also cutting the way to the call server. Not tried: that a camera comes back on after
+  a lost connection. The page itself, its chat and moving people come next.

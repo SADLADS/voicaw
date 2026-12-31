@@ -2,6 +2,7 @@
 //! each with the threads somebody follows and whoever's in it to talk.
 
 mod dragging;
+mod talking;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -12,18 +13,17 @@ use gpui::{
     Subscription, Window, div, prelude::*, px, relative, rgb,
 };
 use voicaw_client::guilds::{
-    Category, Channel, Guild, Guilds, InVoice, Layout, Moving, Muted, Thread, Watched,
+    Category, Channel, Guild, Guilds, Layout, Moving, Muted, Thread, Watched,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::{ChannelType, Permissions};
 use voicaw_client::theme::{HEADER_HEIGHT, RADIUS_MD, TEXT_BODY, TEXT_LG, TEXT_MD, Theme};
 
 use dragging::{Dragging, lifted};
+use talking::Talking;
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
-use crate::calling::face::{Face, face};
-use crate::calling::stage_bar::live;
 use crate::channel_dialogs::{category_settings, edit_channel, new_channel};
 use crate::clock::now;
 use crate::directs::badge;
@@ -36,6 +36,7 @@ use crate::pages::{Pages, go};
 use crate::presence::{changing_sign_in_line, sign_in_line};
 use crate::rail::pip;
 use crate::scroll::{Bar, scrolls};
+use crate::session::Sessions;
 use crate::ui::{TEXT, colour, icon, placed, text, tip};
 use crate::voice::tabular;
 
@@ -59,6 +60,7 @@ pub struct Channels {
     /// The press before a click closed the menu.
     has_closed: bool,
     dragging: Dragging,
+    talking: Talking,
 }
 
 /// Its channels are listed again, or not any more.
@@ -136,6 +138,8 @@ struct Row {
     has_own_mute: bool,
     /// They may change it, or its webhooks.
     may_change: bool,
+    /// Pressing it is being in it.
+    is_joined: bool,
     threads: Vec<(Thread, Signs)>,
 }
 
@@ -150,6 +154,8 @@ impl Row {
             has_own_mute: now.guilds.has_own_mute(what, now.at),
             may_change: layout.my_permissions.has(Permissions::MANAGE_CHANNELS)
                 || channel.may_change_webhooks(),
+            is_joined: channel.kind == ChannelType::Voice
+                && channel.my_permissions.has(Permissions::CONNECT),
             threads: threads.map(|thread| (thread.clone(), now.thread(thread))).collect(),
         }
     }
@@ -178,6 +184,7 @@ impl Channels {
             menu: None,
             has_closed: false,
             dragging: Dragging::default(),
+            talking: Talking::default(),
         }
     }
 
@@ -360,7 +367,8 @@ impl Channels {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
-        let Row { channel, signs, is_muted, has_own_mute, .. } = row;
+        let Row { channel, signs, is_muted, has_own_mute, is_joined, .. } = row;
+        let is_joined = *is_joined && Sessions::of(cx).read(cx).config().has_calls;
         let colours = cx.side_colours();
         let route = Route::guild(guild, Some(channel.id));
         let looks = Looked { is_faded: *is_muted && !signs.is_open, ..Looked::of(*signs) };
@@ -417,7 +425,7 @@ impl Channels {
             .children(row.limit(cx).map(|limit| looks.fading(limit, &group)))
             .children(bell.map(|bell| looks.fading(bell, &group)))
             .children(count(signs.mentions, place % 2 == 1, &channel.name, cx));
-        listed(&channel.name, "channel", route, looks, window, cx)
+        listed(&channel.name, "channel", (route, is_joined), looks, window, cx)
             .my(px(1.))
             .rounded(px(RADIUS_MD))
             .when(signs.is_open, |it| it.bg(colour(colours.accent_soft)))
@@ -450,7 +458,7 @@ impl Channels {
             .border_color(colour(colours.border_light))
             .rounded_bl(px(6.));
         let looks = Looked { left: 18., ..Looked::of(signs) };
-        listed(&thread.name, "thread", route, looks, window, cx)
+        listed(&thread.name, "thread", (route, false), looks, window, cx)
             .my(px(1.))
             .ml(px(18.))
             .py(px(4.))
@@ -463,71 +471,6 @@ impl Channels {
             .child(line)
             .child(name_of(thread.name.clone()))
             .children(count(signs.mentions, false, &thread.name, cx))
-    }
-
-    /// Whoever's in a voice channel, under it.
-    fn talking(&self, all: &[InVoice], window: &mut Window, cx: &mut App) -> Div {
-        let colours = cx.side_colours();
-        let muted = colour(colours.fg_muted);
-        let home = self.home.clone();
-        let people = all.iter().map(|one| {
-            let person = one.user_id;
-            let name: SharedString = home.read(cx).directory().name(person).to_owned().into();
-            let is_bot =
-                home.read(cx).directory().profile(person).is_some_and(|profile| profile.is_bot);
-            let signs = [
-                (one.self_video, icon::VIDEO, "guilds.voice.cameraOn"),
-                (is_bot && one.listening, icon::EAR_LISTEN, "guilds.voice.botListening"),
-                (one.self_mute || one.self_deaf, icon::MICROPHONE_SLASH, "guilds.voice.muted"),
-                (one.self_deaf, icon::HEADPHONES_SLASH_SMALL, "guilds.voice.deafened"),
-            ];
-            let signs = signs.into_iter().filter(|(is_there, ..)| *is_there);
-            let signs: Vec<_> = signs
-                .map(|(_, path, says)| {
-                    let says = cx.t(says);
-                    div()
-                        .id(path)
-                        .role(Role::Image)
-                        .aria_label(says.clone())
-                        .tooltip(tip(says))
-                        .child(sign_in_line(path, 12., muted))
-                })
-                .collect();
-            let how = Face { side: 22., ring: 2., is_speaking: false };
-            let picture = home.update(cx, |home, cx| face(person, &name, how, home, window, cx));
-            let called = name.clone();
-            div()
-                .id(("person", person.unsigned_abs()))
-                .named_as(|| format!("in voice {called}"))
-                .role(Role::ListItem)
-                .aria_label(name.clone())
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .py(px(3.))
-                .pr(px(8.))
-                .child(picture)
-                .child(div().flex_1().min_w_0().truncate().child(text(name)))
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .children(one.self_stream.then(|| live(cx)))
-                        .children(signs),
-                )
-        });
-        let people: Vec<_> = people.collect();
-        let list = div()
-            .id("in-voice")
-            .role(Role::List)
-            .aria_label(cx.t("guilds.voice.inThisChannel"))
-            .pl(px(INSIDE))
-            .text_size(px(TEXT_MD))
-            .text_color(muted)
-            .children(people);
-        div().child(list)
     }
 
     /// Everything of one category. The second is what's dragged of it, or all of it.
@@ -556,7 +499,7 @@ impl Channels {
             let watched = row.channel.watch_party.as_ref().map(|watched| watching(watched, cx));
             all.extend(watched.map(IntoElement::into_any_element));
             if !row.channel.voice.is_empty() {
-                all.push(self.talking(&row.channel.voice, window, cx).into_any_element());
+                all.push(self.talking(&row.channel, window, cx).into_any_element());
             }
             for (thread, signs) in &row.threads {
                 all.push(Self::thread(guild, thread, *signs, window, cx).into_any_element());
@@ -628,11 +571,12 @@ impl Looked {
     }
 }
 
-/// One of the list, which opens `route`, with the mark at the list's edge that it's unread. `what`: a channel or a thread.
+/// One of the list, which opens `route`, a voice channel to be in if `is_joined`, with the mark at the list's edge that it's
+/// unread. `what`: a channel or a thread.
 fn listed(
     name: &str,
     what: &'static str,
-    route: Route,
+    (route, is_joined): (Route, bool),
     looks: Looked,
     window: &mut Window,
     cx: &mut App,
@@ -674,7 +618,12 @@ fn listed(
         .text_color(if is_bright { front } else { colour(colours.fg_muted) })
         .cursor_pointer()
         .hover(move |it| if is_open { it } else { it.bg(under).text_color(front) })
-        .on_click(move |_, _, cx| go(route.clone(), cx))
+        .on_click(move |_, _, cx| {
+            if is_joined {
+                talking::join(&route, cx);
+            }
+            go(route.clone(), cx);
+        })
         .children(mark)
         .children(ring(&focus, RADIUS_MD, 0., window, cx))
 }
@@ -797,6 +746,7 @@ impl Render for Channels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let place = div().size_full().flex().flex_col().text_size(px(TEXT));
         let place = place.line_height(relative(1.5));
+        self.follow_calling(window, cx);
         let Some((guild, sections)) = self.open(cx) else { return place };
         let head = self.head(&guild, window, cx);
         // Nothing to say before it's known what's there.
@@ -832,6 +782,6 @@ impl Render for Channels {
                 show_list_menu(&guild, press.position, window, cx);
             },
         );
-        place.child(head).child(list)
+        place.child(head).child(list).children(self.talking.menu())
     }
 }
