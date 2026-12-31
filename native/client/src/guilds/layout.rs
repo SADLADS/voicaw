@@ -91,6 +91,10 @@ pub struct Channel {
     pub voice: Vec<InVoice>,
     /// How many can be in a voice channel. None or 0: as many as come.
     pub user_limit: Option<u64>,
+    /// What each microphone in a voice channel sends, in bits a second.
+    pub bitrate: Option<u32>,
+    /// Where what's said in a voice channel goes through. None: the usual one.
+    pub rtc_region: Option<i64>,
     pub watch_party: Option<Watched>,
 }
 

@@ -416,7 +416,7 @@ only processes you started, by PID.
         - [x] Threads: beside their channel and in full view, starting one, their list, the line under a message, and what can be done with one.
         - [x] Searching a guild.
       - Making and changing channels and categories, in pieces:
-        - [ ] Making, changing, copying and deleting them, from the guild's menu, their own and the gear beside a channel.
+        - [x] Making, changing, copying and deleting them, from the guild's menu, their own and the gear beside a channel.
         - [ ] Who may do what in one: its permissions, and a category's.
         - [ ] A channel's webhooks.
         - [ ] Dragging them to another place or category.
@@ -1515,3 +1515,10 @@ only processes you started, by PID.
   beside its channel. `node native/compare/guild-search.mjs` puts it beside today's app and tries it. Pinned messages have people's names in their role's colour now
   too. Later: what's found in NSFW channels is only counted, until those can be opened; and a message found in a voice channel's chat can't be jumped to
   until that has its page.
+- 2026-12-31 (E3, fifteenth piece): making, changing, copying and deleting channels and categories. They're opened from the guild's menu, the menu of the
+  room under the channels, a channel's or a category's own, and the gear and the plus beside them (`app/src/channel_dialogs.rs`; what's sent is in
+  `client/src/guilds/making.rs`, which says only what isn't as it was). A voice channel has its bitrate, how many can be in it and its region there. A
+  form's dialog can have a button at its other end now, and other buttons in the place of all of them. `node native/compare/channel-dialogs.mjs` puts them beside
+  today's app and tries them. The dialogs have no tabs yet: those come with permissions and webhooks. Where a dialog is about a channel or a category that's deleted
+  somewhere else, it closes; today's stays open and then says that it's not found. The bar beside the channels in earlier comparisons was only there in the
+  program that's driven (its name for the driver was inside what's scrolled); nobody else had it.

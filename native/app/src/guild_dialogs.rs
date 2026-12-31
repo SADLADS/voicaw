@@ -46,7 +46,7 @@ pub fn label(words: SharedString, cx: &App) -> Div {
         .child(text(words))
 }
 
-fn field(
+pub fn field(
     most: Option<usize>,
     label: SharedString,
     says: impl Into<SharedString>,

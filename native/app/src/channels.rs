@@ -13,13 +13,14 @@ use voicaw_client::guilds::{
     Category, Channel, Guild, Guilds, InVoice, Layout, Muted, Thread, Watched,
 };
 use voicaw_client::pages::Route;
-use voicaw_client::permissions::ChannelType;
+use voicaw_client::permissions::{ChannelType, Permissions};
 use voicaw_client::theme::{HEADER_HEIGHT, RADIUS_MD, TEXT_BODY, TEXT_LG, TEXT_MD, Theme};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::calling::face::{Face, face};
 use crate::calling::stage_bar::live;
+use crate::channel_dialogs::{category_settings, edit_channel, new_channel};
 use crate::clock::now;
 use crate::directs::badge;
 use crate::guild_menus::{head_menu, show_category_menu, show_channel_menu, show_list_menu};
@@ -128,6 +129,8 @@ struct Row {
     /// By itself or with its category.
     is_muted: bool,
     has_own_mute: bool,
+    /// They may change it.
+    may_change: bool,
     threads: Vec<(Thread, Signs)>,
 }
 
@@ -140,6 +143,7 @@ impl Row {
             signs: now.channel(channel),
             is_muted: now.is_muted(what),
             has_own_mute: now.guilds.has_own_mute(what, now.at),
+            may_change: layout.my_permissions.has(Permissions::MANAGE_CHANNELS),
             threads: threads.map(|thread| (thread.clone(), now.thread(thread))).collect(),
         }
     }
@@ -149,6 +153,8 @@ struct Section {
     category: Option<Category>,
     is_closed: bool,
     is_muted: bool,
+    /// They may change it, and make channels in it.
+    may_change: bool,
     rows: Vec<Row>,
 }
 
@@ -180,6 +186,7 @@ impl Channels {
                 category: group.category.cloned(),
                 is_closed,
                 is_muted: id.is_some_and(|id| now.is_muted(Muted::Category(id))),
+                may_change: layout.my_permissions.has(Permissions::MANAGE_CHANNELS),
                 rows: rows.map(|channel| Row::new(channel, layout, &now)).collect(),
             }
         });
@@ -262,8 +269,26 @@ impl Channels {
             })
         };
         let bell = section.is_muted.then(|| muted_bell(sign(icon::BELL_SLASH, 11.), cx));
+        let line: SharedString = format!("line of {group}").into();
+        let buttons = section.may_change.then(|| {
+            let (gear, plus) = (format!("settings of {name}"), format!("add to {name}"));
+            let named: &[(&str, &dyn std::fmt::Display)] = &[("name", &name)];
+            let label = cx.t_with("guilds.sidebar.editCategoryNamed", named);
+            let says = (label, cx.t("guilds.sidebar.editCategory"));
+            let of = category.clone();
+            let change = move |window: &mut Window, cx: &mut App| {
+                category_settings(guild, Some(&of), window, cx);
+            };
+            let gear = line_button((gear, icon::GEAR), says, Some(&line), change, window, cx);
+            let label = cx.t_with("guilds.sidebar.createChannelIn", named);
+            let says = (label, cx.t("guilds.sidebar.createChannelShort"));
+            let make = move |window: &mut Window, cx: &mut App| {
+                new_channel(guild, Some(id), window, cx);
+            };
+            [gear, line_button((plus, icon::PLUS), says, Some(&line), make, window, cx)]
+        });
         let of = category.clone();
-        div()
+        let toggle = div()
             .id(group.clone())
             .named_as(|| format!("category {name}"))
             .group(group.clone())
@@ -272,8 +297,8 @@ impl Channels {
             .aria_expanded(!section.is_closed)
             .track_focus(&focus)
             .relative()
-            .w_full()
-            .pr(px(4.))
+            .flex_1()
+            .min_w_0()
             .py(px(2.))
             .flex()
             .items_center()
@@ -284,10 +309,6 @@ impl Channels {
             .hover(move |it| it.text_color(under))
             .cursor_pointer()
             .on_click(move |_, _, cx| toggle(id, cx))
-            .on_mouse_down(MouseButton::Right, move |press, window, cx| {
-                cx.stop_propagation();
-                show_category_menu(guild, &of, press.position, window, cx);
-            })
             .child(
                 div()
                     .min_w_0()
@@ -296,10 +317,24 @@ impl Channels {
                     .gap(px(4.))
                     .when(section.is_muted, |it| it.opacity(0.6))
                     .child(div().flex_none().w(px(10.)).child(sign(arrow, 9.)))
-                    .child(div().min_w_0().truncate().child(text(name)))
+                    .child(div().min_w_0().truncate().child(text(name.clone())))
                     .children(bell),
             )
-            .children(ring(&focus, 0., 0., window, cx))
+            .children(ring(&focus, 0., 0., window, cx));
+        div()
+            .id(line.clone())
+            .group(line)
+            .w_full()
+            .pr(px(4.))
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .on_mouse_down(MouseButton::Right, move |press, window, cx| {
+                cx.stop_propagation();
+                show_category_menu(guild, &of, press.position, window, cx);
+            })
+            .child(toggle)
+            .children(buttons.into_iter().flatten())
     }
 
     /// `place`: how many there are over it in its category, with what's under those.
@@ -344,23 +379,40 @@ impl Channels {
             });
             muted_bell(bell, cx)
         });
+        let gear = row.may_change.then(|| {
+            let label = cx.t_with("guilds.sidebar.editChannelNamed", &[("name", &channel.name)]);
+            let says = (label, cx.t("guilds.sidebar.editChannel"));
+            let of = channel.clone();
+            let change =
+                move |window: &mut Window, cx: &mut App| edit_channel(guild, &of, window, cx);
+            let name = format!("settings of {}", channel.name);
+            let under = (!signs.is_open).then_some(&group);
+            line_button((name, icon::GEAR), says, under, change, window, cx).mr(px(4.))
+        });
         let of = channel.clone();
-        listed(&channel.name, "channel", route, looks, window, cx)
-            .my(px(1.))
+        let inside = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
             .py(px(6.))
             .px(px(8.))
             .gap(px(6.))
+            .child(sign)
+            .child(looks.fading(name_of(channel.name.clone()), &group))
+            .children(row.limit(cx).map(|limit| looks.fading(limit, &group)))
+            .children(bell.map(|bell| looks.fading(bell, &group)))
+            .children(count(signs.mentions, place % 2 == 1, &channel.name, cx));
+        listed(&channel.name, "channel", route, looks, window, cx)
+            .my(px(1.))
             .rounded(px(RADIUS_MD))
             .when(signs.is_open, |it| it.bg(colour(colours.accent_soft)))
             .on_mouse_down(MouseButton::Right, move |press, window, cx| {
                 cx.stop_propagation();
                 show_channel_menu(guild, &of, press.position, window, cx);
             })
-            .child(sign)
-            .child(looks.fading(name_of(channel.name.clone()), &group))
-            .children(row.limit(cx).map(|limit| looks.fading(limit, &group)))
-            .children(bell.map(|bell| looks.fading(bell, &group)))
-            .children(count(signs.mentions, place % 2 == 1, &channel.name, cx))
+            .child(inside)
+            .children(gear)
     }
 
     /// Under its channel, with a line that leads to it.
@@ -590,6 +642,48 @@ fn listed(
         .children(ring(&focus, RADIUS_MD, 0., window, cx))
 }
 
+/// A small one at the end of a line of the list (`.guild-sidebar-icon-button`). `under`: the line, if it's only there while the
+/// pointer's on that.
+fn line_button(
+    (name, path): (String, &'static str),
+    (label, says): (SharedString, SharedString),
+    under: Option<&SharedString>,
+    press: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let colours = cx.side_colours();
+    let id = SharedString::from(name.clone());
+    let focus = own_focus(id.clone().into(), window, cx).tab_stop(under.is_none());
+    let (front, over) = (colour(colours.fg_muted), colour(colours.fg));
+    let group = id.clone();
+    let sign = changing_sign_in_line(path, 12., move |it| {
+        it.text_color(front).group_hover(group, move |it| it.text_color(over))
+    });
+    div()
+        .id(id.clone())
+        .named_as(|| name)
+        .group(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .tooltip(tip(says))
+        .track_focus(&focus)
+        .relative()
+        .flex_none()
+        .size(px(22.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when_some(under.cloned(), |it, under| it.invisible().group_hover(under, |it| it.visible()))
+        // The line does something else.
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            press(window, cx);
+        })
+        .child(sign)
+        .children(ring(&focus, 3., 0., window, cx))
+}
+
 fn name_of(name: String) -> Div {
     div().min_w_0().truncate().child(text(name))
 }
@@ -682,7 +776,6 @@ impl Render for Channels {
             sections.iter().map(|it| self.section(guild.id, it, window, cx)).collect();
         let list = div()
             .id("inside")
-            .named("channels")
             .role(Role::List)
             .aria_label(cx.t("guilds.sidebar.channels"))
             .pt(px(8.))
@@ -692,9 +785,12 @@ impl Render for Channels {
             .children(empty);
         let list = scrolls("channels", &self.scroll, Bar::Side, list, window, cx);
         // Only where no channel or category has a menu of its own.
-        let list = list.flex_1().on_mouse_down(MouseButton::Right, move |press, window, cx| {
-            show_list_menu(&guild, press.position, window, cx);
-        });
+        let list = list.flex_1().named("channels").on_mouse_down(
+            MouseButton::Right,
+            move |press, window, cx| {
+                show_list_menu(&guild, press.position, window, cx);
+            },
+        );
         place.child(head).child(list)
     }
 }

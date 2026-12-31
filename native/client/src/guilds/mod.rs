@@ -5,6 +5,7 @@
 //! news ([`Guilds::hear`]), which says what has to be asked again.
 
 mod layout;
+mod making;
 mod named;
 mod people;
 pub mod rail;
@@ -19,6 +20,11 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
+pub use making::{
+    Draft, LONGEST_CHANNEL_NAME, LONGEST_TOPIC, MayMake, Region, VoiceSettings, as_channel_name,
+    ask_regions, change_channel, copy_channel, create_category, create_channel, rename_category,
+    roles_below,
+};
 pub use people::{Deed, Levels, Listed, Roles, Together, compact};
 pub use requests::{
     Change, Earned, Invite, LONGEST_THREAD_NAME, accept_invite, archive_thread, ask_earned,

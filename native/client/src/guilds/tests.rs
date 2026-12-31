@@ -684,3 +684,50 @@ fn long_numbers_are_short() {
     let short = ["0", "999", "1k", "1.2k", "9.9k", "12k", "100k", "1m", "2.5b"];
     assert_eq!(all.map(compact), short);
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn channels_are_made_and_changed_on_the_server() {
+    use crate::server::wait_for;
+    use crate::throwaway::Throwaway;
+
+    const PASSWORD: &str = "correct horse";
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let (ann, _) = throwaway.log_in("ann", PASSWORD).unwrap();
+    let guild = wait_for(create_guild(&ann, "Club")).unwrap()["id"].as_i64().unwrap();
+    let layout = || Layout::read(&wait_for(ask_guild(&ann, guild)).unwrap()).unwrap();
+    let voice = VoiceSettings { bitrate: 96_000, user_limit: 5, region: None };
+    let mut draft = Draft {
+        name: "Film Club".into(),
+        kind: ChannelType::Voice,
+        topic: String::new(),
+        category: None,
+        nsfw: false,
+        voice,
+    };
+    let lounge = wait_for(create_channel(&ann, guild, &draft, None)).unwrap();
+    let made = layout().channel(lounge).unwrap().clone();
+    assert_eq!((made.name.as_str(), VoiceSettings::of(&made)), ("film-club", voice));
+    (draft.kind, draft.topic) = (ChannelType::Text, "Films".into());
+    let hidden = wait_for(create_channel(&ann, guild, &draft, Some(&[]))).unwrap();
+    let before = layout().channel(hidden).unwrap().clone();
+    assert!(before.private && before.topic.as_deref() == Some("Films"));
+
+    wait_for(create_category(&ann, guild, "Evenings", Some(&[]))).unwrap();
+    let evenings = layout().categories.iter().find(|it| it.name == "Evenings").unwrap().clone();
+    assert!(evenings.private);
+    wait_for(rename_category(&ann, guild, evenings.id, "Nights")).unwrap();
+    (draft.name, draft.topic) = ("Books".into(), String::new());
+    (draft.category, draft.nsfw) = (Some(evenings.id), true);
+    wait_for(change_channel(&ann, guild, &before, &draft)).unwrap();
+    let copy = wait_for(copy_channel(&ann, guild, hidden, "More Books")).unwrap();
+    let layout = layout();
+    assert!(layout.categories.iter().any(|it| it.name == "Nights"));
+    for (id, name) in [(hidden, "books"), (copy, "more-books")] {
+        let it = layout.channel(id).unwrap();
+        assert_eq!((it.name.as_str(), &it.topic, it.nsfw), (name, &None, true));
+        assert_eq!(it.category_id, Some(evenings.id));
+    }
+    assert_eq!(wait_for(ask_regions(&ann)).unwrap().len(), 1);
+}

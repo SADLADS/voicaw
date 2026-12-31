@@ -4,15 +4,16 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, ElementId, FocusHandle, FontWeight, KeyDownEvent, PathBuilder, Pixels, Role,
-    SharedString, Window, accesskit::Toggled, canvas, div, point, prelude::*, px,
+    AnyElement, App, Bounds, ElementId, FocusHandle, FontWeight, KeyDownEvent, PathBuilder, Pixels,
+    Role, SharedString, Window, accesskit::Toggled, canvas, div, point, prelude::*, px,
 };
 use voicaw_client::theme::{RADIUS_MD, Theme};
 
 use crate::button::ring;
-use crate::form::tick;
+use crate::form::{dot, tick};
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item};
+use crate::named::Named;
 use crate::ui::{colour, placed, text};
 
 type Change = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -249,5 +250,90 @@ impl RenderOnce for Select {
                         }
                     }),
             })
+    }
+}
+
+/// One of several, each on a line of its own (`.channel-type-choice`).
+#[derive(IntoElement)]
+pub struct Lines {
+    id: &'static str,
+    label: SharedString,
+    /// What each is called, and what's shown of it.
+    options: Vec<(SharedString, AnyElement)>,
+    chosen: usize,
+    focus: FocusHandle,
+    choose: Choose,
+}
+
+impl Lines {
+    pub fn new(
+        id: &'static str,
+        label: SharedString,
+        options: Vec<(SharedString, AnyElement)>,
+        chosen: usize,
+        focus: &FocusHandle,
+        choose: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let (focus, choose) = (focus.clone(), Rc::new(choose));
+        Self { id, label, options, chosen, focus, choose }
+    }
+}
+
+impl RenderOnce for Lines {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { id, label, options, chosen, focus, choose } = self;
+        let colours = cx.colours();
+        let count = options.len();
+        let by_key = choose.clone();
+        let lines = options.into_iter().enumerate().map(|(at, (name, inside))| {
+            let is_chosen = at == chosen;
+            let behind = if is_chosen { colours.bg_elevated_hover } else { colours.bg_subtle };
+            let (focus, choose) = (focus.clone(), choose.clone());
+            let ring = is_chosen.then_some(&focus);
+            let dot = dot(is_chosen, 13., ring, window, cx);
+            div()
+                .id((id, at))
+                .named_as(|| format!("{id} {name}"))
+                .role(Role::RadioButton)
+                .aria_label(name)
+                .aria_toggled(if is_chosen { Toggled::True } else { Toggled::False })
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                // Half a pixel would be left out of its line.
+                .h(px(42.5))
+                .px(px(12.))
+                .rounded(px(6.))
+                .bg(colour(behind))
+                .text_size(px(15.))
+                .font_weight(FontWeight::MEDIUM)
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    window.focus(&focus, cx);
+                    choose(at, window, cx);
+                })
+                .child(dot)
+                .child(inside)
+        });
+        let lines: Vec<_> = lines.collect();
+        div()
+            .id(id)
+            .role(Role::RadioGroup)
+            .aria_label(label)
+            // All of them are one stop for Tab.
+            .track_focus(&focus.tab_stop(true))
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let to = match event.keystroke.key.as_str() {
+                    "down" | "right" => (chosen + 1) % count,
+                    "up" | "left" => (chosen + count - 1) % count,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                by_key(to, window, cx);
+            })
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .children(lines)
     }
 }

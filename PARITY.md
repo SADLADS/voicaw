@@ -124,7 +124,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PUT` | `/voice/watching` | `saveWatching` | `services/voiceService.js`:17 | missing | `voice/voiceClient.test.js`, server `calls.test.js` |
 | `PUT` | `/guilds/:guildId/voice/members/:userId` | `moveVoiceMember` | `services/voiceService.js`:23 | missing | `components/guild/GuildSidebar.test.jsx`, server `voice.test.js` |
 | `DELETE` | `/voice` | `leaveVoiceChannel` | `services/voiceService.js`:27 | missing | `voice/voiceClient.test.js`, server `voice.test.js` |
-| `GET` | `/voice/regions` | `fetchVoiceRegions` | `services/voiceService.js`:32 | missing | server `voiceRegions.test.js` |
+| `GET` | `/voice/regions` | `fetchVoiceRegions` | `services/voiceService.js`:32 | done | server `voiceRegions.test.js` |
 | `GET` | `/dms-list` | `fetchUsersList` | `services/dmService.js`:4 | missing | `services/dmService.test.js`, server `account.test.js` |
 | `GET` | `/dm-messages/:userId` | `fetchMessagesForUser` | `services/dmService.js`:9 | missing | `services/dmService.test.js`, server `account.test.js` |
 | `POST` | `/dm-messages/:userId/ranges` | `fetchMessageRanges` | `services/dmService.js`:16 | missing | `hooks/useConversation.test.jsx`, server `dm.test.js` |
@@ -170,12 +170,12 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PUT` | `/guilds/:guildId/vanity-url` | `setVanityInvite` | `services/guildService.js`:86 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
 | `GET` | `/invites/:code` | `fetchInvite` | `services/guildService.js`:101 | missing | `services/guildService.test.js`, server `account.test.js` |
 | `POST` | `/invites/:code` | `acceptInvite` | `services/guildService.js`:125 | missing | `services/guildService.test.js`, server `account.test.js` |
-| `POST` | `/guilds/:guildId/categories` | `createCategory` | `services/guildService.js`:130 | missing | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
-| `PATCH` | `/guilds/:guildId/categories/:categoryId` | `renameCategory` | `services/guildService.js`:134 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
+| `POST` | `/guilds/:guildId/categories` | `createCategory` | `services/guildService.js`:130 | done | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
+| `PATCH` | `/guilds/:guildId/categories/:categoryId` | `renameCategory` | `services/guildService.js`:134 | done | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
 | `DELETE` | `/guilds/:guildId/categories/:categoryId` | `deleteCategory` | `services/guildService.js`:138 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
-| `POST` | `/guilds/:guildId/channels` | `createChannel` | `services/guildService.js`:143 | missing | server `auditLog.test.js` |
-| `PATCH` | `/guilds/:guildId/channels/:channelId` | `updateChannel` | `services/guildService.js`:148 | missing | server `auditLog.test.js` |
-| `POST` | `/guilds/:guildId/channels/:channelId/clone` | `cloneChannel` | `services/guildService.js`:153 | missing | `components/guild/GuildSidebar.test.jsx`, server `channelClone.test.js` |
+| `POST` | `/guilds/:guildId/channels` | `createChannel` | `services/guildService.js`:143 | done | server `auditLog.test.js` |
+| `PATCH` | `/guilds/:guildId/channels/:channelId` | `updateChannel` | `services/guildService.js`:148 | done | server `auditLog.test.js` |
+| `POST` | `/guilds/:guildId/channels/:channelId/clone` | `cloneChannel` | `services/guildService.js`:153 | done | `components/guild/GuildSidebar.test.jsx`, server `channelClone.test.js` |
 | `DELETE` | `/guilds/:guildId/channels/:channelId` | `deleteChannel` | `services/guildService.js`:157 | missing | `components/guild/GuildSidebar.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/channels/:channelId/messages` | `fetchChannelMessages` | `services/guildService.js`:162 | missing | `components/documents/DocChannelView.test.jsx`, server `auditLog.test.js` |
 | `POST` | `/channels/:channelId/messages` | `sendChannelMessage` | `services/guildService.js`:167 | missing | `components/documents/DocChannelView.test.jsx`, server `auditLog.test.js` |
@@ -8856,21 +8856,23 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 ### `components/guild/VoiceChannelSettings.jsx`
 
-**missing** · 87 lines · A voice channel's own settings in its Overview (ChannelDialog), like Discord's: the bitrate its microphones go out at, how many people can be in it, and its voice region (shown only when there's more than one; server/voiceRegions.js).
+**done** · 87 lines · A voice channel's own settings in its Overview (ChannelDialog), like Discord's: the bitrate its microphones go out at, how many people can be in it, and its voice region (shown only when there's more than one; server/voiceRegions.js).
 
 Needs: `i18n/index.js`, `services/voiceService.js`, `components/MessageReactions.jsx`
+
+Native: `app/src/channel_dialogs/voice.rs`. `node native/compare/channel-dialogs.mjs <folder> all`.
 
 Verify: `node e2e/regions.mjs`, `node e2e/voicemove.mjs`; no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | radio | 33 | missing | by hand |
-| change | range | 43 | missing | by hand |
-| change | range | 59 | missing | by hand |
+| change | radio | 33 | done | by hand |
+| change | range | 43 | done | by hand |
+| change | range | 59 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Flags as Twemoji: a &lt;select> could only show text, and Windows has no flag emoji. | missing | line 24 |
+| Flags as Twemoji: a &lt;select> could only show text, and Windows has no flag emoji. | done | line 24 |
 
 ### `hooks/useVolumeMenu.js`
 
@@ -11496,7 +11498,7 @@ Verify: `npx vitest run src/components/guild/CategoryPermissions.test.jsx`; `nod
 | a channel in a category > says when it is synced | missing | unit |
 | a channel in a category > offers Sync now when it is not, and is synced after | missing | unit |
 | a channel in a category > has no strip outside every category | missing | unit |
-| CategoryDialog > makes a private category for the roles picked | missing | unit |
+| CategoryDialog > makes a private category for the roles picked | done | unit |
 | CategoryDialog > edits a category with Overview and Permissions tabs | missing | unit |
 | An override with nothing set yet: listed once something is changed. | missing | line 164 |
 
@@ -11533,64 +11535,70 @@ Verify: `npx vitest run src/components/guild/ChannelWebhooks.test.jsx`; `node e2
 
 ### `components/guild/PrivateChoice.jsx`
 
-**missing** · 36 lines · "Private channel" / "Private category" when making one (Manage Roles): the switch, and with it on, the roles (below yours, 'roles') that may see it.
+**done** · 36 lines · "Private channel" / "Private category" when making one (Manage Roles): the switch, and with it on, the roles (below yours, 'roles') that may see it.
 
 Needs: `i18n/index.js`, `utils/permissions.js`
+
+Native: `app/src/channel_dialogs/private.rs`. `node native/compare/channel-dialogs.mjs <folder> all`.
 
 Verify: `node e2e/roles.mjs`, `node e2e/categorypermissions.mjs`; no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | checkbox | 11 | missing | by hand |
-| change | checkbox | 22 | missing | by hand |
+| change | checkbox | 11 | done | by hand |
+| change | checkbox | 22 | done | by hand |
 
 ### `components/guild/ChannelDialog.jsx`
 
-**missing** · 239 lines · Creating a channel (no 'channel'; in 'categoryId' if given), optionally private to some roles, or editing one: Overview (name, topic, category, NSFW, a voice channel's bitrate, user limit and region (VoiceChannelSettings), delete), with Manage Roles Permissions (ChannelPermissions) and, for a text channel with Manage Webhooks, Webhooks (ChannelWebhooks).
+**partial** · 239 lines · Creating a channel (no 'channel'; in 'categoryId' if given), optionally private to some roles, or editing one: Overview (name, topic, category, NSFW, a voice channel's bitrate, user limit and region (VoiceChannelSettings), delete), with Manage Roles Permissions (ChannelPermissions) and, for a text channel with Manage Webhooks, Webhooks (ChannelWebhooks).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`, `utils/permissions.js`, `components/guild/ChannelPermissions.jsx`, `components/guild/ChannelWebhooks.jsx`, `components/guild/VoiceChannelSettings.jsx`, `components/guild/PrivateChoice.jsx`
+
+Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its tabs come with permissions and webhooks (E3).
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Done” | 92 | missing | by hand |
-| click | button “Delete channel” | 96 | missing | by hand |
-| click | button “Cancel” | 109 | missing | by hand |
-| click | button “Delete” | 110 | missing | by hand |
-| click | button “Cancel” | 116 | missing | by hand |
+| click | button “Delete channel” | 96 | done | by hand |
+| click | button “Cancel” | 109 | done | by hand |
+| click | button “Delete” | 110 | done | by hand |
+| click | button “Cancel” | 116 | done | by hand |
 | click | button `.settings-tab` | 128 | missing | by hand |
-| submit | form `.vc-form` | 144 | missing | by hand |
-| change | radio | 149 | missing | by hand |
-| change | radio | 153 | missing | by hand |
-| change | radio | 157 | missing | by hand |
-| change | radio | 161 | missing | by hand |
-| change | input “new-channel” | 168 | missing | by hand |
-| change | input “Let everyone know how to use this channel” | 182 | missing | by hand |
-| change | select `.form-select` | 194 | missing | by hand |
-| change | checkbox | 206 | missing | by hand |
+| submit | form `.vc-form` | 144 | done | by hand |
+| change | radio | 149 | done | by hand |
+| change | radio | 153 | done | by hand |
+| change | radio | 157 | done | by hand |
+| change | radio | 161 | done | by hand |
+| change | input “new-channel” | 168 | done | by hand |
+| change | input “Let everyone know how to use this channel” | 182 | done | by hand |
+| change | select `.form-select` | 194 | done | by hand |
+| change | checkbox | 206 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | With only Manage Webhooks, a channel's settings are just its webhooks. | missing | line 23 |
-| A voice channel's settings, only those changed. | missing | line 63 |
+| A voice channel's settings, only those changed. | done | line 63 |
 
 ### `components/guild/CategoryDialog.jsx`
 
-**missing** · 119 lines · Creating a category (no 'category'; with Manage Roles optionally private to some roles) or editing one: Overview (rename, delete: its channels stay, out of it) and, with Manage Roles, Permissions (ChannelPermissions with 'category': its overrides, copied into its synced channels; docs/guilds.md, Category permissions).
+**partial** · 119 lines · Creating a category (no 'category'; with Manage Roles optionally private to some roles) or editing one: Overview (rename, delete: its channels stay, out of it) and, with Manage Roles, Permissions (ChannelPermissions with 'category': its overrides, copied into its synced channels; docs/guilds.md, Category permissions).
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`, `utils/permissions.js`, `components/guild/ChannelPermissions.jsx`, `components/guild/PrivateChoice.jsx`
+
+Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its tabs come with permissions (E3).
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Done” | 57 | missing | by hand |
-| click | button “Delete category” | 61 | missing | by hand |
-| click | button “Cancel” | 65 | missing | by hand |
+| click | button “Delete category” | 61 | done | by hand |
+| click | button “Cancel” | 65 | done | by hand |
 | click | button `.settings-tab` | 75 | missing | by hand |
-| submit | form `.vc-form` | 90 | missing | by hand |
-| change | input “New category” | 92 | missing | by hand |
+| submit | form `.vc-form` | 90 | done | by hand |
+| change | input “New category” | 92 | done | by hand |
 
 ### `components/guild/NotificationDialog.jsx`
 
@@ -11613,7 +11621,7 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `components/ContextMenu.jsx`, `components/guild/ChannelIcon.jsx`
 
-Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`. Edit and Duplicate come with making and changing channels (E3).
+Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Edit for those who may only change its webhooks comes with those (E3).
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
@@ -11625,17 +11633,17 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 | menu item | “Notification Settings” |  | done | by hand |
 | menu item | “Use Guild Default” |  | done | by hand |
 | menu item | “Copy Link” |  | done | by hand |
-| menu item | “Edit Channel” |  | missing | by hand |
-| menu item | “Duplicate Channel” |  | missing | by hand |
+| menu item | “Edit Channel” |  | done | by hand |
+| menu item | “Duplicate Channel” |  | done | by hand |
 | menu item | “Delete Channel” |  | done | by hand |
 
 ### `components/guild/CategoryMenu.jsx`
 
-**partial** · 90 lines · A category's menu in the channel list (right-click, or touch and hold on a phone): Mark As Read (every channel in it you can see), Mute Category (for how long: every channel in it and their threads, as muting each would) / Unmute Category, Collapse / Expand, Copy Category ID (the bot API's); with Manage Channels also Edit, Create Channel (in it) and Delete (its channels stay, uncategorised).
+**done** · 90 lines · A category's menu in the channel list (right-click, or touch and hold on a phone): Mark As Read (every channel in it you can see), Mute Category (for how long: every channel in it and their threads, as muting each would) / Unmute Category, Collapse / Expand, Copy Category ID (the bot API's); with Manage Channels also Edit, Create Channel (in it) and Delete (its channels stay, uncategorised).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `components/ContextMenu.jsx`
 
-Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`. Edit and Create Channel come with making and changing channels (E3).
+Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
@@ -11645,23 +11653,25 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 | menu item | “Unmute Category” |  | done | by hand |
 | menu item | “Mute Category” |  | done | by hand |
 | menu item | “Expand Category / Collapse Category” |  | done | by hand |
-| menu item | “Edit Category” |  | missing | by hand |
-| menu item | “Create Channel” |  | missing | by hand |
+| menu item | “Edit Category” |  | done | by hand |
+| menu item | “Create Channel” |  | done | by hand |
 | menu item | “Delete Category” |  | done | by hand |
 
 ### `components/guild/CloneChannelDialog.jsx`
 
-**missing** · 60 lines · Duplicate Channel (from the channel menu, like Discord's Clone Channel): a new channel just below this one with the same type, topic, category and permissions, named as typed (the same name to start with).
+**done** · 60 lines · Duplicate Channel (from the channel menu, like Discord's Clone Channel): a new channel just below this one with the same type, topic, category and permissions, named as typed (the same name to start with).
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`
+
+Native: `app/src/channel_dialogs.rs`. `node native/compare/channel-dialogs.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 37 | missing | by hand |
-| submit | form | 44 | missing | by hand |
-| change | input `.form-control` | 46 | missing | by hand |
+| click | button “Cancel” | 37 | done | by hand |
+| submit | form | 44 | done | by hand |
+| change | input `.form-control` | 46 | done | by hand |
 
 ### `components/guild/GuildSidebar.jsx`
 
@@ -11669,13 +11679,13 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `services/voiceService.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `utils/levels.js`, `hooks/useBackCloses.js`, `components/ContextMenu.jsx` and 28 more
 
-Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`. Making, changing and dragging channels, joining and moving in voice, Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
+Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Dragging channels, joining and moving in voice, Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
 
 Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`, `node e2e/categorymute.mjs`, `node e2e/categorypermissions.mjs` (and 84 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Edit {{name}}” | 341 | missing | by hand |
+| click | button “Edit {{name}}” | 341 | done | by hand |
 | click | button “Live: {{name}}” | 364 | missing | by hand |
 | click | button `.guild-header-button` | 389 | done | voicemove.mjs |
 | click | button “Invite People” | 403 | done | unit |
@@ -11683,18 +11693,18 @@ Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/v
 | click | button “Leaderboard” | 413 | missing | levels.mjs |
 | click | button “Audit Log” | 418 | missing | voicemove.mjs |
 | click | button “Create Event” | 423 | missing | unit |
-| click | button “Create Channel” | 429 | missing | unit |
-| click | button “Create Category” | 432 | missing | unit |
+| click | button “Create Channel” | 429 | done | unit |
+| click | button “Create Category” | 432 | done | unit |
 | click | button “Notification Settings” | 437 | done | unit |
 | click | button “Leave Guild” | 443 | done | unit |
 | contextmenu, touchstart | nav “Channels” | 452 | done | unit |
 | click | button “Calendar” | 475 | missing | unit |
 | click | button “Happening now: {{name}}” | 485 | missing | by hand |
 | click | button `.guild-category-toggle` | 519 | done | guilds.mjs |
-| click | button “Edit category {{name}}” | 533 | missing | by hand |
-| click | button “Create channel in {{name}}” | 542 | missing | by hand |
-| menu item | “Create Channel” |  | missing | unit |
-| menu item | “Create Category” |  | missing | unit |
+| click | button “Edit category {{name}}” | 533 | done | by hand |
+| click | button “Create channel in {{name}}” | 542 | done | by hand |
+| menu item | “Create Channel” |  | done | unit |
+| menu item | “Create Category” |  | done | unit |
 | menu item | “Invite People” |  | done | unit |
 | listens | `mousedown` on document |  | done | by hand |
 

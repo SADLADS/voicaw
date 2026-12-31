@@ -31,6 +31,14 @@ pub trait Form: Sized + 'static {
         cx: &mut Context<FormDialog<Self>>,
     ) -> Vec<AnyElement>;
     fn act(&mut self, cx: &mut App) -> Picked;
+    /// Another button, at the other end of the row.
+    fn other(&self, _is_busy: bool, _: &mut Context<FormDialog<Self>>) -> Option<Button> {
+        None
+    }
+    /// In the place of all the buttons.
+    fn instead(&self, _is_busy: bool, _: &mut Context<FormDialog<Self>>) -> Vec<AnyElement> {
+        Vec::new()
+    }
 }
 
 pub struct FormDialog<F> {
@@ -59,6 +67,12 @@ impl<F: Form> FormDialog<F> {
             return cx.notify();
         }
         let acting = self.form.act(cx);
+        self.wait_for(acting, cx);
+    }
+
+    /// Closes once that's done, or says why it isn't.
+    pub fn wait_for(&mut self, acting: Picked, cx: &mut Context<Self>) {
+        self.trouble = None;
         self.acting = Some(cx.spawn(async move |this, cx| {
             let done = acting.await;
             // It may have been closed meanwhile.
@@ -88,6 +102,12 @@ impl<F: Form> Render for FormDialog<F> {
             .called("confirm")
             .disabled(is_busy || !self.form.is_ready(cx))
             .on_press(cx.listener(|this, _, _, cx| this.act(cx)));
+        let other = self.form.other(is_busy, cx).map(|other| div().mr_auto().child(other));
+        let instead = self.form.instead(is_busy, cx);
+        let buttons = match instead.is_empty() {
+            true => actions(cx).children(other).child(cancel).child(act),
+            false => actions(cx).children(instead),
+        };
         let parts = self.form.parts(is_busy, window, cx);
         let trouble = self.trouble.clone().map(|why| trouble(why, cx));
         let inside = div().flex().flex_col().gap(px(10.)).children(parts).children(trouble);
@@ -99,7 +119,7 @@ impl<F: Form> Render for FormDialog<F> {
             .text_size(px(TEXT))
             .line_height(relative(1.5))
             .child(body(&self.scroll, [inside.into_any_element()], window, cx))
-            .child(actions(cx).child(cancel).child(act))
+            .child(buttons)
     }
 }
 

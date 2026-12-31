@@ -10,6 +10,7 @@ pub mod button;
 pub mod calling;
 mod card;
 mod channel;
+mod channel_dialogs;
 mod channels;
 pub mod chat_pane;
 pub mod choices;

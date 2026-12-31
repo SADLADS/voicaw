@@ -14,6 +14,7 @@ use voicaw_client::permissions::{ChannelType, Permissions};
 use voicaw_client::server::Place;
 
 use crate::assets::icon;
+use crate::channel_dialogs::{category_settings, copy_of, edit_channel, new_channel};
 use crate::channels::toggle;
 use crate::clock::now;
 use crate::conversation_menu::{Muting, mute_entries, mute_item};
@@ -301,6 +302,12 @@ pub fn show_channel_menu(
     let link = link.on_pick(move |_, cx| copy_link(|place| place.channel_link(guild, id), cx));
     all.extend([link.into(), copy_id("common.copyId.channel", id, cx).into()]);
     if may_manage(&home, guild, cx) {
+        let (edit, of) = (Item::new(cx.t("guildAdmin.channelMenu.edit")), channel.clone());
+        let edit = edit.icon(icon::GEAR);
+        let edit = edit.on_pick(move |window, cx| edit_channel(guild, &of, window, cx));
+        let (copy, of) = (Item::new(cx.t("guildAdmin.cloneChannel.submit")), channel.clone());
+        let copy = copy.icon(icon::CLONE);
+        let copy = copy.on_pick(move |window, cx| copy_of(guild, &of, window, cx));
         let delete = Item::new(cx.t("guildAdmin.channelMenu.delete")).icon(icon::TRASH).danger();
         let (name, kind) = (channel.name.clone(), channel.kind);
         let delete = delete.on_pick(move |window, cx| {
@@ -325,7 +332,7 @@ pub fn show_channel_menu(
             };
             ask(question.ready(), delete, window, cx);
         });
-        all.extend([Entry::Line, delete.into()]);
+        all.extend([Entry::Line, edit.into(), copy.into(), delete.into()]);
     }
     let label = format!("#{}", channel.name);
     show(label, at, all, move |home| channel_there(home, guild, id), window, cx);
@@ -363,7 +370,8 @@ fn has_messages(channel: &Channel) -> bool {
     matches!(channel.kind, ChannelType::Text | ChannelType::Voice | ChannelType::Doc)
 }
 
-fn may_manage(home: &Entity<Home>, guild: i64, cx: &App) -> bool {
+/// Its channels, that is.
+pub fn may_manage(home: &Entity<Home>, guild: i64, cx: &App) -> bool {
     let there = home.read(cx).guilds();
     there.layout(guild).is_some_and(|it| it.my_permissions.has(Permissions::MANAGE_CHANNELS))
 }
@@ -397,6 +405,11 @@ pub fn show_category_menu(
     let fold = Item::new(cx.t(words)).icon(sign).on_pick(move |_, cx| toggle(id, cx));
     all.extend([fold.into(), copy_id("common.copyId.category", id, cx).into()]);
     if may_manage(&home, guild, cx) {
+        let (edit, of) = (Item::new(cx.t("guildAdmin.categoryMenu.edit")), category.clone());
+        let edit = edit.icon(icon::GEAR);
+        let edit = edit.on_pick(move |window, cx| category_settings(guild, Some(&of), window, cx));
+        let make = Item::new(cx.t("guildAdmin.categoryMenu.createChannel")).icon(icon::PLUS);
+        let make = make.on_pick(move |window, cx| new_channel(guild, Some(id), window, cx));
         let delete = Item::new(cx.t("guildAdmin.categoryMenu.delete")).icon(icon::TRASH).danger();
         let name = category.name.clone();
         let delete = delete.on_pick(move |window, cx| {
@@ -415,7 +428,7 @@ pub fn show_category_menu(
             };
             ask(question.ready(), delete, window, cx);
         });
-        all.extend([Entry::Line, delete.into()]);
+        all.extend([Entry::Line, edit.into(), make.into(), delete.into()]);
     }
     let is_there = move |home: &Home| {
         let there = home.guilds();
@@ -429,6 +442,15 @@ fn invite_item(guild: &Guild, cx: &App) -> Item {
     invite.icon(icon::USER_PLUS).on_pick(move |window, cx| invite_to(&guild, window, cx))
 }
 
+/// To make a channel, and a category.
+fn make_items(guild: i64, cx: &App) -> [Entry; 2] {
+    let channel = Item::new(cx.t("guilds.sidebar.createChannel")).icon(icon::PLUS);
+    let channel = channel.on_pick(move |window, cx| new_channel(guild, None, window, cx));
+    let category = Item::new(cx.t("guilds.sidebar.createCategory")).icon(icon::FOLDER_PLUS);
+    let category = category.on_pick(move |window, cx| category_settings(guild, None, window, cx));
+    [channel.into(), category.into()]
+}
+
 /// Of the room under a guild's channels. Nothing if there's nothing they may do.
 pub fn show_list_menu(guild: &Guild, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     let Some(home) = Home::of(cx) else { return };
@@ -437,8 +459,14 @@ pub fn show_list_menu(guild: &Guild, at: Point<Pixels>, window: &mut Window, cx:
         let there = home.read(cx).guilds();
         there.layout(id).is_some_and(|it| it.my_permissions.has(Permissions::CREATE_INVITE))
     };
+    let mut all: Vec<Entry> = Vec::new();
+    if may_manage(&home, id, cx) {
+        all.extend(make_items(id, cx));
+    }
     if may_invite {
-        let all = vec![invite_item(guild, cx).into()];
+        all.push(invite_item(guild, cx).into());
+    }
+    if !all.is_empty() {
         let is_there = move |home: &Home| home.guilds().guild(id).is_some();
         show(guild.name.clone(), at, all, is_there, window, cx);
     }
@@ -458,6 +486,9 @@ pub fn head_menu(
     let mut all: Vec<Entry> = Vec::new();
     if may_invite {
         all.push(invite_item(guild, cx).accent().into());
+    }
+    if may_manage(&home, id, cx) {
+        all.extend(make_items(id, cx));
     }
     let told = Item::new(cx.t("guilds.sidebar.notificationSettings")).icon(icon::BELL);
     all.push(told.on_pick(move |window, cx| notification_settings(id, window, cx)).into());
