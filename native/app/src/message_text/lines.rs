@@ -75,7 +75,10 @@ fn add(blocks: &[Made], is_item: bool, lines: &mut Vec<Line>) {
                 let all = panel.parts.iter().flat_map(|part| part.blocks());
                 all.for_each(|blocks| add(blocks, false, lines));
             }
-            Made::Preview(Ready::Alone(..)) | Made::Enclosed(_) | Made::Instead(_) => {}
+            Made::Preview(Ready::Alone(..))
+            | Made::Enclosed(_)
+            | Made::Instead(_)
+            | Made::Parts(_) => {}
             Made::List { items, .. } => items.iter().for_each(|item| add(item, true, lines)),
             Made::Code(_, code, _) => lines.extend(code.iter().map(|line| Line {
                 paragraph: line.clone(),

@@ -10,15 +10,16 @@ use gpui::{
     EventEmitter, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render,
     Role, SharedString, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
-use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Plain, Poll, Row};
+use voicaw_client::chat::{Above, Body, Display, Forward, Id, Message, Plain, Poll, Row, Used};
 use voicaw_client::dates::Moment;
 use voicaw_client::formatted::mentioned;
 
 use super::day::{LINE_ABOVE, LINE_BELOW, day_line, new_line};
 use super::notice::{lines, notice};
+use super::parts::Parts;
 use super::poll::{Closed, PollCard};
 use super::reactions::Card;
-use super::snippet::{answered, snippet};
+use super::snippet::{answered, command, snippet, whose_command};
 use super::tools::{Allowed, has_versions};
 use crate::assets::icon;
 use crate::button::{Button, Kind, Size, own_focus, ring};
@@ -70,6 +71,8 @@ pub struct MessageRow {
     text: Entity<MessageText>,
     /// Under its text, if it's a poll.
     poll: Option<Entity<PollCard>>,
+    /// Under it, if it's a bot's with something to press.
+    parts: Option<Entity<Parts>>,
     /// It names them.
     is_for_me: bool,
     /// It's being answered.
@@ -100,11 +103,12 @@ impl MessageRow {
         let text = said(&row.message, poll.as_ref(), &known, cx);
         show_previews(&text, &row.message, &*known, cx);
         let is_for_me = is_for_me(&row.message, &*known);
-        let this = Self {
+        let mut this = Self {
             row,
             known,
             text,
             poll,
+            parts: None,
             is_for_me,
             is_answered: false,
             has_menu: false,
@@ -120,12 +124,35 @@ impl MessageRow {
             lit: None,
             selecting: None,
         };
+        this.show_parts(cx);
         this.permit(cx);
         this
     }
 
     pub fn message(&self) -> &Arc<Message> {
         &self.row.message
+    }
+
+    fn show_parts(&mut self, cx: &mut Context<Self>) {
+        let message = &self.row.message;
+        if !Parts::are_in(message) {
+            self.parts = None;
+        } else if let Some(parts) = &self.parts {
+            parts.update(cx, |parts, cx| parts.set(message.clone(), cx));
+        } else {
+            let parts = cx.new(|_| Parts::new(message.clone(), self.known.clone()));
+            cx.subscribe(&parts, |_, _, Pressed(target), cx| cx.emit(Pressed(target.clone())))
+                .detach();
+            self.parts = Some(parts);
+        }
+        let parts = self.parts.clone().map(Into::into);
+        self.text.update(cx, |text, cx| text.set_parts(parts, cx));
+    }
+
+    pub fn bot_answered(&self, done: &Result<(), SharedString>, cx: &mut Context<Self>) {
+        if let Some(parts) = &self.parts {
+            parts.update(cx, |parts, cx| parts.done(done, cx));
+        }
     }
 
     /// What's under it for its links can be taken away or not.
@@ -140,6 +167,9 @@ impl MessageRow {
         self.text.update(cx, MessageText::changed);
         if let Some(poll) = &self.poll {
             poll.update(cx, |_, cx| cx.notify());
+        }
+        if let Some(parts) = &self.parts {
+            parts.update(cx, |_, cx| cx.notify());
         }
         cx.notify();
     }
@@ -207,6 +237,11 @@ impl MessageRow {
             into.push('\n');
         }
         let quotes = !is_first && !self.row.message.is_notice();
+        if let Some(used) = self.used().filter(|_| quotes) {
+            let words = whose_command(used, &*self.known, cx);
+            into.extend(words.iter().map(|piece| &*piece.text));
+            into.push('\n');
+        }
         if let Some(parent) = self.row.message.parent.as_ref().filter(|_| quotes) {
             into.push_str(&answered(parent, &*self.known, cx).copied());
         }
@@ -337,7 +372,9 @@ impl MessageRow {
 
     /// A right click anywhere on it.
     fn wants_menu(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        cx.emit(Pressed(Target::Do(Act::Menu(event.position))));
+        if !self.is_private() {
+            cx.emit(Pressed(Target::Do(Act::Menu(event.position))));
+        }
     }
 
     /// Something hidden in it was opened.
@@ -345,6 +382,7 @@ impl MessageRow {
         self.is_edited_now
             || self.text.read(cx).is_opened(cx)
             || self.poll.as_ref().is_some_and(|it| it.read(cx).is_used(cx))
+            || self.parts.as_ref().is_some_and(|it| it.read(cx).is_used())
     }
 
     /// It isn't drawn any more: it was scrolled away.
@@ -393,6 +431,7 @@ impl MessageRow {
         }
         if is_other || has_others {
             show_previews(&self.text, &self.row.message, &*self.known, cx);
+            self.show_parts(cx);
         }
         self.permit(cx);
         cx.notify();
@@ -424,7 +463,7 @@ impl MessageRow {
             Name {
                 words: author.name.unwrap_or_default(),
                 shade: author.shade,
-                tag: tag.map(|(tag, hint)| (cx.t(tag), cx.t(hint))),
+                tag: tag.filter(|_| !goes_on).map(|(tag, hint)| (cx.t(tag), cx.t(hint))),
                 is_pressed: true,
             }
         });
@@ -611,8 +650,14 @@ impl Render for MessageRow {
         };
         let is_sending = matches!(message.id, Id::Sending(_));
         let unsent = matches!(message.id, Id::Unsent(_)).then(|| self.unsent(cx));
-        let is_pointed = self.is_pointed();
-        let tools = self.tools(cx);
+        let only_theirs = self.is_private().then(|| {
+            // Under the picture as well, if there is one.
+            let begins = if is_compact { COMPACT_GUTTER } else { 10. };
+            self.only_theirs(cx).ml(px(begins - gutter))
+        });
+        let is_private = only_theirs.is_some();
+        let is_pointed = self.is_pointed() && !is_private;
+        let tools = self.tools(cx).filter(|_| !is_private);
         let message = div()
             .group("message")
             .relative()
@@ -620,7 +665,7 @@ impl Render for MessageRow {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::wants_menu))
             .when(is_sending, |it| it.opacity(0.5))
             .map(|it| {
-                let (tint, edge) = match (self.is_answered, self.is_for_me) {
+                let (tint, edge) = match (self.is_answered || is_private, self.is_for_me) {
                     (true, _) => (colours.accent_soft, colours.accent),
                     (_, true) => (colours.action_soft, colours.action),
                     // Also while it's on its buttons.
@@ -639,6 +684,9 @@ impl Render for MessageRow {
                     fades,
                     |it, at| it.opacity(1. - at),
                 ))
+            })
+            .when_some(self.used(), |it, used| {
+                it.child(command(used, &*self.known, is_compact, cx))
             })
             .when_some(message.parent.as_ref(), |it, parent| {
                 let snippet = snippet(parent, &*self.known, is_compact, cx);
@@ -661,7 +709,8 @@ impl Render for MessageRow {
                     .children(time)
                     .child(self.text.clone())
                     .children(unsent)
-                    .children(reactions.map(|it| it.pb(px(4.)))),
+                    .children(reactions.map(|it| it.pb(px(4.))))
+                    .children(only_theirs),
             )
             .children(tools);
         let hides = (self.is_blocked()).then(|| {
@@ -688,6 +737,34 @@ impl MessageRow {
     pub(super) fn is_pointed(&self) -> bool {
         let is_quiet = self.is_quiet || self.is_beside_edit;
         self.has_menu || !is_quiet && (self.pointed.is_here || self.pointed.is_on_tools)
+    }
+
+    /// A bot wrote it to them alone.
+    fn is_private(&self) -> bool {
+        matches!(self.row.message.id, Id::Private(_))
+    }
+
+    /// Which command it answers.
+    fn used(&self) -> Option<&Used> {
+        self.row.message.plain.as_ref()?.used.as_ref()
+    }
+
+    /// Under one that's to them alone.
+    fn only_theirs(&self, cx: &mut Context<Self>) -> Div {
+        let dismiss = Button::new("dismiss", cx.t("components.dismiss"))
+            .kind(Kind::Link)
+            .size(Size::Bare)
+            .called("dismiss")
+            .on_press(cx.listener(|_, _, _, cx| cx.emit(Pressed(Target::Dismiss))));
+        div()
+            .mt(px(4.))
+            .flex()
+            .flex_wrap()
+            .text_size(px(12.))
+            .line_height(px(18.))
+            .text_color(colour(cx.colours().fg_muted))
+            .child(text(format!("{}\u{a0}·\u{a0}", cx.t("components.ephemeral"))))
+            .child(dismiss)
     }
 
     /// Under one that couldn't be sent.

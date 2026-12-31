@@ -14,6 +14,7 @@ use gpui::{
     App, AsyncApp, Context, Entity, EventEmitter, Render, Role, SharedString, Task, WeakEntity,
     Window, div, prelude::*, px,
 };
+use voicaw_client::bots::{Form, Outcome};
 use voicaw_client::chat::{
     Attached, Change, Chat, Following, Id, Message, Onward, Outgoing, PAGE, Page, Poll, Reaction,
     Timeline, Trouble, changes, new_id,
@@ -63,6 +64,8 @@ pub enum Told {
     NotFound,
     /// Something was pinned, or isn't any more.
     PinsChanged,
+    /// A bot asks for more.
+    Form(Form),
 }
 
 /// What voting is made of.
@@ -613,6 +616,18 @@ impl OpenChat {
                     self.reveal(id, cx);
                 }
             }
+            Event::Pressed(message, Target::Ask(part, values)) => {
+                if let Some(id) = message.id.number() {
+                    self.ask_bot(id, part.clone(), values.clone(), cx);
+                }
+            }
+            Event::Pressed(message, Target::Dismiss) => {
+                if let Some(id) = message.id.number() {
+                    self.apply(Change::Deleted(id), cx);
+                    let chat = self.chat.clone();
+                    cx.spawn(async move |_, _| chat.dismiss(id).await).detach();
+                }
+            }
             Event::Pressed(message, Target::Retry) => self.unsent_pressed(message, true, cx),
             Event::Pressed(message, Target::Discard) => self.unsent_pressed(message, false, cx),
             Event::Pressed(message, target) => {
@@ -766,6 +781,30 @@ impl OpenChat {
                 wait = (wait * 2).min(LONGEST);
             }
             let _ = this.update(cx, |this, _| this.revealing.remove(&message));
+        })
+        .detach();
+    }
+
+    fn ask_bot(
+        &self,
+        message: i64,
+        part: Arc<str>,
+        values: Option<Vec<String>>,
+        cx: &mut Context<Self>,
+    ) {
+        let (chat, language) = (self.chat.clone(), cx.language());
+        cx.spawn(async move |this, cx| {
+            let asked = chat.ask_bot(message, &part, values.as_deref(), language).await;
+            // Fails when the chat's been left.
+            let _ = this.update(cx, |this, cx| {
+                let done = asked.map(|outcome| {
+                    if let Outcome::Form(form) = outcome {
+                        cx.emit(Told::Form(form));
+                    }
+                });
+                let done = done.map_err(SharedString::from);
+                this.list.update(cx, |list, cx| list.bot_answered(message, &done, cx));
+            });
         })
         .detach();
     }
@@ -1044,6 +1083,7 @@ impl Render for OpenChat {
         } else if self.from == From::Nowhere {
             div().into_any_element()
         } else if self.timeline.messages().is_empty()
+            && self.timeline.private().is_empty()
             && self.changes.1.is_empty()
             && self.unsent.is_empty()
         {

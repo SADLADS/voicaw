@@ -17,7 +17,9 @@ use super::timeline::{Change, Edit, Timeline};
 use super::unsent::Outgoing;
 use super::{Chats, Group, Person, Result, Trouble, Trust, nonce, now, read};
 use crate::attachment::uploads_in;
+use crate::bots::{self, Outcome};
 use crate::encryption::{Conversation, Embed, Links, as_read};
+use crate::i18n::Language;
 use crate::server::Failure;
 
 /// Messages are asked for this many at a time.
@@ -592,6 +594,23 @@ impl Chat {
     pub async fn end_poll(&self, message: i64) -> Result<()> {
         let path = self.path(["polls/dm", "polls/group", "polls/guild"], message, "/end")?;
         Ok(self.chats.0.server.post(path, &json!({})).done().await?)
+    }
+
+    /// Presses a button of a bot's message, or chooses `values` in it. It's what couldn't be done that's told, in words.
+    pub async fn ask_bot(
+        &self,
+        message: i64,
+        part: &str,
+        values: Option<&[String]>,
+        language: Language,
+    ) -> std::result::Result<Outcome, String> {
+        let asked = bots::press(&self.chats.0.server, message, part, values).await;
+        asked.map_err(|why| bots::failed(&why, language))
+    }
+
+    /// What a bot said to them alone isn't wanted any more. The server forgets it by itself, too.
+    pub async fn dismiss(&self, message: i64) {
+        let _ = bots::dismiss(&self.chats.0.server, message).await;
     }
 
     /// Who chose what in a poll that didn't say so until it closed. Its `hidden_voters` stay if the server says it goes on.

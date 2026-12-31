@@ -15,6 +15,7 @@ use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 use voicaw_client::theme::{RADIUS_LG, RADIUS_MD, TEXT_SM};
 
+use crate::bot_form;
 use crate::button::{Button, Kind, Size};
 use crate::clock::now;
 use crate::composer::{Composer, HEIGHT};
@@ -201,6 +202,12 @@ impl ChatPane {
             Told::Report(message) => return cx.emit(Told::Report(message.clone())),
             Told::Read => return cx.emit(Told::Read),
             Told::PinsChanged => return,
+            Told::Form(form) => {
+                let form = form.clone();
+                return Self::in_window(cx, move |this, window, cx| {
+                    bot_form::show(form, this.around.clone(), window, cx);
+                });
+            }
         };
         self.composer.update(cx, |composer, cx| composer.say(said, cx));
     }

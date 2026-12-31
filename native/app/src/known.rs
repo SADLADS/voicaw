@@ -6,7 +6,8 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, ImageSource, ObjectFit, Pixels, SharedString, StyledImage, img, prelude::*,
 };
-use voicaw_client::chat::{Message, Parent, Webhook};
+use voicaw_client::bots;
+use voicaw_client::chat::{Message, Parent, Used as UsedCommand, Webhook};
 use voicaw_client::editor::{Names, NoNames};
 use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::gifs::Gifs;
@@ -111,6 +112,10 @@ pub trait Known: Names {
     fn mentionable(&self) -> Mentionable {
         Mentionable::default()
     }
+    /// What can be chosen under a bot's message.
+    fn choices(&self, of: &bots::From) -> Vec<bots::Choice> {
+        of.choices(None, [])
+    }
     /// How often they use each emoji.
     fn used(&self) -> Option<&Used> {
         None
@@ -209,6 +214,11 @@ impl Author {
     pub fn of_parent(parent: &Parent, known: &dyn Known) -> Option<Self> {
         let id = parent.by.or(parent.webhook.as_ref().map(|_| 0))?;
         Some(Self::new(id, parent.by_name.as_deref(), parent.webhook.as_ref(), known))
+    }
+
+    /// Of a command that was used.
+    pub fn of_command(used: &UsedCommand, known: &dyn Known) -> Self {
+        Self::new(used.by.unwrap_or_default(), Some(&used.by_name), None, known)
     }
 
     pub fn is_webhook(&self) -> bool {

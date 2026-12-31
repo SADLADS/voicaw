@@ -101,6 +101,7 @@ impl Message {
             && before.by == self.by
             && before.posed() == self.posed()
             && self.parent.is_none()
+            && self.plain.as_ref().is_none_or(|plain| plain.used.is_none())
             && (0..GOES_ON_WITHIN).contains(&(self.at - before.at))
     }
 }

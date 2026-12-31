@@ -52,6 +52,10 @@ pub struct Allowed {
 impl Allowed {
     /// `can_write`: not if only what's kept is shown.
     pub fn of(message: &Message, can_write: bool, known: &dyn Known) -> Self {
+        // Only this app has it: it can only go.
+        if matches!(message.id, Id::Private(_)) {
+            return Self::default();
+        }
         let text = message.body.text();
         let copy = text.is_some_and(|text| !text.is_empty());
         let (is_stored, is_notice) = (message.id.stored().is_some(), message.is_notice());

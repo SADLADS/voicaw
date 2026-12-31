@@ -36,7 +36,7 @@ pub use brief::{Forward, Onward, brief, copied, is_voice, shortened, without_fil
 pub use call::{CallLog, Called};
 pub use calling::CallKey;
 pub(crate) use calling::{Sealed, Unusable};
-pub use changes::{Members, changes, with_changes};
+pub use changes::{Members, changes, with_changes, with_private};
 pub use contacts::{Contacts, Trust};
 pub use conversation::{Chat, PAGE, Page, Version};
 pub use files::{Attached, Looking, attached_in, length_with};
@@ -44,7 +44,7 @@ pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use links::{Preview, channel_link, file_name, site};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
-pub use plain::{Byline, Calls, Field, File, Panel, Picture, Plain, Update, Webhook};
+pub use plain::{Byline, Calls, Field, File, Panel, Picture, Plain, Update, Used, Webhook};
 pub use poll::{Added, Choice, LONGEST_OPTION, LONGEST_QUESTION, MOST_OPTIONS, Poll, Tally};
 pub use polling::{Answer, DURATIONS, Votes, new_id};
 pub use reactions::{Reacted, reacted};

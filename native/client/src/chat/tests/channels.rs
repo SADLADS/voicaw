@@ -47,6 +47,34 @@ fn a_channel_is_in_order_of_time() {
     assert_eq!((ids(&timeline), timeline.has_newer()), (vec![90, 91, 92, 6], false));
 }
 
+/// A bot's to them alone is among the others, but isn't one of them.
+#[test]
+fn what_a_bot_says_to_one_person() {
+    let private = |id: i64, at| Box::new(message((1 << 52) + id, at));
+    let mut timeline = Timeline::by_time();
+    timeline.older(vec![message(1, 10), message(2, 20), message(3, 30)], false);
+    let ids = |timeline: &Timeline| -> Vec<i64> {
+        let all = with_private(timeline.messages(), timeline.private());
+        all.iter().filter_map(|one| Some(one.id.number()? % (1 << 52))).collect()
+    };
+    assert!(
+        timeline.apply(Change::New(private(7, 20))) && timeline.apply(Change::New(private(8, 40)))
+    );
+    assert!(!timeline.apply(Change::New(private(8, 40))));
+    assert_eq!(ids(&timeline), [1, 2, 7, 3, 8]);
+    assert_eq!((timeline.latest(), timeline.highest()), (Some(3), Some(3)));
+    // They stay when the newest are asked for again, but not where nothing newer is shown.
+    timeline.replace(vec![message(3, 30), message(4, 50)], true);
+    assert_eq!(ids(&timeline), [7, 3, 8, 4]);
+    timeline.around(Page { messages: vec![message(1, 10), message(2, 20)], has_more: false }, true);
+    assert_eq!(ids(&timeline), [1, 2, 7]);
+    let other = Message { is_edited: true, ..*private(7, 20) };
+    assert!(timeline.apply(Change::Replaced(Box::new(other))) && timeline.private()[0].is_edited);
+    assert!(timeline.apply(Change::Deleted((1 << 52) + 7)));
+    assert!(!timeline.apply(Change::Deleted((1 << 52) + 7)));
+    assert_eq!(ids(&timeline), [1, 2]);
+}
+
 /// Applies something the server could say. Whether that changed anything.
 fn tell(chat: &Chat, timeline: &mut Timeline, kind: &str, body: &Value) -> bool {
     let Some(heard) = chat.hear(kind, body, timeline) else { return false };

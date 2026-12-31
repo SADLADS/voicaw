@@ -8,10 +8,10 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::channel::mpsc::unbounded;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Entity,
-    FocusHandle, FontFeatures, FontWeight, Global, Hitbox, HitboxBehavior, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Role, SharedString,
-    Stateful, Task, Transformation, WeakEntity, Window, canvas, div, percentage, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Entity, FocusHandle, FontFeatures,
+    FontWeight, Global, Hitbox, HitboxBehavior, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Render, Role, SharedString, Stateful, Task, WeakEntity,
+    Window, canvas, div, prelude::*, px,
 };
 use voicaw_client::attachment::{Address, Stored};
 use voicaw_video::{Player, Video};
@@ -20,6 +20,7 @@ use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::downloads;
 use crate::look::Looks;
+use crate::messages::spins;
 use crate::named::Named;
 use crate::pictures::{self, Source};
 use crate::ui::{colour, icon, text, tip, under_pointer};
@@ -289,14 +290,7 @@ impl Voice {
         let focus = own_focus("play".into(), window, cx).tab_stop(true);
         let shade = colour(colours.on_accent);
         let mark = match is_loading {
-            true => {
-                let mark = icon(icon::SPINNER).size(px(13.)).text_color(shade);
-                let turns = Animation::new(Duration::from_secs(2)).repeat();
-                mark.with_animation("spins", turns, |mark, at| {
-                    mark.with_transformation(Transformation::rotate(percentage(at)))
-                })
-                .into_any_element()
-            }
+            true => spins(px(13.), shade),
             false => {
                 let mark = if is_playing { icon::PAUSE } else { icon::PLAY };
                 icon(mark).size(px(13.)).text_color(shade).into_any_element()

@@ -61,7 +61,7 @@ try {
           const pressed = () => app.log().split('\n').filter((line) => line.startsWith('pressed')).join();
           // A picture, a name, "edited", then a time and a pin, which do nothing.
           for (const at of [[32, 86], [100, 74], [212, 203], [200, 75], [237, 204]]) await app.click([at[0], at[1] + (await top)]);
-          await until('what was pressed', () => pressed() === 'pressed Author,pressed Author,pressed Versions');
+          await until('what was pressed', () => /^pressed Card\(.*\),pressed Card\(.*\),pressed Versions$/.test(pressed()));
         }
         // Two are chosen one after the other, then it's asked for; its results, and back.
         if (scene === 'polls' && theme === themes[0] && display === 'cozy') {

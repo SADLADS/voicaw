@@ -16,6 +16,10 @@ pub trait Form: Sized + 'static {
     /// On the button. `is_busy`: it's being done.
     fn button(&self, is_busy: bool, cx: &App) -> SharedString;
     fn is_ready(&self, cx: &App) -> bool;
+    /// Whether it can be done as it's filled in. If not, `parts` say why.
+    fn check(&mut self, _: &App) -> bool {
+        true
+    }
     /// What has the keyboard first.
     fn first(&self, _: &App) -> Option<FocusHandle> {
         None
@@ -51,6 +55,9 @@ impl<F: Form> FormDialog<F> {
             return;
         }
         self.trouble = None;
+        if !self.form.check(cx) {
+            return cx.notify();
+        }
         let acting = self.form.act(cx);
         self.acting = Some(cx.spawn(async move |this, cx| {
             let done = acting.await;

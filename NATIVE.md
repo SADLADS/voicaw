@@ -410,7 +410,8 @@ only processes you started, by PID.
       - Members and bots, in pieces:
         - [x] The list of members, and making somebody the owner, kicking and banning (`app/src/members.rs`).
         - [x] A member's card: who they are, what they do, their level and roles; opened from messages too, with a webhook's.
-        - [ ] Bots' commands, buttons and forms.
+        - [x] What bots send: buttons, selects and forms, whose command they answer, that they're thinking, and what's said to one person.
+        - [ ] Bots' commands: with "/" in the message box, and Apps in a message's menu and on a member's card.
       - [ ] Threads, and searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
@@ -502,6 +503,16 @@ only processes you started, by PID.
 - Found in today's app: once somebody is brought to an old message in a channel, "You're viewing older messages" with "Jump to present" is there, but
   out of sight under the message box: the list of messages is as high as all of the page (`.message-scroller`, `height: 100%`), so the strip is pushed below,
   and a second scrollbar comes up beside the first. The native app shows it above the message box, as it's meant. Fix today's too?
+
+- Found in today's app: three looks of a bot's selects aren't meant. One with nothing chosen yet is half see-through, as if it couldn't be pressed (Bootstrap has
+  a class `placeholder` too); its list is 18 px too far to the right (`.dm-message-content ul`); and in a list of people each picture is as wide as the list
+  (`.dm-message-content img`), so hardly one fits. The native app does what `bots.css` asks. Fix today's?
+
+- Found in the server: a bot's form that its bot didn't answer can't be sent again. It stays open with what was filled in, but the server has forgotten it by then
+  (`submitModal` in `server/interactions.js`), so a second try only says that it has expired. In both apps. Should the server keep it until a bot has answered?
+
+- Found in the server: where a bot asks for a person or a role (a "mentionable" select), a role whose number is also a member's is taken for that member
+  (`checkSelect` in `server/interactions.js` looks for a member first), whichever app it's chosen in. Should the apps say which of the two it is?
 
 ## Answered
 
@@ -1470,3 +1481,9 @@ only processes you started, by PID.
   Names, pictures and mentions in messages have the menu of whoever they are, with Block Webhook in a webhook's. What the server says of somebody's level is
   asked for as the card opens, and again when the list has something else for them. Not there yet: bots' commands on it (the next piece), an archive's author
   (importing), who came and went in a channel (Guild Settings), and the full profile from its picture and names (E5), as cards from calls.
+- 2026-12-31: E3, eleventh piece: what bots send (`compare/buttons.mjs`, beside today's in all six themes and the compact layout, with a bot that answers). What's
+  in it and what's asked is in `client/src/bots.rs`; the buttons and selects are `app/src/messages/parts.rs`, a form `app/src/bot_form.rs`. Lists and forms can be used
+  with the keyboard. What a bot says to one person is kept apart from the timeline (`Id::Private`), as it's never in a page, and goes when the app is closed or it's dismissed. Different:
+  once a bot changes what's chosen at first in its message, the select shows that; today's keeps the old one until it's drawn anew. Today's three wrong looks are under Questions.
+  GitHub's Windows tests of `c6505854` ended in the middle of the calls' (`tests/calling.rs`, exit code 0xc0000409, nothing said why); that commit changed nothing of
+  calls, and the ones before it passed. Run again it passed, so something in a call can end the program on Windows now and then: to be looked for if it comes back.

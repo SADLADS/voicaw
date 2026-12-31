@@ -7,12 +7,15 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::message::Row;
+use super::message::{Message, Row};
 use crate::attachment::{Address, safe};
+use crate::bots::{Part, rows};
 use crate::encryption::{Embed, Media, from_server};
 
 /// Discord's: neither panels nor previews are shown.
 const SUPPRESS_EMBEDS: i64 = 1 << 2;
+/// A bot has yet to say what it answers.
+const THINKING: i64 = 1 << 7;
 /// How large its icons may be made.
 const ICON: (u32, u32) = (12, 128);
 
@@ -30,6 +33,10 @@ pub struct Plain {
     pub calls: Calls,
     /// It's a poll that doesn't say yet who chose what: how many people voted. Only our own votes are here then.
     pub hidden_voters: Option<usize>,
+    /// What can be pressed and chosen under it, in rows.
+    pub parts: Vec<Vec<Part>>,
+    /// It's what came of a bot's command.
+    pub used: Option<Used>,
     /// What's shown is made from this again when a part of it changes.
     said: Said,
 }
@@ -45,6 +52,31 @@ impl Webhook {
     pub(super) fn new(id: Option<i64>, picture: Option<&str>) -> Option<Self> {
         let picture = picture.filter(|url| !url.is_empty()).map(Arc::from);
         Some(Self { id: id?, picture })
+    }
+}
+
+/// The command that was used, and who did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Used {
+    /// None if it's nobody with an account.
+    pub by: Option<i64>,
+    pub by_name: Arc<str>,
+    pub command: String,
+    /// It's typed, after a "/". Others are picked in a menu.
+    pub is_typed: bool,
+}
+
+impl Used {
+    fn read(of: &Value) -> Option<Self> {
+        let text = |name: &str| of[name].as_str().filter(|it| !it.is_empty());
+        let by = of["user_id"].as_i64().or_else(|| text("user_id")?.parse().ok());
+        let name = if by.is_some() { text("user_username") } else { Some(text("user_name")?) };
+        Some(Self {
+            by,
+            by_name: name.unwrap_or_default().into(),
+            command: text("name")?.to_owned(),
+            is_typed: of["command_type"].as_i64().is_none_or(|kind| kind == 1),
+        })
     }
 }
 
@@ -70,6 +102,7 @@ impl Calls {
 struct Said {
     embeds: Value,
     attachments: Value,
+    components: Value,
     flags: i64,
 }
 
@@ -78,6 +111,7 @@ struct Said {
 pub struct Update {
     embeds: Option<Value>,
     attachments: Option<Value>,
+    components: Option<Value>,
     flags: Option<i64>,
     calls: Option<Calls>,
     hidden_voters: Option<Option<usize>>,
@@ -93,6 +127,7 @@ impl Update {
         Self {
             embeds: list("embeds"),
             attachments: list("attachments"),
+            components: list("components"),
             flags: body["flags"].as_i64(),
             calls: calls.map(|everyone| Calls::read(everyone, &body["mention_roles"])),
             hidden_voters: body.get("hidden_voters").map(voters),
@@ -204,6 +239,7 @@ impl Plain {
         let said = Said {
             embeds: row.embeds.clone(),
             attachments: row.attachments.clone(),
+            components: row.components.clone(),
             flags: row.flags,
         };
         Self {
@@ -211,6 +247,7 @@ impl Plain {
             webhook: Webhook::new(row.webhook_id, row.webhook_avatar.as_deref()),
             calls: Calls::read(&row.mention_everyone, &row.mention_roles),
             hidden_voters: row.hidden_voters,
+            used: Used::read(&row.interaction),
             ..Self::read(said)
         }
     }
@@ -220,6 +257,7 @@ impl Plain {
         let said = Said {
             embeds: new.embeds.as_ref().unwrap_or(&self.said.embeds).clone(),
             attachments: new.attachments.as_ref().unwrap_or(&self.said.attachments).clone(),
+            components: new.components.as_ref().unwrap_or(&self.said.components).clone(),
             flags: new.flags.unwrap_or(self.said.flags),
         };
         Self {
@@ -227,13 +265,14 @@ impl Plain {
             webhook: self.webhook.clone(),
             calls: new.calls.as_ref().unwrap_or(&self.calls).clone(),
             hidden_voters: new.hidden_voters.unwrap_or(self.hidden_voters),
+            used: self.used.clone(),
             ..Self::read(said)
         }
     }
 
     /// What the server says otherwise than it should is left out.
     fn read(said: Said) -> Self {
-        let Said { embeds, attachments, flags } = &said;
+        let Said { embeds, attachments, components, flags } = &said;
         let each = |list: &Value| list.as_array().cloned().unwrap_or_default();
         let files = each(attachments).into_iter();
         let mut files: Vec<File> = files
@@ -247,7 +286,20 @@ impl Plain {
             shown.any(|it| it.as_ref().is_some_and(|it| it.file.url == file.address.url))
         };
         files.retain(|file| !is_shown(file));
-        Self { panels, files, hides_previews, said, ..Self::default() }
+        let parts = rows(components);
+        Self { panels, files, hides_previews, parts, said, ..Self::default() }
+    }
+
+    fn is_empty_yet(&self) -> bool {
+        self.said.flags & THINKING != 0 && self.said.embeds.as_array().is_none_or(Vec::is_empty)
+    }
+}
+
+impl Message {
+    /// A bot will say here what it answers.
+    pub fn is_thinking(&self) -> bool {
+        self.plain.as_ref().is_some_and(|plain| plain.is_empty_yet())
+            && self.body.text().is_none_or(|text| text.is_empty())
     }
 }
 
@@ -318,7 +370,7 @@ mod tests {
             "footer": { "text": "Day 2" }, "provider": {},
             "fields": [{ "name": "White", "value": "**Ann**", "inline": true }],
         }]);
-        let said = Said { embeds, attachments: files, flags: 0 };
+        let said = Said { embeds, attachments: files, ..Said::default() };
         let plain = Plain::read(said);
         let Plain { panels, files: rest, hides_previews, .. } = &plain;
         let panel = &panels[0];
@@ -337,6 +389,27 @@ mod tests {
         assert_eq!(bare.with(&Update::flags(0)), plain);
         let odd = Plain::read(Said { attachments: json!("odd"), ..Said::default() });
         assert!(odd.panels.is_empty() && odd.files.is_empty());
+    }
+
+    #[test]
+    fn whose_command_it_answers() {
+        let used = |of: Value| Used::read(&of);
+        let one = used(
+            json!({ "name": "roll", "user_id": 4, "user_username": "ann", "command_type": 1 }),
+        )
+        .unwrap();
+        assert_eq!(
+            (one.by, &*one.by_name, &*one.command, one.is_typed),
+            (Some(4), "ann", "roll", true)
+        );
+        assert!(
+            !used(json!({ "name": "Greet", "user_id": 4, "command_type": 2 })).unwrap().is_typed
+        );
+        assert_eq!(used(json!({ "name": "roll", "user_name": "Ann" })).unwrap().by, None);
+        // A button was pressed, or nobody knows who it was.
+        assert!(
+            used(json!({ "user_id": 4 })).is_none() && used(json!({ "name": "roll" })).is_none()
+        );
     }
 
     #[test]

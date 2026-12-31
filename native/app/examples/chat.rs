@@ -259,6 +259,7 @@ fn told(_: &mut ChatPane, _: Entity<OpenChat>, told: &Told, _: &mut Context<Chat
         Told::Sending
         | Told::NotTimed
         | Told::PinsChanged
+        | Told::Form(_)
         | Told::Pressed(..)
         | Told::Forward(_)
         | Told::Report(_) => {}

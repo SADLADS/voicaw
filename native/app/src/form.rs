@@ -36,8 +36,20 @@ pub fn field(
     cx: &mut App,
 ) -> Entity<MessageBox> {
     let label = label.into();
+    filled(kind, [label.clone(), label], "", max_length, window, cx)
+}
+
+/// Likewise, one that says something else than what it's for (`hint`), and has a text already.
+pub fn filled(
+    kind: Field,
+    [label, hint]: [SharedString; 2],
+    text: &str,
+    max_length: Option<usize>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<MessageBox> {
     cx.new(|cx| {
-        let mut this = MessageBox::field(kind, "", max_length, label.clone(), label, window, cx);
+        let mut this = MessageBox::field(kind, text, max_length, label, hint, window, cx);
         this.set_padding(size(px(PADDING.0), px(PADDING.1)));
         this
     })

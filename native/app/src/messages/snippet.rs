@@ -1,17 +1,18 @@
 //! What a message answers, over it: whose that is and how it starts, on one line (`.reply-snippet`).
 
 use gpui::{
-    App, Bounds, FontWeight, PathBuilder, Pixels, Role, SharedString, Stateful, canvas, div, point,
-    prelude::*, px, svg,
+    AnyElement, App, Bounds, Div, FontWeight, PathBuilder, Pixels, Role, SharedString, Stateful,
+    canvas, div, point, prelude::*, px, svg,
 };
-use voicaw_client::chat::{Body, Parent, brief};
+use voicaw_client::chat::{Body, Parent, Used, brief};
+use voicaw_client::i18n::Piece;
 
 use crate::assets::icon;
 use crate::clock::now;
 use crate::known::{Author, Known};
 use crate::look::Looks;
 use crate::named::Named;
-use crate::ui::{colour, text};
+use crate::ui::{colour, text, with_bold};
 
 const PICTURE: Pixels = px(17.);
 /// The bend of the line that goes from it to the message's own picture.
@@ -46,29 +47,68 @@ impl Answered {
     }
 }
 
-pub fn snippet(
-    parent: &Parent,
-    known: &dyn Known,
-    is_compact: bool,
-    cx: &App,
-) -> Stateful<gpui::Div> {
+pub fn snippet(parent: &Parent, known: &dyn Known, is_compact: bool, cx: &App) -> Stateful<Div> {
     let colours = cx.colours();
     let Answered { name, says, is_result } = answered(parent, known, cx);
-    let (line, width, picture_at) =
-        if is_compact { (px(40.), px(28.), px(72.)) } else { (px(31.), px(42.), px(78.)) };
     let author = Author::of_parent(parent, known);
     let shade = author.as_ref().and_then(|author| author.shade).unwrap_or(colours.fg_muted);
     let picture = author.map(|author| author.face(PICTURE));
-    let muted = colour(colours.fg_muted);
-    div()
+    line(picture, is_compact, cx)
         .id("answered")
         .named("answered")
         .role(Role::Button)
         .aria_label(format!("{name}: {says}"))
+        .cursor_pointer()
+        .child(
+            div()
+                // As today's: a pixel higher than half of what's left of the line.
+                .relative()
+                .top(px(-1.))
+                .flex_shrink_0()
+                .max_w(gpui::relative(0.6))
+                .mr(px(6.))
+                .truncate()
+                .font_weight(FontWeight::BOLD)
+                .text_color(colour(shade))
+                .child(text(name)),
+        )
+        .when(is_result, |it| {
+            let sign = svg().path(icon::SQUARE_POLL_HORIZONTAL).size(px(16.)).mt(px(4.));
+            it.child(sign.mr(px(6.)).flex_shrink_0().text_color(colour(colours.accent_text)))
+        })
+        .child(div().relative().top(px(-1.)).flex_1().min_w_0().truncate().child(text(says)))
+}
+
+/// Whose command a message answers, as it's read.
+pub fn whose_command(used: &Used, known: &dyn Known, cx: &App) -> Vec<Piece> {
+    let name = Author::of_command(used, known).name.unwrap_or_default();
+    let key = if used.is_typed { "components.usedCommand" } else { "components.usedApp" };
+    cx.language().pieces(key, None, &[("name", &name), ("command", &used.command)])
+}
+
+/// "Ann used /roll", over what the bot answered.
+pub fn command(used: &Used, known: &dyn Known, is_compact: bool, cx: &App) -> Stateful<Div> {
+    let words = whose_command(used, known, cx);
+    let said: String = words.iter().map(|piece| &*piece.text).collect();
+    let shade = colour(cx.colours().link);
+    let words = with_bold(&words, FontWeight::SEMIBOLD, Some(shade));
+    line(Some(Author::of_command(used, known).face(PICTURE)), is_compact, cx)
+        .id("used")
+        .named("used")
+        .role(Role::Label)
+        .aria_label(said)
+        .child(div().relative().top(px(-1.)).flex_1().min_w_0().truncate().child(words))
+}
+
+/// Over a message, with the line that goes to its picture.
+fn line(picture: Option<AnyElement>, is_compact: bool, cx: &App) -> Div {
+    let (line, width, picture_at) =
+        if is_compact { (px(40.), px(28.), px(72.)) } else { (px(31.), px(42.), px(78.)) };
+    let muted = colour(cx.colours().fg_muted);
+    div()
         .relative()
         .flex()
         .overflow_hidden()
-        .cursor_pointer()
         .pl(picture_at + px(if is_compact { 24. } else { 22. }))
         .pr(px(22.))
         .text_size(px(16.))
@@ -97,22 +137,4 @@ pub fn snippet(
             .h(px(12.)),
         )
         .child(div().absolute().left(picture_at).top(px(5.)).children(picture))
-        .child(
-            div()
-                // As today's: a pixel higher than half of what's left of the line.
-                .relative()
-                .top(px(-1.))
-                .flex_shrink_0()
-                .max_w(gpui::relative(0.6))
-                .mr(px(6.))
-                .truncate()
-                .font_weight(FontWeight::BOLD)
-                .text_color(colour(shade))
-                .child(text(name)),
-        )
-        .when(is_result, |it| {
-            let sign = svg().path(icon::SQUARE_POLL_HORIZONTAL).size(px(16.)).mt(px(4.));
-            it.child(sign.mr(px(6.)).flex_shrink_0().text_color(colour(colours.accent_text)))
-        })
-        .child(div().relative().top(px(-1.)).flex_1().min_w_0().truncate().child(text(says)))
 }

@@ -21,11 +21,26 @@ pub enum Id {
     Unsent(Arc<str>),
     /// Somebody came or left, not a message: which in the group's log.
     Change(usize),
+    /// A bot's, to them alone: only this app has it.
+    Private(i64),
 }
+
+/// The server's numbers for those a bot wrote to one person start here.
+const PRIVATE: i64 = 1 << 52;
 
 impl Id {
     pub fn stored(&self) -> Option<i64> {
         if let Self::Stored(id) = self { Some(*id) } else { None }
+    }
+
+    /// Of a channel's message.
+    pub(super) fn in_channel(id: i64) -> Self {
+        if id >= PRIVATE { Self::Private(id) } else { Self::Stored(id) }
+    }
+
+    /// What the server knows it by, stored or not.
+    pub fn number(&self) -> Option<i64> {
+        if let Self::Private(id) = self { Some(*id) } else { self.stored() }
     }
 }
 
@@ -210,6 +225,8 @@ pub(super) struct Row {
     pub mention_everyone: Value,
     pub mention_roles: Value,
     pub hidden_voters: Option<usize>,
+    pub components: Value,
+    pub interaction: Value,
 }
 
 impl Row {

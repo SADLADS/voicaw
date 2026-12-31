@@ -5,6 +5,7 @@ use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 
 use gpui::{ImageSource, Pixels, SharedString, px};
+use voicaw_client::bots;
 use voicaw_client::chat::channel_link;
 use voicaw_client::directory::Directory;
 use voicaw_client::editor::Names;
@@ -206,6 +207,12 @@ impl Known for Between {
             Some(Person { id: *id, name, username })
         });
         Mentionable { people: people.collect(), ..others }
+    }
+    fn choices(&self, of: &bots::From) -> Vec<bots::Choice> {
+        let Some((guild, _)) = self.in_guild() else { return of.choices(None, []) };
+        let (guilds, directory) = (self.guilds.borrow(), self.directory.borrow());
+        let people = guilds.members(guild).map(|id| (id, directory.name(id).to_owned()));
+        of.choices(guilds.layout(guild), people)
     }
     fn used(&self) -> Option<&Used> {
         Some(&self.used)

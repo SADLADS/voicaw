@@ -145,6 +145,8 @@ enum Made {
     /// What a bot sent with it.
     Panel(panel::Ready),
     Enclosed(Vec<Entity<Enclosed>>),
+    /// What can be pressed and chosen under a bot's.
+    Parts(AnyView),
     /// Its number among the message's, its lines, and what's behind them.
     Code(usize, Vec<Rc<rich_text::Paragraph>>, Option<Colour>),
 }
@@ -193,6 +195,8 @@ pub struct MessageText {
     /// What a bot sent with it.
     panels: Vec<panel::Shown>,
     enclosed: Vec<Entity<Enclosed>>,
+    /// What can be pressed and chosen under it.
+    parts: Option<AnyView>,
     /// How many are in its own text.
     spoilers: u16,
     players: Vec<Entity<preview::YouTube>>,
@@ -280,6 +284,7 @@ impl MessageText {
             previews: Vec::new(),
             panels: Vec::new(),
             enclosed: Vec::new(),
+            parts: None,
             spoilers,
             players: Vec::new(),
             pictures: Vec::new(),
@@ -345,6 +350,13 @@ impl MessageText {
         self.enclosed = files.iter().map(file).collect();
         self.gather(cx);
         self.changed(cx);
+    }
+
+    pub fn set_parts(&mut self, parts: Option<AnyView>, cx: &mut Context<Self>) {
+        if self.parts != parts {
+            self.parts = parts;
+            self.changed(cx);
+        }
     }
 
     /// Something that's told of between messages. `told`: none if there's nothing to say.
@@ -470,6 +482,7 @@ impl MessageText {
         if !self.enclosed.is_empty() {
             blocks.push(Made::Enclosed(self.enclosed.clone()));
         }
+        blocks.extend(self.parts.clone().map(Made::Parts));
         let previews = self.previews.iter().filter(|_| has_previews);
         blocks.extend(previews.map(|it| Made::Preview(it.ready(texts, colours))));
         let made = Rc::new(Whole { lines: lines::lines(&blocks), blocks });
@@ -605,7 +618,7 @@ impl MessageText {
                     .child(div().pt(px(10.)).child(under.clone()))
                     .into_any_element()
             }
-            Made::Instead(view) => view.clone().into_any_element(),
+            Made::Instead(view) | Made::Parts(view) => view.clone().into_any_element(),
             Made::Preview(ready) => {
                 let line = path.line;
                 let words = match ready {
@@ -805,7 +818,7 @@ fn margins(block: &Made) -> (f32, f32) {
             let top = items.first().map_or(0., |item| around(item).0);
             (top, items.last().map_or(0., |item| around(item).1))
         }
-        Made::Head(_) | Made::Blank(_) | Made::Instead(_) => (0., 0.),
+        Made::Head(_) | Made::Blank(_) | Made::Instead(_) | Made::Parts(_) => (0., 0.),
         Made::Result(..) => (4., 0.),
         Made::Forward(_) => (2., 2.),
         Made::Card(..) => (4., 4.),

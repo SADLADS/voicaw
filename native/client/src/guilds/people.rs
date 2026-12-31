@@ -85,6 +85,11 @@ pub enum Deed {
 }
 
 impl Guilds {
+    /// Everybody who's in it.
+    pub fn members(&self, guild: i64) -> impl Iterator<Item = i64> {
+        self.members.get(&guild).into_iter().flat_map(|all| all.keys().copied())
+    }
+
     pub fn member(&self, guild: i64, person: i64) -> Option<&Member> {
         self.members.get(&guild)?.get(&person)
     }

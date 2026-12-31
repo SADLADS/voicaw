@@ -11,7 +11,9 @@ use gpui::{
     Window, canvas, div, prelude::*, px,
 };
 use jiff::tz::TimeZone;
-use voicaw_client::chat::{Display, Id, Message, Row, Step, Timeline, rows, steps, with_changes};
+use voicaw_client::chat::{
+    Display, Id, Message, Row, Step, Timeline, rows, steps, with_changes, with_private,
+};
 use voicaw_client::dates::Dates;
 use voicaw_client::i18n::Language;
 
@@ -104,6 +106,9 @@ impl MessageList {
         cx: &mut Context<Self>,
     ) {
         let mut all = with_changes(timeline.messages(), changes, timeline.has_more);
+        if !timeline.private().is_empty() {
+            all = with_private(&all, timeline.private());
+        }
         all.extend_from_slice(unsent);
         let mut new = rows(
             &all,
@@ -223,6 +228,20 @@ impl MessageList {
         for view in self.views.iter().flatten() {
             if view.read(cx).message().id.stored() == Some(message) {
                 view.update(cx, |view, cx| view.poll_done(done, cx));
+            }
+        }
+    }
+
+    /// A bot answered what was pressed under its message, or why it didn't.
+    pub fn bot_answered(
+        &mut self,
+        message: i64,
+        done: &Result<(), SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        for view in self.views.iter().flatten() {
+            if view.read(cx).message().id.number() == Some(message) {
+                view.update(cx, |view, cx| view.bot_answered(done, cx));
             }
         }
     }

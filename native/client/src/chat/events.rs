@@ -83,6 +83,13 @@ impl Chat {
                     "message_new" => {
                         return Some(Heard(What::New(Box::new(read(&body["message"])?))));
                     }
+                    "ephemeral_message" => {
+                        return Some(Heard(What::New(Box::new(read(&body["message"])?))));
+                    }
+                    "ephemeral_edit" => {
+                        return Some(Heard(What::Replaced(Box::new(read(&body["message"])?))));
+                    }
+                    "ephemeral_delete" => "delete",
                     "message_embeds" | "poll_voters" => "update",
                     _ => kind.strip_prefix("message_").unwrap_or(kind),
                 }

@@ -55,6 +55,20 @@ pub fn with_changes(
     all
 }
 
+/// Likewise, for what bots said to them alone: after all from the same second.
+pub fn with_private(messages: &[Arc<Message>], private: &[Arc<Message>]) -> Vec<Arc<Message>> {
+    let mut private = private.iter().cloned().peekable();
+    let mut all = Vec::with_capacity(messages.len());
+    for message in messages {
+        while let Some(one) = private.next_if(|one| one.at < message.at) {
+            all.push(one);
+        }
+        all.push(message.clone());
+    }
+    all.extend(private);
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

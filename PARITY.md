@@ -350,9 +350,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:20 | missing | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
 | `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:24 | missing | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
 | `POST` | `/channels/:channelId/autocomplete` | `autocomplete` | `services/interactionService.js`:29 | missing | `components/CommandComposer.test.jsx`, server `guildLimits.test.js` |
-| `POST` | `/guild-messages/:messageId/component-interactions` | `useComponent` | `services/interactionService.js`:34 | missing | `components/InteractionNotes.test.jsx`, server `interactions.test.js` |
-| `POST` | `/modals/:modalId` | `submitModal` | `services/interactionService.js`:39 | missing | `components/BotModal.test.jsx`, server `interactions.test.js` |
-| `DELETE` | `/ephemeral-messages/:messageId` | `dismissEphemeral` | `services/interactionService.js`:44 | missing | `components/InteractionNotes.test.jsx` |
+| `POST` | `/guild-messages/:messageId/component-interactions` | `useComponent` | `services/interactionService.js`:34 | done | `components/InteractionNotes.test.jsx`, server `interactions.test.js` |
+| `POST` | `/modals/:modalId` | `submitModal` | `services/interactionService.js`:39 | done | `components/BotModal.test.jsx`, server `interactions.test.js` |
+| `DELETE` | `/ephemeral-messages/:messageId` | `dismissEphemeral` | `services/interactionService.js`:44 | done | `components/InteractionNotes.test.jsx` |
 | `POST` | `/polls/:kind/:messageId/timer` | `registerPollTimer` | `services/pollService.js`:8 | partial | server `groupDms.test.js` |
 | `POST` | `/polls/:kind/:messageId/end` | `endPollOnServer` | `services/pollService.js`:14 | partial | server `chatLimits.test.js` |
 | `GET` | `/guild-messages/:messageId/reactions` | `fetchGuildPollReactions` | `services/pollService.js`:21 | done | `hooks/useChannel.test.jsx`, server `bots.test.js` |
@@ -515,9 +515,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_document_update` | received | `hooks/useDocuments.js` | missing | server `documentCollab.test.js` |
 | `guild_document_upsert` | received | `hooks/useDocuments.js` | missing | `components/documents/DocChannelView.test.jsx`, server `documentCollab.test.js` |
 | `guild_emojis_update` | received | `hooks/useGuildList.js` | missing | server `guildEmojis.test.js` |
-| `guild_ephemeral_delete` | received | `hooks/useChannel.js` | missing | `hooks/useChannel.test.jsx` |
-| `guild_ephemeral_edit` | received | `hooks/useChannel.js` | missing | `hooks/useChannel.test.jsx`, server `interactions.test.js` |
-| `guild_ephemeral_message` | received | `hooks/useChannel.js` | missing | `hooks/useChannel.test.jsx`, server `interactions.test.js` |
+| `guild_ephemeral_delete` | received | `hooks/useChannel.js` | done | `hooks/useChannel.test.jsx` |
+| `guild_ephemeral_edit` | received | `hooks/useChannel.js` | done | `hooks/useChannel.test.jsx`, server `interactions.test.js` |
+| `guild_ephemeral_message` | received | `hooks/useChannel.js` | done | `hooks/useChannel.test.jsx`, server `interactions.test.js` |
 | `guild_event_create` | received | `hooks/useGuildEvents.js` | missing | server `guildEvents.test.js` |
 | `guild_event_delete` | received | `hooks/useGuildEvents.js`, `components/events/EventEmbed.jsx` | missing | server `guildEvents.test.js` |
 | `guild_event_interest` | received | `hooks/useGuildEvents.js`, `components/events/EventEmbed.jsx` | missing | server `guildEvents.test.js` |
@@ -1959,16 +1959,18 @@ Verify: `npx vitest run src/utils/commandOptions.test.js`
 
 ### `utils/botComponents.js`
 
-**missing** · 130 lines · Bots' message components and interaction replies, drawn by MessageComponents (see server/components.js and server/interactions.js, docs/bots.md).
+**done** · 130 lines · Bots' message components and interaction replies, drawn by MessageComponents (see server/components.js and server/interactions.js, docs/bots.md).
 
 Needs: `i18n/index.js`, `utils/commandOptions.js`
+
+Native: `client/src/bots.rs`, `app/src/messages/parts.rs`. `node native/compare/buttons.mjs`.
 
 Verify: no test of its own; through `src/components/BotModal.test.jsx`, `src/components/InteractionNotes.test.jsx`; on screen through `node e2e/components.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Ephemeral messages (only the person who used the command sees them) have ids from here up (server/interactions.js): never a stored message's. | missing | line 19 |
-| Channel selects: text, voice and threads, or as 'channel\_types' says (list and document channels only then). | missing | line 53 |
+| Ephemeral messages (only the person who used the command sees them) have ids from here up (server/interactions.js): never a stored message's. | done | line 19 |
+| Channel selects: text, voice and threads, or as 'channel\_types' says (list and document channels only then). | done | line 53 |
 
 ### `services/encryptionService.js`
 
@@ -6981,7 +6983,7 @@ Verify: `npx vitest run src/components/guild/InviteEmbed.test.jsx`; `node e2e/in
 
 ### `services/interactionService.js`
 
-**missing** · 72 lines · Bots' commands and components (server/routes/interactions.js, docs/bots.md).
+**partial** · 72 lines · Bots' commands and components (server/routes/interactions.js, docs/bots.md).
 
 Needs: `utils/api.js`
 
@@ -6989,54 +6991,58 @@ Verify: no test of its own; through `src/components/BotModal.test.jsx`, `src/com
 
 ### `components/MessageComponents.jsx`
 
-**missing** · 212 lines · (Not a React hook despite its name.)
+**done** · 212 lines · (Not a React hook despite its name.)
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/botComponents.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `components/MessageReactions.jsx`, `services/interactionService.js`
+
+Native: `client/src/bots.rs`, `app/src/messages/parts.rs`. `node native/compare/buttons.mjs`.
 
 Verify: `npx vitest run src/components/MessageComponents.test.jsx`; `node e2e/components.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.bot-button` | 54 | missing | unit |
-| click | button `.bot-select-field` | 105 | missing | components.mjs |
-| click | button `.bot-select-option` | 124 | missing | components.mjs |
-| click | button “Done” | 138 | missing | unit |
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `keydown` on document |  | missing | by hand |
+| click | button `.bot-button` | 54 | done | unit |
+| click | button `.bot-select-field` | 105 | done | components.mjs |
+| click | button `.bot-select-option` | 124 | done | components.mjs |
+| click | button “Done” | 138 | done | unit |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `keydown` on document |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageComponents > draws buttons in their styles; a click asks the bot | missing | unit |
-| MessageComponents > opens a link button in a new tab without telling the site where from, and never asks the bot | missing | unit |
-| MessageComponents > says the interaction failed, or that the bot did not respond, for a few seconds | missing | unit |
-| MessageComponents > sends a string select choice straight away | missing | unit |
-| MessageComponents > lets several be ticked, within the limits, then sends them with Done | missing | unit |
-| MessageComponents > lists the guild for user, role and channel selects | missing | unit |
-| A bot's buttons and select menus under its message (Discord's action rows; server/components.js). | missing | line 15 |
-| A select menu: a field showing the choice (or the placeholder) that opens the list. | missing | line 60 |
-| Once sent, the select shows its defaults again (as in Discord); the bot's answer, if it changes the message, is what stays. | missing | line 86 |
+| MessageComponents > draws buttons in their styles; a click asks the bot | done | unit |
+| MessageComponents > opens a link button in a new tab without telling the site where from, and never asks the bot | done | unit |
+| MessageComponents > says the interaction failed, or that the bot did not respond, for a few seconds | done | unit |
+| MessageComponents > sends a string select choice straight away | done | unit |
+| MessageComponents > lets several be ticked, within the limits, then sends them with Done | done | unit |
+| MessageComponents > lists the guild for user, role and channel selects | done | unit |
+| A bot's buttons and select menus under its message (Discord's action rows; server/components.js). | done | line 15 |
+| A select menu: a field showing the choice (or the placeholder) that opens the list. | done | line 60 |
+| Once sent, the select shows its defaults again (as in Discord); the bot's answer, if it changes the message, is what stays. | done | line 86 |
 
 ### `components/InteractionNotes.jsx`
 
-**missing** · 69 lines · What a bot's interaction replies carry (server/interactions.js): the "&lt;person> used /command" line above a command's answer, "&lt;bot> is thinking…" while a reply is deferred, and the "Only you can see this" footer of an ephemeral message.
+**partial** · 69 lines · What a bot's interaction replies carry (server/interactions.js): the "&lt;person> used /command" line above a command's answer, "&lt;bot> is thinking…" while a reply is deferred, and the "Only you can see this" footer of an ephemeral message.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/botComponents.js`, `components/Avatar.jsx`, `components/ImportedMessage.jsx`, `services/interactionService.js`
+
+Native: `client/src/bots.rs`, `app/src/messages/{row,snippet}.rs`. `node native/compare/buttons.mjs`.
 
 Verify: `npx vitest run src/components/InteractionNotes.test.jsx`; `node e2e/components.mjs`, `node e2e/replyavatar.mjs`, `node e2e/avatar.mjs`, `node e2e/history-import.mjs` (and 6 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Dismiss message” | 55 | missing | unit |
+| click | button “Dismiss message” | 55 | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| interaction replies in the message list > says who used which command above the answer, and never joins it to the message before | missing | unit |
-| interaction replies in the message list > shows "&lt;bot> is thinking…" for a deferred reply | missing | unit |
-| interaction replies in the message list > marks an ephemeral reply as only yours, with no reactions or menu, and Dismiss removes it | missing | unit |
-| Above a command's answer (message.interaction with a name): who used which command. | missing | line 14 |
-| A deferred reply before the bot fills it in. | missing | line 39 |
-| Under an ephemeral message: only you see it (until you reload), and Dismiss hides it now. | missing | line 49 |
+| interaction replies in the message list > says who used which command above the answer, and never joins it to the message before | done | unit |
+| interaction replies in the message list > shows "&lt;bot> is thinking…" for a deferred reply | done | unit |
+| interaction replies in the message list > marks an ephemeral reply as only yours, with no reactions or menu, and Dismiss removes it | done | unit |
+| Above a command's answer (message.interaction with a name): who used which command. | partial | line 14 |
+| A deferred reply before the bot fills it in. | done | line 39 |
+| Under an ephemeral message: only you see it (until you reload), and Dismiss hides it now. | done | line 49 |
 
 ### `components/PollVoters.jsx`
 
@@ -7572,7 +7578,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | redraws the times when Settings → Date & time changes | missing | line 469 |
 | and names when someone changes theirs | missing | line 473 |
 | A message from a history import (ImportedMessage.jsx): linked to a member (drawn as them, with the archive's name when it differs) or not (the archive's name and picture). | missing | line 476 |
-| A bot's ephemeral reply (only you see it, until you reload): nothing to do to it but dismiss it, so no menus, reactions or replies. | missing | line 498 |
+| A bot's ephemeral reply (only you see it, until you reload): nothing to do to it but dismiss it, so no menus, reactions or replies. | done | line 498 |
 | Desktop: right-clicking opens its menu, except on a picture, a link, selected text or a text box (editing it), which have their own (PageMenus). | missing | line 510 |
 | A message that's only a GIF site's link shows its GIF, not the link (as Discord does). | missing | line 528 |
 | Not before the server has the message (it has no id yet). | missing | line 531 |
@@ -7680,25 +7686,27 @@ Verify: `npx vitest run src/components/ShareDialog.test.jsx`; `node e2e/share.mj
 
 ### `components/BotModal.jsx`
 
-**missing** · 144 lines · A bot's form ("modal", opened by its answer to a command or button; interactionService showBotModal): its text inputs and choices, checked here as the bot asked, then sent to it (submitModal).
+**done** · 144 lines · A bot's form ("modal", opened by its answer to a command or button; interactionService showBotModal): its text inputs and choices, checked here as the bot asked, then sent to it (submitModal).
 
 Needs: `i18n/index.js`, `utils/botComponents.js`, `components/Avatar.jsx`, `components/guild/Modal.jsx`, `components/MessageReactions.jsx`, `services/interactionService.js`
+
+Native: `client/src/bots.rs`, `app/src/bot_form.rs`. `node native/compare/buttons.mjs`.
 
 Verify: `npx vitest run src/components/BotModal.test.jsx`; `node e2e/components.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.bot-select-option` | 27 | missing | components.mjs |
-| click | button “Cancel” | 75 | missing | unit |
-| submit | form | 88 | missing | by hand |
-| change | textarea `.form-control` | 101 | missing | by hand |
-| change | input `.form-control` | 113 | missing | by hand |
+| click | button `.bot-select-option` | 27 | done | components.mjs |
+| click | button “Cancel” | 75 | done | unit |
+| submit | form | 88 | done | by hand |
+| change | textarea `.form-control` | 101 | done | by hand |
+| change | input `.form-control` | 113 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| BotModal > shows a bot's form with its fields, prefilled values and defaults | missing | unit |
-| BotModal > checks the answers as the bot asked before sending them, then closes | missing | unit |
-| BotModal > keeps the form open with the error when sending fails, and Cancel closes it | missing | unit |
+| BotModal > shows a bot's form with its fields, prefilled values and defaults | done | unit |
+| BotModal > checks the answers as the bot asked before sending them, then closes | done | unit |
+| BotModal > keeps the form open with the error when sending fails, and Cancel closes it | done | unit |
 
 ### `services/keyboardContent.js`
 
@@ -11818,8 +11826,8 @@ Verify: `npx vitest run src/hooks/useChannel.test.jsx`
 |---|---|---|
 | useChannel > keeps where the unread messages started, as reading the channel on opening said | done | unit |
 | useChannel > doesn't for a document's replies (the channel's unread may be under other documents) | missing | unit |
-| useChannel and bots > puts an ephemeral reply in time order, edits it, and drops it on delete or Dismiss | missing | unit |
-| useChannel and bots > takes new components from a bot's edit | missing | unit |
+| useChannel and bots > puts an ephemeral reply in time order, edits it, and drops it on delete or Dismiss | done | unit |
+| useChannel and bots > takes new components from a bot's edit | done | unit |
 | useChannel and polls with hidden results > follows how many voted, and gets the votes once the server lets them go | done | unit |
 | useChannel while loading > shows a message that came before the first page did | missing | unit |
 | useChannel while loading > doesn't fetch twice when nothing came, or only in another channel | missing | unit |
@@ -11834,14 +11842,14 @@ Verify: `npx vitest run src/hooks/useChannel.test.jsx`
 | Marked read even when empty, so the badge goes. | done | line 128 |
 | A new message from the websocket. Our own echo replaces the matching pending message (or is dropped, if the send's response already did). | done | line 167 |
 | shown when the list reaches the present again | done | line 170 |
-| An ephemeral message goes where its time puts it (it's never in a loaded page). | missing | line 186 |
+| An ephemeral message goes where its time puts it (it's never in a loaded page). | done | line 186 |
 | The websocket echo may already have replaced it (then it has the real id). | done | line 230 |
 | Whatever the websocket missed (the phone asleep, a reconnect): the newest page again. | done | line 275 |
 | Jumping to a message that isn't loaded (search, pins, a reply far back, a link): the page around it replaces the list, which then loads newer pages as you scroll down ('hasNewer')… | done | line 288 |
 | The server doesn't push messages here while this device is looking at the channel. | missing | line 334 |
 | Only this chat's: in a document channel, this document's replies. | missing | line 350 |
 | Link previews the server made after the message was sent or edited (server/linkPreviews.js), or "Remove previews". | done | line 372 |
-| A bot's ephemeral reply, only to you (server/interactions.js): kept here only, in time order, until reload or Dismiss. | missing | line 382 |
+| A bot's ephemeral reply, only to you (server/interactions.js): kept here only, in time order, until reload or Dismiss. | done | line 382 |
 | Someone voted, or took it back, in a poll that hides its votes: only how many have. | done | line 404 |
 | A history import added, changed or removed messages here (server/guildImports.js): loaded again, unless you're looking further back (it applies when you come back). | partial | line 424 |
 

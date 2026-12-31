@@ -121,6 +121,10 @@ pub enum Target {
     /// Hidden so far.
     Spoiler(u16),
     Channel(String),
+    /// What a bot's asked with, by its name: a button, or what's chosen of these.
+    Ask(Arc<str>, Option<Vec<String>>),
+    /// What a bot said to them alone isn't wanted any more.
+    Dismiss,
     /// Who chose what in a poll that's over, which the server hasn't said yet.
     Reveal,
     /// A link to a page of the app itself: where in it.

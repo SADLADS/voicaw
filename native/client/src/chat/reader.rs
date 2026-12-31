@@ -172,7 +172,7 @@ impl Reader {
         let shown = text.body.text().zip(row.link_previews.as_deref());
         let sent_at = if sealed.is_edited { row.edited_at } else { Some(row.timestamp) };
         Message {
-            id: Id::Stored(row.id),
+            id: if is_plain { Id::in_channel(row.id) } else { Id::Stored(row.id) },
             nonce: None,
             by: row.sender_id,
             by_name: named(row.sender_display_name.as_deref(), &row.sender_username),

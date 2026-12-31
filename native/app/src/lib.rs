@@ -5,6 +5,7 @@ pub mod attaching;
 pub mod avatar;
 pub mod bench;
 pub mod bot;
+mod bot_form;
 pub mod button;
 pub mod calling;
 mod card;

@@ -95,6 +95,8 @@ impl Message {
 #[derive(Default)]
 pub struct Timeline {
     messages: Vec<Arc<Message>>,
+    /// What bots said to them alone, the oldest first.
+    private: Vec<Arc<Message>>,
     /// Those that another one before them is a copy of.
     copies: HashSet<i64>,
     /// Whether there are older ones on the server.
@@ -122,6 +124,13 @@ impl Timeline {
     /// The oldest first. What's on its way is at the end.
     pub fn messages(&self) -> &[Arc<Message>] {
         &self.messages
+    }
+
+    /// What bots said to them alone. What's after the page somebody was brought to isn't shown.
+    pub fn private(&self) -> &[Arc<Message>] {
+        let last = self.messages.last().filter(|_| self.has_newer);
+        let count = self.private.partition_point(|one| last.is_none_or(|last| one.at <= last.at));
+        &self.private[..count]
     }
 
     pub fn find(&self, id: i64) -> Option<&Arc<Message>> {
@@ -286,6 +295,9 @@ impl Timeline {
 
     /// Whether it changed anything here.
     pub fn apply(&mut self, change: Change) -> bool {
+        if let Some(is_changed) = self.apply_private(&change) {
+            return is_changed;
+        }
         let id = match &change {
             Change::New(message) => {
                 let is_new = !self.has_newer && self.find_id(&message.id).is_none();
@@ -345,6 +357,32 @@ impl Timeline {
             self.look_for_copies();
         }
         true
+    }
+
+    /// None if it isn't about one of those that bots wrote to them alone.
+    fn apply_private(&mut self, change: &Change) -> Option<bool> {
+        let id = match change {
+            Change::New(message) | Change::Replaced(message) => match message.id {
+                Id::Private(id) => id,
+                _ => return None,
+            },
+            Change::Deleted(id) => *id,
+            _ => return None,
+        };
+        let at = self.private.iter().position(|one| one.id == Id::Private(id));
+        match (change, at) {
+            (Change::Deleted(_), Some(at)) => drop(self.private.remove(at)),
+            (Change::Deleted(_), None) => return None,
+            (Change::Replaced(message), Some(at)) => {
+                self.private[at] = Arc::new((**message).clone())
+            }
+            (Change::New(message), None) => {
+                let at = self.private.partition_point(|one| one.at <= message.at);
+                self.private.insert(at, Arc::new((**message).clone()));
+            }
+            _ => return Some(false),
+        }
+        Some(true)
     }
 
     fn find_id(&self, id: &Id) -> Option<usize> {
