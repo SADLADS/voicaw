@@ -3700,6 +3700,42 @@ Verify: `npx vitest run src/utils/ws-client.test.js`
 | Once per socket: the server says so, then closes it. | missing | line 630 |
 | The socket's login ended, but another one is saved now: this page slept (a background tab, a laptop's lid) while another tab logged out and in again. | missing | line 634 |
 
+### `utils/inFront.js`
+
+**missing** · 30 lines · Whether the app is in front: its page visible and its window focused. In master since 2026-12-31.
+
+Verify: through `useInFront.test.jsx`; `node e2e/awayread.mjs`
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| A chat's notifications go once the app is in front with it open, not before | missing | `utils/ws-client.js` |
+
+### `hooks/useInFront.js`
+
+**missing** · 54 lines · A chat is read only while the app is in front (`docs/realtime.md`).
+
+Verify: `npx vitest run src/hooks/useInFront.test.jsx`; `node e2e/awayread.mjs`
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| Reads at once in front; otherwise only the latest, once back | missing | unit |
+| Reads on a focus even when no blur was reported | missing | unit |
+| Doesn't read a chat that was left meanwhile | missing | unit |
+| Tries a failed read again, every 5 s, six tries in all | missing | unit |
+| The open chat counts as unread like any other while the app isn't in front (its dot and badge) | missing | `components/Layout.jsx` |
+
+### `electron/idle.js`
+
+**missing** · 16 lines · How long the computer has had no input, or that it's locked: a presence says it (`awayMs`), and phones stay quiet meanwhile (`server/phonePushes.js`).
+
+Verify: `npx vitest run test/idle.test.js` in `electron/`
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| Says how long, and whether the computer is locked (a day then) | missing | unit |
+| Nothing where it cannot tell (Wayland): input in Voicaw counts | missing | unit |
+| `awayMs` in each presence, asked for every 15 s; the online status keeps to input here (`idleIn`) | missing | `utils/ws-client.test.js` |
+
 ### `utils/blocks.js`
 
 **partial** · 67 lines · Who you've blocked (server/blocks.js): their messages are collapsed in guilds and groups ("Blocked message · Show"), your DM with them is closed (no messages or calls either way), and you aren't notified about them.
@@ -6313,6 +6349,67 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 | GIFs shown since the app was opened, so they stay loaded when the list redraws. | done | line 471 |
 | A GIF from the picker, loaded from Klipy, or a GIF site's link's ('site': its name; a guild link preview, MessageEmbeds). | done | line 474 |
 | Another site's image (a GIF, a plain link, a link preview's: LinkMedia), covered in an NSFW channel. | partial | NSFW channels with guilds (E3) |
+
+### `components/AudioPlayer.jsx`
+
+**missing** · 133 lines · A sound sent as a file (`docs/uploads.md`, Audio files): name, size, play, a seek bar, the time, speed, volume and download. In master since 2026-12-31.
+
+Verify: `npx vitest run src/components/AudioPlayer.test.jsx`; `node e2e/audiofiles.mjs`
+
+| Interaction | On | Line | Status | Verify |
+|---|---|---|---|---|
+| click | button “Play / Pause” |  | missing | unit |
+| click | button “Download” |  | missing | audiofiles.mjs |
+| click, drag, ← → | slider “Position in …” |  | missing | audiofiles.mjs |
+| click | button “Playback speed” (1×, 1.5×, 2×) |  | missing | unit |
+| click | button “Mute / Unmute” |  | missing | audiofiles.mjs |
+| change | range “Volume” (the videos') |  | missing | audiofiles.mjs |
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| Nothing is loaded before Play; then its length and time are shown | missing | unit |
+| Downloads it whole where streaming is not available, or fails | missing | unit |
+| Is a file to download when it turns out not to play | missing | unit |
+| Never offers a player for a format that can't be played (WMA; AIFF) | missing | unit |
+| Says so and tries again when the download fails | missing | unit |
+| A webhook's or bot's sound (`MessageFiles.jsx`) has the same player | missing | unit |
+| One at a time with voice messages: either pauses the other | missing | unit |
+| Stops when its message goes | missing | `docs/uploads.md` |
+
+### `hooks/useAudioPlayer.js`
+
+**missing** · 236 lines · Playing a sound, shared by voice messages and audio files.
+
+Verify: through `AudioPlayer.test.jsx` and `VoiceMessage.test.jsx`
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| Loading, streaming, starting again whole, the seek bar and the speed, for both kinds | missing | `hooks/useAudioPlayer.js` |
+
+### `utils/audioFile.js`
+
+**missing** · 53 lines · Which files are sounds with a player.
+
+Verify: `npx vitest run src/utils/audioFile.test.js`
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| audioType > knows the formats by the names systems give them | missing | unit |
+| audioType > goes by the name when the type says nothing | missing | unit |
+| audioType > is null for anything else, whatever its name | missing | unit |
+| playableAudioType leaves out what can't be played | missing | unit |
+| An attached sound's length is read and sent as `d=`, like a video's | missing | `utils/mediaDimensions.js` |
+
+### `utils/rehypeOwnLines.js`
+
+**missing** · 21 lines · File boxes, players and voice messages are on a line of their own.
+
+Verify: `npx vitest run src/utils/rehypeOwnLines.test.js`
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| Drops the space or line break beside an attachment | missing | unit |
+| Keeps blank lines someone typed, and text without attachments | missing | unit |
 
 ### `components/YouTubeViewer.jsx`
 
@@ -12883,6 +12980,20 @@ Verify: `npx vitest run src/components/Settings.test.jsx`; `node e2e/settings.mj
 | On a phone /settings alone is the list: slide to it if a page was showing (something went to /settings from a page, before its entry is marked as the page's). | missing | line 299 |
 | A subsection in the URL scrolls to it (again each time it's picked, a new location key); a page alone opens at its top. | missing | line 305 |
 | The open page's subsections (a computer's, and not a lone one). | missing | line 337 |
+
+### `components/PhoneNotificationSettings.jsx`
+
+**missing** · 30 lines · Settings → Notifications, “Notifications on your phone”: how long after your last input here it stays quiet.
+
+Verify: `npx vitest run src/components/PhoneNotificationSettings.test.jsx`
+
+| Interaction | On | Line | Status | Verify |
+|---|---|---|---|---|
+| change | 1 to 10 minutes (`phonePushMinutes`) |  | missing | unit |
+
+| Behaviour or edge case | Status | From |
+|---|---|---|
+| Is 5 minutes until changed, and saves the choice to the account | missing | unit |
 
 ### `components/developers/CopyField.jsx`
 

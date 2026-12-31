@@ -432,6 +432,9 @@ only processes you started, by PID.
         - [x] The guild's media server: searching it, its shows' episodes and its links.
         - [x] Playing the media server's videos in step.
         - [x] It in the corner and in a window of its own.
+      - What `master` gained on 2026-12-31, in chats that are ported already:
+        - [ ] Sounds sent as files: their player, and files on a line of their own.
+        - [ ] A chat is read only while the app is in front; how long the computer has had no input, so that phones stay quiet (its setting: E5).
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
