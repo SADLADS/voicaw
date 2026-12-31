@@ -20,6 +20,7 @@ import { previewSound, setJoinSound, useJoinSound } from '../voice/soundboard';
 import { ImageViewerContext } from '../contexts';
 import { fetchUserProfile, updateProfile } from '../services/profileService';
 import { getProfile, mergeProfiles, setAvatarBase } from '../utils/profiles';
+import { setPersonMessenger } from '../utils/personMenu';
 
 setAvatarBase('https://s3.test');
 mergeProfiles([
@@ -77,6 +78,29 @@ describe('UserProfile', () => {
     expect(onClose).toHaveBeenCalled();
     // Not yours: nothing to edit.
     expect(screen.queryByRole('button', { name: 'Change profile picture' })).toBeNull();
+  });
+
+  it('Message opens the conversation and closes the profile; an error keeps it open', async () => {
+    const messenger = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValueOnce();
+    setPersonMessenger(messenger);
+    const { onClose } = show(4, { memberSince: null, activity: null, mutualFriends: null, mutualGuilds: null });
+    const button = screen.getByRole('button', { name: 'Message' });
+    fireEvent.click(button);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(messenger).toHaveBeenLastCalledWith(4);
+    setPersonMessenger(null);
+  });
+
+  it("has no Message on your own profile or a deleted account's", async () => {
+    const nothing = { memberSince: null, activity: null, mutualFriends: null, mutualGuilds: null };
+    show(1, nothing);
+    mergeProfiles([{ id: 9, username: 'gone', deleted_at: 1700000000 }]);
+    show(9, nothing);
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(2));
+    expect(screen.queryByRole('button', { name: 'Message' })).toBeNull();
   });
 
   it("leaves out the tabs they hide", async () => {

@@ -903,7 +903,9 @@ picture or names, or straight from a tap on a phone.
   save it; none for the default picture), names, status, custom status, then tabs: About me (bio,
   "Voicaw member since"), Activity (`Activities` for now, then the games of the last 30 days with
   their time and when last played), Mutual friends (a row opens that person's profile in its
-  place) and Mutual guilds (a row goes to the guild). The floating card it was opened from steps
+  place) and Mutual guilds (a row goes to the guild). **Message**, at the right beside the picture
+  (2026-12-31; not on your own or a deleted account's), does what the person menu's Message does
+  (`messagePerson`, `utils/personMenu.js`) and closes the profile. The floating card it was opened from steps
   aside while it's up (it's a dialog) and comes back after.
 - Tabs come from `GET /users/:id/profile` (`server/routes/userProfiles.js`): `{ memberSince
   (account_created), activity, mutualFriends (with their profile fields, merged into the store),

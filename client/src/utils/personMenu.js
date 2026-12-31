@@ -29,6 +29,10 @@ let messenger = null;
 export function setPersonMessenger(next) {
   messenger = next;
 }
+// The same from elsewhere (a full profile's Message button); rejects if it couldn't be opened.
+export async function messagePerson(userId) {
+  await messenger?.(Number(userId));
+}
 
 // Opening the menu from code, as a sheet (a long press on a phone); PageMenus draws it.
 let opener = null;
