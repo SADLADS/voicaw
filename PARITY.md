@@ -5281,7 +5281,7 @@ Verify: no test of its own; through `src/components/UserProfile.test.jsx`; on sc
 
 ### `components/UserProfile.jsx`
 
-**missing** · 497 lines · What the colour picker starts at before a colour is chosen (the app's accent).
+**missing** · 526 lines · What the colour picker starts at before a colour is chosen (the app's accent).
 
 Uses, from later phases: `voice/soundboard.js` (9). Leave those parts out until then.
 
@@ -5295,6 +5295,7 @@ Verify: `npx vitest run src/components/UserProfile.test.jsx`; `node e2e/userprof
 | click | button “Close” | 114 | missing | unit |
 | click | button “Close” | 115 | missing | unit |
 | click | button “View profile picture” | 122 | missing | unit |
+| click | button “Message” | 226 | missing | unit, userprofile.mjs |
 | click | button `.user-profile-tab` | 142 | missing | userprofile.mjs |
 | click | button `.user-profile-row` | 170 | missing | userprofile.mjs |
 | click | button `.user-profile-row` | 187 | missing | userprofile.mjs |
@@ -5313,6 +5314,8 @@ Verify: `npx vitest run src/components/UserProfile.test.jsx`; `node e2e/userprof
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | UserProfile > shows someone's banner, bio and tabs; the picture opens in the image viewer | missing | unit |
+| UserProfile > Message opens the conversation and closes the profile; an error keeps it open | missing | unit |
+| UserProfile > has no Message on your own profile or a deleted account's | missing | unit |
 | UserProfile > leaves out the tabs they hide | missing | unit |
 | UserProfile > lets you edit your own in place, and says when your activity is off | missing | unit |
 | UserProfile > picks your join sound from any of your guilds' sounds, only on your own | missing | unit |
