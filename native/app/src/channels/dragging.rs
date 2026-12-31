@@ -16,7 +16,7 @@ use crate::look::Looks;
 use crate::ui::{colour, falls};
 
 /// How far the pointer has to go before it's not a click.
-const MOVES: f64 = 5.;
+pub(super) const MOVES: f64 = 5.;
 /// So near the list's top or bottom it scrolls, so far with every move.
 const EDGE: Pixels = px(32.);
 const SCROLLS: Pixels = px(12.);
@@ -26,7 +26,7 @@ pub(super) const SIDE: Pixels = px(8.);
 pub(super) const OVER: Pixels = px(8.);
 pub(super) const UNDER: Pixels = px(16.);
 
-type Place = Rc<Cell<Bounds<Pixels>>>;
+pub(super) type Place = Rc<Cell<Bounds<Pixels>>>;
 
 struct Held {
     what: Moving,
@@ -125,6 +125,21 @@ impl Channels {
         })
     }
 
+    /// For a pointer at `y` that has something. Says by how much.
+    pub(super) fn scroll_at_edge(&self, y: Pixels) -> Pixels {
+        let (list, was) = (self.scroll.bounds(), self.scroll.offset());
+        let by = if y < list.top() + EDGE {
+            SCROLLS
+        } else if y > list.bottom() - EDGE {
+            -SCROLLS
+        } else {
+            px(0.)
+        };
+        let to = (was.y + by).clamp(-self.scroll.max_offset().y, px(0.));
+        self.scroll.set_offset(point(was.x, to));
+        to - was.y
+    }
+
     fn drag(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         let Some(held) = &self.dragging.held else { return };
         // Let go where nobody told us.
@@ -136,19 +151,9 @@ impl Channels {
         if held.goes.is_none() && (event.position - held.from).magnitude() < MOVES {
             return;
         }
-        let (list, was) = (self.scroll.bounds(), self.scroll.offset());
-        let by = if y < list.top() + EDGE {
-            SCROLLS
-        } else if y > list.bottom() - EDGE {
-            -SCROLLS
-        } else {
-            px(0.)
-        };
-        let to = (was.y + by).clamp(-self.scroll.max_offset().y, px(0.));
-        self.scroll.set_offset(point(was.x, to));
+        let scrolled = self.scroll_at_edge(y);
         let Some((_, Some(sections))) = self.open(cx) else { return };
         // They're still where they were drawn last.
-        let scrolled = to - was.y;
         let mut goes = self.dragging.goes(what, &sections, (y - scrolled).into());
         goes.line += f32::from(scrolled - self.top());
         if let Some(held) = &mut self.dragging.held {
@@ -175,14 +180,19 @@ impl Channels {
         let listen = move |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
             let moved = this.clone();
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase == DispatchPhase::Capture && moved.read(cx).dragging.held.is_some() {
+                if phase != DispatchPhase::Capture {
+                    return;
+                }
+                if moved.read(cx).dragging.held.is_some() {
                     moved.update(cx, |this, cx| this.drag(event, cx));
+                } else if moved.read(cx).carrying.is_held() {
+                    moved.update(cx, |this, cx| this.carry(event, cx));
                 }
             });
             window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                 if phase == DispatchPhase::Capture
                     && event.button == MouseButton::Left
-                    && this.update(cx, Self::let_go)
+                    && this.update(cx, |this, cx| this.let_go(cx) || this.put_down(cx))
                 {
                     // It's no click on what it was let go over.
                     cx.stop_propagation();
@@ -206,12 +216,24 @@ impl Channels {
             .rounded(px(1.))
             .bg(colour(cx.side_colours().online));
         // Nothing shows that the pointer's over it meanwhile.
-        let cover = div().absolute().inset_0();
-        let cover = cover.cursor(CursorStyle::ClosedHand).block_mouse_except_scroll();
-        // Exactly over all the lines: the list would be longer for anything past them, but not for what's in here.
+        let cover = Self::hand().block_mouse_except_scroll();
+        Some(self.over_all().child(what).child(line).child(cover))
+    }
+
+    /// Exactly over all the lines: the list would be longer for anything past them, but not for what's in here.
+    fn over_all(&self) -> Div {
         let all = self.scroll.bounds().size.height + self.scroll.max_offset().y;
-        let place = div().absolute().left(SIDE).right(SIDE).top(OVER).h(all - OVER - UNDER);
-        Some(place.child(what).child(line).child(cover))
+        div().absolute().left(SIDE).right(SIDE).top(OVER).h(all - OVER - UNDER)
+    }
+
+    /// The pointer holds something wherever it goes there.
+    fn hand() -> Div {
+        div().absolute().inset_0().cursor(CursorStyle::ClosedHand)
+    }
+
+    /// While somebody's carried: what's under the pointer lights up all the same.
+    pub(super) fn covered(&self) -> Option<Div> {
+        self.carrying.is_on().then(|| self.over_all().child(Self::hand()))
     }
 }
 

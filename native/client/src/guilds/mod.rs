@@ -35,8 +35,8 @@ pub use requests::{
     Change, Earned, Invite, LONGEST_THREAD_NAME, accept_invite, archive_thread, ask_earned,
     ask_guild, ask_members, ask_threads, ask_viewers, change_earned, create_guild, create_invite,
     create_thread, delete_category, delete_channel, delete_thread, do_deed, follow_thread,
-    leave_guild, mark_read, rename_thread, save_rail, set_channel_level, set_guild_level, set_mute,
-    set_roles, vanity_code,
+    leave_guild, mark_read, move_person, rename_thread, save_rail, set_channel_level,
+    set_guild_level, set_mute, set_roles, vanity_code,
 };
 pub use webhooks::{
     LONGEST_WEBHOOK_NAME, Maker, Webhook, WebhookChange, WebhookPicture, ask_webhooks,

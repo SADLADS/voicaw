@@ -122,7 +122,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/guilds/:guildId/channels/:channelId/voice` | `fetchVoiceToken` | `services/voiceService.js`:7 | missing | `voice/voiceClient.test.js`, server `botVoice.test.js` |
 | `PUT` | `/voice/state` | `saveVoiceState` | `services/voiceService.js`:11 | missing | `voice/voiceClient.test.js`, server `soundboard.test.js` |
 | `PUT` | `/voice/watching` | `saveWatching` | `services/voiceService.js`:17 | missing | `voice/voiceClient.test.js`, server `calls.test.js` |
-| `PUT` | `/guilds/:guildId/voice/members/:userId` | `moveVoiceMember` | `services/voiceService.js`:23 | missing | `components/guild/GuildSidebar.test.jsx`, server `voice.test.js` |
+| `PUT` | `/guilds/:guildId/voice/members/:userId` | `moveVoiceMember` | `services/voiceService.js`:23 | done | `components/guild/GuildSidebar.test.jsx`, server `voice.test.js` |
 | `DELETE` | `/voice` | `leaveVoiceChannel` | `services/voiceService.js`:27 | missing | `voice/voiceClient.test.js`, server `voice.test.js` |
 | `GET` | `/voice/regions` | `fetchVoiceRegions` | `services/voiceService.js`:32 | done | server `voiceRegions.test.js` |
 | `GET` | `/dms-list` | `fetchUsersList` | `services/dmService.js`:4 | missing | `services/dmService.test.js`, server `account.test.js` |
@@ -8856,9 +8856,11 @@ Verify: no test of its own; through `src/components/Dm.test.jsx`, `src/component
 
 ### `hooks/useVoiceMemberDrag.js`
 
-**missing** · 63 lines · Dragging someone in a voice channel onto another voice channel in the channel list (GuildSidebar), like Discord's Move Members: for the guild's owner and Administrators, on a computer (a phone's long press on someone is their volume).
+**done** · 63 lines · Dragging someone in a voice channel onto another voice channel in the channel list (GuildSidebar), like Discord's Move Members: for the guild's owner and Administrators, on a computer (a phone's long press on someone is their volume).
 
 Needs: `hooks/usePointerDrag.js`
+
+Native: `app/src/channels/carrying.rs`. `node native/compare/voice-move.mjs`.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
@@ -8936,11 +8938,11 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 ### `components/guild/VoiceChannelMembers.jsx`
 
-**partial** · 52 lines · Who's in a voice channel, under it in the channel list (like Discord): picture (ringed while they talk, when you're in the channel too and can hear it), name, Live while sharing their screen, a camera while theirs is on, mute/deafen icons, and an ear on a bot that can hear the channel (Listen).
+**done** · 52 lines · Who's in a voice channel, under it in the channel list (like Discord): picture (ringed while they talk, when you're in the channel too and can hear it), name, Live while sharing their screen, a camera while theirs is on, mute/deafen icons, and an ear on a bot that can hear the channel (Listen).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js`, `components/ProfilePopover.jsx`, `components/voice/UserVolumeMenu.jsx`, `components/voice/VoiceIcons.jsx`
 
-Native: `app/src/channels/talking.rs`. `node native/compare/voice-channel.mjs`, `compare/channels.mjs`. Dragging them comes with a later piece of E3.
+Native: `app/src/channels/talking.rs`. `node native/compare/voice-channel.mjs`, `compare/channels.mjs`. Dragging them: `compare/voice-move.mjs`.
 
 Verify: `npx vitest run src/components/guild/VoiceChannelMembers.test.jsx`; `node e2e/profilecards.mjs`, `node e2e/voicemove.mjs`, `node e2e/camera.mjs`, `node e2e/screenshare.mjs` (and 3 more scripts that touch it)
 
@@ -8948,7 +8950,7 @@ Verify: `npx vitest run src/components/guild/VoiceChannelMembers.test.jsx`; `nod
 |---|---|---|
 | VoiceChannelMembers > puts an ear on bots that can hear the channel, and only on them | done | unit |
 | VoiceChannelMembers > opens someone's profile card from their picture | done | unit |
-| Bots join voice by themselves, so they can't be moved. | missing | line 33 |
+| Bots join voice by themselves, so they can't be moved. | done | line 33 |
 
 ### `components/voice/VoiceControls.jsx`
 
@@ -11701,7 +11703,7 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `services/voiceService.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `utils/levels.js`, `hooks/useBackCloses.js`, `components/ContextMenu.jsx` and 28 more
 
-Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Dragging: `node native/compare/channel-drag.mjs <folder> all`. Joining and moving in voice, Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
+Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Dragging: `node native/compare/channel-drag.mjs <folder> all`. Joining and moving in voice: `compare/voice-channel.mjs`, `compare/voice-move.mjs`. Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
 
 Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`, `node e2e/categorymute.mjs`, `node e2e/categorypermissions.mjs` (and 84 more scripts that touch it)
 
@@ -11732,8 +11734,8 @@ Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/v
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| moving people between voice channels > lets an administrator drag someone onto another voice channel | missing | unit |
-| moving people between voice channels > isn't offered to members who aren't administrators, or on a phone | missing | unit |
+| moving people between voice channels > lets an administrator drag someone onto another voice channel | done | unit |
+| moving people between voice channels > isn't offered to members who aren't administrators, or on a phone | done | unit |
 | moving people between voice channels > lists the threads you joined under their channel, opening in full view | missing | unit |
 | moving people between voice channels > lists channels under their categories, marking the open one | done | unit |
 | moving people between voice channels > marks unread channels, except the open one | done | unit |

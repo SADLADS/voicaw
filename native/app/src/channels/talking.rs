@@ -4,14 +4,15 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui::{
-    App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, MouseButton,
-    MouseDownEvent, Pixels, Role, SharedString, Stateful, Subscription, WeakEntity, Window, div,
-    prelude::*, px,
+    App, Bounds, ClickEvent, Context, CursorStyle, Div, Entity, FocusHandle, Focusable,
+    MouseButton, MouseDownEvent, Pixels, Role, SharedString, Stateful, Subscription, WeakEntity,
+    Window, div, prelude::*, px,
 };
 use voicaw_client::guilds::{Channel, InVoice};
 use voicaw_client::pages::Route;
 use voicaw_client::theme::TEXT_MD;
 
+use super::carrying::PICTURE;
 use super::{Channels, INSIDE};
 use crate::button::{own_focus, ring};
 use crate::calling::Calling;
@@ -114,6 +115,7 @@ impl Channels {
     pub(super) fn talking(
         &self,
         channel: &Channel,
+        may_carry: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -130,7 +132,17 @@ impl Channels {
                 is_speaking: speaking.contains(&one.user_id.to_string()),
                 is_heard: is_ours && one.user_id != me,
             };
-            self.person(one, how, window, cx)
+            let is_carried = self.carrying.is_carried(one.user_id);
+            let person = self.person(one, how, window, cx).when(is_carried, |it| it.opacity(0.4));
+            if !may_carry || !self.can_be_carried(one, cx) {
+                return person;
+            }
+            let name = self.home.read(cx).directory().name(one.user_id).to_owned();
+            let who = (one.user_id, SharedString::from(name), channel.id);
+            let take = cx.listener(move |this, press: &MouseDownEvent, _, _| {
+                this.take(who.clone(), press);
+            });
+            person.cursor(CursorStyle::OpenHand).on_mouse_down(MouseButton::Left, take)
         });
         let people: Vec<_> = people.collect();
         let list = div()
@@ -141,7 +153,12 @@ impl Channels {
             .text_size(px(TEXT_MD))
             .text_color(colour(cx.side_colours().fg_muted))
             .children(people);
-        div().child(list)
+        let is_over = self.carrying.is_over(channel.id);
+        div()
+            .relative()
+            .when(is_over, |it| it.bg(colour(cx.side_colours().bg_hover)))
+            .child(list)
+            .child(placed(&self.carrying.list(channel.id)))
     }
 
     fn person(
@@ -153,7 +170,7 @@ impl Channels {
     ) -> Stateful<Div> {
         let person = one.user_id;
         let name: SharedString = self.home.read(cx).directory().name(person).to_owned().into();
-        let looks = Face { side: 22., ring: 2., is_speaking: how.is_speaking };
+        let looks = Face { side: PICTURE, ring: 2., is_speaking: how.is_speaking };
         let this = cx.weak_entity();
         let opened = move |card: &Entity<Card>, cx: &mut App| {
             let opened = this.update(cx, |this, cx| {

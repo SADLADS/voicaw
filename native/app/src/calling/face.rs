@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, BoxShadow, Div, ElementId, Hsla, Window, div, point, prelude::*,
-    px,
+    Animation, AnimationExt, App, BoxShadow, Div, ElementId, Entity, Hsla, Window, div, point,
+    prelude::*, px,
 };
 use voicaw_client::theme::Theme;
 
@@ -35,10 +35,7 @@ pub fn face(
     cx: &mut App,
 ) -> Div {
     let Face { side, ring, is_speaking } = how;
-    let store = Sessions::of(cx).read(cx).config().s3_endpoint.clone();
-    let picture = home.picture(person, px(side), &store);
-    let username = home.directory().profile(person).map(|it| it.username.clone());
-    let username = username.unwrap_or_else(|| called.to_owned());
+    let face = drawn(person, called, side, home, cx);
     let to = if is_speaking { 1. } else { 0. };
     let id = ElementId::NamedInteger("talks".into(), person.unsigned_abs());
     let there = moving(id, to, COMES, window, cx);
@@ -65,8 +62,26 @@ pub fn face(
             })
             .into_any_element(),
     });
-    let face = avatar(person, username, picture, px(side));
     div().relative().flex_none().size(px(side)).children(line).child(face)
+}
+
+/// Without anything round it.
+pub fn still(person: i64, called: &str, side: f32, home: &Entity<Home>, cx: &mut App) -> Div {
+    let face = home.update(cx, |home, cx| drawn(person, called, side, home, cx));
+    div().flex_none().size(px(side)).child(face)
+}
+
+fn drawn(
+    person: i64,
+    called: &str,
+    side: f32,
+    home: &Home,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let store = Sessions::of(cx).read(cx).config().s3_endpoint.clone();
+    let picture = home.picture(person, px(side), &store);
+    let username = home.directory().profile(person).map(|it| it.username.clone());
+    avatar(person, username.unwrap_or_else(|| called.to_owned()), picture, px(side))
 }
 
 /// `at`: from one breath to the next.

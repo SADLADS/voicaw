@@ -1,6 +1,7 @@
 //! The list beside a guild's pages (`guild/GuildSidebar.jsx`): its name, with a menu, and its channels in their categories,
 //! each with the threads somebody follows and whoever's in it to talk.
 
+mod carrying;
 mod dragging;
 mod talking;
 
@@ -19,6 +20,7 @@ use voicaw_client::pages::Route;
 use voicaw_client::permissions::{ChannelType, Permissions};
 use voicaw_client::theme::{HEADER_HEIGHT, RADIUS_MD, TEXT_BODY, TEXT_LG, TEXT_MD, Theme};
 
+use carrying::Carrying;
 use dragging::{Dragging, lifted};
 use talking::Talking;
 
@@ -60,6 +62,7 @@ pub struct Channels {
     /// The press before a click closed the menu.
     has_closed: bool,
     dragging: Dragging,
+    carrying: Carrying,
     talking: Talking,
 }
 
@@ -187,6 +190,7 @@ impl Channels {
             menu: None,
             has_closed: false,
             dragging: Dragging::default(),
+            carrying: Carrying::default(),
             talking: Talking::default(),
         }
     }
@@ -465,6 +469,12 @@ impl Channels {
             .my(px(1.))
             .rounded(px(RADIUS_MD))
             .when(signs.is_open, |it| it.bg(colour(colours.accent_soft)))
+            .when(self.carrying.is_over(channel.id), |it| {
+                let line = div().named("goes-there").absolute().inset_0().border_2();
+                let line = line.rounded(px(4.)).border_color(colour(colours.online));
+                let it = it.rounded(px(4.)).child(line);
+                if signs.is_open { it } else { it.bg(colour(colours.bg_hover)) }
+            })
             .on_mouse_down(MouseButton::Right, move |press, window, cx| {
                 cx.stop_propagation();
                 show_channel_menu(guild, &of, press.position, window, cx);
@@ -519,6 +529,7 @@ impl Channels {
         cx: &mut Context<Self>,
     ) -> (AnyElement, Option<AnyElement>) {
         let (mut all, mut dragged): (Vec<AnyElement>, _) = (Vec::new(), None);
+        let may_carry = self.may_carry(guild, cx);
         for row in &section.rows {
             // How many lines are over it: at Christmas they take turns.
             let line = self.channel(guild, row, all.len(), window, cx);
@@ -536,7 +547,7 @@ impl Channels {
             let watched = row.channel.watch_party.as_ref().map(|watched| watching(watched, cx));
             all.extend(watched.map(IntoElement::into_any_element));
             if !row.channel.voice.is_empty() {
-                all.push(self.talking(&row.channel, window, cx).into_any_element());
+                all.push(self.talking(&row.channel, may_carry, window, cx).into_any_element());
             }
             for (thread, signs) in &row.threads {
                 all.push(Self::thread(guild, thread, *signs, window, cx).into_any_element());
@@ -823,6 +834,7 @@ impl Render for Channels {
             .children(all)
             .children(empty)
             .children(dragged)
+            .children(self.covered())
             .child(Self::follow(cx));
         let list = scrolls("channels", &self.scroll, Bar::Side, list, window, cx);
         // Only where no channel or category has a menu of its own.
@@ -832,6 +844,10 @@ impl Render for Channels {
                 show_list_menu(&guild, press.position, window, cx);
             },
         );
-        place.child(head).child(list).children(self.talking.menu())
+        place
+            .child(head)
+            .child(list)
+            .children(self.talking.menu())
+            .children(self.beside_pointer(cx))
     }
 }

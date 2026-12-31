@@ -424,7 +424,7 @@ only processes you started, by PID.
         - [x] Being in one: joining and leaving, the bar over one's own name, who's in it and talking in the list, coming back after a lost connection.
         - [x] Its page: everybody as tiles, cameras and screens, its buttons.
         - [x] Its text chat, beside it and by itself, and the bar's button for it.
-        - [ ] Moving people to another, by dragging and from their menu, and what else can be done with them there.
+        - [x] Moving people to another, by dragging them (today's app has no menu for it, nor anything else to do with them there).
       - [ ] The soundboard and Watch Together, with their buttons on a voice channel's page and what they show there.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
@@ -1573,3 +1573,7 @@ only processes you started, by PID.
   list's button say when there's something new. There are no threads there, as today. What it looks like beside a channel it shares with a thread
   (`app/src/side_pane.rs`); the line under a thread's name was 5 px too far to the left. `node native/compare/voice-chat.mjs` puts it beside today's app in all six themes and tries it; the older scripts no longer
   hide its buttons in today's.
+- 2026-12-31 (E3, twenty-second piece): taking somebody from one voice channel to another by dragging them in the list (`app/src/channels/carrying.rs`), for the
+  owner and administrators, and never a bot. Their row dims, a copy of it goes with the pointer over everything, and the voice channel it's over is outlined; the
+  server moves them and their own app follows. If it refuses, a notice says so. The step said "from their menu" as well, which today's app doesn't have.
+  `node native/compare/voice-move.mjs` puts it beside today's app in all six themes and tries it.

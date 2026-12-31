@@ -75,6 +75,17 @@ pub async fn do_deed(server: &Server, guild: i64, person: i64, deed: Deed) -> Re
     ask.done().await
 }
 
+/// To another of its voice channels. Their own app goes there by itself.
+pub async fn move_person(
+    server: &Server,
+    guild: i64,
+    person: i64,
+    channel: i64,
+) -> Result<(), Failure> {
+    let ask = server.ask(Method::PUT, format!("guilds/{guild}/voice/members/{person}"));
+    ask.with(&json!({ "channelId": channel })).done().await
+}
+
 /// All that's in these channels and threads is read.
 pub async fn mark_read(server: &Server, channels: &[i64]) -> Result<(), Failure> {
     let read = |channel: &i64| {
