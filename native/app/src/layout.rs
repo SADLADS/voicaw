@@ -21,6 +21,7 @@ use crate::notices::WrongCodes;
 use crate::pages::Pages;
 use crate::rail::{self, Rail};
 use crate::ui::{colour, tip};
+use crate::watch_party;
 
 /// What the list's width can be.
 const NARROWEST: f32 = 200.;
@@ -57,6 +58,8 @@ pub struct Layout {
     /// Once there can be calls.
     ringing: Option<Entity<Ringing>>,
     elsewhere: Option<Entity<Elsewhere>>,
+    /// What's watched together while its page isn't open.
+    party: Option<Entity<watch_party::Away>>,
     edge: FocusHandle,
     /// While the list's edge is dragged. It's kept once it's let go.
     dragged: Option<Dragged>,
@@ -93,6 +96,7 @@ impl Layout {
             corner: Away::of(cx),
             ringing: None,
             elsewhere: None,
+            party: None,
             edge: cx.focus_handle().tab_stop(true),
             dragged: None,
         }
@@ -320,6 +324,10 @@ impl Render for Layout {
             && let Some(home) = Home::of(cx)
             && let Some(calling) = home.read(cx).calling().cloned()
         {
+            if let Some(watch) = home.read(cx).watch_party().cloned() {
+                let party = cx.new(|cx| watch_party::Away::new(watch, &calling, window, cx));
+                self.party = Some(party);
+            }
             self.ringing = Some(cx.new(|cx| Ringing::new(home.clone(), calling.clone(), cx)));
             self.elsewhere = Some(cx.new(|cx| Elsewhere::new(home, calling, cx)));
         }
@@ -344,6 +352,7 @@ impl Render for Layout {
             .child(self.wrong_codes.clone())
             .child(deferred(self.corner.clone()))
             .children(self.elsewhere.clone().map(deferred))
+            .children(self.party.clone().map(deferred))
             .children(self.ringing.clone().map(deferred))
             // The pointer stays the arrows it was, wherever it goes, and nothing under it lights up.
             .when(self.dragged.is_some_and(|it| it.width != it.width_before), |it| {

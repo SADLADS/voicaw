@@ -174,39 +174,15 @@ pub fn away(
             (says, "calls.stream.stopWatching")
         }
     };
-    let colours = cx.colours();
-    let (behind, front) = (colour(colours.bg_elevated_hover), colour(colours.fg));
-    let (accent, on_accent) = (colour(colours.accent), colour(colours.on_accent));
     let mut button =
         |id: &'static str, label, press: fn(&mut Calling, bool, &mut Context<Calling>)| {
-            let (label, calling) = (cx.t(label), calling.clone());
-            let focus = own_focus(id.into(), window, cx).tab_stop(true);
-            div()
-                .id(id)
-                .named(id)
-                .role(Role::Button)
-                .aria_label(label.clone())
-                .track_focus(&focus)
-                .relative()
-                .flex_none()
-                .px(px(12.))
-                .py(px(6.))
-                .rounded(px(4.))
-                .bg(behind)
-                .text_color(front)
-                .hover(move |it| it.bg(accent).text_color(on_accent))
-                .text_size(px(13.))
-                .line_height(relative(1.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .cursor_pointer()
-                .on_click(move |_: &ClickEvent, window, cx| {
-                    calling.update(cx, |calling, cx| {
-                        press(calling, is_camera, cx);
-                        calling.keep_keyboard(window, cx);
-                    });
-                })
-                .child(text(label))
-                .children(ring(&focus, 4., 0., window, cx))
+            let calling = calling.clone();
+            small_button(id, cx.t(label), window, cx).on_click(move |_: &ClickEvent, window, cx| {
+                calling.update(cx, |calling, cx| {
+                    press(calling, is_camera, cx);
+                    calling.keep_keyboard(window, cx);
+                });
+            })
         };
     let back = button("bring-back", "calls.stream.bringBack", |calling, _, cx| {
         calling.set_in_window(false, cx);
@@ -260,4 +236,37 @@ pub fn offered(
         .child(text(label))
         .children(ring(&focus, RADIUS_SM, 0., window, cx));
     note(cx).child(live(cx)).child(div().flex_1().min_w_0().child(text(says))).child(watch)
+}
+
+/// In a note about what has a window of its own.
+pub fn small_button(
+    id: &'static str,
+    label: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let colours = cx.colours();
+    let (behind, front) = (colour(colours.bg_elevated_hover), colour(colours.fg));
+    let (accent, on_accent) = (colour(colours.accent), colour(colours.on_accent));
+    let focus = own_focus(id.into(), window, cx).tab_stop(true);
+    div()
+        .id(id)
+        .named(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .track_focus(&focus)
+        .relative()
+        .flex_none()
+        .px(px(12.))
+        .py(px(6.))
+        .rounded(px(4.))
+        .bg(behind)
+        .text_color(front)
+        .hover(move |it| it.bg(accent).text_color(on_accent))
+        .text_size(px(13.))
+        .line_height(relative(1.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .child(text(label))
+        .children(ring(&focus, 4., 0., window, cx))
 }

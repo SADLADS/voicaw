@@ -1,6 +1,7 @@
 //! Watch Together while somebody's logged in (`voice/watchParty.js`): what's on in the voice channels they look at or are
 //! in, by the server's clock, and the player of the one they're in, which goes on whatever page is open.
 
+mod away;
 mod panel;
 mod player;
 mod queue;
@@ -12,22 +13,35 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gpui::{App, AppContext, Context, Entity, Task, Window};
+use gpui::{App, AppContext, Context, Entity, EntityId, Task, Window};
 use serde_json::Value;
 use voicaw_client::server::{Failure, News, Server};
 use voicaw_client::watch_party::{Clock, Log, Party, Place, ask};
 
+pub use away::Away;
 pub use panel::{banner, shows};
 pub use player::Player;
 pub use side::{Closed, Side};
 
 use crate::calling::Calling;
+use crate::full::Leave;
 use crate::home::Home;
 use crate::session::Sessions;
 
 /// In ms since 1970.
 fn ours() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.
+}
+
+/// Where the player is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// On its channel's page.
+    Page,
+    /// Or it would be there, but something else is.
+    Corner,
+    /// Its own.
+    Window,
 }
 
 /// To be observed.
@@ -44,6 +58,11 @@ pub struct WatchParty {
     /// Where YouTube was let see us, although it isn't by itself.
     allowed: HashSet<i64>,
     player: Option<Entity<Player>>,
+    /// The pages that have room for it.
+    places: HashSet<EntityId>,
+    is_in_window: bool,
+    /// Where it was closed: there's none until that channel's page has room for it.
+    dismissed: Option<i64>,
 }
 
 impl WatchParty {
@@ -73,6 +92,9 @@ impl WatchParty {
                 page: None,
                 allowed: HashSet::new(),
                 player: None,
+                places: HashSet::new(),
+                is_in_window: false,
+                dismissed: None,
             }
         })
     }
@@ -100,17 +122,58 @@ impl WatchParty {
         self.player.as_ref()
     }
 
+    pub fn spot(&self) -> Spot {
+        match (self.is_in_window, self.places.is_empty()) {
+            (true, _) => Spot::Window,
+            (false, false) => Spot::Page,
+            (false, true) => Spot::Corner,
+        }
+    }
+
+    pub fn is_place(&self, page: EntityId) -> bool {
+        self.places.contains(&page)
+    }
+
+    /// `page` has room for the player, or not any more.
+    pub fn has_place(&mut self, page: EntityId, is_there: bool, cx: &mut Context<Self>) {
+        let is_new = if is_there { self.places.insert(page) } else { self.places.remove(&page) };
+        if is_new {
+            self.dismissed.take_if(|_| is_there);
+            cx.notify();
+        }
+    }
+
+    /// Into a window of its own, or back to where it would be.
+    pub fn set_in_window(&mut self, is_in_window: bool, cx: &mut Context<Self>) {
+        let is_in_window = is_in_window && self.player.is_some();
+        if std::mem::replace(&mut self.is_in_window, is_in_window) != is_in_window {
+            cx.notify();
+        }
+    }
+
+    /// Not to be watched here any more, for now.
+    fn dismiss(&mut self, cx: &mut Context<Self>) {
+        self.dismissed = self.joined(cx).map(|at| at.1);
+        self.settle(cx);
+    }
+
+    /// Where we are, if something's on there that's to be seen.
+    fn watched(&self, cx: &Context<Self>) -> Option<Place> {
+        let is_on = |at: &Place| self.party(at.1).is_some() && self.dismissed != Some(at.1);
+        self.joined(cx).filter(is_on)
+    }
+
     /// The page of a channel is open.
     pub fn open(&mut self, place: Place, cx: &mut Context<Self>) {
         self.page = Some(place);
         self.ask(place, cx);
     }
 
-    /// The channel we're in has a player as long as something's on there.
+    /// The channel we're in has a player as long as something's on there, unless it was closed.
     pub fn play(this: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let wanted = this.update(cx, |this, cx| {
             this.settle(cx);
-            let place = this.joined(cx).filter(|at| this.party(at.1).is_some())?;
+            let place = this.watched(cx)?;
             this.player.is_none().then(|| (place, this.home.clone()))
         });
         if let Some((place, home)) = wanted {
@@ -124,8 +187,11 @@ impl WatchParty {
 
     /// Takes away the player of what's over, or of a channel we've left.
     fn settle(&mut self, cx: &mut Context<Self>) {
-        let at = self.joined(cx).filter(|at| self.party(at.1).is_some());
-        if self.player.take_if(|player| Some(player.read(cx).place()) != at).is_some() {
+        let at = self.watched(cx);
+        if let Some(player) = self.player.take_if(|player| Some(player.read(cx).place()) != at) {
+            // It may have all of the screen.
+            player.update(cx, |_, cx| cx.emit(Leave));
+            self.is_in_window = false;
             cx.notify();
         }
     }

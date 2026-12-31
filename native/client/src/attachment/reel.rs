@@ -253,8 +253,9 @@ mod tests {
         }
     }
 
+    /// Nothing, if it was given up before it asked.
     fn path(request: &str) -> String {
-        request.split(' ').nth(1).unwrap().into()
+        request.split(' ').nth(1).unwrap_or_default().into()
     }
 
     #[test]

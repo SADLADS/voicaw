@@ -25,7 +25,7 @@ mod show;
 pub mod sight;
 mod stage;
 pub mod stage_bar;
-mod streams;
+pub mod streams;
 pub(crate) mod volume;
 pub mod ways;
 

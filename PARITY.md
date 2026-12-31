@@ -371,7 +371,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-search` | `searchMedia` | `voice/watchParty.js`:181 | done | `components/voice/WatchPartyPanel.test.jsx` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-episodes/:seriesId` | `mediaEpisodes` | `voice/watchParty.js`:186 | done | `components/voice/WatchPartyPanel.test.jsx` |
 | `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addMedia` | `voice/watchParty.js`:191 | done | `components/voice/WatchPartyPanel.test.jsx` |
-| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/stream/:itemId` | `streamOf` | `voice/watchParty.js`:195 | missing | `components/Activities.test.jsx` |
+| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/stream/:itemId` | `streamOf` | `voice/watchParty.js`:195 | done | `components/Activities.test.jsx` |
 | `DELETE` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId` | `removeVideo` | `voice/watchParty.js`:217 | done | by hand (browser's network panel) |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId/move` | `moveVideo` | `voice/watchParty.js`:220 | done | by hand (browser's network panel) |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/playback` | `setPlayback` | `voice/watchParty.js`:224 | done | by hand (browser's network panel) |
@@ -3439,9 +3439,9 @@ Verify: `npx vitest run src/services/pushSecret.test.js`
 
 ### `services/cornerSlot.js`
 
-**partial** · 63 lines · The corner (Layout's .corner-players) shows one small player at a time: a watched stream or focused camera (StreamCorner), Watch Together's mini player, or a video from a message (VideoCorner).
+**done** · 63 lines · The corner (Layout's .corner-players) shows one small player at a time: a watched stream or focused camera (StreamCorner), Watch Together's mini player, or a video from a message (VideoCorner).
 
-Native: `app/src/corner_slot.rs`, its own test and `node native/compare/elsewhere.mjs`. Watch Together's place in it comes with guilds (E3).
+Native: `app/src/corner_slot.rs`, its own test, `node native/compare/elsewhere.mjs` and `compare/watch-away.mjs`.
 
 Verify: `npx vitest run src/services/cornerSlot.test.js`
 
@@ -6117,9 +6117,9 @@ Verify: no test of its own; through `src/components/FloatingVideo.test.jsx`; on 
 
 ### `voice/popoutWindow.js`
 
-**partial** · 158 lines · A window of its own (Pop out, like Discord's) that this page draws into with a portal: the watched screen share (streamWindow.js) or Watch Together's player (watchPartyWindow.js).
+**done** · 158 lines · A window of its own (Pop out, like Discord's) that this page draws into with a portal: the watched screen share (streamWindow.js) or Watch Together's player (watchPartyWindow.js).
 
-Native: `app/src/own_window.rs`; Watch Together's comes with guilds (E3)
+Native: `app/src/own_window.rs`; Watch Together's: `app/src/watch_party/away.rs`.
 
 Verify: `npx vitest run src/voice/popoutWindow.test.js`
 
@@ -9447,31 +9447,33 @@ Verify: `npx vitest run src/voice/mediaElementPlayer.test.js`
 
 ### `voice/watchPartyWindow.js`
 
-**missing** · 27 lines · Watch Together's player in a window of its own (popoutWindow.js), drawn into by WatchPartyPlayer.
+**done** · 27 lines · Watch Together's player in a window of its own (popoutWindow.js), drawn into by WatchPartyPlayer.
 
 Needs: `i18n/index.js`, `voice/popoutWindow.js`
+
+Native: `app/src/watch_party/away.rs`, in `app/src/own_window.rs`. `node native/compare/watch-away.mjs`.
 
 Verify: no test of its own; through `src/components/voice/WatchPartyPanel.test.jsx`; on screen through `node e2e/watchparty.mjs`, `node e2e/watchsearch.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Where the popped-out player is drawn, or null when it isn't. | missing | line 23 |
+| Where the popped-out player is drawn, or null when it isn't. | done | line 23 |
 
 ### `components/voice/WatchPartyPlayer.jsx`
 
-**partial** · 402 lines · Channels whose video was let load this session, with "Show YouTube videos straight away" off.
+**done** · 402 lines · Channels whose video was let load this session, with "Show YouTube videos straight away" off.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `services/cornerSlot.js`, `components/Icon.jsx`, `utils/permissions.js`, `hooks/useVoice.js`, `voice/youtubeEmbed.js`, `voice/watchParty.js`, `hooks/useWatchPartySync.js`, `voice/mediaElementPlayer.js`, `voice/watchPartyWindow.js`
 
-Native: `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos: `screening.rs`. The corner and a window of its own come with the next piece; until then it plays on unseen away from its page.
+Native: `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos: `screening.rs`. The corner and its own window: `away.rs`. `node native/compare/watch-away.mjs`. It's the same player in all three places, so it goes on when it moves.
 
 Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/mediaservers.mjs`, `node e2e/camerafocus.mjs` (and 5 more scripts that touch it); no test of its own; through `src/components/Layout.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Go to the voice channel” | 243 | missing | streamcorner.mjs |
-| click | button “Pop out” | 247 | missing | streamcorner.mjs |
-| click | button “Stop watching here” | 251 | missing | by hand |
+| click | button “Go to the voice channel” | 243 | done | streamcorner.mjs |
+| click | button “Pop out” | 247 | done | streamcorner.mjs |
+| click | button “Stop watching here” | 251 | done | by hand |
 | doubleclick | div `.watch-party-shield` | 263 | done | streamcorner.mjs |
 | click | button “Try again” | 268 | done | by hand |
 | click | button “Click to watch” | 271 | done | by hand |
@@ -9481,20 +9483,20 @@ Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/medias
 | change, pointerup, keyup, blur | range “Position in the video” | 320 | done | by hand |
 | click | button “Unmute the video / Mute the video” | 336 | done | by hand |
 | change | range “Video volume (just for you)” | 347 | done | by hand |
-| click | button “Pop out” | 359 | missing | streamcorner.mjs |
-| click | button “Bring back” | 364 | missing | streamcorner.mjs |
+| click | button “Pop out” | 359 | done | streamcorner.mjs |
+| click | button “Bring back” | 364 | done | streamcorner.mjs |
 | click | button “Exit full screen / Full screen” | 369 | done | streamcorner.mjs |
 | listens | `fullscreenchange` on doc |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Watch Together's player (voice/watchParty.js): the voice channel you're in, while its party has a video: YouTube's in its frame, the guild's media server's in a &lt;video>… | missing | line 45 |
-| The window goes once there's nothing to watch. | missing | line 67 |
+| Watch Together's player (voice/watchParty.js): the voice channel you're in, while its party has a video: YouTube's in its frame, the guild's media server's in a &lt;video>… | done | line 45 |
+| The window goes once there's nothing to watch. | done | line 67 |
 | YouTube waits for a click with "Show YouTube videos straight away" off; the guild's own media server doesn't. | done | line 118 |
-| Small, it needs the corner, which shows one player at a time (services/cornerSlot.js): while another has it, this one plays on unseen (in step, with its sound) until it's free. | missing | line 126 |
+| Small, it needs the corner, which shows one player at a time (services/cornerSlot.js): while another has it, this one plays on unseen (in step, with its sound) until it's free. | done | line 126 |
 | the seek bar's value while dragged | done | line 136 |
 | Over the slot while it's on screen (followed every frame: the phone layout slides panes). | done | line 139 |
-| Full screen in the document it's in: the pop-out window's, when it's there. | missing | line 194 |
+| Full screen in the document it's in: the pop-out window's, when it's there. | done | line 194 |
 | Clicks go to our controls, not the player's own (everyone's must stay in step). | done | line 262 |
 | YouTube's frame, opened on the video playing when it appeared (later ones are loaded through it: a new address would reload it), at the party's point; 'data-item-id' tells the… | done | line 384 |
 
@@ -9737,17 +9739,17 @@ Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watch
 
 ### `components/voice/WatchPartyPanel.jsx`
 
-**partial** · 294 lines · Watch Together on a voice channel's page, once you're in its voice: paste a YouTube link to add it, or search YouTube and add from what it finds (WatchPartySearchResults); with the guild's media server (Jellyfin or Emby, 'guild.media\_server') a switch beside the box searches it instead (WatchPartyMediaResults, shows opening to their episodes), and links to its own web app add that item; the player's place…
+**done** · 294 lines · Watch Together on a voice channel's page, once you're in its voice: paste a YouTube link to add it, or search YouTube and add from what it finds (WatchPartySearchResults); with the guild's media server (Jellyfin or Emby, 'guild.media\_server') a switch beside the box searches it instead (WatchPartyMediaResults, shows opening to their episodes), and links to its own web app add that item; the player's place…
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `utils/permissions.js`, `voice/watchParty.js`, `voice/watchPartyWindow.js`, `hooks/useDragReorder.js`, `components/voice/WatchPartyActivity.jsx`, `components/voice/WatchPartySearchResults.jsx`, `components/voice/WatchPartyMediaResults.jsx`
 
-Native: `app/src/watch_party/panel.rs`, `side.rs`, `queue.rs`. `node native/compare/watch-party.mjs`, `compare/watch-queue.mjs`. `compare/watch-media.mjs`. The window of its own comes with a later piece.
+Native: `app/src/watch_party/panel.rs`, `side.rs`, `queue.rs`. `node native/compare/watch-party.mjs`, `compare/watch-queue.mjs`. `compare/watch-media.mjs`. Its own window: `compare/watch-away.mjs`.
 
 Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2e/watchparty.mjs`, `node e2e/watchsearch.mjs`, `node e2e/streamcorner.mjs`, `node e2e/mediaservers.mjs` (and 1 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Bring back” | 161 | missing | streamcorner.mjs |
+| click | button “Bring back” | 161 | done | streamcorner.mjs |
 | mousedown | div `.watch-party-side` | 174 | done | watchparty.mjs |
 | click | button “Close Watch Together” | 178 | done | by hand |
 | click | button `.watch-party-source` | 186 | done | mediaservers.mjs |

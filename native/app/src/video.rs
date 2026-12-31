@@ -296,9 +296,14 @@ impl VideoView {
             self.rest(cx);
         } else if status.playing && !status.waiting && self.looking != Some(window_id) {
             self.looking = Some(window_id);
-            cx.on_next_frame(window, |this, window, cx| {
-                this.looking = None;
-                this.look(window, cx);
+            // It would keep itself, and its sound, as long as it plays.
+            let this = cx.weak_entity();
+            window.on_next_frame(move |window, cx| {
+                // Fails only if it's gone.
+                let _ = this.update(cx, |this, cx| {
+                    this.looking = None;
+                    this.look(window, cx);
+                });
             });
         }
     }

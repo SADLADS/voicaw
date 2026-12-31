@@ -77,7 +77,7 @@ try {
   const PARTS = { found: 'what a search found', queue: 'what comes next', log: 'what was done' };
   const MEMBERS = 'button:is([aria-label="Hide member list"], [aria-label="Show member list"])';
   /** Its own window comes with the last piece. */
-  const LATER = '.watch-party-controls button[aria-label="Pop out"], .guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
+  const LATER = '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
   if (hasPictures) {
     const { page } = ann;
     await site.today(ann);
@@ -166,7 +166,7 @@ try {
         seen = site.did.length;
         await fills();
         await app.place('queued Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film');
-        await until('the player', () => site.did.slice(seen).some(([what]) => what === 'pauseVideo' || what === 'seekTo'), 40000);
+        await until('the player', () => site.did.slice(seen).some(([what, address]) => what === 'pauseVideo' || what === 'seekTo' || (what === 'opened' && !address.includes('autoplay=1'))), 40000);
         await rest(1200);
         await shot('queue');
         await app.click('party-log');

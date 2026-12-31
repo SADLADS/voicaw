@@ -30,6 +30,8 @@ pub enum Player {
     Call,
     /// From a message.
     Video,
+    /// What a voice channel watches together.
+    Party,
 }
 
 /// Whoever has it, and then those who wait.

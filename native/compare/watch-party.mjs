@@ -71,7 +71,7 @@ try {
   /** Then nothing moves between two pictures. */
   const stands = async (at) => { await plays({ playing: false, position: at }); };
   /** Its own window comes with the last piece. */
-  const LATER = '.watch-party-controls button[aria-label="Pop out"], .guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
+  const LATER = '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
   let shoots;
   if (hasPictures) {
     const { page } = ann;

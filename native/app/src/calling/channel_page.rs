@@ -156,6 +156,12 @@ impl ChannelPage {
         if let Some(watch) = &watch_party {
             watch.update(cx, |watch, cx| watch.open((guild, channel), cx));
             cx.observe_in(watch, window, |this, _, window, cx| this.changed(window, cx)).detach();
+            let (watch, page) = (watch.downgrade(), cx.entity_id());
+            cx.on_release(move |_, cx| {
+                // It may be gone too.
+                let _ = watch.update(cx, |watch, cx| watch.has_place(page, false, cx));
+            })
+            .detach();
         }
         let beside = watch_party.clone().map(|watch| {
             let home = home.clone();
@@ -216,9 +222,6 @@ impl ChannelPage {
         let inside = inside.into_iter().map(|one| one.user_id).collect();
         let here = (self.is_here(cx), self.now(cx));
         let is_here = here.0;
-        if let Some(watch) = self.watch_party.clone().filter(|_| is_here) {
-            WatchParty::play(&watch, window, cx);
-        }
         self.is_watching |= is_here && self.party(cx).is_some();
         self.people.follow(inside, (here.0, here.1.as_ref()), window, cx);
         cx.notify();
@@ -791,6 +794,17 @@ impl Render for ChannelPage {
         let Some(seen) = self.seen(cx) else { return div().into_any_element() };
         let stage = self.people.stage.clone();
         let shows_party = self.shows_party(cx);
+        if let Some(watch) = &self.watch_party
+            && watch.read(cx).is_place(cx.entity_id()) != shows_party
+        {
+            // What's told while it's drawn isn't heard.
+            let (watch, page) = (watch.clone(), cx.weak_entity());
+            cx.defer(move |cx| {
+                if let Some(page) = page.upgrade() {
+                    watch.update(cx, |it, cx| it.has_place(page.entity_id(), shows_party, cx));
+                }
+            });
+        }
         let party = shows_party
             .then(|| div().flex_1().min_h_0().child(fitted(cx.entity(), Self::watch_together)));
         let banner = self.party(cx).filter(|_| !seen.is_here);

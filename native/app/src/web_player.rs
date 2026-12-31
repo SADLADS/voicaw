@@ -123,6 +123,15 @@ impl WebPlayer {
         self.round.set(round);
     }
 
+    /// Opens it although it isn't drawn anywhere yet: it's to be heard.
+    pub fn begin(&mut self, cx: &mut Context<Self>) {
+        if self.size.is_none() {
+            let size = Size { width: 640, height: 360, scale: 1. };
+            self.size = Some(size);
+            self.start(size, cx);
+        }
+    }
+
     /// Has the page do something.
     pub fn run(&self, script: String) {
         self.ask(move |player| player.run(&script));

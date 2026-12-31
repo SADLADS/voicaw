@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Context, Entity, IntoElement, Render, SharedString, Subscription, Task, Window, div, prelude::*,
+    Context, Corners, Entity, IntoElement, Pixels, Render, SharedString, Subscription, Task,
+    Window, div, prelude::*, px,
 };
 use voicaw_client::attachment::{Stream, Want};
 use voicaw_client::watch_party::{
@@ -28,6 +29,8 @@ pub struct Screening {
     plays: bool,
     /// From 0 to 1.
     loud: f32,
+    /// Its upper corners.
+    round: Pixels,
     /// Why it can't be played. Then it waits to be loaded again.
     trouble: Option<SharedString>,
     _load: Task<()>,
@@ -42,6 +45,7 @@ impl Screening {
             begins: (0., Instant::now()),
             plays: false,
             loud,
+            round: px(0.),
             trouble: None,
             _load: Task::ready(()),
         }
@@ -101,6 +105,17 @@ impl Screening {
         }
     }
 
+    pub fn set_round(&mut self, round: Pixels, cx: &mut Context<Self>) {
+        self.round = round;
+        if let Some((view, _)) = &self.view {
+            view.update(cx, |view, _| view.set_corners(self.corners()));
+        }
+    }
+
+    fn corners(&self) -> Corners<Pixels> {
+        Corners { top_left: self.round, top_right: self.round, ..Corners::default() }
+    }
+
     /// Where it's to begin by now: the others don't wait.
     fn begin(&self) -> f64 {
         let (from, since) = self.begins;
@@ -145,6 +160,7 @@ impl Screening {
                 this.fail(None, cx);
             }
         });
+        view.update(cx, |view, _| view.set_corners(self.corners()));
         if plays {
             view.update(cx, |view, cx| view.play(cx));
         }
@@ -162,11 +178,7 @@ impl Screening {
 
 impl Render for Screening {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .absolute()
-            .inset_0()
-            .bg(gpui::black())
-            .children(self.view.as_ref().map(|(view, _)| view.clone()))
+        div().absolute().inset_0().children(self.view.as_ref().map(|(view, _)| view.clone()))
     }
 }
 

@@ -431,7 +431,7 @@ only processes you started, by PID.
         - [x] What's added to it: links, YouTube's search, the queue and what happened.
         - [x] The guild's media server: searching it, its shows' episodes and its links.
         - [x] Playing the media server's videos in step.
-        - [ ] It in the corner and in a window of its own.
+        - [x] It in the corner and in a window of its own.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
@@ -1630,3 +1630,10 @@ only processes you started, by PID.
   `node native/compare/watch-film.mjs` has both apps play a film that gets brighter each second and reads from their windows which second is on, in all six themes, with the stand-in;
   with `--real` it did the same with Jellyfin 10.10.7, Jellyfin 12.2 and Emby 4.8.11 (`e2e/mediacontainers.mjs`), as they are and converted. For that a program built with
   `drive` may ask this computer if `VOICAW_DRIVE_OUTSIDE` is set; no other has that in it. On Windows it's built and the decoder's tests run, but no film was watched there.
+- 2026-12-31 (E3, twenty-eighth piece): Watch Together away from its channel's page (`app/src/watch_party/away.rs`): small in the corner, one at a time with a call's screens and
+  messages' videos, or in a window of its own. It's one player that moves, so unlike today's it doesn't start again when it's popped out or brought back; it's also made without the
+  page, when something's put on while another one is open. Closed in the corner, it stays away until its channel's page is opened. The note in its place is as large as the player:
+  today's is 16 px higher in a narrow window, so that what's under it jumps. A film taken away while it played went on by itself, unseen but heard: GPUI's
+  `Context::on_next_frame` keeps whoever asks alive, and a film asks at every frame (`app/src/video.rs` holds itself weakly there now). The piece before this one had that too.
+  `node native/compare/watch-away.mjs` puts it beside today's in all six themes and tries it, with a film whose brightness says which second is on, its sound, and a stand-in for
+  YouTube. On Windows it's only built. The test of a film's pieces failed now and then on a busy computer: its site didn't bear a connection that was given up before it asked.

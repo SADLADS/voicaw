@@ -78,7 +78,7 @@ try {
   // ---- today's, before the program is in the channel: it's the same person
   const PARTS = { film: 'a film', trouble: "one that can't be played" };
   /** Its own window comes with the last piece. */
-  const LATER = '.watch-party-controls button[aria-label="Pop out"], .guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
+  const LATER = '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
   if (hasPictures) {
     const { page } = ann;
     await site.today(ann);
@@ -211,7 +211,7 @@ try {
       await until('it to be heard', async () => await room.loudest(500) > 0.01, 8000);
       ok('silenced, and while deafened');
       await app.click('channel general');
-      await app.gone('party-player');
+      await app.place('corner');
       check(await room.loudest(700) > 0.01, 'elsewhere it goes on');
       await app.click('channel lounge');
       await app.place('party-player');

@@ -10,20 +10,25 @@ use gpui::{
     FocusHandle, Focusable, FontWeight, Hsla, MouseButton, MouseDownEvent, Pixels, Render, Role,
     SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
+use voicaw_client::pages::Route;
 use voicaw_client::permissions::Permissions;
 use voicaw_client::settings::Loudness;
 use voicaw_client::watch_party::{
     Do, EVERY, Follower, Party, Place, Seen, clock, play, skip, tell_duration, youtube,
 };
 
-use super::WatchParty;
+use super::panel::title;
 use super::screening::Screening;
+use super::{Spot, WatchParty};
 use crate::assets::icon;
 use crate::button::{Button, Size, own_focus, ring};
+use crate::corner_slot::WIDE;
 use crate::full::{self, Fills, Leave};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
+use crate::own_window::OwnWindow;
+use crate::pages;
 use crate::session::Sessions;
 use crate::slider::Slider;
 use crate::ui::{colour, icon, placed, text, tip};
@@ -59,12 +64,29 @@ pub struct Player {
     /// Where the seek bar is being dragged to.
     dragged: Option<f32>,
     is_full: bool,
+    /// Where it was drawn last.
+    was: Spot,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     focus: FocusHandle,
     _looks: Task<()>,
 }
 
 impl EventEmitter<Leave> for Player {}
+
+impl OwnWindow for Player {
+    fn title(&self, cx: &App) -> SharedString {
+        let Some((party, _)) = self.now(cx) else { return cx.t("voice.watchParty.windowTitle") };
+        let title = title(party.current.title.as_ref(), cx);
+        cx.t_with("voice.watchParty.windowTitleOf", &[("title", &title)])
+    }
+
+    fn bring_back(_: &mut Window, cx: &mut App) {
+        let watch = Home::of(cx).and_then(|home| home.read(cx).watch_party().cloned());
+        if let Some(watch) = watch {
+            watch.update(cx, |watch, cx| watch.set_in_window(false, cx));
+        }
+    }
+}
 
 impl Focusable for Player {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -110,6 +132,7 @@ impl Player {
             measured: None,
             dragged: None,
             is_full: false,
+            was: Spot::Page,
             bounds: Rc::default(),
             focus: cx.focus_handle(),
             _looks: looks,
@@ -138,6 +161,11 @@ impl Player {
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let spot = self.spot(cx);
+        if std::mem::replace(&mut self.was, spot) == Spot::Window && spot != Spot::Window {
+            // That window may have been as large as the screen.
+            self.is_full = false;
+        }
         let party = self.now(cx).map(|(party, _)| party);
         if party != self.party {
             self.party = party;
@@ -202,6 +230,7 @@ impl Player {
     /// Asks the player where it is.
     fn look(&mut self, cx: &mut Context<Self>) {
         if let Some(web) = &self.web {
+            web.update(cx, WebPlayer::begin);
             web.read(cx).ask_page(youtube::LOOK);
         }
         if let Some(screening) = &self.screening {
@@ -301,7 +330,14 @@ impl Player {
         }
     }
 
+    fn spot(&self, cx: &App) -> Spot {
+        self.watch.read(cx).spot()
+    }
+
     fn toggle_full(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.spot(cx) == Spot::Window {
+            return window.toggle_fullscreen();
+        }
         window.focus(&self.focus, cx);
         full::toggle(cx.entity(), self.is_full, window, cx);
     }
@@ -373,8 +409,6 @@ impl Player {
             .id("party-stage")
             .named("party-stage")
             .relative()
-            .flex_1()
-            .min_h_0()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
@@ -395,6 +429,8 @@ impl Player {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        let is_small = self.is_small(cx);
+        let front = if is_small { colour(cx.colours().fg) } else { gpui::white() };
         let wide = f32::from(self.bounds.get().size.width);
         let (may_control, is_mine) = {
             let home = self.home.read(cx);
@@ -408,29 +444,30 @@ impl Player {
         let words = if playing { "voice.watchParty.pause" } else { "voice.watchParty.play" };
         let sign = if playing { icon::PAUSE } else { icon::PLAY };
         let toggle = may_control.then(|| {
-            tool(("party-play", sign, gpui::white()), cx.t(words), None, window, cx).on_click(
+            tool(("party-play", sign, front), cx.t(words), None, window, cx).on_click(
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.play(Some(!playing), None, cx)),
             )
         });
         let (at, item) = (self.at, party.current.id);
         let next = (may_control || is_mine).then(|| {
             let words = cx.t("voice.watchParty.skip");
-            tool(("party-skip", icon::FORWARD_STEP, gpui::white()), words, None, window, cx)
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            tool(("party-skip", icon::FORWARD_STEP, front), words, None, window, cx).on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.watch.update(cx, |watch, cx| {
                         watch
                             .change(at, cx, async move |server| skip(&server, at, item).await)
                             .detach();
                     });
-                }))
+                }),
+            )
         });
 
         #[expect(clippy::cast_possible_truncation, reason = "seconds")]
         let (length, position) =
             (party.current.duration.unwrap_or(0.) as f32, self.dragged.unwrap_or(position as f32));
-        let length_words = (length > 0. && wide > NO_LENGTH)
+        let length_words = (length > 0. && (is_small || wide > NO_LENGTH))
             .then(|| div().child(text(format!("\u{a0}/ {}", clock(length.into())))));
-        let time = (wide > NO_TIME).then(|| {
+        let time = (is_small || wide > NO_TIME).then(|| {
             div()
                 .named("party-time")
                 .flex_none()
@@ -441,7 +478,7 @@ impl Player {
                 .child(text(clock(position.into())))
                 .children(length_words)
         });
-        let along = if length > 0. {
+        let along = if length > 0. && !is_small {
             let (this, let_go) = (cx.weak_entity(), cx.weak_entity());
             let label = cx.t("voice.watchParty.seek");
             let range = 0. ..=length.floor();
@@ -460,7 +497,7 @@ impl Player {
         } else {
             div().flex_1().into_any_element()
         };
-        let paused = (!playing && wide > NO_VOLUME).then(|| {
+        let paused = (!playing && (is_small || wide > NO_VOLUME)).then(|| {
             div()
                 .flex_none()
                 .text_size(px(12.))
@@ -475,7 +512,7 @@ impl Player {
         let sign = if is_silent { icon::VOLUME_XMARK } else { icon::VOLUME_HIGH };
         let words = if is_silent { "voice.watchParty.unmute" } else { "voice.watchParty.mute" };
         let hint = is_deaf.then(|| cx.t("voice.watchParty.deafened"));
-        let mute = tool(("party-mute", sign, gpui::white()), cx.t(words), hint, window, cx);
+        let mute = tool(("party-mute", sign, front), cx.t(words), hint, window, cx);
         let mute = match is_deaf {
             true => mute.opacity(0.5),
             false => mute.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -484,7 +521,7 @@ impl Player {
                 this.set_loudness(Loudness::of(to), cx);
             })),
         };
-        let volume = (wide > NO_VOLUME).then(|| {
+        let volume = (!is_small && wide > NO_VOLUME).then(|| {
             let this = cx.weak_entity();
             let label = cx.t("voice.watchParty.volume");
             let now = loudness.heard() * 100.;
@@ -499,8 +536,12 @@ impl Player {
             true => (icon::COMPRESS, "voice.watchParty.exitFullscreen"),
             false => (icon::EXPAND, "voice.watchParty.fullscreen"),
         };
-        let full = tool(("party-full", sign, gpui::white()), cx.t(words), None, window, cx)
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.toggle_full(window, cx)));
+        let full = (!is_small).then(|| {
+            tool(("party-full", sign, front), cx.t(words), None, window, cx).on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| this.toggle_full(window, cx)),
+            )
+        });
+        let out = (!is_small).then(|| self.out(front, window, cx));
         div()
             .flex_none()
             .h(px(CONTROLS))
@@ -515,29 +556,109 @@ impl Player {
             .children(paused)
             .child(mute)
             .children(volume)
-            .child(full)
+            .children(out)
+            .children(full)
+    }
+
+    /// In the corner, with less to press.
+    fn is_small(&self, cx: &App) -> bool {
+        !self.is_full && self.spot(cx) == Spot::Corner
+    }
+
+    /// Into a window of its own, or out of it.
+    fn out(&self, front: Hsla, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let is_out = self.spot(cx) == Spot::Window;
+        let (id, sign, words) = match is_out {
+            true => {
+                ("party-back", icon::DOWN_LEFT_AND_UP_RIGHT_TO_CENTER, "voice.watchParty.bringBack")
+            }
+            false => ("party-out", icon::UP_RIGHT_FROM_SQUARE, "voice.watchParty.popOut"),
+        };
+        let press = cx.listener(move |this, _: &ClickEvent, _, cx| {
+            if this.is_full && !is_out {
+                cx.emit(Leave);
+            }
+            this.watch.update(cx, |watch, cx| watch.set_in_window(!is_out, cx));
+        });
+        tool((id, sign, front), cx.t(words), None, window, cx).on_click(press)
+    }
+
+    /// Over it in the corner.
+    fn bar(&self, party: &Party, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let front = colour(cx.colours().fg);
+        let title = title(party.current.title.as_ref(), cx);
+        let (guild, channel) = self.at;
+        let words = cx.t("voice.watchParty.openChannel");
+        let there = tool(("party-open", icon::ARROW_RIGHT, front), words, None, window, cx)
+            .on_click(move |_, _, cx| pages::go(Route::guild(guild, Some(channel)), cx));
+        let words = cx.t("voice.watchParty.closePlayer");
+        // Not while the player's being changed: that's the end of it.
+        let watch = self.watch.clone();
+        let close = tool(("party-close", icon::XMARK, front), words, None, window, cx)
+            .on_click(move |_, _, cx| watch.update(cx, WatchParty::dismiss));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .py(px(2.))
+            .pl(px(10.))
+            .pr(px(4.))
+            .child(
+                div()
+                    .id("party-title")
+                    .named("party-title")
+                    .tooltip(tip(title.clone()))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(13.6))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text(title)),
+            )
+            .child(there)
+            .child(self.out(front, window, cx))
+            .child(close)
     }
 
     fn whole(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (party, position) = self.now(cx)?;
-        let round = if self.is_full { 0. } else { ROUND };
+        let is_small = self.is_small(cx);
+        let is_edged = self.is_full || self.spot(cx) == Spot::Window;
+        let round = if is_edged { 0. } else { ROUND };
+        // Its upper corners are those of the video, unless its title is over it.
+        let above = px(if is_small { 0. } else { round });
         if let Some(web) = &self.web {
-            web.read(cx).set_round(px(round));
+            web.read(cx).set_round(above);
         }
+        if let Some(screening) = &self.screening {
+            screening.update(cx, |screening, cx| screening.set_round(above, cx));
+        }
+        let colours = cx.colours();
+        let (behind, front) = match is_small {
+            true => (colour(colours.popup), colour(colours.fg)),
+            false => (gpui::black(), gpui::white()),
+        };
+        let bar = is_small.then(|| self.bar(&party, window, cx));
+        let stage = self.stage(&party, cx);
+        let stage = match is_small {
+            true => stage.flex_none().h(px(WIDE * 9. / 16.)).bg(gpui::black()),
+            false => stage.flex_1().min_h_0(),
+        };
         let whole = div()
             .id("party-player")
             .named("party-player")
             .role(Role::Group)
             .aria_label(cx.t("voice.watchParty.playerTitle"))
             .track_focus(&self.focus)
-            .size_full()
+            .map(|it| if is_small { it.w_full() } else { it.size_full() })
             .flex()
             .flex_col()
             .rounded(px(round))
-            .bg(gpui::black())
-            .text_color(gpui::white())
+            .bg(behind)
+            .text_color(front)
             .child(placed(&self.bounds))
-            .child(self.stage(&party, cx))
+            .children(bar)
+            .child(stage)
             .child(self.controls(&party, position, window, cx));
         Some(whole.into_any_element())
     }
@@ -547,7 +668,9 @@ impl Render for Player {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Whatever was changed elsewhere.
         self.tell_loudness(cx);
-        div().size_full().children(self.whole(window, cx))
+        let is_small = self.is_small(cx);
+        let whole = self.whole(window, cx);
+        div().map(|it| if is_small { it.w_full() } else { it.size_full() }).children(whole)
     }
 }
 
@@ -573,6 +696,8 @@ pub(super) fn tool(
         .relative()
         .flex_none()
         .size(px(32.))
+        // In the corner it isn't dragged by it.
+        .occlude()
         .flex()
         .items_center()
         .justify_center()

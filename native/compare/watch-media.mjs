@@ -77,7 +77,7 @@ try {
   const PARTS = { found: 'what a search found', show: "a show's episodes", queue: 'what comes next' };
   const MEMBERS = 'button:is([aria-label="Hide member list"], [aria-label="Show member list"])';
   /** Its own window comes with the last piece. */
-  const LATER = '.watch-party-controls button[aria-label="Pop out"], .guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
+  const LATER = '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }';
   if (hasPictures) {
     const { page } = ann;
     await site.today(ann);
@@ -176,7 +176,7 @@ try {
         const seen = site.did.length;
         await fills();
         await app.place('queued The Storm');
-        await until('the player', () => site.did.slice(seen).some(([what]) => what === 'pauseVideo' || what === 'seekTo'), 40000);
+        await until('the player', () => site.did.slice(seen).some(([what, address]) => what === 'pauseVideo' || what === 'seekTo' || (what === 'opened' && !address.includes('autoplay=1'))), 40000);
         await rest(1200);
         await shot('queue');
       }
