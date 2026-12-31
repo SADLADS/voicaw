@@ -153,7 +153,9 @@ impl Talk {
             .subscribe(&finder, cx, move |_, told, window, cx| also.told(told, false, window, cx))
             .detach();
         let threads = match around.of {
-            Route::Guild { guild, channel: Some(channel), thread: None, .. } => {
+            Route::Guild {
+                guild, channel: Some(channel), thread: None, has_chat: false, ..
+            } => {
                 let known = around.clone();
                 Some(cx.new(|cx| ThreadList::new((guild, channel), known, cx)))
             }

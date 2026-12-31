@@ -66,6 +66,9 @@ pub struct Settings {
     /// Nor who's in a guild beside its channels.
     #[serde(deserialize_with = "or_usual")]
     pub hides_guild_members: bool,
+    /// Voice channels open with what's written in them, as the last one was left.
+    #[serde(deserialize_with = "or_usual")]
+    pub shows_voice_chat: bool,
     /// Of every video in a message.
     #[serde(deserialize_with = "or_usual")]
     pub video_loudness: Loudness,

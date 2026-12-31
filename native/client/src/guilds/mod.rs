@@ -43,6 +43,7 @@ pub use webhooks::{
     change_webhook, create_webhook, delete_webhook,
 };
 
+use crate::pages::Route;
 use crate::permissions::{ChannelType, Permissions, roles_of, yes};
 use crate::server::{News, person_in};
 use crate::theme::Colour;
@@ -647,6 +648,15 @@ impl Guilds {
     pub fn unopened(&self) -> Vec<i64> {
         let all = self.all().iter().map(|guild| guild.id);
         all.filter(|id| !self.layouts.contains_key(id)).collect()
+    }
+
+    /// To what's written in a channel: a voice channel's is beside it.
+    pub fn way_to_messages(&self, guild: i64, channel: i64) -> Route {
+        let open = self.layout(guild).and_then(|layout| layout.channel(channel));
+        match open {
+            Some(open) if open.kind == ChannelType::Voice => Route::voice_chat(guild, channel),
+            _ => Route::guild(guild, Some(channel)),
+        }
     }
 
     /// The text channels they may write in, of all whose channels are known.

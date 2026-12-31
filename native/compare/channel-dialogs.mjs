@@ -135,7 +135,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await row('film-club').waitFor();
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.guild-events-button, .guild-channel-chat-button { display: none !important; }' });
+    await page.addStyleTag({ content: '.guild-events-button { display: none !important; }' });
     await rest(600);
     for (const [what, open] of Object.entries(theirs)) {
       await open();

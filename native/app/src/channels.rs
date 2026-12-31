@@ -85,6 +85,8 @@ struct Now<'a> {
     guilds: &'a Guilds,
     channel: Option<i64>,
     thread: Option<i64>,
+    /// What's written in the voice channel that's open is, too.
+    has_chat: bool,
     /// In seconds.
     at: i64,
 }
@@ -107,7 +109,8 @@ impl Now<'_> {
     fn channel(&self, channel: &Channel) -> Signs {
         let is_open = self.channel == Some(channel.id);
         // What's written in a voice channel isn't seen by being there.
-        self.signs(channel.id, is_open, is_open && channel.kind != ChannelType::Voice)
+        let is_seen = is_open && (channel.kind != ChannelType::Voice || self.has_chat);
+        self.signs(channel.id, is_open, is_seen)
     }
 
     fn thread(&self, thread: &Thread) -> Signs {
@@ -190,12 +193,19 @@ impl Channels {
 
     /// The guild that's open, and what's in it once that's known.
     fn open(&self, cx: &App) -> Option<(Guild, Option<Vec<Section>>)> {
-        let Some(Route::Guild { guild, channel, thread, .. }) = self.pages.read(cx).now() else {
+        let Some(Route::Guild { guild, channel, thread, has_chat, .. }) = self.pages.read(cx).now()
+        else {
             return None;
         };
         let guilds = self.home.read(cx).guilds();
         let of = guilds.guild(*guild)?.clone();
-        let now = Now { guilds: &guilds, channel: *channel, thread: *thread, at: now() / 1000 };
+        let now = Now {
+            guilds: &guilds,
+            channel: *channel,
+            thread: *thread,
+            has_chat: *has_chat,
+            at: now() / 1000,
+        };
         let Some(layout) = guilds.layout(*guild) else { return Some((of, None)) };
         let closed = &cx.settings().closed_categories;
         let sections = layout.grouped().into_iter().map(|group| {
@@ -300,13 +310,23 @@ impl Channels {
             let change = move |window: &mut Window, cx: &mut App| {
                 category_settings(guild, Some(&of), window, cx);
             };
-            let gear = line_button((gear, icon::GEAR), says, Some(&line), change, window, cx);
+            let gear = line_button(
+                (gear, icon::GEAR),
+                says,
+                There::Under(line.clone()),
+                change,
+                window,
+                cx,
+            );
             let label = cx.t_with("guilds.sidebar.createChannelIn", named);
             let says = (label, cx.t("guilds.sidebar.createChannelShort"));
             let make = move |window: &mut Window, cx: &mut App| {
                 new_channel(guild, Some(id), window, cx);
             };
-            [gear, line_button((plus, icon::PLUS), says, Some(&line), make, window, cx)]
+            [
+                gear,
+                line_button((plus, icon::PLUS), says, There::Under(line.clone()), make, window, cx),
+            ]
         });
         let of = category.clone();
         let toggle = div()
@@ -401,6 +421,19 @@ impl Channels {
             });
             muted_bell(bell, cx)
         });
+        // What's written there, without being in it.
+        let chat = (channel.kind == ChannelType::Voice).then(|| {
+            let label = cx.t_with("guilds.sidebar.openChatNamed", &[("name", &channel.name)]);
+            let says = (label, cx.t("guilds.sidebar.openChat"));
+            let (name, id) = (format!("chat of {}", channel.name), channel.id);
+            let open = move |_: &mut Window, cx: &mut App| go(Route::voice_chat(guild, id), cx);
+            let there = match (signs.is_open, signs.is_unread || signs.mentions > 0) {
+                (true, _) => There::Always,
+                (false, true) => There::Bright,
+                (false, false) => There::Under(group.clone()),
+            };
+            line_button((name, icon::MESSAGE), says, there, open, window, cx).mr(px(4.))
+        });
         let gear = row.may_change.then(|| {
             let label = cx.t_with("guilds.sidebar.editChannelNamed", &[("name", &channel.name)]);
             let says = (label, cx.t("guilds.sidebar.editChannel"));
@@ -408,8 +441,11 @@ impl Channels {
             let change =
                 move |window: &mut Window, cx: &mut App| edit_channel(guild, &of, window, cx);
             let name = format!("settings of {}", channel.name);
-            let under = (!signs.is_open).then_some(&group);
-            line_button((name, icon::GEAR), says, under, change, window, cx).mr(px(4.))
+            let there = match signs.is_open {
+                true => There::Always,
+                false => There::Under(group.clone()),
+            };
+            line_button((name, icon::GEAR), says, there, change, window, cx).mr(px(4.))
         });
         let of = channel.clone();
         let inside = div()
@@ -434,6 +470,7 @@ impl Channels {
                 show_channel_menu(guild, &of, press.position, window, cx);
             })
             .child(inside)
+            .children(chat)
             .children(gear)
     }
 
@@ -628,20 +665,30 @@ fn listed(
         .children(ring(&focus, RADIUS_MD, 0., window, cx))
 }
 
-/// A small one at the end of a line of the list (`.guild-sidebar-icon-button`). `under`: the line, if it's only there while the
-/// pointer's on that.
+/// Whether a small button of a line is seen.
+enum There {
+    /// Only while the pointer's on the line, which is this group.
+    Under(SharedString),
+    Always,
+    /// For what's new behind it.
+    Bright,
+}
+
+/// A small one at the end of a line of the list (`.guild-sidebar-icon-button`).
 fn line_button(
     (name, path): (String, &'static str),
     (label, says): (SharedString, SharedString),
-    under: Option<&SharedString>,
+    there: There,
     press: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
     let colours = cx.side_colours();
     let id = SharedString::from(name.clone());
-    let focus = own_focus(id.clone().into(), window, cx).tab_stop(under.is_none());
-    let (front, over) = (colour(colours.fg_muted), colour(colours.fg));
+    let focus =
+        own_focus(id.clone().into(), window, cx).tab_stop(!matches!(there, There::Under(_)));
+    let over = colour(colours.fg);
+    let front = if matches!(there, There::Bright) { over } else { colour(colours.fg_muted) };
     let group = id.clone();
     let sign = changing_sign_in_line(path, 12., move |it| {
         it.text_color(front).group_hover(group, move |it| it.text_color(over))
@@ -660,7 +707,10 @@ fn line_button(
         .flex()
         .items_center()
         .justify_center()
-        .when_some(under.cloned(), |it, under| it.invisible().group_hover(under, |it| it.visible()))
+        .map(|it| match there {
+            There::Under(line) => it.invisible().group_hover(line, |it| it.visible()),
+            There::Always | There::Bright => it,
+        })
         // The line does something else.
         .on_click(move |_, window, cx| {
             cx.stop_propagation();

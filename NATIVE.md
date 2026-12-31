@@ -423,7 +423,7 @@ only processes you started, by PID.
       - Voice channels, in pieces:
         - [x] Being in one: joining and leaving, the bar over one's own name, who's in it and talking in the list, coming back after a lost connection.
         - [x] Its page: everybody as tiles, cameras and screens, its buttons.
-        - [ ] Its text chat, beside it and by itself, and the bar's button for it.
+        - [x] Its text chat, beside it and by itself, and the bar's button for it.
         - [ ] Moving people to another, by dragging and from their menu, and what else can be done with them there.
       - [ ] The soundboard and Watch Together, with their buttons on a voice channel's page and what they show there.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
@@ -1567,3 +1567,9 @@ only processes you started, by PID.
   all six themes and tries it. The bell in a channel's header is called `mute-channel` for the checks, as the microphone is `mute` on the same page.
   The web player's test on Windows counted a program of the build's own as one of the player's, as its number had been another's before
   (`vctip.exe`, once on GitHub): it now also looks at when each was started.
+- 2026-12-31 (E3, twenty-first piece): what's written in a voice channel, beside its page in the member list's place (`app/src/channel.rs`). Which page is open
+  says so too (`Route::voice_chat`, today's `?chat=1`), so the list's button, the header's, the bar's and a message that was found all lead to it, going back
+  works, and it's only read, and marked as read, while it's open. The next voice channel opens as the last was left (`shows_voice_chat`). The bar's and the
+  list's button say when there's something new. There are no threads there, as today. What it looks like beside a channel it shares with a thread
+  (`app/src/side_pane.rs`); the line under a thread's name was 5 px too far to the left. `node native/compare/voice-chat.mjs` puts it beside today's app in all six themes and tries it; the older scripts no longer
+  hide its buttons in today's.

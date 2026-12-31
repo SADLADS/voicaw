@@ -21,18 +21,32 @@ pub enum Route {
         thread: Option<i64>,
         #[serde(default)]
         is_full: bool,
+        /// What's written in a voice channel is open beside it.
+        #[serde(default)]
+        has_chat: bool,
     },
     Settings,
 }
 
 impl Route {
     pub fn guild(guild: i64, channel: Option<i64>) -> Self {
-        Self::Guild { guild, channel, thread: None, is_full: false }
+        Self::Guild { guild, channel, thread: None, is_full: false, has_chat: false }
+    }
+
+    /// A voice channel, with what's written in it beside it.
+    pub fn voice_chat(guild: i64, channel: i64) -> Self {
+        Self::Guild { guild, channel: Some(channel), thread: None, is_full: false, has_chat: true }
     }
 
     /// `thread`: beside its channel, or in its place if `is_full`.
     pub fn thread(guild: i64, channel: i64, thread: i64, is_full: bool) -> Self {
-        Self::Guild { guild, channel: Some(channel), thread: Some(thread), is_full }
+        Self::Guild {
+            guild,
+            channel: Some(channel),
+            thread: Some(thread),
+            is_full,
+            has_chat: false,
+        }
     }
 
     /// The same chat, wherever it's shown.
@@ -56,7 +70,12 @@ impl Route {
     pub fn shows(&self, other: &Self) -> bool {
         let is_covered = matches!(self, Self::Guild { is_full: true, .. });
         let is_thread = matches!(other, Self::Guild { thread: Some(_), .. });
-        self == other || self.is_place_of(other) && !is_covered && !is_thread
+        let is_closed = other.has_chat() && !self.has_chat();
+        self == other || self.is_place_of(other) && !is_covered && !is_thread && !is_closed
+    }
+
+    fn has_chat(&self) -> bool {
+        matches!(self, Self::Guild { has_chat: true, .. })
     }
 
     /// The same, whatever's open beside it.
@@ -90,6 +109,7 @@ impl Route {
                     Some(thread) => {
                         Self::thread(guild, channel, thread, said("full=") == Some("1"))
                     }
+                    None if said("chat=") == Some("1") => Self::voice_chat(guild, channel),
                     None => Self::guild(guild, Some(channel)),
                 }
             }
@@ -107,10 +127,11 @@ impl Route {
             Self::Group(id) => format!("/dm/g/{id}"),
             Self::Bot(id) => format!("/dm/b/{id}"),
             Self::Guild { guild, channel: None, .. } => format!("/guild/{guild}"),
-            Self::Guild { guild, channel: Some(channel), thread, is_full } => {
+            Self::Guild { guild, channel: Some(channel), thread, is_full, has_chat } => {
                 let full = if *is_full { "&full=1" } else { "" };
                 let thread = thread.map(|thread| format!("?thread={thread}{full}"));
-                format!("/guild/{guild}/{channel}{}", thread.unwrap_or_default())
+                let chat = has_chat.then(|| "?chat=1".to_owned());
+                format!("/guild/{guild}/{channel}{}", thread.or(chat).unwrap_or_default())
             }
             Self::Settings => "/settings".to_owned(),
         }
@@ -207,7 +228,8 @@ impl History {
 mod tests {
     use super::*;
 
-    const GUILD: Route = Route::Guild { guild: 7, channel: Some(99), thread: None, is_full: false };
+    const GUILD: Route =
+        Route::Guild { guild: 7, channel: Some(99), thread: None, is_full: false, has_chat: false };
 
     #[test]
     fn goes_back_and_forward() {
@@ -239,6 +261,8 @@ mod tests {
             ("/guild/7/99?full=1&thread=4#top", Some(Route::thread(7, 99, 4, true))),
             ("/guild/7/99?full=1", guild(Some(99))),
             ("/guild/7/99?thread=none", guild(Some(99))),
+            ("/guild/7/99?chat=1", Some(Route::voice_chat(7, 99))),
+            ("/guild/7/99?chat=0", guild(Some(99))),
             ("/settings/privacy#keys", Some(Route::Settings)),
             ("/dm", None),
             ("/dm/ben", None),
@@ -260,6 +284,14 @@ mod tests {
                 thread.is_chat_of(&Route::thread(7, 99, 4, false)) && !thread.is_chat_of(&GUILD)
             );
         }
+    }
+
+    #[test]
+    fn a_voice_channels_chat_is_only_seen_while_its_open() {
+        let chat = Route::voice_chat(7, 99);
+        assert_eq!(chat.path(), "/guild/7/99?chat=1");
+        assert!(chat.shows(&GUILD) && chat.shows(&chat) && !GUILD.shows(&chat));
+        assert!(chat.is_chat_of(&GUILD) && !chat.is_chat_of(&Route::voice_chat(7, 98)));
     }
 
     #[test]

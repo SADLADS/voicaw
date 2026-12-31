@@ -81,6 +81,7 @@ pub mod scroll;
 pub mod selecting;
 pub mod session;
 pub mod shell;
+mod side_pane;
 mod slider;
 mod sounds;
 pub mod spaced;

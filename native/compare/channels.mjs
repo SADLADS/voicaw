@@ -88,7 +88,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await page.waitForSelector('.guild-thread');
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.guild-events-button, .guild-channel-chat-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
+    await page.addStyleTag({ content: '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
     await page.mouse.move(900, 5);
     await rest(500);
     await shot('list');

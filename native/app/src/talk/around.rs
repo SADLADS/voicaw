@@ -138,13 +138,16 @@ impl Names for Between {
 impl Known for Between {
     fn may(&self) -> May {
         let of_channel = self.with_layout(|layout| {
-            let may = layout.channel(self.in_guild()?.1)?.my_permissions;
+            let channel = layout.channel(self.in_guild()?.1)?;
+            let may = channel.my_permissions;
             Some(May {
                 react: may.has(Permissions::ADD_REACTIONS),
                 pin: may.has(Permissions::PIN_MESSAGES),
                 moderate: may.has(Permissions::MANAGE_MESSAGES),
-                // There are none in threads.
-                thread: !self.is_thread() && may.has(Permissions::CREATE_THREADS),
+                // There are none in threads, nor in voice channels.
+                thread: !self.is_thread()
+                    && channel.kind == ChannelType::Text
+                    && may.has(Permissions::CREATE_THREADS),
             })
         });
         // Nothing in a channel that's gone.

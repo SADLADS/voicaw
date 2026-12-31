@@ -74,7 +74,7 @@ try {
     };
     await page.locator('.guild-channel', { hasText: 'films' }).waitFor();
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.guild-events-button, .guild-channel-chat-button { display: none !important; }' });
+    await page.addStyleTag({ content: '.guild-events-button { display: none !important; }' });
     await rest(600);
     for (const [what, [taken, beside]] of Object.entries(HELD)) {
       const [x, y] = await middle(taken);

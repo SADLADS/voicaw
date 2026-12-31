@@ -6,9 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, DismissEvent, Div, Entity, FocusHandle, Focusable,
-    FontWeight, Pixels, Render, Role, SharedString, Stateful, Subscription, Task, Window, div,
-    prelude::*, px, relative,
+    App, Bounds, ClipboardItem, Context, DismissEvent, Div, Entity, FocusHandle, Focusable, Pixels,
+    Render, Role, SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::Message;
 use voicaw_client::guilds::{Thread, archive_thread, delete_thread, follow_thread};
@@ -16,7 +15,6 @@ use voicaw_client::pages::Route;
 use voicaw_client::permissions::Permissions;
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
-use voicaw_client::theme::HEADER_HEIGHT;
 
 use super::rename;
 use super::start::ThreadStart;
@@ -30,12 +28,10 @@ use crate::menu::{self, Entry, Item, Menu, Picked};
 use crate::named::Named;
 use crate::pages::Pages;
 use crate::session::Sessions;
+use crate::side_pane::{self, SIDE, UNDER};
 use crate::talk::Talk;
 use crate::talk::panel::sign_button;
-use crate::ui::{TEXT, colour, icon, placed, text, tip, trouble};
-
-/// Of a button in its header.
-const SIDE: f32 = 30.;
+use crate::ui::{colour, placed, text, tip, trouble};
 
 pub struct ThreadPane {
     home: Entity<Home>,
@@ -345,11 +341,11 @@ impl ThreadPane {
             .named("thread-parent")
             .max_w_full()
             .truncate()
-            .text_size(px(12.))
+            .text_size(px(UNDER))
             .line_height(px(18.))
             .text_color(colour(colours.fg_muted));
         if !self.is_full {
-            return it.child(text(words));
+            return it.pl(px(side_pane::INDENT)).child(text(words));
         }
         let focus = own_focus("parent".into(), window, cx).tab_stop(true);
         let back = cx.t_with("guilds.threads.pane.back", &[("name", &parent)]);
@@ -371,31 +367,8 @@ impl ThreadPane {
         let name = SharedString::from(thread.map_or_else(String::new, |it| it.name.clone()));
         let parent = self.parent(cx).map(|(name, _)| name).unwrap_or_default();
         let is_archived = thread.is_some_and(|thread| thread.archived);
-        let sign = icon(icon::COMMENTS).size(px(TEXT * icon::wide(icon::COMMENTS)));
-        let sign = sign.text_color(colour(colours.fg_muted));
-        // As wide as every icon's box.
-        let sign = div().flex_none().w(px(TEXT * 1.25)).flex().justify_center().child(sign);
-        let title = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .items_start()
-            .child(
-                div()
-                    .id("name")
-                    .named("thread-title")
-                    .role(Role::Heading)
-                    .aria_level(5)
-                    .aria_label(name.clone())
-                    .max_w_full()
-                    .truncate()
-                    .text_size(px(15.))
-                    .line_height(px(18.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(text(name)),
-            )
-            .child(self.under_name(&parent, is_archived, window, cx));
+        let under = self.under_name(&parent, is_archived, window, cx);
+        let header = side_pane::header(icon::COMMENTS, ("thread-title", name), under, cx);
         let join = thread.is_some_and(|thread| !thread.joined).then(|| {
             Button::new("join-thread", cx.t("guilds.threads.pane.join"))
                 .kind(Kind::Secondary)
@@ -428,18 +401,7 @@ impl ThreadPane {
         let close = cx.listener(|this, _: &gpui::ClickEvent, _, cx| this.close(cx));
         let labels = (cx.t("guilds.threads.pane.close"), Some(cx.t("common.close")));
         let close = sign_button(("close-thread", icon::XMARK), labels, SIDE, close, window, cx);
-        div()
-            .flex_none()
-            .min_h(px(HEADER_HEIGHT))
-            .px(px(10.))
-            .py(px(6.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .border_b_1()
-            .border_color(colour(colours.border_dark))
-            .child(sign)
-            .child(title)
+        header
             .children(join)
             .children(more)
             .child(resize.named("thread-full"))
@@ -496,13 +458,7 @@ impl Render for ThreadPane {
                 if self.is_full {
                     return it.flex_1().min_w_0();
                 }
-                it.flex_none()
-                    .w(relative(0.45))
-                    .max_w(px(420.))
-                    .min_w(px(300.))
-                    .bg(colour(colours.bg_subtle))
-                    .border_l_1()
-                    .border_color(colour(colours.border_dark))
+                side_pane::beside(it, cx)
             })
             .child(header)
             .children(why)

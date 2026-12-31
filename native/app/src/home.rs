@@ -278,11 +278,16 @@ impl Home {
             Route::Group(id) => Some(format!("group-{id}")),
             Route::Bot(id) => Some(format!("bot-dm-{id}")),
             // Only what's written there: other channels tell of what happens in them.
-            Route::Guild { guild, channel: Some(channel), thread, .. } => {
+            Route::Guild { guild, channel: Some(channel), thread, has_chat, .. } => {
                 let guilds = self.guilds();
                 let open = guilds.layout(*guild)?.channel(*channel)?;
                 let id = thread.unwrap_or(*channel);
-                (open.kind == ChannelType::Text && !open.nsfw).then(|| format!("channel-{id}"))
+                let is_written_in = match open.kind {
+                    ChannelType::Text => true,
+                    ChannelType::Voice => *has_chat,
+                    _ => false,
+                };
+                (is_written_in && !open.nsfw).then(|| format!("channel-{id}"))
             }
             Route::Friends | Route::Guild { .. } | Route::Settings => None,
         }

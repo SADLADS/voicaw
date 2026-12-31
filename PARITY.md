@@ -71,7 +71,7 @@ app are listed only where the page uses them: also read `electron/` and
 |---|---|---|---|---|
 | `?thread=<id>` | A thread beside its channel | `components/guild/GuildView.jsx` | done | `node e2e/threads.mjs` |
 | `&full=1` | The thread takes the whole page (computer) | `components/guild/GuildView.jsx` | done | `node e2e/threads.mjs` |
-| `?chat=1` | A voice channel's chat open | `components/guild/GuildView.jsx` | missing | `node e2e/voicechat.mjs` |
+| `?chat=1` | A voice channel's chat open | `components/guild/GuildView.jsx` | done | `node e2e/voicechat.mjs` |
 | `?event=<id>&on=<date>` | An event's page, at one occurrence | `components/guild/GuildSidebar.jsx` | missing | `node e2e/applinks.mjs`, `node e2e/occurrences.mjs` |
 | `?task=<id>` | A task's details | `components/guild/ListChannelView.jsx` | missing | `ListChannelView.test.jsx` |
 | `?doc=<id>&edit=1` | A document, or its editor | `components/documents/DocChannelView.jsx` | missing | `DocChannelView.test.jsx` |
@@ -598,7 +598,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `notificationPromptDismissed` | The notification banner was dismissed | yes | `components/NotificationPrompt.jsx` | missing | `components/NotificationPrompt.test.jsx` |
 | localStorage | `recoveryPromptDismissed` | The recovery code banner was dismissed | no | `components/RecoveryPrompt.jsx` | missing | `components/RecoveryPrompt.test.jsx` |
 | localStorage | `showMemberList` | Guild member list open | yes | `components/guild/GuildView.jsx` | done | `components/guild/GuildView.test.jsx` |
-| localStorage | `voiceChatOpen` | Voice channel's chat open | yes | `components/guild/GuildView.jsx` | missing | `components/guild/GuildView.test.jsx` |
+| localStorage | `voiceChatOpen` | Voice channel's chat open | yes | `components/guild/GuildView.jsx` | done | `components/guild/GuildView.test.jsx` |
 | localStorage | `showGroupMembers` | Group member list open | yes | `components/group/GroupDm.jsx` | missing | by hand: change it, reload |
 | localStorage | `collapsedCategories` | Folded categories | no | `components/guild/GuildSidebar.jsx` | missing | `components/guild/GuildSidebar.test.jsx` |
 | localStorage | `guildChannel:<guild>` | The channel last open in each guild | no | `utils/guildDisplay.js` | missing | `utils/guildDisplay.test.js` |
@@ -9130,7 +9130,7 @@ Verify: no test of its own; through `src/components/voice/VoiceBar.test.jsx`; on
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `voice/callClient.js`, `components/Icon.jsx`, `hooks/useVoice.js`, `hooks/useCall.js`, `components/voice/ScreenShareButton.jsx`, `components/voice/CameraButton.jsx`, `components/voice/SoundboardButton.jsx` and 2 more
 
-Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`, `compare/voice-channel.mjs`. Its chat button comes with the voice channel's chat, the soundboard's with that.
+Native: `app/src/calling/bar.rs`. `node native/compare/calls.mjs`, `compare/calling.mjs`, `compare/camera.mjs`, `compare/voice-channel.mjs`. Its chat button: `compare/voice-chat.mjs`. The soundboard's comes with that.
 
 Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls.mjs`, `node e2e/gamecapture.mjs`, `node e2e/rejoin.mjs`, `node e2e/voice.mjs` (and 33 more scripts that touch it)
 
@@ -9144,10 +9144,10 @@ Verify: `npx vitest run src/components/voice/VoiceBar.test.jsx`; `node e2e/calls
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| VoiceBar > opens and closes the voice channel's chat | missing | unit |
-| VoiceBar > marks the chat while it has unread messages, unless it's open or muted | missing | unit |
+| VoiceBar > opens and closes the voice channel's chat | done | unit |
+| VoiceBar > marks the chat while it has unread messages, unless it's open or muted | done | unit |
 | VoiceBar > has no chat button in a call (the title opens the conversation) | done | unit |
-| As the channel list: a muted channel's chat is only marked for mentions. | missing | line 57 |
+| As the channel list: a muted channel's chat is only marked for mentions. | done | line 57 |
 
 ### `voice/streamWindow.js`
 
@@ -11847,16 +11847,18 @@ Verify: `npx vitest run src/components/guild/MemberList.test.jsx`; `node e2e/gui
 
 ### `components/guild/VoiceChatPane.jsx`
 
-**missing** · 57 lines · A voice channel's chat beside it, like Discord's: the channel's own messages (GuildView's 'conversation'), for anyone who can see the channel, in the call or not.
+**done** · 57 lines · A voice channel's chat beside it, like Discord's: the channel's own messages (GuildView's 'conversation'), for anyone who can see the channel, in the call or not.
 
 Needs: `contexts.js`, `i18n/index.js`, `components/Icon.jsx`, `utils/permissions.js`, `components/ChatPane.jsx`
+
+Native: `app/src/channel.rs`, `app/src/side_pane.rs`. `node native/compare/voice-chat.mjs`.
 
 Verify: `node e2e/threads.mjs`, `node e2e/attachpanel.mjs`, `node e2e/focus.mjs`, `node e2e/voicechat.mjs`; no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Back to {{name}}” | 20 | missing | by hand |
-| click | button “Close chat” | 30 | missing | voicechat.mjs |
+| click | button “Back to {{name}}” | 20 | n/a (phone) | by hand |
+| click | button “Close chat” | 30 | done | voicechat.mjs |
 
 ### `hooks/useChannel.js`
 
@@ -12020,7 +12022,7 @@ Verify: `npx vitest run src/components/guild/NsfwAgeGate.test.jsx`; `node e2e/ns
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `hooks/useBackCloses.js`, `utils/personMenu.js`, `components/guild/ChannelIcon.jsx`, `utils/preferences.js` and 16 more
 
-Native: `app/src/channel.rs`: its header, chat, members and threads. `node native/compare/channel.mjs`, `node native/compare/members.mjs`, `node native/compare/threads.mjs`.
+Native: `app/src/channel.rs`: its header, chat, members and threads. `node native/compare/channel.mjs`, `node native/compare/members.mjs`, `node native/compare/threads.mjs`, `node native/compare/voice-chat.mjs`.
 
 Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/threads.mjs`, `node e2e/voicechat.mjs`, `node e2e/guilds.mjs`, `node e2e/memberswipe.mjs` (and 13 more scripts that touch it)
 
@@ -12041,9 +12043,9 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | GuildView > reacts with plain emoji | done | unit |
 | GuildView > follows the channel's permissions: no composer or reactions without them | done | unit |
 | GuildView > colours names by their highest coloured role, and follows role changes | done | unit |
-| GuildView > shows who's in a voice channel, and joins it | missing | unit |
-| GuildView > opens a voice channel's chat beside it without joining, and remembers it open | missing | unit |
-| GuildView > reopens a voice channel with its chat if it was left open | missing | unit |
+| GuildView > shows who's in a voice channel, and joins it | done | unit |
+| GuildView > opens a voice channel's chat beside it without joining, and remembers it open | done | unit |
+| GuildView > reopens a voice channel with its chat if it was left open | done | unit |
 | GuildView > says so when voice isn't set up | missing | unit |
 | GuildView > lists and suggests only the people who can see the channel, and tells the server what is open | done | unit |
 | GuildView > loads a guild it doesn't have yet, and says so if it can't | done | unit |
@@ -12054,9 +12056,9 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | Phones: the member list covers the whole page, closed until asked for; Back (or a swipe to the right, in MemberList) closes it. | n/a (phone) | line 67 |
 | A search result to scroll to ({ channelId, messageId }), once its channel is loaded. | done | line 104 |
 | An NSFW channel stays closed (NsfwAgeGate: nothing loaded, nothing marked read) until you've said you're 18 or over; until your preferences have loaded, it's only "Loading…". | missing | line 118 |
-| A voice channel's chat: loaded (and marked read) only while it's open. | missing | line 126 |
-| On a phone it's a page of its own: Back closes it. | missing | line 130 |
-| On a computer, a voice channel opens with its chat if it was left open (however it was opened or closed: the header, the channel list's button, a search result). | missing | line 134 |
+| A voice channel's chat: loaded (and marked read) only while it's open. | done | line 126 |
+| On a phone it's a page of its own: Back closes it. | n/a (phone) | line 130 |
+| On a computer, a voice channel opens with its chat if it was left open (however it was opened or closed: the header, the channel list's button, a search result). | done | line 134 |
 | Storage unavailable: not remembered. | missing | line 152 |
 | Load the guild's layout if this is the first visit (or it just appeared). | done | line 175 |
 | A channel that isn't in the layout may have just been created: fetch the layout again. | partial | line 184 |

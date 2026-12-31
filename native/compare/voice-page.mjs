@@ -85,7 +85,7 @@ try {
     // Seen from outside without having joined: a link doesn't.
     await page.goto(`${WEB}/guild/${guild}/${lounge}`);
     await page.waitForSelector('.voice-view-join', LONG);
-    const hides = () => page.addStyleTag({ content: '.guild-events-button, .guild-channel-chat-button, .voice-bar-chat, .watch-party-toggle, .voice-view-button.soundboard-toggle, .voice-bar-action[aria-label*="oundboard"], .guild-menu-item:has(.fa-trophy) { display: none !important; } .voice-chat-button { width: 0 !important; padding: 0 !important; opacity: 0; margin-right: 0 !important; }' });
+    const hides = () => page.addStyleTag({ content: '.guild-events-button, .watch-party-toggle, .voice-view-button.soundboard-toggle, .voice-bar-action[aria-label*="oundboard"], .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
     await hides();
     const drawn = async (what) => {
       await page.mouse.move(600, 5);

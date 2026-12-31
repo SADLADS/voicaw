@@ -677,7 +677,9 @@ impl Finder {
                 let to = cx.listener(move |this, _: &ClickEvent, _, cx| match &this.of {
                     Of::Chat(messages) => messages.update(cx, |chat, cx| chat.find(id, cx)),
                     Of::Guild(guild, _) => {
-                        go_to_message(Route::guild(*guild, channel), id, cx);
+                        let way =
+                            |channel| this.known.guilds.borrow().way_to_messages(*guild, channel);
+                        go_to_message(channel.map_or(Route::guild(*guild, None), way), id, cx);
                     }
                 });
                 let from = channel.map(|channel| self.whence(channel, cx));

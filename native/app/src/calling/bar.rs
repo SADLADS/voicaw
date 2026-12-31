@@ -7,6 +7,8 @@ use gpui::{
     Stateful, Window, div, prelude::*, px, relative,
 };
 use voicaw_client::calls::{Call, InChannel, With};
+use voicaw_client::guilds::Muted;
+use voicaw_client::pages::Route;
 use voicaw_client::theme::{Colour, DOCK_INSET, RADIUS_LG, RADIUS_MD, TEXT_MD, TEXT_SM};
 
 use super::controls::{
@@ -16,10 +18,11 @@ use super::room::{Stage, Trouble};
 use super::{Calling, group_title, name_of};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
+use crate::clock::now;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::pages::go;
+use crate::pages::{Pages, go};
 use crate::ui::{colour, icon, text};
 
 pub struct Bar {
@@ -37,6 +40,8 @@ impl Bar {
     ) -> Self {
         cx.observe(&home, |_, _, cx| cx.notify()).detach();
         cx.observe(&calling, |_, _, cx| cx.notify()).detach();
+        let pages = Pages::of(cx);
+        cx.observe(&pages, |_, _, cx| cx.notify()).detach();
         let hold_to_talk = cx.new(|cx| HoldToTalk::new(calling.clone(), Size::Small, window, cx));
         Self { home, calling, hold_to_talk }
     }
@@ -159,11 +164,53 @@ impl Bar {
         button(sign, cx.t(says), Size::Small, shades, press, window, cx)
     }
 
+    /// Opens what's written in the voice channel, or closes it.
+    fn chat(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let InChannel { guild, channel, .. } = self.calling.read(cx).channel()?;
+        let (here, chat) = (Route::guild(guild, Some(channel)), Route::voice_chat(guild, channel));
+        let is_open = Pages::of(cx).read(cx).now() == Some(&chat);
+        let is_new = !is_open && {
+            let guilds = self.home.read(cx).guilds();
+            let is_muted = guilds.is_muted(Muted::Channel(channel), now() / 1000);
+            let mut unread = guilds.unread().iter();
+            unread.any(|it| it.channel == channel && (it.mentions > 0 || !is_muted))
+        };
+        let colours = cx.side_colours();
+        let (soft, lit) = (colour(colours.accent_soft), colour(colours.accent_text));
+        let (front, muted) = (colour(colours.fg), colour(colours.fg_muted));
+        let shades = match is_open {
+            true => Shades { front: lit, behind: Some(soft), front_under: lit, behind_under: soft },
+            false => Shades {
+                front: if is_new { front } else { muted },
+                behind: Some(colour(colours.bg_elevated)),
+                front_under: front,
+                behind_under: colour(colours.bg_elevated_hover),
+            },
+        };
+        let dot = is_new.then(|| {
+            div()
+                .named("bar-chat-new")
+                .absolute()
+                .top(px(5.))
+                .right(px(5.))
+                .size(px(6.))
+                .rounded_full()
+                .bg(colour(colours.unread))
+        });
+        let says = cx.t(if is_open { "voice.bar.closeChat" } else { "voice.bar.openChat" });
+        let to = if is_open { here } else { chat };
+        let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| go(to.clone(), cx);
+        let sign = ("bar-chat", icon::MESSAGE);
+        let button = button(sign, says, Size::Wide, shades, press, window, cx);
+        Some(button.role(Role::Link).children(dot))
+    }
+
     /// What else can be done in it.
     fn actions(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let camera = camera(&self.calling, Size::Wide, window, cx);
         let screen = screen(&self.calling, Size::Wide, window, cx);
-        let all: Vec<_> = camera.into_iter().chain(screen).collect();
+        let chat = self.chat(window, cx);
+        let all: Vec<_> = chat.into_iter().chain(camera).chain(screen).collect();
         let each = |it| div().flex_1().child(it);
         (!all.is_empty())
             .then(|| div().flex().gap(px(6.)).mt(px(10.)).children(all.into_iter().map(each)))
