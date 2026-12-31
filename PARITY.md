@@ -69,8 +69,8 @@ app are listed only where the page uses them: also read `electron/` and
 
 | Part | What | React source | Status | Verify |
 |---|---|---|---|---|
-| `?thread=<id>` | A thread beside its channel | `components/guild/GuildView.jsx` | missing | `node e2e/threads.mjs` |
-| `&full=1` | The thread takes the whole page (computer) | `components/guild/GuildView.jsx` | missing | `node e2e/threads.mjs` |
+| `?thread=<id>` | A thread beside its channel | `components/guild/GuildView.jsx` | done | `node e2e/threads.mjs` |
+| `&full=1` | The thread takes the whole page (computer) | `components/guild/GuildView.jsx` | done | `node e2e/threads.mjs` |
 | `?chat=1` | A voice channel's chat open | `components/guild/GuildView.jsx` | missing | `node e2e/voicechat.mjs` |
 | `?event=<id>&on=<date>` | An event's page, at one occurrence | `components/guild/GuildSidebar.jsx` | missing | `node e2e/applinks.mjs`, `node e2e/occurrences.mjs` |
 | `?task=<id>` | A task's details | `components/guild/ListChannelView.jsx` | missing | `ListChannelView.test.jsx` |
@@ -255,13 +255,13 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/documents/:documentId` | `deleteDocument` | `services/guildService.js`:541 | missing | `components/documents/DocChannelView.test.jsx`, server `botDocuments.test.js` |
 | `POST` | `/documents/:documentId/reactions` | `addDocumentReaction` | `services/guildService.js`:545 | missing | `components/documents/DocChannelView.test.jsx`, server `botDocuments.test.js` |
 | `DELETE` | `/document-reactions/:reactionId` | `removeDocumentReaction` | `services/guildService.js`:549 | missing | `components/documents/DocChannelView.test.jsx`, server `botDocuments.test.js` |
-| `POST` | `/channels/:channelId/threads` | `createThread` | `services/guildService.js`:557 | missing | `components/guild/GuildView.test.jsx`, server `botDocuments.test.js` |
-| `GET` | `/channels/:channelId/threads` | `fetchChannelThreads` | `services/guildService.js`:562 | missing | `components/guild/GuildView.test.jsx`, server `botDocuments.test.js` |
-| `GET` | `/threads/:threadId` | `fetchThread` | `services/guildService.js`:567 | missing | `components/guild/GuildView.test.jsx`, server `polls.test.js` |
-| `PATCH` | `/threads/:threadId` | `updateThread` | `services/guildService.js`:572 | missing | server `polls.test.js` |
-| `DELETE` | `/threads/:threadId` | `deleteThread` | `services/guildService.js`:576 | missing | server `polls.test.js` |
-| `PUT` | `/threads/:threadId/member` | `setThreadJoined` | `services/guildService.js`:580 | missing | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
-| `DELETE` | `/threads/:threadId/member` | `setThreadJoined` | `services/guildService.js`:581 | missing | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
+| `POST` | `/channels/:channelId/threads` | `createThread` | `services/guildService.js`:557 | done | `components/guild/GuildView.test.jsx`, server `botDocuments.test.js` |
+| `GET` | `/channels/:channelId/threads` | `fetchChannelThreads` | `services/guildService.js`:562 | done | `components/guild/GuildView.test.jsx`, server `botDocuments.test.js` |
+| `GET` | `/threads/:threadId` | `fetchThread` | `services/guildService.js`:567 | done | `components/guild/GuildView.test.jsx`, server `polls.test.js` |
+| `PATCH` | `/threads/:threadId` | `updateThread` | `services/guildService.js`:572 | done | server `polls.test.js` |
+| `DELETE` | `/threads/:threadId` | `deleteThread` | `services/guildService.js`:576 | done | server `polls.test.js` |
+| `PUT` | `/threads/:threadId/member` | `setThreadJoined` | `services/guildService.js`:580 | done | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
+| `DELETE` | `/threads/:threadId/member` | `setThreadJoined` | `services/guildService.js`:581 | done | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
 | `GET` | `/guilds/:guildId/events` | `fetchEvents` | `services/guildService.js`:589 | missing | `components/guild/GuildSidebar.test.jsx`, server `botEvents.test.js` |
 | `GET` | `/guild-events/:eventId` | `fetchEvent` | `services/guildService.js`:598 | missing | `components/events/EventsDialog.test.jsx`, server `botEvents.test.js` |
 | `GET` | `/guilds/:guildId/event-history` | `fetchEventHistory` | `services/guildService.js`:604 | missing | `components/events/EventsDialog.test.jsx`, server `guildEvents.test.js` |
@@ -550,9 +550,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_task_label_upsert` | received | `hooks/useTaskBoard.js` | missing | `components/guild/ListChannelView.test.jsx`, server `guildTasks.test.js` |
 | `guild_task_upsert` | received | `hooks/useTaskBoard.js` | missing | `components/guild/ListChannelView.test.jsx`, server `guildTasks.test.js` |
 | `guild_tasks_move` | received | `hooks/useTaskBoard.js` | missing | `components/guild/ListChannelView.test.jsx`, server `guildTasks.test.js` |
-| `guild_thread_delete` | received | `services/floatingVideo.js`, `hooks/useGuildList.js`, `hooks/useChannel.js`, `components/guild/ThreadPane.jsx`, `components/guild/ThreadList.jsx` | missing | `services/floatingVideo.test.js`, server `threads.test.js` |
-| `guild_thread_member` | received | `hooks/useGuildList.js`, `components/guild/ThreadPane.jsx` | missing | `components/guild/GuildView.test.jsx` |
-| `guild_thread_update` | received | `hooks/useGuildList.js`, `hooks/useChannel.js`, `components/guild/ThreadPane.jsx`, `components/guild/ThreadList.jsx` | missing | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
+| `guild_thread_delete` | received | `services/floatingVideo.js`, `hooks/useGuildList.js`, `hooks/useChannel.js`, `components/guild/ThreadPane.jsx`, `components/guild/ThreadList.jsx` | partial | `services/floatingVideo.test.js`, server `threads.test.js` |
+| `guild_thread_member` | received | `hooks/useGuildList.js`, `components/guild/ThreadPane.jsx` | done | `components/guild/GuildView.test.jsx` |
+| `guild_thread_update` | received | `hooks/useGuildList.js`, `hooks/useChannel.js`, `components/guild/ThreadPane.jsx`, `components/guild/ThreadList.jsx` | done | `components/guild/GuildView.test.jsx`, server `threads.test.js` |
 | `guild_update` | received | `hooks/useGuildEvents.js`, `hooks/useGuildList.js` | missing | `components/guild/GuildView.test.jsx`, `hooks/useGuildList.test.js`, server `auditLog.test.js` |
 | `guild_voice_channel` | received | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js`, server `voiceRegions.test.js` |
 | `guild_voice_move` | received | `voice/voiceClient.js` | missing | `voice/voiceClient.test.js`, server `voice.test.js` |
@@ -7164,16 +7164,18 @@ Verify: `node e2e/calllog.mjs`; no test of its own; through `src/components/Mess
 
 ### `components/guild/ThreadSummary.jsx`
 
-**missing** · 54 lines · Under a message a thread started from ('thread', server threads.js): its name, how many messages it has and when it was last active (or that it's archived).
+**done** · 54 lines · Under a message a thread started from ('thread', server threads.js): its name, how many messages it has and when it was last active (or that it's archived).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `components/Icon.jsx`
+
+Native: `app/src/threads/summary.rs`, and the row of one that was started by itself in `app/src/messages/notice.rs`. `node native/compare/threads.mjs`.
 
 Verify: `node e2e/threads.mjs`, `node e2e/account.mjs`, `node e2e/dmrail.mjs`, `node e2e/groupnames.mjs` (and 3 more scripts that touch it); no test of its own; through `src/components/MessageList.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “No messages yet / {{count}} messages Archived” | 17 | missing | threads.mjs |
-| click | button “See all threads” | 48 | missing | threads.mjs |
+| click | button “No messages yet / {{count}} messages Archived” | 17 | done | threads.mjs |
+| click | button “See all threads” | 48 | done | threads.mjs |
 
 ### `components/guild/JoinLogNotice.jsx`
 
@@ -7920,7 +7922,7 @@ Native: `app/src/composer.rs`. `node native/compare/composer.mjs`, `node native/
 | mousedown, click | button “Add” | 596 | missing | unit |
 | click | button “Upload a file” | 612 | missing | forward.mjs |
 | click | button “Create poll” | 620 | missing | unit |
-| click | button “Create thread” | 630 | missing | unit |
+| click | button “Create thread” | 630 | done | unit |
 | click | button “Voice message” | 640 | missing | unit |
 | click | button “Timestamps” | 649 | missing | unit |
 | mousedown, click | button “Show keyboard / Emoji” | 686 | missing | unit |
@@ -8064,7 +8066,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | menu item | “Forward” |  | partial | unit |
 | menu item | “Edit Message” |  | partial | unit |
 | menu item | “Unpin Message / Pin Message” |  | partial | unit |
-| menu item | “Create Thread” |  | missing | by hand |
+| menu item | “Create Thread” |  | done | by hand |
 | menu item | “Copy Text” |  | partial | unit |
 | menu item | “Edit history” |  | partial | by hand |
 | menu item | “Remove Previews” |  | missing | by hand |
@@ -11898,59 +11900,65 @@ Verify: `node e2e/mutes.mjs`; no test of its own; through `src/components/guild/
 
 ### `components/guild/ThreadDialog.jsx`
 
-**missing** · 81 lines · How much of a message a thread's suggested name takes.
+**done** · 81 lines · How much of a message a thread's suggested name takes.
 
 Needs: `i18n/index.js`, `utils/attachmentMarkup.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`, `emoji/customEmoji.js`
+
+Native: `app/src/threads/dialog.rs`, `client/src/chat/brief.rs` (the suggested name). `node native/compare/threads.mjs`.
 
 Verify: no test of its own; through `src/components/guild/GuildView.test.jsx`; on screen through `node e2e/threads.mjs`, `node e2e/voicechat.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Cancel” | 51 | missing | by hand |
-| submit | form `.vc-form` | 58 | missing | by hand |
-| change | input “New thread” | 67 | missing | by hand |
+| click | button “Cancel” | 51 | done | by hand |
+| submit | form `.vc-form` | 58 | done | by hand |
+| change | input “New thread” | 67 | done | by hand |
 
 ### `components/guild/ThreadPane.jsx`
 
-**missing** · 269 lines · A thread beside its text channel ('parent'), like Discord's: its name, a menu (join or leave, rename and archive for its starter or Manage Messages, delete for Manage Messages, copy link), and its chat (ChatPane over useChannel, as the side chat), which starts, above its first message, with the thread's name, who started it and the message it started from (ThreadStart).
+**done** · 269 lines · A thread beside its text channel ('parent'), like Discord's: its name, a menu (join or leave, rename and archive for its starter or Manage Messages, delete for Manage Messages, copy link), and its chat (ChatPane over useChannel, as the side chat), which starts, above its first message, with the thread's name, who started it and the message it started from (ThreadStart).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `components/Avatar.jsx`, `services/guildService.js`, `utils/copyId.js`, `utils/permissions.js`, `components/ContextMenu.jsx` and 5 more
+
+Native: `app/src/threads/pane.rs`, `app/src/threads/start.rs`. `node native/compare/threads.mjs`.
 
 Verify: `node e2e/threads.mjs`, `node e2e/history-import.mjs`, `node e2e/avatar.mjs`, `node e2e/profilecards.mjs` (and 65 more scripts that touch it); no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Back to #{{name}}” | 122 | missing | by hand |
-| click | button “Back to #{{name}}” | 131 | missing | by hand |
-| click | button “Join” | 139 | missing | threads.mjs |
-| click | button “Thread options” | 144 | missing | by hand |
-| click | button “Show beside the channel / Open in full view” | 155 | missing | threads.mjs |
-| click | button “Close thread” | 166 | missing | threads.mjs |
-| menu item | “Leave Thread” |  | missing | by hand |
-| menu item | “Join Thread” |  | missing | by hand |
-| menu item | “Rename Thread” |  | missing | by hand |
-| menu item | “Unarchive Thread” |  | missing | by hand |
-| menu item | “Archive Thread” |  | missing | threads.mjs |
-| menu item | “Copy Link” |  | missing | channel-mentions.mjs |
-| menu item | “Delete Thread” |  | missing | by hand |
+| click | button “Back to #{{name}}” | 122 | n/a (phone) | by hand |
+| click | button “Back to #{{name}}” | 131 | done | by hand |
+| click | button “Join” | 139 | done | threads.mjs |
+| click | button “Thread options” | 144 | done | by hand |
+| click | button “Show beside the channel / Open in full view” | 155 | done | threads.mjs |
+| click | button “Close thread” | 166 | done | threads.mjs |
+| menu item | “Leave Thread” |  | done | by hand |
+| menu item | “Join Thread” |  | done | by hand |
+| menu item | “Rename Thread” |  | done | by hand |
+| menu item | “Unarchive Thread” |  | done | by hand |
+| menu item | “Archive Thread” |  | done | threads.mjs |
+| menu item | “Copy Link” |  | done | channel-mentions.mjs |
+| menu item | “Delete Thread” |  | done | by hand |
 
 ### `components/guild/ThreadList.jsx`
 
-**missing** · 127 lines · A text channel's threads, under the header's threads button ('anchor', its rect) on a computer, over the whole screen on a phone: active ones, then archived, most recently active first, kept current by thread events.
+**done** · 127 lines · A text channel's threads, under the header's threads button ('anchor', its rect) on a computer, over the whole screen on a phone: active ones, then archived, most recently active first, kept current by thread events.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`
+
+Native: `app/src/threads/list.rs`. `node native/compare/threads.mjs`.
 
 Verify: `node e2e/threads.mjs`; no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.thread-list-item` | 74 | missing | by hand |
-| click | button “Create” | 93 | missing | threads.mjs |
-| click | button “Close” | 97 | missing | threads.mjs |
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| click | button `.thread-list-item` | 74 | done | by hand |
+| click | button “Create” | 93 | done | threads.mjs |
+| click | button “Close” | 97 | done | threads.mjs |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (phone) | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 ### `components/guild/NsfwAgeGate.jsx`
 
@@ -11978,7 +11986,7 @@ Verify: `npx vitest run src/components/guild/NsfwAgeGate.test.jsx`; `node e2e/ns
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `utils/ws-client.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `hooks/useBackCloses.js`, `utils/personMenu.js`, `components/guild/ChannelIcon.jsx`, `utils/preferences.js` and 16 more
 
-Native: `app/src/channel.rs`: its header, chat and members. `node native/compare/channel.mjs`, `node native/compare/members.mjs`.
+Native: `app/src/channel.rs`: its header, chat, members and threads. `node native/compare/channel.mjs`, `node native/compare/members.mjs`, `node native/compare/threads.mjs`.
 
 Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/threads.mjs`, `node e2e/voicechat.mjs`, `node e2e/guilds.mjs`, `node e2e/memberswipe.mjs` (and 13 more scripts that touch it)
 
@@ -11987,7 +11995,7 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | click | button “Hide chat / Show chat” | 401 | missing | unit |
 | mousedown, touchstart, click | button “Unmute channel / Mute channel” | 413 | done | mutes.mjs |
 | click | button “Pinned messages” | 433 | done | by hand |
-| click | button “Threads” | 446 | missing | unit |
+| click | button “Threads” | 446 | done | unit |
 | click | button “Hide member list / Show member list” | 461 | done | unit |
 
 | Behaviour or edge case | Status | From |
@@ -12005,9 +12013,9 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | GuildView > says so when voice isn't set up | missing | unit |
 | GuildView > lists and suggests only the people who can see the channel, and tells the server what is open | done | unit |
 | GuildView > loads a guild it doesn't have yet, and says so if it can't | done | unit |
-| threads > opens ?thread= beside the channel, in place of the member list | missing | unit |
-| threads > opens a thread in full view (&full=1) without the channel, and back beside it | missing | unit |
-| threads > lists the channel's threads from the header, and starts one | missing | unit |
+| threads > opens ?thread= beside the channel, in place of the member list | done | unit |
+| threads > opens a thread in full view (&full=1) without the channel, and back beside it | done | unit |
+| threads > lists the channel's threads from the header, and starts one | done | unit |
 | A guild page (/guild/:guildId/:channelId): the channel's header (name, topic, members button), its chat (ChatPane over useChannel) and the member list. | partial | line 39 |
 | Phones: the member list covers the whole page, closed until asked for; Back (or a swipe to the right, in MemberList) closes it. | n/a (phone) | line 67 |
 | A search result to scroll to ({ channelId, messageId }), once its channel is loaded. | missing | line 104 |
@@ -12021,7 +12029,7 @@ Verify: `npx vitest run src/components/guild/GuildView.test.jsx`; `node e2e/thre
 | Who can see the channel (a Set of user ids; null until known): the member list and "@" suggestions only show them. | done | line 231 |
 | A list channel uses the space for its tasks' details instead, a document channel for replies. | missing | line 343 |
 | Beside the chat on a computer; on a phone over the whole page, header included. | missing | line 372 |
-| A thread opened beside it takes the focus instead. | missing | line 546 |
+| A thread opened beside it takes the focus instead. | done | line 546 |
 
 ### `components/guild/InvitePage.jsx`
 

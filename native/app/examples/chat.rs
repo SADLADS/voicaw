@@ -262,7 +262,8 @@ fn told(_: &mut ChatPane, _: Entity<OpenChat>, told: &Told, _: &mut Context<Chat
         | Told::Form(_)
         | Told::Pressed(..)
         | Told::Forward(_)
-        | Told::Report(_) => {}
+        | Told::Report(_)
+        | Told::Thread(_) => {}
     }
 }
 

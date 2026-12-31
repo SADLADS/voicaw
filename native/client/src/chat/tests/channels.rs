@@ -2,6 +2,9 @@
 
 use super::super::reader::Reader;
 use super::*;
+use crate::guilds::{
+    archive_thread, ask_threads, create_thread, delete_thread, follow_thread, rename_thread,
+};
 
 const LINK: &str = "https://a.test/page";
 
@@ -326,4 +329,59 @@ fn goes_to_a_message_from_long_ago() {
     assert_eq!((page.messages.len(), page.has_more, has_newer), (26, false, true));
     let (page, has_newer) = wait_for(chat.page_around(sent[119])).unwrap().unwrap();
     assert_eq!((page.messages.len(), page.has_more, has_newer), (25, true, false));
+}
+
+#[test]
+fn a_thread_and_what_it_was_started_from() {
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let ann = Native::new(&throwaway, "ann");
+    let guild: Value =
+        wait_for(ann.server.post("guilds", &json!({ "name": "Games" })).send()).unwrap();
+    let general = guild["channels"][0]["id"].as_i64().unwrap();
+    let chat = ann.chats.channel(general);
+    let (_live, mut news) = ann.live();
+    let mut timeline = chat.timeline();
+    let first = wait_for(chat.send("a-nonce-of-anns-1", "shall we?", None)).unwrap();
+    hear(&chat, &mut news, &mut timeline, "guild_message_new");
+    let thread_of = |timeline: &Timeline, at: usize| {
+        timeline.messages()[at].plain.as_ref().unwrap().thread.clone()
+    };
+    assert_eq!(thread_of(&timeline, 0), None);
+
+    let started = wait_for(create_thread(&ann.server, general, " Trip ", first.id.stored()));
+    let started = started.unwrap();
+    assert_eq!((&*started.name, started.joined, started.message_count), ("Trip", true, 0));
+    hear(&chat, &mut news, &mut timeline, "guild_thread_update");
+    assert_eq!(thread_of(&timeline, 0).unwrap().id, started.id);
+    let (thread, from) = wait_for(ann.chats.thread(started.id)).unwrap();
+    assert_eq!((&thread, from.unwrap().body), (&started, first.body.clone()));
+
+    // What's written there is counted under the message, and isn't in the channel.
+    let inside = ann.chats.channel(started.id);
+    wait_for(inside.send("a-nonce-of-anns-2", "in July", None)).unwrap();
+    hear(&chat, &mut news, &mut timeline, "guild_thread_update");
+    let counted = thread_of(&timeline, 0).unwrap().message_count;
+    assert_eq!((counted, timeline.messages().len()), (1, 1));
+    let page = wait_for(chat.page(None)).unwrap();
+    assert_eq!(page.messages[0].plain.as_ref().unwrap().thread.as_ref().unwrap().message_count, 1);
+
+    assert_eq!(wait_for(rename_thread(&ann.server, started.id, "July")).unwrap().name, "July");
+    assert!(wait_for(archive_thread(&ann.server, started.id, true)).unwrap().archived);
+    assert!(!wait_for(archive_thread(&ann.server, started.id, false)).unwrap().archived);
+    wait_for(follow_thread(&ann.server, started.id, false)).unwrap();
+
+    // By itself, which is told of in the channel.
+    let alone = wait_for(create_thread(&ann.server, general, "Aside", None)).unwrap();
+    hear(&chat, &mut news, &mut timeline, "guild_message_new");
+    assert_eq!(timeline.messages()[1].body, Body::Thread("Aside".into()));
+    assert!(wait_for(ann.chats.thread(alone.id)).unwrap().1.is_none());
+    let all = wait_for(ask_threads(&ann.server, general)).unwrap();
+    let mut all: Vec<_> = all.iter().map(|it| (it.id, it.joined)).collect();
+    all.sort_unstable();
+    assert_eq!(all, [(started.id, false), (alone.id, true)]);
+
+    wait_for(delete_thread(&ann.server, started.id)).unwrap();
+    hear(&chat, &mut news, &mut timeline, "guild_thread_delete");
+    assert_eq!(thread_of(&timeline, 0), None);
 }

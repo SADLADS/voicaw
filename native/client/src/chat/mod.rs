@@ -32,7 +32,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::watch;
 
-pub use brief::{Forward, Onward, brief, copied, is_voice, shortened, without_files};
+pub use brief::{Forward, Onward, brief, copied, is_voice, shortened, thread_name, without_files};
 pub use call::{CallLog, Called};
 pub use calling::CallKey;
 pub(crate) use calling::{Sealed, Unusable};

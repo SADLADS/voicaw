@@ -32,6 +32,7 @@ pub fn lines(message: &Arc<Message>, known: &Rc<dyn Known>, cx: &App) -> Vec<Lin
         }
         Body::Members(members) => vec![told.said(told.members(*members))],
         Body::Renamed(name) => vec![told.said(told.renamed(name.as_deref()))],
+        Body::Thread(name) => vec![told.thread(name)],
         Body::NewPicture { is_there } => vec![told.said(told.new_picture(*is_there))],
         Body::Text(_) | Body::Unreadable | Body::Forged | Body::Unknown => Vec::new(),
     }
@@ -141,6 +142,23 @@ impl Told<'_> {
             lines.push((Kind::Link, vec![Part::Does(words, Target::Answered(parent.id))]));
         }
         Some(lines)
+    }
+
+    /// It may be called something else by now.
+    fn thread(&self, name: &str) -> Line {
+        let now = self.message.plain.as_ref().and_then(|plain| plain.thread.as_ref());
+        let name = now.map_or(name, |thread| &*thread.name);
+        let values: &voicaw_client::i18n::Values = &[("name", &self.by()), ("thread", &name)];
+        let pieces = self.cx.language().pieces("guilds.threads.summary.started", None, values);
+        let mut parts = vec![Part::Icon(icon::COMMENTS)];
+        parts.extend(pieces.into_iter().map(|piece| match piece.tag {
+            Some(_) => Part::Strong(piece.text),
+            None => Part::Plain(piece.text),
+        }));
+        parts.push(Part::Plain(" ".into()));
+        let all = self.cx.t("guilds.threads.summary.seeAll").to_string();
+        parts.push(Part::Link(all, Target::Threads));
+        (Kind::Small, parts)
     }
 
     fn said(&self, words: String) -> Line {
@@ -256,7 +274,9 @@ pub fn notice(
             .mb(px(6.))
             .py(px(2.))
             .flex()
-            .justify_center()
-            .child(div().min_w_0().child(lines)),
+            .flex_col()
+            .items_center()
+            .child(div().max_w_full().child(lines))
+            .children(under.map(|it| it.max_w_full().mt(px(4.)))),
     }
 }

@@ -29,6 +29,7 @@ use crate::look::Looks;
 use crate::message_text::{Act, Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
 use crate::named::Named;
 use crate::selecting::Selection;
+use crate::threads::summary;
 use crate::ui::{colour, icon, placed, text, tip};
 
 const PICTURE: Pixels = px(44.);
@@ -127,6 +128,26 @@ impl MessageRow {
         this.show_parts(cx);
         this.permit(cx);
         this
+    }
+
+    /// One that's shown outside its chat, with only what it says and whose it is.
+    pub fn alone(message: &Message, known: Rc<dyn Known>, cx: &mut Context<Self>) -> Self {
+        let mut message = message.clone();
+        (message.parent, message.pin, message.is_edited) = (None, None, false);
+        message.reactions.clear();
+        if let Some(plain) = message.plain.as_mut().map(Arc::make_mut) {
+            (plain.thread, plain.used) = (None, None);
+        }
+        let row = Row {
+            message: Arc::new(message),
+            is_misplaced: false,
+            goes_on: false,
+            is_followed: false,
+            starts_day: false,
+            starts_new: false,
+            above: Above::Message,
+        };
+        Self { is_for_me: false, ..Self::new(row, known, cx) }
     }
 
     pub fn message(&self) -> &Arc<Message> {
@@ -580,12 +601,14 @@ impl Render for MessageRow {
         let is_compact = cx.settings().messages == Display::Compact;
         let reactions = self.reactions(window, cx);
         if self.row.message.is_notice() {
-            return self.told(reactions, cx);
+            let under = self.thread(window, cx).or(reactions);
+            return self.told(under, cx);
         }
         if self.is_blocked() && !self.is_unhidden {
             return self.over(cx).child(self.hidden(cx));
         }
         self.dress(cx);
+        let thread = self.thread(window, cx);
         let (colours, dates) = (cx.colours(), cx.dates());
         let Row { message, goes_on, is_followed, .. } = &self.row;
         let message_at = message.at * 1000;
@@ -650,17 +673,17 @@ impl Render for MessageRow {
         };
         let is_sending = matches!(message.id, Id::Sending(_));
         let unsent = matches!(message.id, Id::Unsent(_)).then(|| self.unsent(cx));
-        let only_theirs = self.is_private().then(|| {
-            // Under the picture as well, if there is one.
-            let begins = if is_compact { COMPACT_GUTTER } else { 10. };
-            self.only_theirs(cx).ml(px(begins - gutter))
-        });
+        // Under the picture as well, if there is one.
+        let begins = if is_compact { COMPACT_GUTTER } else { 10. };
+        let only_theirs = self.is_private().then(|| self.only_theirs(cx).ml(px(begins - gutter)));
         let is_private = only_theirs.is_some();
         let is_pointed = self.is_pointed() && !is_private;
         let tools = self.tools(cx).filter(|_| !is_private);
+        let id = message.id.stored().unwrap_or_default();
         let message = div()
             .group("message")
             .relative()
+            .named_as(|| format!("said {id}"))
             .child(self.watched(cx))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::wants_menu))
             .when(is_sending, |it| it.opacity(0.5))
@@ -708,6 +731,7 @@ impl Render for MessageRow {
                     .children(picture)
                     .children(time)
                     .child(self.text.clone())
+                    .children(thread.map(|it| it.mt(px(4.)).mb(px(2.)).ml(px(begins - gutter))))
                     .children(unsent)
                     .children(reactions.map(|it| it.pb(px(4.))))
                     .children(only_theirs),
@@ -814,8 +838,18 @@ impl MessageRow {
         }
     }
 
-    /// Something that's told of between messages.
-    fn told(&self, reactions: Option<Div>, cx: &mut Context<Self>) -> Div {
+    /// The thread that was started from it.
+    fn thread(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        let thread = self.row.message.plain.as_ref()?.thread.clone()?;
+        let id = thread.id;
+        let press = cx.listener(move |_, _: &ClickEvent, _, cx| {
+            cx.emit(Pressed(Target::Thread(id)));
+        });
+        Some(summary(&thread, press, window, cx))
+    }
+
+    /// Something that's told of between messages. `under`: what's below it.
+    fn told(&self, under: Option<Div>, cx: &mut Context<Self>) -> Div {
         let over = self.over(cx);
         if self.text.update(cx, |text, cx| text.is_empty(cx)) {
             return over;
@@ -823,7 +857,7 @@ impl MessageRow {
         let message = &self.row.message;
         let has_line = self.row.starts_day || self.row.starts_new;
         let below = if has_line { LINE_BELOW } else { self.room_above() };
-        let notice = notice(message, below, &self.known, self.text.clone(), reactions, cx);
+        let notice = notice(message, below, &self.known, self.text.clone(), under, cx);
         if !matches!(message.body, Body::PollEnded { .. }) {
             return over.child(notice);
         }

@@ -78,7 +78,9 @@ impl Message {
     fn as_above(&self) -> Above {
         match self.body {
             Body::Call(_) | Body::Pinned => Above::Notice,
-            Body::Members(_) | Body::Renamed(_) | Body::NewPicture { .. } => Above::Change,
+            Body::Members(_) | Body::Renamed(_) | Body::NewPicture { .. } | Body::Thread(_) => {
+                Above::Change
+            }
             _ => Above::Message,
         }
     }

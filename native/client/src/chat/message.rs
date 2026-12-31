@@ -69,6 +69,8 @@ pub enum Body {
     /// Somebody pinned the message this one names.
     Pinned,
     Members(Members),
+    /// Somebody started a thread by itself: what it was called then.
+    Thread(Arc<str>),
     /// Something the server tells of that's newer than this app: nothing's shown.
     Unknown,
 }
@@ -227,6 +229,7 @@ pub(super) struct Row {
     pub hidden_voters: Option<usize>,
     pub components: Value,
     pub interaction: Value,
+    pub thread: Value,
 }
 
 impl Row {

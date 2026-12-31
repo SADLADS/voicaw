@@ -105,7 +105,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await page.waitForSelector('.bot-select-field');
     // What comes with later pieces. The dots are brighter by turns.
-    await page.addStyleTag({ content: '.threads-button, .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
+    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await turn();
     await page.waitForSelector('.ephemeral-footer');
     await shot('chat');

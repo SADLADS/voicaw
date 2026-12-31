@@ -29,11 +29,13 @@ pub struct May {
     pub pin: bool,
     /// What others wrote is theirs to delete.
     pub moderate: bool,
+    /// Start threads there.
+    pub thread: bool,
 }
 
 pub trait Known: Names {
     fn may(&self) -> May {
-        May { react: true, pin: true, moderate: false }
+        May { react: true, pin: true, moderate: false, thread: false }
     }
     /// As [`Known::is_blocked`], for what has no account.
     fn is_webhook_blocked(&self, _id: i64) -> bool {

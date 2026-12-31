@@ -40,6 +40,8 @@ pub struct Allowed {
     pub forward: bool,
     pub edit: bool,
     pub pin: bool,
+    /// To start a thread from it.
+    pub thread: bool,
     pub copy: bool,
     pub versions: bool,
     /// To take away what's under it for its links, for everybody.
@@ -81,6 +83,10 @@ impl Allowed {
             forward: Onward::of(message).is_some(),
             edit: is_stored && is_mine && is_written,
             pin: is_whole && !is_notice && may.pin,
+            thread: is_whole
+                && !is_notice
+                && may.thread
+                && message.plain.as_ref().is_some_and(|plain| plain.thread.is_none()),
             copy,
             versions: is_whole && has_versions(message),
             remove_previews: is_whole
@@ -135,6 +141,7 @@ impl Allowed {
             (self.forward, one("chat.messageMenu.forward", icon::SHARE, Act::Forward)),
             (self.edit, one("chat.messageMenu.edit", icon::PEN_TO_SQUARE, Act::Edit)),
             (self.pin, one(pin, icon::THUMBTACK, Act::Pin)),
+            (self.thread, one("chat.messageMenu.createThread", icon::COMMENTS, Act::Thread)),
             (self.copy, one("chat.messageMenu.copyText", icon::COPY, Act::Copy)),
             (
                 self.versions,

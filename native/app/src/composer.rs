@@ -28,7 +28,7 @@ use crate::emoji_picker::{EmojiPicker, Picked};
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item, Menu};
 use crate::message_box::{Around, BoxEvent, MessageBox};
-use crate::messages::OpenChat;
+use crate::messages::{self, OpenChat};
 use crate::named::Named;
 use crate::poll_dialog::show_poll_dialog;
 use crate::recorder::{Recorder, Told};
@@ -462,7 +462,15 @@ impl Composer {
             };
             show_timestamp_dialog(insert, window, cx);
         });
-        let entries = [upload, poll, voice, time].map(Entry::from);
+        let chat = self.chat.downgrade();
+        let thread = self.around.may().thread.then(|| {
+            let thread = Item::new(cx.t("chat.composer.createThread")).icon(icon::COMMENTS);
+            thread.on_pick(move |_, cx| {
+                let _ = chat.update(cx, |_, cx| cx.emit(messages::Told::Thread(None)));
+            })
+        });
+        let entries = [Some(upload), Some(poll), thread, Some(voice), Some(time)];
+        let entries = entries.into_iter().flatten().map(Entry::from);
         let menu = cx.new(|cx| Menu::new(label, at, entries, window, cx).over());
         cx.observe_release(&menu, |this, _, cx| {
             this.menu = None;

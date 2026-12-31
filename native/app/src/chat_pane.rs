@@ -203,6 +203,7 @@ impl ChatPane {
             }
             Told::Forward(what) => return cx.emit(Told::Forward(what.clone())),
             Told::Report(message) => return cx.emit(Told::Report(message.clone())),
+            Told::Thread(from) => return cx.emit(Told::Thread(from.clone())),
             Told::Read => return cx.emit(Told::Read),
             Told::PinsChanged => return,
             Told::Form(form) => {
@@ -295,6 +296,7 @@ impl ChatPane {
             Act::Report => cx.emit(Told::Report(message)),
             Act::Edit => self.edit(&message, window, cx),
             Act::Pin => self.pin(&message, cx),
+            Act::Thread => cx.emit(Told::Thread(Some(message))),
             Act::Copy => {
                 if let Some(said) = message.body.text() {
                     let (dates, language) = (cx.dates(), cx.language());

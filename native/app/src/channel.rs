@@ -25,8 +25,10 @@ use crate::look::Looks;
 use crate::members::MemberList;
 use crate::menu;
 use crate::named::Named;
+use crate::pages::Pages;
 use crate::session::Sessions;
 use crate::talk::Talk;
+use crate::threads::ThreadPane;
 use crate::ui::{TEXT, colour, icon, placed, text, tip};
 
 const SIGN: f32 = 18.;
@@ -41,6 +43,9 @@ pub struct ChannelPage {
     failed: Option<Entity<Failed>>,
     /// How long a message may be.
     longest: usize,
+    /// The one that's open beside it, or in its place.
+    thread: Option<Entity<ThreadPane>>,
+    is_thread_full: bool,
     /// Beside the chat, unless somebody doesn't want it there.
     members: Option<Entity<MemberList>>,
     /// Where the bell is, and its menu while that's open.
@@ -60,6 +65,8 @@ impl ChannelPage {
         let sessions = Sessions::of(cx);
         cx.observe_in(&home, window, |this, _, window, cx| this.look(window, cx)).detach();
         cx.observe_in(&sessions, window, |this, _, window, cx| this.look(window, cx)).detach();
+        let pages = Pages::of(cx);
+        cx.observe_in(&pages, window, |this, _, window, cx| this.look(window, cx)).detach();
         cx.subscribe(&home, |this, _, news: &Rc<News>, cx| {
             if let Some(talk) = &this.talk {
                 talk.hear(news, cx);
@@ -74,6 +81,8 @@ impl ChannelPage {
             talk: None,
             failed: None,
             longest: 0,
+            thread: None,
+            is_thread_full: false,
             members: None,
             bell: Rc::default(),
             muting: None,
@@ -108,17 +117,31 @@ impl ChannelPage {
         // The others have pages of their own. One that isn't for everybody has to be asked about first.
         let is_shown = |it: &guilds::Channel| it.kind == ChannelType::Text && !it.nsfw;
         let Some(channel) = self.channel(cx).filter(is_shown) else {
-            self.talk = None;
-            self.members = None;
+            (self.talk, self.members, self.thread) = (None, None, None);
             return;
         };
+        let had_keyboard = self
+            .thread
+            .as_ref()
+            .is_some_and(|thread| thread.read(cx).focus_handle(cx).contains_focused(window, cx));
+        self.turn_thread(channel.id, window, cx);
+        if self.is_thread_full {
+            // It has the page: the channel isn't read meanwhile.
+            (self.talk, self.members) = (None, None);
+            return;
+        }
         let name = SharedString::from(format!("#{}", channel.name));
         let longest = config.longest_message;
         if self.talk.is_none() || self.longest != longest {
             self.longest = longest;
             let (of, chat) = (Route::guild(self.guild, self.channel), chats.channel(channel.id));
             let empty = "guilds.view.welcome";
+            let before = window.focused(cx).filter(|_| self.thread.is_some());
             self.talk = Talk::new(&self.home, of, chat, name.clone(), empty, window, cx);
+            // The thread keeps the keyboard.
+            if let Some(before) = before {
+                window.focus(&before, cx);
+            }
         }
         if self.members.is_none() {
             let (home, guild) = (self.home.clone(), self.guild);
@@ -130,6 +153,36 @@ impl ChannelPage {
         let closed =
             (!may_write).then(|| cx.t_with("guilds.view.cantSend", &[("name", &channel.name)]));
         talk.faces_changed(name, closed, cx);
+        if had_keyboard && self.thread.is_none() {
+            window.focus(&talk.focus_handle(cx), cx);
+        }
+    }
+
+    /// What's open beside it now.
+    fn turn_thread(&mut self, channel: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let (open, is_full) = match Pages::of(cx).read(cx).now() {
+            Some(Route::Guild { guild, channel: Some(of), thread, is_full })
+                if (*guild, *of) == (self.guild, channel) =>
+            {
+                (*thread, *is_full)
+            }
+            // This page is on its way out.
+            _ => return,
+        };
+        self.is_thread_full = is_full && open.is_some();
+        let Some(id) = open else {
+            self.thread = None;
+            return;
+        };
+        match &self.thread {
+            Some(thread) if thread.read(cx).id() == id => {
+                thread.update(cx, |thread, cx| thread.set_full(is_full, cx));
+            }
+            _ => {
+                let (home, of) = (self.home.clone(), (self.guild, channel, id));
+                self.thread = Some(cx.new(|cx| ThreadPane::new(home, of, is_full, window, cx)));
+            }
+        }
     }
 
     fn show_mute_menu(
@@ -244,6 +297,8 @@ impl ChannelPage {
         let bell =
             header_button(("mute", sign), (label.clone(), label), is, under, press, window, cx);
         let pins = self.talk.as_ref().map(|talk| div().ml(px(2.)).child(talk.pins().clone()));
+        let threads = self.talk.as_ref().and_then(Talk::threads);
+        let threads = threads.map(|threads| div().ml(px(2.)).child(threads.clone()));
         let members = self.members.is_some().then(|| self.members_button(window, cx));
         header
             .aria_label(name.clone())
@@ -261,11 +316,13 @@ impl ChannelPage {
             .children(room)
             .child(bell.child(placed(&self.bell)))
             .children(pins)
+            .children(threads)
             .children(members)
     }
 
     fn members_button(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        let is_shown = !cx.settings().hides_guild_members;
+        // A thread's in their place.
+        let is_shown = !cx.settings().hides_guild_members && self.thread.is_none();
         let label =
             cx.t(if is_shown { "guilds.view.hideMembers" } else { "guilds.view.showMembers" });
         let press = cx.listener(|_, _, _, cx| {
@@ -305,6 +362,9 @@ impl ChannelPage {
 
 impl Focusable for ChannelPage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if let Some(thread) = &self.thread {
+            return thread.focus_handle(cx);
+        }
         self.talk.as_ref().map_or_else(|| self.focus.clone(), |talk| talk.focus_handle(cx))
     }
 }
@@ -315,12 +375,13 @@ impl Render for ChannelPage {
         let inside = self.talk.as_ref().map(|talk| talk.pane().clone().into_any_element());
         let placeholder = self.placeholder(cx).map(IntoElement::into_any_element);
         let header = self.talk.is_some().then(|| self.header(window, cx));
-        let members = self.members.clone().filter(|_| !cx.settings().hides_guild_members);
+        let hides = self.thread.is_some() || cx.settings().hides_guild_members;
+        let members = self.members.clone().filter(|_| !hides);
         div()
             .size_full()
             .flex()
             .flex_col()
-            .when(self.talk.is_none(), |it| it.track_focus(&self.focus))
+            .when(self.talk.is_none() && self.thread.is_none(), |it| it.track_focus(&self.focus))
             .bg(colour(cx.colours().bg_subtle))
             .text_size(px(TEXT))
             .line_height(relative(1.5))
@@ -331,15 +392,18 @@ impl Render for ChannelPage {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .flex()
-                            .flex_col()
-                            .children(failed.or(inside).or(placeholder)),
-                    )
+                    .when(!self.is_thread_full, |it| {
+                        it.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .flex()
+                                .flex_col()
+                                .children(failed.or(inside).or(placeholder)),
+                        )
+                    })
+                    .children(self.thread.clone())
                     .children(members),
             )
     }

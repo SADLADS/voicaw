@@ -20,6 +20,7 @@ use crate::attachment::uploads_in;
 use crate::bots::{self, Outcome};
 use crate::commands::{self, Command, Entry, Given, Suggestion};
 use crate::encryption::{Conversation, Embed, Links, as_read};
+use crate::guilds::Thread;
 use crate::i18n::Language;
 use crate::server::Failure;
 
@@ -122,6 +123,17 @@ impl Chats {
     /// Of a guild, with messages in it, or a thread.
     pub fn channel(&self, id: i64) -> Chat {
         Chat { chats: self.clone(), with: With::Channel { id } }
+    }
+
+    /// A thread, and the message it was started from, if there's one and it's still there.
+    pub async fn thread(&self, id: i64) -> Result<(Thread, Option<Message>)> {
+        let said: Value = self.0.server.get(format!("threads/{id}")).send().await?;
+        let thread = read(&said["thread"]).ok_or_else(odd_answer)?;
+        let started = match read::<Row>(&said["starter"]) {
+            Some(row) => self.channel(id).open_rows(vec![row]).await?.pop(),
+            None => None,
+        };
+        Ok((thread, started))
     }
 }
 

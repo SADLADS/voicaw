@@ -11,6 +11,7 @@ use super::message::{Message, Row};
 use crate::attachment::{Address, safe};
 use crate::bots::{Part, rows};
 use crate::encryption::{Embed, Media, from_server};
+use crate::guilds::Thread;
 
 /// Discord's: neither panels nor previews are shown.
 const SUPPRESS_EMBEDS: i64 = 1 << 2;
@@ -37,6 +38,8 @@ pub struct Plain {
     pub parts: Vec<Vec<Part>>,
     /// It's what came of a bot's command.
     pub used: Option<Used>,
+    /// What was started from it.
+    pub thread: Option<Arc<Thread>>,
     /// What's shown is made from this again when a part of it changes.
     said: Said,
 }
@@ -115,6 +118,7 @@ pub struct Update {
     flags: Option<i64>,
     calls: Option<Calls>,
     hidden_voters: Option<Option<usize>>,
+    thread: Option<Option<Arc<Thread>>>,
     /// Of the pages its links lead to.
     pub(super) previews: Option<Vec<Embed>>,
 }
@@ -131,12 +135,18 @@ impl Update {
             flags: body["flags"].as_i64(),
             calls: calls.map(|everyone| Calls::read(everyone, &body["mention_roles"])),
             hidden_voters: body.get("hidden_voters").map(voters),
+            thread: None,
             previews: body["link_embeds"].as_array().map(|all| from_server(all)),
         }
     }
 
     pub(super) fn flags(flags: i64) -> Self {
         Self { flags: Some(flags), ..Self::default() }
+    }
+
+    /// None: it's gone.
+    pub(super) fn thread(thread: Option<Thread>) -> Self {
+        Self { thread: Some(thread.map(Arc::new)), ..Self::default() }
     }
 
     pub(super) fn voters(hidden: Option<usize>) -> Self {
@@ -248,6 +258,7 @@ impl Plain {
             calls: Calls::read(&row.mention_everyone, &row.mention_roles),
             hidden_voters: row.hidden_voters,
             used: Used::read(&row.interaction),
+            thread: Thread::deserialize(&row.thread).ok().map(Arc::new),
             ..Self::read(said)
         }
     }
@@ -266,6 +277,7 @@ impl Plain {
             calls: new.calls.as_ref().unwrap_or(&self.calls).clone(),
             hidden_voters: new.hidden_voters.unwrap_or(self.hidden_voters),
             used: self.used.clone(),
+            thread: new.thread.as_ref().unwrap_or(&self.thread).clone(),
             ..Self::read(said)
         }
     }

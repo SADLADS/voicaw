@@ -10,7 +10,7 @@ use super::head::exactly;
 use super::words::{Inline, Row, Target, Words};
 use super::{Made, Texts};
 use crate::assets::icon;
-use crate::rich_text::Look;
+use crate::rich_text::{Align, Look};
 use crate::ui::{colour, icon};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +19,10 @@ pub enum Part {
     /// A name, or an answer.
     Strong(String),
     Does(String, Target),
+    /// Likewise, as a link.
+    Link(String, Target),
+    /// Before what's said.
+    Icon(&'static str),
     /// One of those there are, or that somebody added, before a text.
     Emoji(String),
 }
@@ -75,7 +79,8 @@ fn words(kind: Kind, parts: &[Part], texts: &Texts, colours: &Colours) -> Words 
     let plain = Look::plain(px(size), if is_plain { fg } else { colour(colours.fg_muted) });
     let plain =
         if kind == Kind::Question { Look { weight: FontWeight::SEMIBOLD, ..plain } } else { plain };
-    let strong = Look { weight: FontWeight::BOLD, colour: fg, ..plain };
+    let strong = if kind == Kind::Small { plain.colour } else { fg };
+    let strong = Look { weight: FontWeight::BOLD, colour: strong, ..plain };
     let mut row = Row::default();
     for part in parts {
         match part {
@@ -90,6 +95,15 @@ fn words(kind: Kind, parts: &[Part], texts: &Texts, colours: &Colours) -> Words 
                 let look = Look { weight: FontWeight::SEMIBOLD, underline, ..strong };
                 let range = row.add(text, look);
                 row.targets.push((range, target.clone()));
+            }
+            Part::Link(text, target) => {
+                let underline = texts.over.as_ref() == Some(target);
+                let link = colour(colours.link);
+                let range = row.add(text, Look { colour: link, underline, ..plain });
+                row.targets.push((range, target.clone()));
+            }
+            Part::Icon(path) => {
+                row.object(Inline::Icon(path, px(size), plain.colour), plain, false);
             }
             Part::Emoji(one) => {
                 const SIDE: f32 = 18.;
@@ -111,7 +125,9 @@ fn words(kind: Kind, parts: &[Part], texts: &Texts, colours: &Colours) -> Words 
             }
         }
     }
-    row.done(plain, px(line_height))
+    // Those are in the middle.
+    let align = if kind == Kind::Small { Align::Center } else { Align::Start };
+    row.done_as(plain, px(line_height), align)
 }
 
 fn alone(row: Row, plain: Look, line_height: f32) -> Made {

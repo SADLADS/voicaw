@@ -59,7 +59,11 @@ impl MessageText {
             let id = SharedString::from(format!("stop-{number}-{index}"));
             let (role, label) = match &target {
                 Target::Spoiler(_) => (Role::Button, cx.t("chat.message.spoiler")),
-                Target::Author | Target::Versions | Target::Answered(_) | Target::Pins => {
+                Target::Author
+                | Target::Versions
+                | Target::Answered(_)
+                | Target::Pins
+                | Target::Threads => {
                     let text = line.map(|line| line.spoken(range.clone(), ""));
                     (Role::Button, text.unwrap_or_default().into())
                 }
@@ -104,7 +108,10 @@ impl MessageText {
                             "enter" => true,
                             "space" => matches!(
                                 pressed,
-                                Target::Spoiler(_) | Target::Answered(_) | Target::Pins
+                                Target::Spoiler(_)
+                                    | Target::Answered(_)
+                                    | Target::Pins
+                                    | Target::Threads
                             ),
                             _ => false,
                         };

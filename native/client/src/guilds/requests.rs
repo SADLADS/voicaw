@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::rail::Folder;
-use super::{Deed, Level, List, Muted};
+use super::{Deed, Level, List, Muted, Thread};
 use crate::server::{Failure, Server};
 
 impl List {
@@ -204,4 +204,51 @@ pub async fn set_roles(
 ) -> Result<(), Failure> {
     let path = format!("guilds/{guild}/members/{person}/roles");
     server.ask(Method::PUT, path).with(&json!({ "roleIds": roles })).done().await
+}
+
+/// How long a thread's name may be.
+pub const LONGEST_THREAD_NAME: usize = 100;
+
+/// From one of the channel's messages, or by itself.
+pub async fn create_thread(
+    server: &Server,
+    channel: i64,
+    name: &str,
+    message: Option<i64>,
+) -> Result<Thread, Failure> {
+    let body = json!({ "name": name, "messageId": message });
+    server.post(format!("channels/{channel}/threads"), &body).send().await
+}
+
+/// All of a channel's, archived or not: the one written in last first.
+pub async fn ask_threads(server: &Server, channel: i64) -> Result<Vec<Thread>, Failure> {
+    server.get(format!("channels/{channel}/threads")).send().await
+}
+
+pub async fn rename_thread(server: &Server, thread: i64, name: &str) -> Result<Thread, Failure> {
+    change_thread(server, thread, &json!({ "name": name })).await
+}
+
+/// Or back from there.
+pub async fn archive_thread(
+    server: &Server,
+    thread: i64,
+    is_archived: bool,
+) -> Result<Thread, Failure> {
+    change_thread(server, thread, &json!({ "archived": is_archived })).await
+}
+
+async fn change_thread(server: &Server, thread: i64, change: &Value) -> Result<Thread, Failure> {
+    server.ask(Method::PATCH, format!("threads/{thread}")).with(change).send().await
+}
+
+/// With all that's in it.
+pub async fn delete_thread(server: &Server, thread: i64) -> Result<(), Failure> {
+    server.ask(Method::DELETE, format!("threads/{thread}")).done().await
+}
+
+/// Follows it, or not any more. The server tells their devices.
+pub async fn follow_thread(server: &Server, thread: i64, follows: bool) -> Result<(), Failure> {
+    let method = if follows { Method::PUT } else { Method::DELETE };
+    server.ask(method, format!("threads/{thread}/member")).done().await
 }

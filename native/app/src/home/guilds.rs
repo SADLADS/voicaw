@@ -54,9 +54,9 @@ impl Guilded {
 }
 
 impl Guilded {
-    /// The channel that's read now.
-    pub(super) fn open(&self, channel: Option<i64>) {
-        self.guilds.borrow_mut().open(channel, None);
+    /// What's read now: as `Guilds::open`.
+    pub(super) fn open(&self, channel: Option<i64>, thread: Option<i64>, is_full: bool) {
+        self.guilds.borrow_mut().open(channel, thread, is_full);
     }
 }
 

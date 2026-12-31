@@ -10,6 +10,7 @@ use super::plain::Update;
 use super::reader::Sealed;
 use super::timeline::{Change, Edit, Timeline};
 use super::{Result, now, read};
+use crate::guilds::Thread;
 
 /// Something that's to be opened yet.
 pub struct Heard(What);
@@ -75,6 +76,9 @@ impl Chat {
             }
             With::Channel { id: channel } => {
                 let kind = kind.strip_prefix("guild_")?;
+                if let Some(kind) = kind.strip_prefix("thread_") {
+                    return thread_change(kind, body, *channel, timeline);
+                }
                 let of = id("channelId").or_else(|| body["message"]["channel_id"].as_i64());
                 if of != Some(*channel) {
                     return None;
@@ -206,4 +210,26 @@ impl Chat {
         };
         Ok(change)
     }
+}
+
+/// Of the message that a thread in this channel was started from.
+fn thread_change(kind: &str, body: &Value, channel: i64, timeline: &Timeline) -> Option<Heard> {
+    let (message, thread) = match kind {
+        "update" => {
+            let thread: Thread =
+                read(&body["thread"]).filter(|it: &Thread| it.parent_id == channel)?;
+            (thread.starter_message_id?, Some(thread))
+        }
+        "delete" if body["channelId"].as_i64() == Some(channel) => {
+            let id = body["threadId"].as_i64()?;
+            let is_it = |one: &&Arc<Message>| {
+                let thread = one.plain.as_ref().and_then(|plain| plain.thread.as_ref());
+                thread.is_some_and(|thread| thread.id == id)
+            };
+            (timeline.messages().iter().find(is_it)?.id.stored()?, None)
+        }
+        _ => return None,
+    };
+    let what = Box::new(Update::thread(thread));
+    Some(Heard(What::Done(Change::Updated { message, what })))
 }

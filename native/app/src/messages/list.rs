@@ -26,7 +26,7 @@ use crate::scroll::{Bar, Scrolled, around};
 use crate::selecting::{Place, Said, Selection, selectable};
 
 /// Above the first, and under the last with who's typing over it.
-const ROOM: (Pixels, Pixels) = (px(16.), px(12. + 18.));
+pub(super) const ROOM: (Pixels, Pixels) = (px(16.), px(12. + 18.));
 /// Older ones are asked for this many of what's seen before they're needed.
 const NEAR: f32 = 1.5;
 /// What isn't near what's seen is made again when it is.
@@ -48,6 +48,8 @@ type Looking = (Display, Dates, Language);
 
 pub struct MessageList {
     known: Rc<dyn Known>,
+    /// Above the first of all, once that's here.
+    start: Option<AnyView>,
     rows: Vec<Row>,
     /// Of those that were seen lately.
     views: Vec<Option<Entity<MessageRow>>>,
@@ -78,6 +80,7 @@ impl MessageList {
         let selection = Selection::new(Rc::new(Whole(cx.weak_entity())), cx);
         Self {
             known,
+            start: None,
             rows: Vec::new(),
             views: Vec::new(),
             first: FIRST,
@@ -93,6 +96,12 @@ impl MessageList {
             editing: None,
             past: None,
         }
+    }
+
+    pub fn set_start(&mut self, start: AnyView, cx: &mut Context<Self>) {
+        self.start = Some(start);
+        self.column.all_changed();
+        cx.notify();
     }
 
     /// What the chat has now. What stays doesn't move.
@@ -118,7 +127,8 @@ impl MessageList {
             &TimeZone::system(),
         );
         self.set_apart(&mut new);
-        (self.has_more, self.is_asked) = (timeline.has_more, false);
+        let had_more = std::mem::replace(&mut self.has_more, timeline.has_more);
+        self.is_asked = false;
         (self.has_newer, self.is_newer_asked) = (timeline.has_newer(), false);
         // Its end isn't the chat's.
         self.column.set_follows(!self.has_newer);
@@ -127,6 +137,9 @@ impl MessageList {
                 Step::Swap(old, count) => self.swap(old, count, cx),
                 Step::Changed(at) => self.change(at, &new[at], cx),
             }
+        }
+        if had_more != self.has_more && self.start.is_some() && !new.is_empty() {
+            self.column.changed(0);
         }
         self.rows = new;
         cx.notify();
@@ -420,9 +433,11 @@ impl Render for MessageList {
             self.column.all_changed();
         }
         let (this, placed) = (cx.entity(), cx.entity());
+        let start = self.start.clone().filter(|_| !self.has_more);
         let messages = column(&self.column, move |at, _, cx| {
             let view = this.update(cx, |this, cx| this.view(at, cx));
-            div().w_full().child(view).into_any_element()
+            let start = start.clone().filter(|_| at == 0);
+            div().w_full().children(start).child(view).into_any_element()
         });
         let after = canvas(
             move |bounds, window, cx| placed.update(cx, |this, cx| this.placed(bounds, window, cx)),

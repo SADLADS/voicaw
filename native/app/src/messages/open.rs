@@ -11,8 +11,8 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use futures::future::{Either, select};
 use gpui::{
-    App, AsyncApp, Context, Entity, EventEmitter, Render, Role, SharedString, Task, WeakEntity,
-    Window, div, prelude::*, px,
+    AnyElement, AnyView, App, AsyncApp, Context, Entity, EventEmitter, Render, Role, ScrollHandle,
+    SharedString, Task, WeakEntity, Window, div, prelude::*, px,
 };
 use voicaw_client::bots::{Form, Outcome};
 use voicaw_client::chat::{
@@ -22,7 +22,7 @@ use voicaw_client::chat::{
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 
-use super::list::{Event, MessageList};
+use super::list::{Event, MessageList, ROOM};
 use super::new_line::NewLine;
 use crate::clock::now;
 use crate::failed::Failed;
@@ -31,6 +31,7 @@ use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::Target;
 use crate::pictures::keep_sent;
+use crate::scroll::{Bar, scrolls};
 use crate::toast;
 use crate::ui::colour;
 
@@ -52,6 +53,8 @@ pub enum Told {
     Forward(Onward),
     /// Whoever runs the server is to be told about it.
     Report(Arc<Message>),
+    /// A thread's to be started, from this one or by itself.
+    Thread(Option<Arc<Message>>),
     /// Something's on its way.
     Sending,
     /// Something couldn't be sent. It's kept at the end of the chat.
@@ -105,6 +108,10 @@ pub struct OpenChat {
     list: Entity<MessageList>,
     /// What's said when there's nothing in it.
     empty: Words,
+    /// What's above the first one, once that's here.
+    start: Option<AnyView>,
+    /// Of that, while there's nothing else.
+    scroll: ScrollHandle,
     problem: Option<Problem>,
     failed: Option<Entity<Failed>>,
     jobs: UnboundedSender<Job>,
@@ -170,6 +177,8 @@ impl OpenChat {
             from: From::Nowhere,
             list,
             empty: Box::new(empty),
+            start: None,
+            scroll: ScrollHandle::new(),
             problem: None,
             failed: None,
             jobs,
@@ -191,6 +200,12 @@ impl OpenChat {
         };
         this.ask();
         this
+    }
+
+    pub fn set_start(&mut self, start: AnyView, cx: &mut Context<Self>) {
+        self.start = Some(start.clone());
+        self.list.update(cx, |list, cx| list.set_start(start, cx));
+        cx.notify();
     }
 
     /// Whatever the server tells, of this chat or not, in the order it came.
@@ -1073,6 +1088,28 @@ async fn keep(
     }
 }
 
+impl OpenChat {
+    /// Nothing's been said in it.
+    fn nothing(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let words = div()
+            .id("empty")
+            .role(Role::Paragraph)
+            .px(px(20.))
+            .text_color(colour(cx.colours().fg_muted))
+            .child((self.empty)(cx));
+        let Some(start) = &self.start else { return words.py(px(16.)).into_any_element() };
+        // At the bottom, where the first message will be.
+        let inside = div()
+            .id("inside")
+            .pt(ROOM.0)
+            .pb(ROOM.1)
+            .child(start.clone())
+            .child(words.px(px(16.)).pt(px(4.)).pb(px(8.)));
+        let inside = scrolls("messages", &self.scroll, Bar::Page, inside, window, cx);
+        div().size_full().flex().flex_col().justify_end().child(inside).into_any_element()
+    }
+}
+
 impl Render for OpenChat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if window.is_window_active() {
@@ -1087,14 +1124,7 @@ impl Render for OpenChat {
             && self.changes.1.is_empty()
             && self.unsent.is_empty()
         {
-            div()
-                .id("empty")
-                .role(Role::Paragraph)
-                .py(px(16.))
-                .px(px(20.))
-                .text_color(colour(cx.colours().fg_muted))
-                .child((self.empty)(cx))
-                .into_any_element()
+            self.nothing(window, cx)
         } else {
             self.list.clone().into_any_element()
         };

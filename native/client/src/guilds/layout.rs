@@ -126,6 +126,13 @@ pub struct Thread {
     pub my_permissions: Permissions,
 }
 
+impl Thread {
+    /// As an event about it has it: that doesn't say whether they follow it.
+    pub fn told(event: &Value) -> Option<Self> {
+        Self::deserialize(&event["thread"]).ok()
+    }
+}
+
 /// When somebody's told of new messages.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

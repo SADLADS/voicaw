@@ -412,7 +412,9 @@ only processes you started, by PID.
         - [x] A member's card: who they are, what they do, their level and roles; opened from messages too, with a webhook's.
         - [x] What bots send: buttons, selects and forms, whose command they answer, that they're thinking, and what's said to one person.
         - [x] Bots' commands: with "/" in the message box, and Apps in a message's menu and on a member's card.
-      - [ ] Threads, and searching a guild.
+      - Threads and searching, in pieces:
+        - [x] Threads: beside their channel and in full view, starting one, their list, the line under a message, and what can be done with one.
+        - [ ] Searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
       - [ ] The soundboard and Watch Together.
@@ -513,6 +515,10 @@ only processes you started, by PID.
 
 - Found in the server: where a bot asks for a person or a role (a "mentionable" select), a role whose number is also a member's is taken for that member
   (`checkSelect` in `server/interactions.js` looks for a member first), whichever app it's chosen in. Should the apps say which of the two it is?
+
+- Found in today's app: with messages on one line each (compact), the message a thread started from still has its picture and the whole date, and the text is
+  right against the date (`ThreadStart` in `ThreadPane.jsx` makes its own row, and `dms.css` takes away the space). The native app shows it as any
+  other message there. Fix today's?
 
 ## Answered
 
@@ -1493,3 +1499,9 @@ only processes you started, by PID.
   text and says "Not a number", without the browser's little arrows; and a menu that's open already doesn't get commands that arrive meanwhile, only the next one.
   A member and a role with the same number (the server's question above) are told apart in the field here, but not in what the server is sent.
   Wide icons in buttons were drawn smaller than today's, everywhere: they're as high as they should be now.
+- 2026-12-31 (E3, thirteenth piece): threads. A thread is beside its channel, in the member list's place, or has all of the page (`?thread=4&full=1` in the page's
+  path, so going back and forward works as in today's app); above its first message are its name, who started it and the message it started from. They're
+  started from a message's menu (called what the message starts with), from the + and from the list under the header's new button, and have a line under
+  their message or a row of their own. Joining, leaving, renaming, archiving, copying and deleting are in the thread's menu. What's asked of the server is in
+  `client/src/guilds/requests.rs`, the rest in `app/src/threads`; `node native/compare/threads.mjs` puts it beside today's app and tries it. A thread is a chat
+  of its own (`ChatPane`), so whatever works in a channel works there. Later: a video that goes on in the corner stops when its thread is deleted (with voice channels).

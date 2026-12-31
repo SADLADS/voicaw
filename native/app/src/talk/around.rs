@@ -49,8 +49,12 @@ impl Between {
         self.directory.borrow().bot(id).map(|it| it.bot_id)
     }
 
-    /// The guild and the channel, if it's one's.
-    fn in_guild(&self) -> Option<(i64, i64)> {
+    pub fn is_thread(&self) -> bool {
+        matches!(self.of, Route::Guild { thread: Some(_), .. })
+    }
+
+    /// The guild and the channel, if it's one's or a thread's in it.
+    pub fn in_guild(&self) -> Option<(i64, i64)> {
         let Route::Guild { guild, channel, .. } = self.of else { return None };
         Some((guild, channel?))
     }
@@ -68,6 +72,12 @@ impl Between {
             (self.seek)();
         }
         found
+    }
+
+    /// Of a guild's channel, which this is or a thread of.
+    pub fn channel_name(&self) -> String {
+        let name = self.with_layout(|layout, channel| Some(layout.channel(channel)?.name.clone()));
+        name.unwrap_or_default()
     }
 
     /// Where one that's mentioned is.
@@ -108,11 +118,13 @@ impl Known for Between {
                 react: may.has(Permissions::ADD_REACTIONS),
                 pin: may.has(Permissions::PIN_MESSAGES),
                 moderate: may.has(Permissions::MANAGE_MESSAGES),
+                // There are none in threads.
+                thread: !self.is_thread() && may.has(Permissions::CREATE_THREADS),
             })
         });
         // Nothing in a channel that's gone.
-        let nothing = May { react: false, pin: false, moderate: false };
-        let usual = May { react: true, pin: true, moderate: false };
+        let nothing = May { react: false, pin: false, moderate: false, thread: false };
+        let usual = May { react: true, pin: true, ..nothing };
         of_channel.unwrap_or(if self.in_guild().is_some() { nothing } else { usual })
     }
     fn is_my_role(&self, id: &str) -> bool {

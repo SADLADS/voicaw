@@ -213,13 +213,19 @@ impl Home {
     /// Nobody's told of what's written in the chat that's open, where it's read at once.
     fn tell_open(&self, cx: &mut Context<Self>) {
         let now = Pages::of(cx).read(cx).now().cloned();
-        let chat = now.as_ref().and_then(|route| self.chat_of(route));
-        let channel = match now {
-            Some(Route::Guild { channel, .. }) if chat.is_some() => channel,
-            _ => None,
-        };
-        self.guilds.open(channel);
-        Connection::of(cx).update(cx, |connection, _| connection.set_chat(chat));
+        let (mut chat, mut beside) = (now.as_ref().and_then(|route| self.chat_of(route)), None);
+        let (mut channel, mut thread, mut is_only_thread) = (None, None, false);
+        if let Some(Route::Guild { channel: of, thread: open, is_full, .. }) = now
+            && chat.is_some()
+        {
+            (channel, thread, is_only_thread) = (of, open, is_full);
+            if open.is_some() {
+                beside = chat;
+                chat = of.filter(|_| !is_full).map(|of| format!("channel-{of}"));
+            }
+        }
+        self.guilds.open(channel, thread, is_only_thread);
+        Connection::of(cx).update(cx, |connection, _| connection.set_chat(chat, beside));
     }
 
     fn keep_last(Opened { last, .. }: &Opened, cx: &mut Context<Self>) {
@@ -272,10 +278,11 @@ impl Home {
             Route::Group(id) => Some(format!("group-{id}")),
             Route::Bot(id) => Some(format!("bot-dm-{id}")),
             // Only what's written there: other channels tell of what happens in them.
-            Route::Guild { guild, channel: Some(channel), .. } => {
+            Route::Guild { guild, channel: Some(channel), thread, .. } => {
                 let guilds = self.guilds();
                 let open = guilds.layout(*guild)?.channel(*channel)?;
-                (open.kind == ChannelType::Text && !open.nsfw).then(|| format!("channel-{channel}"))
+                let id = thread.unwrap_or(*channel);
+                (open.kind == ChannelType::Text && !open.nsfw).then(|| format!("channel-{id}"))
             }
             Route::Friends | Route::Guild { .. } | Route::Settings => None,
         }

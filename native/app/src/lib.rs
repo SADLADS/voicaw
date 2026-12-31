@@ -86,6 +86,7 @@ pub mod spaced;
 pub mod spelling;
 pub mod suggestions;
 mod talk;
+mod threads;
 mod timestamp_dialog;
 pub mod title_bar;
 pub mod toast;

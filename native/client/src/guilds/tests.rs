@@ -172,7 +172,7 @@ fn counts_what_is_new() {
     assert_eq!(guilds.hear(&read(60, false)), [After::Ask(List::Unread)]);
 
     // Not their own, nor where they are; a mention comes after its message.
-    guilds.open(Some(51), Some(54));
+    guilds.open(Some(51), Some(54), false);
     for (channel, from) in [(51, 2), (54, 2), (52, ME), (53, 2), (53, 2)] {
         assert_eq!(guilds.hear(&message(5, channel, from)), []);
     }
@@ -184,7 +184,7 @@ fn counts_what_is_new() {
     };
     assert_eq!(count(&guilds), [(60, 2, 0), (53, 2, 1), (55, 1, 1)]);
     // An answer from before it was opened.
-    guilds.open(Some(60), None);
+    guilds.open(Some(60), None, false);
     guilds.take(List::Unread, &json!([row(60, 6, 2, 0)]));
     assert_eq!(count(&guilds), []);
 }
@@ -529,14 +529,14 @@ fn knows_who_can_be_mentioned() {
     // Only of the one that's open.
     guilds.take_viewers(5, 61, &json!([1, 2]));
     assert_eq!(guilds.people(5, 61), [1, 2, 3]);
-    guilds.open(Some(61), None);
+    guilds.open(Some(61), None, false);
     guilds.take_viewers(5, 61, &json!([1, 2]));
     assert_eq!((guilds.people(5, 61), guilds.people(5, 62)), (vec![1, 2], vec![1, 2, 3]));
     let joins =
         |guild: i64| news("guild_member_add", json!({ "guildId": guild, "member": { "id": 4 } }));
     assert_eq!(guilds.hear(&joins(5)), [After::AskViewers(5, 61)]);
     assert_eq!(guilds.hear(&joins(6)), []);
-    guilds.open(Some(62), None);
+    guilds.open(Some(62), None, false);
     assert_eq!(guilds.hear(&joins(5)), []);
 }
 

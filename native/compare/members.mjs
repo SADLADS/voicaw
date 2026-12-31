@@ -92,7 +92,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await page.waitForSelector('.member-row .activity-line-live');
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.threads-button, .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
+    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.mouse.move(...AWAY);
     await shot('list');
     await page.hover(row(dan));

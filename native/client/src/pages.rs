@@ -12,19 +12,46 @@ pub enum Route {
     Group(String),
     /// A conversation's id, not the bot's.
     Bot(i64),
-    /// Without a channel, the guild's own first one. `thread`: one of the channel's, open over it.
+    /// Without a channel, the guild's own first one. `thread`: one of the channel's, open beside it, or in its place if
+    /// `is_full`.
     Guild {
         guild: i64,
         channel: Option<i64>,
         #[serde(default)]
         thread: Option<i64>,
+        #[serde(default)]
+        is_full: bool,
     },
     Settings,
 }
 
 impl Route {
     pub fn guild(guild: i64, channel: Option<i64>) -> Self {
-        Self::Guild { guild, channel, thread: None }
+        Self::Guild { guild, channel, thread: None, is_full: false }
+    }
+
+    /// `thread`: beside its channel, or in its place if `is_full`.
+    pub fn thread(guild: i64, channel: i64, thread: i64, is_full: bool) -> Self {
+        Self::Guild { guild, channel: Some(channel), thread: Some(thread), is_full }
+    }
+
+    /// The same chat, wherever it's shown.
+    pub fn is_chat_of(&self, other: &Self) -> bool {
+        let thread = |route: &Self| match route {
+            Self::Guild { thread, .. } => *thread,
+            _ => None,
+        };
+        self.is_page_of(other) && thread(self) == thread(other)
+    }
+
+    /// The same page, whatever's open beside it.
+    pub fn is_page_of(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Guild { guild, channel, .. }, Self::Guild { guild: of, channel: at, .. }) => {
+                (guild, channel) == (of, at)
+            }
+            _ => self == other,
+        }
     }
 
     /// The page at an address of today's app: `/dm/12`. None for one that isn't any of these, and for `/dm` itself, which
@@ -42,11 +69,13 @@ impl Route {
             ["dm", id] => Self::Direct(id.parse().ok()?),
             ["guild", guild] => Self::guild(guild.parse().ok()?, None),
             ["guild", guild, channel] => {
-                let thread = query.split('&').find_map(|part| part.strip_prefix("thread="));
-                Self::Guild {
-                    guild: guild.parse().ok()?,
-                    channel: Some(channel.parse().ok()?),
-                    thread: thread.and_then(|thread| thread.parse().ok()),
+                let said = |name| query.split('&').find_map(|part| part.strip_prefix(name));
+                let (guild, channel) = (guild.parse().ok()?, channel.parse().ok()?);
+                match said("thread=").and_then(|thread| thread.parse().ok()) {
+                    Some(thread) => {
+                        Self::thread(guild, channel, thread, said("full=") == Some("1"))
+                    }
+                    None => Self::guild(guild, Some(channel)),
                 }
             }
             ["settings", ..] => Self::Settings,
@@ -63,8 +92,9 @@ impl Route {
             Self::Group(id) => format!("/dm/g/{id}"),
             Self::Bot(id) => format!("/dm/b/{id}"),
             Self::Guild { guild, channel: None, .. } => format!("/guild/{guild}"),
-            Self::Guild { guild, channel: Some(channel), thread } => {
-                let thread = thread.map(|thread| format!("?thread={thread}"));
+            Self::Guild { guild, channel: Some(channel), thread, is_full } => {
+                let full = if *is_full { "&full=1" } else { "" };
+                let thread = thread.map(|thread| format!("?thread={thread}{full}"));
                 format!("/guild/{guild}/{channel}{}", thread.unwrap_or_default())
             }
             Self::Settings => "/settings".to_owned(),
@@ -162,7 +192,7 @@ impl History {
 mod tests {
     use super::*;
 
-    const GUILD: Route = Route::Guild { guild: 7, channel: Some(99), thread: None };
+    const GUILD: Route = Route::Guild { guild: 7, channel: Some(99), thread: None, is_full: false };
 
     #[test]
     fn goes_back_and_forward() {
@@ -180,8 +210,6 @@ mod tests {
         assert_eq!(history.now(), &Route::Direct(2));
     }
 
-    const THREAD: Route = Route::Guild { guild: 7, channel: Some(99), thread: Some(4) };
-
     #[test]
     fn reads_addresses_of_todays_app() {
         let guild = |channel| Some(Route::guild(7, channel));
@@ -193,7 +221,8 @@ mod tests {
             ("/dm/b/4", Some(Route::Bot(4))),
             ("/guild/7", guild(None)),
             ("/guild/7/99?event=3", guild(Some(99))),
-            ("/guild/7/99?full=1&thread=4#top", Some(THREAD)),
+            ("/guild/7/99?full=1&thread=4#top", Some(Route::thread(7, 99, 4, true))),
+            ("/guild/7/99?full=1", guild(Some(99))),
             ("/guild/7/99?thread=none", guild(Some(99))),
             ("/settings/privacy#keys", Some(Route::Settings)),
             ("/dm", None),
@@ -202,8 +231,16 @@ mod tests {
         ] {
             assert_eq!(Route::read(path), route, "{path}");
         }
-        assert_eq!(Route::read(&THREAD.path()), Some(THREAD));
-        assert_eq!(THREAD.path(), "/guild/7/99?thread=4");
+        for (is_full, path) in
+            [(false, "/guild/7/99?thread=4"), (true, "/guild/7/99?thread=4&full=1")]
+        {
+            let thread = Route::thread(7, 99, 4, is_full);
+            assert_eq!((thread.path().as_str(), Route::read(path)), (path, Some(thread.clone())));
+            assert!(thread.is_page_of(&GUILD) && !thread.is_page_of(&Route::guild(7, None)));
+            assert!(
+                thread.is_chat_of(&Route::thread(7, 99, 4, false)) && !thread.is_chat_of(&GUILD)
+            );
+        }
     }
 
     #[test]

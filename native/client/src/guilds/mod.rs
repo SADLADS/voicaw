@@ -21,10 +21,11 @@ use serde_json::Value;
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
 pub use people::{Deed, Levels, Listed, Roles, Together, compact};
 pub use requests::{
-    Change, Earned, Invite, accept_invite, ask_earned, ask_guild, ask_members, ask_viewers,
-    change_earned, create_guild, create_invite, delete_category, delete_channel, do_deed,
-    leave_guild, mark_read, save_rail, set_channel_level, set_guild_level, set_mute, set_roles,
-    vanity_code,
+    Change, Earned, Invite, LONGEST_THREAD_NAME, accept_invite, archive_thread, ask_earned,
+    ask_guild, ask_members, ask_threads, ask_viewers, change_earned, create_guild, create_invite,
+    create_thread, delete_category, delete_channel, delete_thread, do_deed, follow_thread,
+    leave_guild, mark_read, rename_thread, save_rail, set_channel_level, set_guild_level, set_mute,
+    set_roles, vanity_code,
 };
 
 use crate::permissions::{ChannelType, Permissions, roles_of, yes};
@@ -327,9 +328,10 @@ impl Guilds {
         self.streams.retain(|_, stream| stream.guild != guild);
     }
 
-    /// Somebody's somewhere else now. What comes there isn't unread; the chat itself tells the server.
-    pub fn open(&mut self, channel: Option<i64>, thread: Option<i64>) {
-        self.open = channel.into_iter().chain(thread).collect();
+    /// Somebody's somewhere else now. What comes there isn't unread; the chat itself tells the server. `is_full`: only the
+    /// thread is seen, and not the channel it's in.
+    pub fn open(&mut self, channel: Option<i64>, thread: Option<i64>, is_full: bool) {
+        self.open = channel.filter(|_| !is_full).into_iter().chain(thread).collect();
         self.viewers.take_if(|(_, of, _)| channel != Some(*of));
         self.read_open();
     }
@@ -570,7 +572,7 @@ impl Guilds {
         match kind {
             "guild_thread_update" => {
                 let Some(layout) = layout else { return };
-                let Ok(thread) = Thread::deserialize(&body["thread"]) else { return };
+                let Some(thread) = Thread::told(body) else { return };
                 let joined = layout.thread(thread.id).is_some_and(|known| known.joined);
                 let parent = layout.channel(thread.parent_id).map(|parent| parent.my_permissions);
                 if thread.archived {

@@ -225,21 +225,33 @@ pub fn small(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    sign_button((id, icon::XMARK), (label.clone(), Some(label)), 28., press, window, cx)
+}
+
+/// One that's only a sign. `says`: under the pointer.
+pub fn sign_button(
+    (id, path): (&'static str, &'static str),
+    (label, says): (SharedString, Option<SharedString>),
+    side: f32,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let colours = cx.colours();
     let focus = own_focus(id.into(), window, cx).tab_stop(true);
     let (front, under) = (colour(colours.fg_muted), colour(colours.fg));
     let behind = colour(colours.bg_hover);
-    let sign = icon(icon::XMARK).size(px(TEXT)).text_color(front);
+    let sign = icon(path).size(px(TEXT * icon::wide(path))).text_color(front);
     div()
         .id(id)
         .group(id)
         .role(Role::Button)
-        .aria_label(label.clone())
-        .tooltip(tip(label))
+        .aria_label(label)
+        .when_some(says, |it, says| it.tooltip(tip(says)))
         .track_focus(&focus)
         .relative()
         .flex_none()
-        .size(px(28.))
+        .size(px(side))
         .rounded(px(4.))
         .flex()
         .items_center()

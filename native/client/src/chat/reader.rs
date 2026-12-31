@@ -164,6 +164,7 @@ impl Reader {
             Some("group_name") => Text::only(self.rename(&sealed)),
             Some("call") => Text::only(Body::Call(content.clone())),
             Some("pin") => Text::only(Body::Pinned),
+            Some("thread") => Text::only(Body::Thread(content.clone())),
             // Something newer than this app.
             Some(_) => Text::only(Body::Unknown),
         };

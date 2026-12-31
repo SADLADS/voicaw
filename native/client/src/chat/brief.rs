@@ -104,6 +104,21 @@ pub fn brief(text: &str, names: &dyn Names, dates: &Dates, language: Language, n
     line[..from_utf16(&line, LONGEST)].to_owned()
 }
 
+/// What a thread that's started from this message may be called: how it starts.
+pub fn thread_name(text: &str, language: Language) -> String {
+    const LONGEST: usize = 40;
+    static EMOJI: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new("<:([A-Za-z0-9_]{2,32}):[0-9]+>").expect("a pattern"));
+    let text = without_files(text, language);
+    let text = EMOJI.replace_all(&text, ":$1:");
+    let words: Vec<_> = text.split(is_space).filter(|word| !word.is_empty()).collect();
+    let line = words.join(" ");
+    if line.encode_utf16().count() <= LONGEST {
+        return line;
+    }
+    format!("{}…", &line[..from_utf16(&line, LONGEST - 1)])
+}
+
 /// A file is what it's called: its address has the key to it.
 pub fn without_files(text: &str, language: Language) -> String {
     static FILE: LazyLock<Regex> = LazyLock::new(|| {
@@ -227,6 +242,15 @@ mod tests {
         fn channel(&self, id: &str) -> Option<String> {
             (id == "7").then(|| "general".into())
         }
+    }
+
+    #[test]
+    fn a_thread_is_called_what_its_message_starts_with() {
+        let name = |text: &str| thread_name(text, Language::English);
+        assert_eq!(name("  shall we\n go <:wave:12> <@7>? "), "shall we go :wave: <@7>?");
+        assert_eq!(name(&"a".repeat(40)), "a".repeat(40));
+        assert_eq!(name(&"a".repeat(41)), format!("{}…", "a".repeat(39)));
+        assert_eq!(name(""), "");
     }
 
     fn dates() -> Dates {

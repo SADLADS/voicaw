@@ -3,7 +3,7 @@
 
 mod around;
 mod days;
-mod panel;
+pub mod panel;
 mod pins;
 mod search;
 
@@ -41,10 +41,11 @@ use crate::picture_menu;
 use crate::report_dialog::{self, Writer, show_report_dialog};
 use crate::safety::webhook_menu;
 use crate::session::Sessions;
+use crate::threads::{self, ThreadList, ThreadStart};
 use crate::ui::{colour, text};
 use crate::viewer;
 
-use around::Between;
+pub use around::Between;
 use pins::Pins;
 use search::Finder;
 
@@ -53,6 +54,9 @@ pub struct Talk {
     pane: Entity<ChatPane>,
     pins: Entity<Pins>,
     finder: Entity<Finder>,
+    /// Of a guild's channel.
+    threads: Option<Entity<ThreadList>>,
+    does: Rc<Does>,
     _wanted: Subscription,
 }
 
@@ -128,14 +132,27 @@ impl Talk {
         window
             .subscribe(&finder, cx, move |_, told, window, cx| also.told(told, false, window, cx))
             .detach();
-        // The page has both.
-        let weak = pins.downgrade();
+        let threads = match around.of {
+            Route::Guild { guild, channel: Some(channel), thread: None, .. } => {
+                let known = around.clone();
+                Some(cx.new(|cx| ThreadList::new((guild, channel), known, cx)))
+            }
+            _ => None,
+        };
+        // The page has them.
+        let weak = (pins.downgrade(), threads.as_ref().map(Entity::downgrade));
+        let also = does.clone();
         window
             .subscribe(&pane, cx, move |_, told, window, cx| match told {
                 Told::Pressed(_, Target::Pins) => {
-                    let _ = weak.update(cx, Pins::show);
+                    let _ = weak.0.update(cx, Pins::show);
                 }
-                told => does.told(told, true, window, cx),
+                Told::Pressed(_, Target::Threads) => {
+                    if let Some(threads) = &weak.1 {
+                        let _ = threads.update(cx, ThreadList::show);
+                    }
+                }
+                told => also.told(told, true, window, cx),
             })
             .detach();
         let pages = Pages::of(cx);
@@ -147,7 +164,26 @@ impl Talk {
         };
         bring(pages.clone(), cx);
         let wanted = cx.subscribe(&pages, move |pages, _: &Wanted, cx| bring(pages, cx));
-        Some(Self { around, pane, pins, finder, _wanted: wanted })
+        Some(Self { around, pane, pins, finder, threads, does, _wanted: wanted })
+    }
+
+    /// What's above the first message, if it's a thread.
+    pub fn set_start(&self, start: &Entity<ThreadStart>, window: &mut Window, cx: &mut App) {
+        let does = self.does.clone();
+        window
+            .subscribe(start, cx, move |_, told, window, cx| does.told(told, false, window, cx))
+            .detach();
+        let messages = self.pane.read(cx).messages().clone();
+        messages.update(cx, |chat, cx| chat.set_start(start.clone().into(), cx));
+    }
+
+    pub fn known(&self) -> &Rc<Between> {
+        &self.around
+    }
+
+    /// Likewise, with the channel's threads.
+    pub fn threads(&self) -> Option<&Entity<ThreadList>> {
+        self.threads.as_ref()
     }
 
     pub fn pane(&self) -> &Entity<ChatPane> {
@@ -187,6 +223,9 @@ impl Talk {
             pane.set_closed(closed, cx);
         });
         self.pins.update(cx, Pins::faces_changed);
+        if let Some(threads) = &self.threads {
+            threads.update(cx, |_, cx| cx.notify());
+        }
     }
 
     /// None if it isn't a group.
@@ -214,7 +253,8 @@ impl Does {
         };
         let origin = self.around.place.api().origin().ascii_serialization();
         let (path, me) = (self.of.path(), home.directory().me());
-        Some(format!("{origin}{path}?in={chat}&message={id}&as={me}").into())
+        let and = if path.contains('?') { '&' } else { '?' };
+        Some(format!("{origin}{path}{and}in={chat}&message={id}&as={me}").into())
     }
 
     /// `is_in_chat`: not in a list of messages beside it.
@@ -226,6 +266,16 @@ impl Does {
             }
             Told::Forward(what) => self.forward(what, window, cx),
             Told::Report(message) => self.report(message, window, cx),
+            Told::Thread(from) => {
+                if let Some(channel) = self.around.in_guild() {
+                    threads::start(channel, from.as_deref(), window, cx);
+                }
+            }
+            Told::Pressed(_, Target::Thread(id)) => {
+                if let Some((guild, channel)) = self.around.in_guild() {
+                    threads::open(guild, channel, *id, cx);
+                }
+            }
             Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
             Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
             Told::Pressed(_, Target::Channel(id)) => {

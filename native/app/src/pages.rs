@@ -87,7 +87,7 @@ impl Pages {
 
     /// The message somebody's to be brought to in that chat. Told once.
     pub fn wanted(&mut self, chat: &Route) -> Option<i64> {
-        self.wanted.take_if(|(route, _)| route == chat).map(|(_, message)| message)
+        self.wanted.take_if(|(route, _)| route.is_chat_of(chat)).map(|(_, message)| message)
     }
 
     /// Back, and forward.

@@ -20,7 +20,7 @@ use super::{Look as Whole, Texts};
 use crate::assets::icon;
 use crate::clock::now;
 use crate::pictures::{Chosen, Emoji, Gallery, PictureView, Shot};
-use crate::rich_text::{Backdrop, Look, Object, Paragraph, RichText};
+use crate::rich_text::{Align, Backdrop, Look, Object, Paragraph, RichText};
 use crate::ui::{colour, icon, text, tip};
 
 /// A row of a line that has several, as they were typed.
@@ -70,6 +70,8 @@ pub enum Act {
     Edit,
     /// Or unpinned.
     Pin,
+    /// Starts a thread from it.
+    Thread,
     Copy,
     Versions,
     /// Those of its links, for everybody.
@@ -100,6 +102,9 @@ pub enum Target {
     Answered(i64),
     /// All that's pinned in the chat.
     Pins,
+    /// All of the channel's threads, or one of them.
+    Threads,
+    Thread(i64),
     /// For these answers of the poll it is, by their ids. For none: not any more.
     Vote(Vec<String>),
     /// Who chose this answer.
@@ -187,9 +192,14 @@ impl Row {
     }
 
     pub fn done(self, plain: Look, line_height: Pixels) -> Words {
+        self.done_as(plain, line_height, Align::Start)
+    }
+
+    pub fn done_as(self, plain: Look, line_height: Pixels, align: Align) -> Words {
         let backdrops = [self.under, self.backdrops].concat();
         let paragraph = Paragraph::new(self.text.into(), plain, self.looks, backdrops, line_height)
-            .unbroken(&self.whole);
+            .unbroken(&self.whole)
+            .aligned(align, px(0.));
         Words {
             paragraph: Rc::new(paragraph),
             objects: self.objects,

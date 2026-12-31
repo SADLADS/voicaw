@@ -137,7 +137,7 @@ fn copy_link(link: impl FnOnce(&Place) -> String, cx: &mut App) {
     }
 }
 
-fn copy_id(label: &'static str, id: i64, cx: &App) -> Item {
+pub fn copy_id(label: &'static str, id: i64, cx: &App) -> Item {
     let copy = Item::new(cx.t(label)).icon(icon::ID_CARD);
     copy.on_pick(move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(id.to_string())))
 }

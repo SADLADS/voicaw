@@ -95,9 +95,9 @@ impl Connection {
         }
     }
 
-    /// Which chat's open, as the server knows it.
-    pub fn set_chat(&mut self, chat: Option<String>) {
-        self.change_presence(|presence| presence.chat = chat);
+    /// Which chat's open, as the server knows it. `beside`: likewise a thread, next to its channel or without that.
+    pub fn set_chat(&mut self, chat: Option<String>, beside: Option<String>) {
+        self.change_presence(|presence| (presence.chat, presence.side_chat) = (chat, beside));
     }
 
     /// Whether the window is.

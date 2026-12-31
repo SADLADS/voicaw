@@ -101,7 +101,7 @@ try {
     await page.waitForSelector(message);
     await page.waitForSelector(row);
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.threads-button, .channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
+    await page.addStyleTag({ content: '.channel-header .guild-search, .channel-header [class*="search"] { display: none !important; }' });
     await page.click(box);
     await page.keyboard.type('/');
     await page.waitForSelector('.command-suggestions');

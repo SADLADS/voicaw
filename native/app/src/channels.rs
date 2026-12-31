@@ -163,7 +163,7 @@ impl Channels {
 
     /// The guild that's open, and what's in it once that's known.
     fn open(&self, cx: &App) -> Option<(Guild, Option<Vec<Section>>)> {
-        let Some(Route::Guild { guild, channel, thread }) = self.pages.read(cx).now() else {
+        let Some(Route::Guild { guild, channel, thread, .. }) = self.pages.read(cx).now() else {
             return None;
         };
         let guilds = self.home.read(cx).guilds();
@@ -372,8 +372,7 @@ impl Channels {
         cx: &mut App,
     ) -> Stateful<Div> {
         let colours = cx.side_colours();
-        let (channel, id) = (Some(thread.parent_id), Some(thread.id));
-        let route = Route::Guild { guild, channel, thread: id };
+        let route = Route::thread(guild, thread.parent_id, thread.id, true);
         let line = div()
             .absolute()
             .left(px(2.))

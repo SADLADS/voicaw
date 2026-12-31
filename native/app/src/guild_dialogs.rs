@@ -37,7 +37,7 @@ use crate::ui::{TEXT, colour, text, tip, trouble};
 /// Of a guild's name and a folder's.
 const MOST: usize = 100;
 
-fn label(words: SharedString, cx: &App) -> Div {
+pub fn label(words: SharedString, cx: &App) -> Div {
     div()
         .mt(px(8.))
         .text_size(px(TEXT_SM))

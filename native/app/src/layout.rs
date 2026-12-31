@@ -103,7 +103,10 @@ impl Layout {
             self.shown = None;
             return;
         };
-        if self.shown.as_ref().is_some_and(|(shown, _)| *shown == route) {
+        // It's told what's beside it by itself.
+        if let Some((shown, _)) = self.shown.as_mut().filter(|(shown, _)| shown.is_page_of(&route))
+        {
+            *shown = route;
             return;
         }
         let had_keyboard = self.focus.contains_focused(window, cx);
