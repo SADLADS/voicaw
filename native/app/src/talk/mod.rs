@@ -56,6 +56,39 @@ pub struct Talk {
     _wanted: Subscription,
 }
 
+/// Who there is and what they're called, for one of the chats. None if they've logged out meanwhile.
+pub fn around(
+    home: &Entity<Home>,
+    of: Route,
+    name: SharedString,
+    cx: &mut App,
+) -> Option<Rc<Between>> {
+    let sessions = Sessions::of(cx);
+    let (there, sessions) = (home.read(cx), sessions.read(cx));
+    let (opened, server) = (there.chats()?, sessions.server()?);
+    let (asks, later) = (home.downgrade(), cx.to_async());
+    // It's found out while a message is drawn: not before that's done.
+    let seek = move || {
+        let asks = asks.clone();
+        let seeks = async move |cx: &mut AsyncApp| {
+            let _ = asks.update(cx, Home::seek_channels);
+        };
+        later.spawn(seeks).detach();
+    };
+    Some(Rc::new(Between {
+        directory: there.shared_directory(),
+        guilds: there.shared_guilds(),
+        of,
+        place: server.place().clone(),
+        used: opened.used.clone(),
+        gifs: opened.gifs.clone(),
+        config: RefCell::new(sessions.shared_config()),
+        name: RefCell::new(name),
+        label: RefCell::default(),
+        seek: Box::new(seek),
+    }))
+}
+
 impl Talk {
     /// None if they've logged out meanwhile. `empty`: what's said when there's nothing in it, with a bot's or a channel's name
     /// in it.
@@ -68,32 +101,8 @@ impl Talk {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Self> {
-        let sessions = Sessions::of(cx);
-        let (there, sessions) = (home.read(cx), sessions.read(cx));
-        let (opened, server) = (there.chats()?, sessions.server()?);
-        let config = sessions.shared_config();
-        let longest = config.longest_message;
-        let (asks, later) = (home.downgrade(), cx.to_async());
-        // It's found out while a message is drawn: not before that's done.
-        let seek = move || {
-            let asks = asks.clone();
-            let seeks = async move |cx: &mut AsyncApp| {
-                let _ = asks.update(cx, Home::seek_channels);
-            };
-            later.spawn(seeks).detach();
-        };
-        let around = Rc::new(Between {
-            directory: there.shared_directory(),
-            guilds: there.shared_guilds(),
-            of: of.clone(),
-            place: server.place().clone(),
-            used: opened.used.clone(),
-            gifs: opened.gifs.clone(),
-            config: RefCell::new(config),
-            name: RefCell::new(name.clone()),
-            label: RefCell::default(),
-            seek: Box::new(seek),
-        });
+        let around = around(home, of.clone(), name.clone(), cx)?;
+        let longest = around.config.borrow().longest_message;
         let with = around.clone();
         let empty = move |cx: &App| {
             let name = match with.of {

@@ -12,6 +12,7 @@ use gpui::{
     deferred, div, percentage, prelude::*, px,
 };
 use voicaw_client::chat::{Attached, Message, Onward, Poll, attached_in, brief, length_with};
+use voicaw_client::commands::Entry as Command;
 use voicaw_client::editor::{Content, Editor};
 use voicaw_client::gifs::Gif;
 use voicaw_client::problem::Problem;
@@ -19,8 +20,10 @@ use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_MD};
 use voicaw_sound::Recording;
 
 use crate::assets::icon;
+use crate::bot_form;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
+use crate::commands::{self, CommandList, Filling};
 use crate::emoji_picker::{EmojiPicker, Picked};
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item, Menu};
@@ -49,6 +52,9 @@ pub struct Composer {
     name: SharedString,
     message_box: Entity<MessageBox>,
     suggestions: Entity<Suggestions>,
+    commands: Entity<CommandList>,
+    /// A command that's to be used, in the box's place.
+    filling: Option<Entity<Filling>>,
     reply_to: Option<Arc<Message>>,
     /// What's to be sent on here.
     onward: Option<Onward>,
@@ -77,7 +83,10 @@ pub struct Composer {
 
 impl Focusable for Composer {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.message_box.focus_handle(cx)
+        match &self.filling {
+            Some(filling) => filling.focus_handle(cx),
+            None => self.message_box.focus_handle(cx),
+        }
     }
 }
 
@@ -100,6 +109,15 @@ impl Composer {
             let (message_box, around) = (message_box.clone(), around.clone());
             cx.new(|cx| Suggestions::new(message_box, around, true, cx))
         };
+        let commands = {
+            let (chat, message_box, around) = (chat.clone(), message_box.clone(), around.clone());
+            cx.new(|cx| CommandList::new(chat, message_box, around, cx))
+        };
+        cx.observe(&commands, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&commands, window, |this, _, commands::Picked(entry), window, cx| {
+            this.fill_in(entry.clone(), window, cx);
+        })
+        .detach();
         cx.subscribe(&message_box, |this, _, event, cx| match event {
             BoxEvent::Changed { edited: true } => this.typed(cx),
             BoxEvent::Changed { edited: false } => {}
@@ -145,6 +163,8 @@ impl Composer {
             name,
             message_box,
             suggestions,
+            commands,
+            filling: None,
             reply_to: None,
             onward,
             longest,
@@ -167,7 +187,7 @@ impl Composer {
     /// Answers this one next.
     pub fn reply_to(&mut self, message: Arc<Message>, window: &mut Window, cx: &mut Context<Self>) {
         self.set_reply(Some(message), cx);
-        window.focus(&self.message_box.focus_handle(cx), cx);
+        window.focus(&self.focus_handle(cx), cx);
     }
 
     /// Says whether there was something to answer.
@@ -224,12 +244,35 @@ impl Composer {
     /// Changes what's written, and gives the box the keyboard.
     fn with_box(&self, cx: &mut Context<Self>, how: impl FnOnce(&mut Editor) + 'static) {
         let (message_box, id) = (self.message_box.clone(), cx.entity_id());
+        // It isn't there while a command's filled in.
+        let focus = self.focus_handle(cx);
         cx.defer(move |cx| {
             cx.with_window(id, |window, cx| {
-                window.focus(&message_box.focus_handle(cx), cx);
+                window.focus(&focus, cx);
                 message_box.update(cx, |it, cx| it.edit(window, cx, how));
             });
         });
+    }
+
+    /// What's asked for by this command, in the place of the "/" that was typed for it.
+    fn fill_in(&mut self, entry: Arc<Command>, window: &mut Window, cx: &mut Context<Self>) {
+        self.message_box.update(cx, |it, cx| it.empty(cx));
+        let (chat, around) = (self.chat.clone(), self.around.clone());
+        let filling = cx.new(|cx| Filling::new(chat, around, entry, window, cx));
+        cx.subscribe_in(&filling, window, |this, _, told, window, cx| match told {
+            commands::Told::Over => {
+                this.filling = None;
+                this.with_box(cx, |_| {});
+                cx.notify();
+            }
+            commands::Told::Form(form) => {
+                bot_form::show(form.clone(), this.around.clone(), window, cx);
+            }
+        })
+        .detach();
+        window.focus(&filling.focus_handle(cx), cx);
+        self.filling = Some(filling);
+        cx.notify();
     }
 
     fn record(&mut self, cx: &mut Context<Self>) {
@@ -692,7 +735,10 @@ impl Render for Composer {
             let over = div().absolute().right_0().bottom_full().mb(px(8.)).child(picker);
             deferred(over).with_priority(1)
         });
-        let is_writing = self.message_box.focus_handle(cx).contains_focused(window, cx);
+        let is_writing = match &self.filling {
+            Some(filling) => filling.read(cx).has_keyboard(window, cx),
+            None => self.message_box.focus_handle(cx).contains_focused(window, cx),
+        };
         let add = add_button(self.menu.is_some(), window, cx)
             .on_mouse_down(
                 MouseButton::Left,
@@ -710,9 +756,10 @@ impl Render for Composer {
             .justify_center()
             .child(placed(&self.add_button))
             .child(add.named("add"));
-        let row = match self.recorder.clone() {
-            Some(recorder) => div().m(px(8.)).flex().child(recorder),
-            None => div()
+        let row = match (self.recorder.clone(), self.filling.clone()) {
+            (_, Some(filling)) => div().child(filling),
+            (Some(recorder), None) => div().m(px(8.)).flex().child(recorder),
+            (None, None) => div()
                 .m(px(8.))
                 .flex()
                 .children((!self.around.is_text_only()).then_some(add))
@@ -723,7 +770,9 @@ impl Render for Composer {
                         .self_center()
                         // Before the box hears it.
                         .capture_key_down(cx.listener(|this, event, window, cx| {
-                            if this.suggestions.update(cx, |it, cx| it.key(event, window, cx)) {
+                            if this.commands.update(cx, |it, cx| it.key(event, cx))
+                                || this.suggestions.update(cx, |it, cx| it.key(event, window, cx))
+                            {
                                 cx.stop_propagation();
                             }
                         }))
@@ -740,6 +789,7 @@ impl Render for Composer {
                         .child(send.named("send")),
                 ),
         };
+        let has_commands = self.commands.read(cx).is_open();
         let edge = if is_writing { colours.border_light } else { colours.border_dark };
         let whole = div()
             .relative()
@@ -757,7 +807,9 @@ impl Render for Composer {
             .children(self.answered(window, cx))
             .children(self.trouble(window, cx))
             .child(self.tray.clone())
-            .child(self.suggestions.clone())
+            .child(self.commands.clone())
+            // Those for a command come first.
+            .children((!has_commands).then(|| self.suggestions.clone()))
             .children(picker)
             .child(row);
         div().flex_none().flex().flex_col().child(whole).children(self.how_far(cx))

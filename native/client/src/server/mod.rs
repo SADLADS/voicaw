@@ -32,6 +32,8 @@ pub use reach::{Reach, Socket};
 /// How long to try to connect, and to wait for more of an answer that's stopped coming.
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(30);
+/// For all of a form with files in it.
+const UPLOAD: Duration = Duration::from_secs(600);
 /// What Settings → Devices knows this app by.
 #[cfg(windows)]
 const NAME: &str = concat!("VoicawDesktop/", env!("CARGO_PKG_VERSION"), " (Windows)");
@@ -105,6 +107,8 @@ pub struct Request {
     method: Method,
     path: String,
     body: Option<Result<Vec<u8>, serde_json::Error>>,
+    /// What's between the parts of the body, if that's a form with files.
+    between: Option<String>,
     login: Option<Login>,
 }
 
@@ -148,7 +152,8 @@ impl Server {
         self.0.reach.send_if_modified(|reach| reach.set_socket(socket));
     }
 
-    /// One that doesn't put many requests on one connection, as a websocket needs its own.
+    /// One that doesn't put many requests on one connection, as a websocket needs its own, and that waits as long as it's
+    /// told to.
     fn upgrading(&self) -> Option<&Client> {
         let make = || client(&self.0.place).http1_only().build().ok();
         self.0.upgrading.get_or_init(make).as_ref()
@@ -156,7 +161,14 @@ impl Server {
 
     /// `path`: after `/api/`.
     pub fn ask(&self, method: Method, path: impl Into<String>) -> Request {
-        Request { server: self.clone(), method, path: path.into(), body: None, login: self.login() }
+        Request {
+            server: self.clone(),
+            method,
+            path: path.into(),
+            body: None,
+            between: None,
+            login: self.login(),
+        }
     }
 
     pub fn get(&self, path: impl Into<String>) -> Request {
@@ -184,6 +196,12 @@ impl Server {
 impl Request {
     pub fn with(mut self, body: &impl Serialize) -> Self {
         self.body = Some(serde_json::to_vec(body));
+        self
+    }
+
+    /// With a form that has files in it instead. `between`: its parts.
+    pub(crate) fn with_form(mut self, between: &str, form: Vec<u8>) -> Self {
+        (self.body, self.between) = (Some(Ok(form)), Some(between.to_owned()));
         self
     }
 
@@ -222,15 +240,23 @@ impl Request {
     }
 
     async fn asked(self) -> Result<Value, Failure> {
-        let Self { server, method, path, body, login } = self;
+        let Self { server, method, path, body, between, login } = self;
         let url = server.place().api().join(&path).map_err(|_| Failure::of(Kind::Rejected))?;
-        let mut request = server.0.client.request(method, url);
+        // Files take longer to send than an answer may.
+        let mut request = match (&between, server.upgrading()) {
+            (Some(_), Some(client)) => client.request(method, url).timeout(UPLOAD),
+            _ => server.0.client.request(method, url),
+        };
         if let Some(login) = &login {
             request = request.header(AUTHORIZATION, login.header());
         }
         if let Some(body) = body {
             let body = body.map_err(|_| Failure::of(Kind::Rejected))?;
-            request = request.header("content-type", "application/json").body(body);
+            let kind = match between {
+                Some(between) => format!("multipart/form-data; boundary={between}"),
+                None => "application/json".to_owned(),
+            };
+            request = request.header("content-type", kind).body(body);
         }
         let answer = request.send().await.map_err(|error| Failure::unanswered(&error))?;
         let status = answer.status();

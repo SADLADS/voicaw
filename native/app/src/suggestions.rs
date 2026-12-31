@@ -363,24 +363,38 @@ impl Render for Suggestions {
             let rows = rows.p(px(4.)).border_b_1().border_color(edge);
             return rows.named("suggestions").into_any_element();
         }
-        let page = window.viewport_size().height - px(title_bar::HEIGHT);
-        // Without its edges.
-        let highest = px(360.).min(page * 0.45) - px(2.);
-        let rows = scrolls("suggestions", &self.scroll, Bar::Page, rows.p(px(6.)), window, cx);
-        let over = div()
-            .absolute()
-            .left_0()
-            .right_0()
-            .bottom_full()
-            .mb(px(8.))
-            .occlude()
-            .border_1()
-            .border_color(edge)
-            .rounded(px(RADIUS_LG))
-            .bg(colour(colours.bg_elevated))
-            .shadow(lifted(colours))
-            .text_color(colour(colours.fg))
-            .child(rows.max_h(highest).named("suggestions"));
-        deferred(over).with_priority(1).into_any_element()
+        over_box("suggestions", &self.scroll, rows, None, window, cx).into_any_element()
     }
+}
+
+/// A list over the composer, as wide as it. `staying`: over its rows, wherever they're scrolled to.
+pub fn over_box(
+    name: &'static str,
+    scroll: &ScrollHandle,
+    rows: Stateful<Div>,
+    staying: Option<Stateful<Div>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let page = window.viewport_size().height - px(title_bar::HEIGHT);
+    // Without its edges.
+    let highest = px(360.).min(page * 0.45) - px(2.);
+    let rows = scrolls(name, scroll, Bar::Page, rows.p(px(6.)), window, cx);
+    let colours = cx.colours();
+    let over = div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_full()
+        .mb(px(8.))
+        .occlude()
+        .border_1()
+        .border_color(colour(colours.border_dark))
+        .rounded(px(RADIUS_LG))
+        .bg(colour(colours.bg_elevated))
+        .shadow(lifted(colours))
+        .text_color(colour(colours.fg))
+        .child(rows.max_h(highest).named(name))
+        .children(staying);
+    deferred(over).with_priority(1)
 }

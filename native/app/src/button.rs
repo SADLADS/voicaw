@@ -8,6 +8,7 @@ use gpui::{
 };
 use voicaw_client::theme::{Colours, RADIUS_MD, TEXT_MD, TEXT_SM};
 
+use crate::assets::icon as icon_of;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::ui::{TEXT, colour, icon, text};
@@ -282,7 +283,11 @@ impl RenderOnce for Button {
             Size::Little => (10., 5., Some(TEXT_SM), Some(FontWeight::SEMIBOLD)),
             Size::Bare => (0., 0., None, None),
         };
-        let sign = |path| icon(path).size(px(size.unwrap_or(TEXT))).text_color(shades.front);
+        // As high as it's to be, however wide it is.
+        let sign = |path| {
+            let side = size.unwrap_or(TEXT) * icon_of::wide(path);
+            icon(path).size(px(side)).text_color(shades.front)
+        };
         let border = if self.size == Size::Bare { 0. } else { BORDER };
         let button = div()
             .id(self.id)

@@ -10,7 +10,9 @@ use gpui::{
     ExternalPaths, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels, Point, Render, Role,
     SharedString, Task, Window, div, prelude::*, px,
 };
+use voicaw_client::bots::Outcome;
 use voicaw_client::chat::{Chat, Id, Message, Onward, Poll, Reaction, Trouble, copied, shortened};
+use voicaw_client::commands::On;
 use voicaw_client::problem::Problem;
 use voicaw_client::server::News;
 use voicaw_client::theme::{RADIUS_LG, RADIUS_MD, TEXT_SM};
@@ -18,13 +20,14 @@ use voicaw_client::theme::{RADIUS_LG, RADIUS_MD, TEXT_SM};
 use crate::bot_form;
 use crate::button::{Button, Kind, Size};
 use crate::clock::now;
+use crate::commands::called;
 use crate::composer::{Composer, HEIGHT};
 use crate::composer_files::drop_here;
 use crate::dialog::{Question, ask};
 use crate::emoji_picker::{self, EmojiPicker, Picked};
 use crate::frame::Frame;
 use crate::look::Looks;
-use crate::menu::{self, Menu};
+use crate::menu::{self, Entry, Item, Menu};
 use crate::message_box::{Around, is_writing_elsewhere};
 use crate::message_text::{Act, Target};
 use crate::messages::{
@@ -380,6 +383,47 @@ impl ChatPane {
         Some(emoji_picker::beside(*at, picker, window))
     }
 
+    /// The bots' commands for a message.
+    fn apps(&self, message: &Message, cx: &mut Context<Self>) -> Vec<Entry> {
+        let Some(id) = message.id.stored().filter(|_| !message.is_notice()) else {
+            return Vec::new();
+        };
+        let chat = self.messages.read(cx).chat().clone();
+        let all = chat.commands();
+        // For the next time: they may have changed.
+        cx.spawn(async move |_, _| chat.ask_commands(false).await).detach();
+        let all = all.iter().flat_map(|all| all.iter()).filter(|one| one.on == On::Message);
+        all.map(|one| {
+            let (this, command) = (cx.weak_entity(), one.id);
+            let item = Item::new(one.name.clone()).hint(called(&one.bot, &*self.around));
+            let item = item.on_pick(move |_, cx| {
+                // Fails when the chat's been left.
+                let _ = this.update(cx, |this, cx| this.run_on(command, id, cx));
+            });
+            item.into()
+        })
+        .collect()
+    }
+
+    fn run_on(&self, command: i64, message: i64, cx: &mut Context<Self>) {
+        self.composer.update(cx, |composer, cx| composer.say(None, cx));
+        let (chat, language) = (self.messages.read(cx).chat().clone(), cx.language());
+        cx.spawn(async move |this, cx| {
+            let done = chat.run_on(command, message, language).await;
+            // Fails when the chat's been left.
+            let _ = this.update(cx, |this, cx| match done {
+                Ok(Outcome::Form(form)) => Self::in_window(cx, move |this, window, cx| {
+                    bot_form::show(form, this.around.clone(), window, cx);
+                }),
+                Ok(Outcome::Done) => {}
+                Err(why) => {
+                    this.composer.update(cx, |composer, cx| composer.say(Some(why.into()), cx));
+                }
+            });
+        })
+        .detach();
+    }
+
     fn open_menu(
         &self,
         message: &Arc<Message>,
@@ -390,8 +434,9 @@ impl ChatPane {
         let can_write = !self.messages.read(cx).is_kept();
         let allowed = Allowed::of(message, can_write, &*self.around);
         let allowed = allowed.without_reply(self.closed.is_some());
+        let apps = if can_write { self.apps(message, cx) } else { Vec::new() };
         let (this, of) = (cx.weak_entity(), message.clone());
-        let entries = allowed.menu(message, &*self.around, at, cx, move |act, cx| {
+        let entries = allowed.menu(message, &*self.around, at, apps, cx, move |act, cx| {
             let _ = this.update(cx, |this, cx| this.does(of.clone(), act, cx));
         });
         if entries.is_empty() {

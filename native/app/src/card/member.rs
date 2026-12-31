@@ -36,9 +36,9 @@ pub struct Member {
     asking: Option<Task<()>>,
     adding: Option<Adding>,
     changing: Option<Changing>,
-    /// Of what they earned, and of the roles.
+    /// Of what they earned, and of the roles and the bots' commands.
     not_earned: Option<SharedString>,
-    not_changed: Option<SharedString>,
+    pub(super) not_changed: Option<SharedString>,
 }
 
 /// A role being looked for.
@@ -241,8 +241,10 @@ impl Card {
         let levels = levels.map(|levels| self.level(of, xp, &levels, may_change, window, cx));
         let has_roles = !roles.has.is_empty() || roles.may_change;
         let roles = has_roles.then(|| self.roles(of, &roles, window, cx));
+        let apps = self.apps(person, cx);
         let trouble = self.member.not_changed.clone().map(|why| trouble(why, cx).mt(px(8.)));
-        let all = [since, levels, roles].into_iter().flatten().map(IntoElement::into_any_element);
+        let all =
+            [since, levels, roles, apps].into_iter().flatten().map(IntoElement::into_any_element);
         all.chain(trouble.map(IntoElement::into_any_element)).collect()
     }
 

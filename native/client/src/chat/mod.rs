@@ -53,6 +53,7 @@ pub use timeline::{Change, Timeline};
 pub use unsent::{Outgoing, Unsent};
 
 use crate::account::Session;
+use crate::commands;
 use crate::device::{self, Device};
 use crate::directory::Kept;
 use crate::encryption::{EncryptionKey, IdentityKey, PublicKeys, Refused, random};
@@ -205,6 +206,7 @@ struct Inner {
     /// The files attached to that.
     files: Mutex<HashMap<String, Vec<Attached>>>,
     going: files::Going,
+    commands: commands::Kept,
     /// Told which call goes on in a group, or that there's none, whenever a group's fetched.
     calls: OnceLock<TellsCall>,
     /// What waits in each chat to be sent on there (`services/forwardStore.js`), and whoever shows it.
@@ -243,6 +245,7 @@ impl Chats {
             typed: Mutex::default(),
             files: Mutex::default(),
             going: files::Going::default(),
+            commands: commands::Kept::default(),
             calls: OnceLock::new(),
             onward: Mutex::default(),
             onward_changed: watch::channel(()).0,

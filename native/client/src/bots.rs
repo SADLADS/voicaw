@@ -17,7 +17,7 @@ use crate::theme::Colour;
 /// The longest that can be typed on a form if the bot doesn't say.
 const LONGEST: usize = 4000;
 /// Nobody answered in time.
-const NO_ANSWER: u16 = 504;
+pub(crate) const NO_ANSWER: u16 = 504;
 
 /// What parts are, as the server says it.
 mod part {
@@ -269,7 +269,7 @@ fn emoji(of: &Value) -> Option<Arc<str>> {
     Some(format!("<:{name}:{id}>").into())
 }
 
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn text(value: &Value) -> Option<String> {
     value.as_str().filter(|it| !it.is_empty()).map(str::to_owned)
 }
 
@@ -278,7 +278,7 @@ fn count(value: &Value) -> Option<usize> {
 }
 
 /// As the server counts.
-fn length(text: &str) -> usize {
+pub(crate) fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -397,7 +397,7 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    fn read(answer: &Value) -> Self {
+    pub(crate) fn read(answer: &Value) -> Self {
         Form::read(&answer["modal"]).map_or(Self::Done, Self::Form)
     }
 }

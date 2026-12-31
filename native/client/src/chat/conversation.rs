@@ -18,6 +18,7 @@ use super::unsent::Outgoing;
 use super::{Chats, Group, Person, Result, Trouble, Trust, nonce, now, read};
 use crate::attachment::uploads_in;
 use crate::bots::{self, Outcome};
+use crate::commands::{self, Command, Entry, Given, Suggestion};
 use crate::encryption::{Conversation, Embed, Links, as_read};
 use crate::i18n::Language;
 use crate::server::Failure;
@@ -606,6 +607,50 @@ impl Chat {
     ) -> std::result::Result<Outcome, String> {
         let asked = bots::press(&self.chats.0.server, message, part, values).await;
         asked.map_err(|why| bots::failed(&why, language))
+    }
+
+    /// None if it isn't a guild's.
+    fn channel(&self) -> Option<i64> {
+        if let With::Channel { id } = self.with { Some(id) } else { None }
+    }
+
+    /// The bots' commands they can use here, as they were when that was last asked.
+    pub fn commands(&self) -> Option<Arc<[Command]>> {
+        self.chats.0.commands.of(self.channel()?)
+    }
+
+    /// Asks for them again, if it wasn't done just now or if `afresh`. None if they don't come, or there are never any.
+    pub async fn ask_commands(&self, afresh: bool) -> Option<Arc<[Command]>> {
+        let inner = &self.chats.0;
+        inner.commands.ask(&inner.server, self.channel()?, afresh).await
+    }
+
+    /// Uses one of them. It's what couldn't be done that's told, in words.
+    pub async fn run(
+        &self,
+        entry: &Entry,
+        given: &Given,
+        language: Language,
+    ) -> std::result::Result<Outcome, String> {
+        let Some(channel) = self.channel() else { return Ok(Outcome::Done) };
+        commands::run(&self.chats.0.server, channel, entry, given, language).await
+    }
+
+    /// Likewise one that's for a message or for somebody: on this one.
+    pub async fn run_on(
+        &self,
+        command: i64,
+        target: i64,
+        language: Language,
+    ) -> std::result::Result<Outcome, String> {
+        let Some(channel) = self.channel() else { return Ok(Outcome::Done) };
+        commands::run_on(&self.chats.0.server, channel, command, target, language).await
+    }
+
+    /// What the bot suggests for the one of an entry's options that's being typed.
+    pub async fn suggest(&self, entry: &Entry, given: &Given, typed: &str) -> Vec<Suggestion> {
+        let Some(channel) = self.channel() else { return Vec::new() };
+        commands::suggest(&self.chats.0.server, channel, entry, given, typed).await
     }
 
     /// What a bot said to them alone isn't wanted any more. The server forgets it by itself, too.

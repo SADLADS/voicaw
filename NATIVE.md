@@ -411,7 +411,7 @@ only processes you started, by PID.
         - [x] The list of members, and making somebody the owner, kicking and banning (`app/src/members.rs`).
         - [x] A member's card: who they are, what they do, their level and roles; opened from messages too, with a webhook's.
         - [x] What bots send: buttons, selects and forms, whose command they answer, that they're thinking, and what's said to one person.
-        - [ ] Bots' commands: with "/" in the message box, and Apps in a message's menu and on a member's card.
+        - [x] Bots' commands: with "/" in the message box, and Apps in a message's menu and on a member's card.
       - [ ] Threads, and searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
@@ -1487,3 +1487,9 @@ only processes you started, by PID.
   once a bot changes what's chosen at first in its message, the select shows that; today's keeps the old one until it's drawn anew. Today's three wrong looks are under Questions.
   GitHub's Windows tests of `c6505854` ended in the middle of the calls' (`tests/calling.rs`, exit code 0xc0000409, nothing said why); that commit changed nothing of
   calls, and the ones before it passed. Run again it passed, so something in a call can end the program on Windows now and then: to be looked for if it comes back.
+- 2026-12-31: E3, twelfth piece: bots' commands (`compare/commands.mjs`, beside today's in all six themes, with two bots that answer): the list for "/", the message box
+  as the command's fields, and Apps in a message's menu and on a member's card. What's asked and sent is in `client/src/commands.rs`; the rest is `app/src/commands`.
+  Different: Escape closes a bot's suggestions first and only then leaves the command; typing on after one was picked asks the bot again; a number's field takes any
+  text and says "Not a number", without the browser's little arrows; and a menu that's open already doesn't get commands that arrive meanwhile, only the next one.
+  A member and a role with the same number (the server's question above) are told apart in the field here, but not in what the server is sent.
+  Wide icons in buttons were drawn smaller than today's, everywhere: they're as high as they should be now.

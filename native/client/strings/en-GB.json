@@ -13,6 +13,10 @@
       "entire": "Entire screen",
       "one": "Screen {{number}}",
       "desktopAsks": "Your desktop asks what to share next. 15 fps keeps text sharp; 30 and 60 are smoother for games and videos."
+    },
+    "files": {
+      "choose": "Choose file",
+      "none": "No file chosen"
     }
   }
 }

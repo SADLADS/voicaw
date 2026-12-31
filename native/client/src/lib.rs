@@ -7,6 +7,7 @@ pub mod book;
 pub mod bots;
 pub mod calls;
 pub mod chat;
+pub mod commands;
 pub mod crop;
 pub mod dates;
 pub mod device;

@@ -1,6 +1,7 @@
 //! Somebody's card, beside what was pressed: a name or a picture in a chat (`ProfilePopover.jsx`), or a row in a list
 //! (`useFloatingCard.js`). It has who they are (`ProfileCard.jsx`), and in a guild also what they are there (`MemberCard.jsx`).
 
+mod apps;
 mod doing;
 mod member;
 
@@ -118,6 +119,7 @@ pub struct Card {
     scroll: ScrollHandle,
     focus: FocusHandle,
     member: member::Member,
+    apps: Option<apps::Apps>,
     /// What they do goes on, second by second.
     _ticks: Task<()>,
 }
@@ -238,9 +240,11 @@ impl Card {
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             member: member::Member::default(),
+            apps: None,
             _ticks: ticks,
         };
         this.ask_earned(cx);
+        this.ask_apps(cx);
         this
     }
 

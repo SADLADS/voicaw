@@ -94,6 +94,10 @@ pub struct Select {
     focus: FocusHandle,
     is_disabled: bool,
     is_small: bool,
+    /// In the composer's look, and whether something's wrong with it.
+    in_composer: Option<bool>,
+    /// Over some of the options, and over which.
+    titles: Vec<(usize, SharedString)>,
     choose: Choose,
 }
 
@@ -107,7 +111,30 @@ impl Select {
         choose: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         let (id, focus, choose) = (id.into(), focus.clone(), Rc::new(choose));
-        Self { id, label, options, chosen, focus, is_disabled: false, is_small: false, choose }
+        Self {
+            id,
+            label,
+            options,
+            chosen,
+            focus,
+            is_disabled: false,
+            is_small: false,
+            in_composer: None,
+            titles: Vec::new(),
+            choose,
+        }
+    }
+
+    /// As what a command asks for (`.command-option-input`).
+    pub fn in_composer(mut self, is_wrong: bool) -> Self {
+        self.in_composer = Some(is_wrong);
+        self.small()
+    }
+
+    /// `titles`: over some of the options, each with the one it's right over.
+    pub fn titled(mut self, titles: Vec<(usize, SharedString)>) -> Self {
+        self.titles = titles;
+        self
     }
 
     /// As a smaller field.
@@ -130,15 +157,26 @@ impl RenderOnce for Select {
             .use_keyed_state(self.id.clone(), cx, |_, _| Rc::new(Cell::<Bounds<Pixels>>::default()))
             .read(cx)
             .clone();
-        let line = if focus.is_focused(window) { colours.accent } else { colours.border_dark };
+        let line = match self.in_composer {
+            Some(true) => colours.danger,
+            _ if focus.is_focused(window) => colours.accent,
+            Some(false) => colours.border_light,
+            None => colours.border_dark,
+        };
         // Bootstrap's own, by whether the theme is a light one.
         let is_light = matches!(cx.theme(), Theme::Light | Theme::Slack);
         let shade = gpui::rgb(if is_light { 0x34_3a40 } else { 0xde_e2e6 });
+        // There it's the browser's: smaller, and as the words are.
+        let (side, thick, shade) = match self.in_composer {
+            Some(_) => (10., 2., colour(colours.fg)),
+            None => (12., 1.5, shade.into()),
+        };
         let arrow = canvas(
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, (), window, _| {
-                let at = |x: f32, y: f32| bounds.origin + point(px(0.75 * x), px(0.75 * y));
-                let mut arrow = PathBuilder::stroke(px(1.5));
+                let at =
+                    |x: f32, y: f32| bounds.origin + point(px(side / 16. * x), px(side / 16. * y));
+                let mut arrow = PathBuilder::stroke(px(thick));
                 arrow.move_to(at(2., 5.));
                 arrow.line_to(at(8., 11.));
                 arrow.line_to(at(14., 5.));
@@ -147,16 +185,26 @@ impl RenderOnce for Select {
                 }
             },
         );
+        // Beside the words, beside the arrow, and over both.
+        let (left, right, over) = match (self.in_composer, self.is_small) {
+            (Some(_), _) => (12., 2., 4.5),
+            (None, true) => (8., 14., 5.),
+            (None, false) => (12., 14., 6.),
+        };
         let shown = self.options.get(self.chosen).cloned().unwrap_or_default();
         let (label, options, chosen, choose) =
             (self.label.clone(), self.options, self.chosen, self.choose);
+        let titles = self.titles;
         let opens = {
             let place = place.clone();
             Rc::new(move |window: &mut Window, cx: &mut App| {
-                let entries = options.iter().enumerate().map(|(at, name)| {
+                let entries = options.iter().enumerate().flat_map(|(at, name)| {
+                    let title = titles.iter().find(|(over, _)| *over == at);
+                    let title = title.map(|(_, title)| Entry::Words(None, title.clone()));
                     let choose = choose.clone();
                     let item = Item::new(name.clone()).chosen(at == chosen);
-                    Entry::from(item.on_pick(move |window, cx| choose(at, window, cx)))
+                    let item = item.on_pick(move |window, cx| choose(at, window, cx));
+                    title.into_iter().chain([Entry::from(item)])
                 });
                 let entries: Vec<_> = entries.collect();
                 menu::open(label.clone(), place.get(), entries, window, cx);
@@ -173,9 +221,10 @@ impl RenderOnce for Select {
             .flex()
             .items_center()
             .justify_between()
-            .pl(px(if self.is_small { 8. } else { 12. }))
-            .pr(px(14.))
-            .py(px(if self.is_small { 5. } else { 6. }))
+            .pl(px(left))
+            .pr(px(right))
+            .py(px(over))
+            .when(self.in_composer.is_some(), |it| it.min_h(px(32.)))
             .border_1()
             .border_color(colour(line))
             .rounded(px(RADIUS_MD))
@@ -184,7 +233,7 @@ impl RenderOnce for Select {
             .when(self.is_small, |it| it.text_size(px(14.)))
             .child(placed(&place))
             .child(div().min_w_0().truncate().child(text(shown)))
-            .child(arrow.flex_none().w(px(12.)).h(px(12.)))
+            .child(arrow.flex_none().size(px(side)))
             .children(ring(&focus, RADIUS_MD, 1., window, cx))
             .map(|it| match self.is_disabled {
                 // As it is today, it only looks as if it could be.

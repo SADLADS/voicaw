@@ -17,6 +17,7 @@ pub mod clip;
 pub mod clock;
 pub mod colour_picker;
 pub mod column;
+mod commands;
 pub mod composer;
 mod composer_files;
 pub mod connection;

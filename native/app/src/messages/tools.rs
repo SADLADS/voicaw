@@ -103,12 +103,13 @@ impl Allowed {
         self.react || self.forward || self.delete
     }
 
-    /// What's in its menu, which is `at` there. `does`: what's done when one is picked.
+    /// What's in its menu, which is `at` there. `apps`: the bots' commands for it. `does`: what's done when one is picked.
     pub fn menu(
         self,
         message: &Message,
         known: &dyn Known,
         at: Point<Pixels>,
+        apps: Vec<Entry>,
         cx: &App,
         does: impl Fn(Act, &mut App) + Clone + 'static,
     ) -> Vec<Entry> {
@@ -151,6 +152,10 @@ impl Allowed {
         .into_iter()
         .filter_map(|(is_there, item)| is_there.then_some(item.into()))
         .collect();
+        if !apps.is_empty() {
+            let item = Item::new(cx.t("commands.apps.label")).icon(icon::ROBOT);
+            all.push(item.submenu(apps).into());
+        }
         if self.react {
             let quick = quick(known, IN_MENU).into_iter().map(|one| {
                 let (does, text) = (does.clone(), Arc::<str>::from(&*one.text));

@@ -346,10 +346,10 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/profile` | `lookForServer` | `AuthProvider.jsx`:83 | missing | `AuthProvider.test.jsx`, server `account.test.js` |
 | `GET` | `/link-rules` | `refreshLinkRules` | `services/linkRules.js`:52 | done | `services/linkRules.test.js`, server `linkRules.test.js` |
 | `GET` | `/recent-chats` | `fetchRecentChats` | `services/shareService.js`:32 | missing | `components/ShareDialog.test.jsx`, server `recentChats.test.js` |
-| `GET` | `/channels/:channelId/commands` | `fetchCommands` | `services/interactionService.js`:11 | missing | `components/CommandComposer.test.jsx`, server `interactions.test.js` |
-| `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:20 | missing | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
-| `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:24 | missing | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
-| `POST` | `/channels/:channelId/autocomplete` | `autocomplete` | `services/interactionService.js`:29 | missing | `components/CommandComposer.test.jsx`, server `guildLimits.test.js` |
+| `GET` | `/channels/:channelId/commands` | `fetchCommands` | `services/interactionService.js`:11 | done | `components/CommandComposer.test.jsx`, server `interactions.test.js` |
+| `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:20 | done | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
+| `POST` | `/channels/:channelId/command-interactions` | `runCommand` | `services/interactionService.js`:24 | done | `components/CommandComposer.test.jsx`, server `botDocuments.test.js` |
+| `POST` | `/channels/:channelId/autocomplete` | `autocomplete` | `services/interactionService.js`:29 | done | `components/CommandComposer.test.jsx`, server `guildLimits.test.js` |
 | `POST` | `/guild-messages/:messageId/component-interactions` | `useComponent` | `services/interactionService.js`:34 | done | `components/InteractionNotes.test.jsx`, server `interactions.test.js` |
 | `POST` | `/modals/:modalId` | `submitModal` | `services/interactionService.js`:39 | done | `components/BotModal.test.jsx`, server `interactions.test.js` |
 | `DELETE` | `/ephemeral-messages/:messageId` | `dismissEphemeral` | `services/interactionService.js`:44 | done | `components/InteractionNotes.test.jsx` |
@@ -1942,20 +1942,22 @@ Verify: `npx vitest run src/voice/audioSettings.test.js`
 
 ### `utils/commandOptions.js`
 
-**missing** · 158 lines · Bots' slash commands in the message box (CommandSuggestions, CommandComposer; server/commands.js for their shape).
+**done** · 158 lines · Bots' slash commands in the message box (CommandSuggestions, CommandComposer; server/commands.js for their shape).
 
 Needs: `i18n/index.js`, `utils/errors.js`
 
 Verify: `npx vitest run src/utils/commandOptions.test.js`
 
+Native: `client/src/commands.rs`. `node native/compare/commands.mjs`.
+
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| groupCommandsByBot > makes one section per bot, bots in the order of their best match | missing | unit |
-| groupCommandsByBot > keeps every match when there is no limit | missing | unit |
-| groupCommandsByBot > keeps subcommands under their bot | missing | unit |
-| channelTypeAllowed > offers text and voice channels by default, and list and document channels only when asked for | missing | unit |
-| Discord's channel types for our channels, for channel options' and selects' 'channel\_types' (server/discord.js CHANNEL\_TYPES). | missing | line 132 |
-| The message an interaction failed with: the bot not answering in time gets its own words. | missing | line 153 |
+| groupCommandsByBot > makes one section per bot, bots in the order of their best match | done | unit |
+| groupCommandsByBot > keeps every match when there is no limit | done | unit |
+| groupCommandsByBot > keeps subcommands under their bot | done | unit |
+| channelTypeAllowed > offers text and voice channels by default, and list and document channels only when asked for | done | unit |
+| Discord's channel types for our channels, for channel options' and selects' 'channel\_types' (server/discord.js CHANNEL\_TYPES). | done | line 132 |
+| The message an interaction failed with: the bot not answering in time gets its own words. | done | line 153 |
 
 ### `utils/botComponents.js`
 
@@ -4838,7 +4840,7 @@ Verify: `node e2e/levels.mjs`; no test of its own; through `src/components/Profi
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/commandOptions.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `utils/levels.js`, `components/ProfileCard.jsx`, `components/guild/MemberLevel.jsx`
 
-Native: `app/src/card/member.rs`. `node native/compare/card.mjs`. The bots' commands come with those.
+Native: `app/src/card/member.rs`, `app/src/card/apps.rs`. `node native/compare/card.mjs`, `node native/compare/commands.mjs`.
 
 Verify: `node e2e/membermenu.mjs`, `node e2e/groupcard.mjs`, `node e2e/roles.mjs`; no test of its own; through `src/components/ProfilePopover.test.jsx`, `src/components/guild/MemberList.test.jsx`
 
@@ -4848,7 +4850,7 @@ Verify: `node e2e/membermenu.mjs`, `node e2e/groupcard.mjs`, `node e2e/roles.mjs
 | click | button “Add role” | 74 | done | membermenu.mjs |
 | change, keydown | search “Search roles” | 91 | done | by hand |
 | click | button | 113 | done | by hand |
-| click | button `.btn` | 136 | missing | by hand |
+| click | button `.btn` | 136 | done | by hand |
 | key | `Enter` |  | done | by hand |
 | key | `Escape` |  | done | by hand |
 
@@ -6983,11 +6985,13 @@ Verify: `npx vitest run src/components/guild/InviteEmbed.test.jsx`; `node e2e/in
 
 ### `services/interactionService.js`
 
-**partial** · 72 lines · Bots' commands and components (server/routes/interactions.js, docs/bots.md).
+**done** · 72 lines · Bots' commands and components (server/routes/interactions.js, docs/bots.md).
 
 Needs: `utils/api.js`
 
 Verify: no test of its own; through `src/components/BotModal.test.jsx`, `src/components/CommandComposer.test.jsx`; on screen through `node e2e/components.mjs`
+
+Native: `client/src/commands.rs`, `client/src/bots.rs`. `node native/compare/commands.mjs`.
 
 ### `components/MessageComponents.jsx`
 
@@ -7762,69 +7766,77 @@ Verify: `node e2e/safetynumbers.mjs`; no test of its own; through `src/component
 
 ### `components/CommandSuggestions.jsx`
 
-**missing** · 71 lines · The "/" list above the message box in a guild channel (like EmojiSuggestions, styled the same): the channel's bot commands matching what's typed after "/" ('entries' from commandEntries/searchCommands, already in groupCommandsByBot's order, so arrow keys go down the list as drawn), one section per bot under its picture and name.
+**done** · 71 lines · The "/" list above the message box in a guild channel (like EmojiSuggestions, styled the same): the channel's bot commands matching what's typed after "/" ('entries' from commandEntries/searchCommands, already in groupCommandsByBot's order, so arrow keys go down the list as drawn), one section per bot under its picture and name.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/commandOptions.js`, `components/Avatar.jsx`
 
 Verify: `node e2e/commandsections.mjs`, `node e2e/commands.mjs`; no test of its own; through `src/components/Composer.test.jsx`
 
+Native: `app/src/commands/list.rs`. `node native/compare/commands.mjs`.
+
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| mousedown, mousemove | div `.emoji-suggestion` | 46 | missing | by hand |
+| mousedown, mousemove | div `.emoji-suggestion` | 46 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Inside the list only (scrollIntoView would also scroll the page around it). | missing | line 19 |
-| Not mouseenter: that also fires when the list scrolls under a resting pointer. | missing | line 55 |
+| Inside the list only (scrollIntoView would also scroll the page around it). | done | line 19 |
+| Not mouseenter: that also fires when the list scrolls under a resting pointer. | done | line 55 |
 
 ### `hooks/useCommandAutocomplete.js`
 
-**missing** · 37 lines · Suggestions for the autocomplete option 'focused' of command 'entry' while its value is typed ('values'): asked of the bot (interactionService.autocomplete) once typing pauses for 250 ms, with the other options as filled in so far.
+**done** · 37 lines · Suggestions for the autocomplete option 'focused' of command 'entry' while its value is typed ('values'): asked of the bot (interactionService.autocomplete) once typing pauses for 250 ms, with the other options as filled in so far.
 
 Needs: `utils/commandOptions.js`, `services/interactionService.js`
 
 Verify: no test of its own; through `src/components/CommandComposer.test.jsx`; on screen through `node e2e/commands.mjs`, `node e2e/commandsections.mjs`
 
+Native: `app/src/commands/filling.rs`. `node native/compare/commands.mjs`.
+
 ### `components/CommandComposer.jsx`
 
-**missing** · 229 lines · The message box in "command mode" (like Discord's), once a bot command was picked from the "/" list: '/name sub' and a field for each of its options (text, numbers, true/false, a member, role or channel from the guild, a file; a list for options with choices, and the bot's suggestions for autocomplete ones).
+**done** · 229 lines · The message box in "command mode" (like Discord's), once a bot command was picked from the "/" list: '/name sub' and a field for each of its options (text, numbers, true/false, a member, role or channel from the guild, a file; a list for options with choices, and the bot's suggestions for autocomplete ones).
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/commandOptions.js`, `components/Icon.jsx`, `components/Avatar.jsx`, `services/interactionService.js`, `hooks/useCommandAutocomplete.js`
 
 Verify: `npx vitest run src/components/CommandComposer.test.jsx`; `node e2e/commands.mjs`, `node e2e/commandsections.mjs`, `node e2e/android.mjs`, `node e2e/attachpanel.mjs` (and 9 more scripts that touch it)
 
+Native: `app/src/commands/filling.rs`. `node native/compare/commands.mjs`.
+
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| change | select | 84 | missing | by hand |
-| change | select | 93 | missing | by hand |
-| change | select | 101 | missing | by hand |
-| change | select | 108 | missing | by hand |
-| change | select | 115 | missing | by hand |
-| change | select | 127 | missing | by hand |
-| change | file | 133 | missing | by hand |
-| change | number | 138 | missing | by hand |
-| focus, blur, change | text | 156 | missing | by hand |
-| mousedown | span `.command-option-choice` | 171 | missing | commands.mjs |
-| submit, keydown | form “Use /{{name}}” | 192 | missing | by hand |
-| click | button “Stop using this command” | 197 | missing | by hand |
-| key | `Escape` |  | missing | unit |
+| change | select | 84 | done | by hand |
+| change | select | 93 | done | by hand |
+| change | select | 101 | done | by hand |
+| change | select | 108 | done | by hand |
+| change | select | 115 | done | by hand |
+| change | select | 127 | done | by hand |
+| change | file | 133 | done | by hand |
+| change | number | 138 | done | by hand |
+| focus, blur, change | text | 156 | done | by hand |
+| mousedown | span `.command-option-choice` | 171 | done | commands.mjs |
+| submit, keydown | form “Use /{{name}}” | 192 | done | by hand |
+| click | button “Stop using this command” | 197 | done | by hand |
+| key | `Escape` |  | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| the "/" command picker > lists slash commands (subcommands as their own entries) and filters them | missing | unit |
-| the "/" command picker > runs a command with its options in Discord's shape once the required ones are filled | missing | unit |
-| the "/" command picker > nests a subcommand's options and offers the guild's members | missing | unit |
-| the "/" command picker > keeps the fields and says so when the bot doesn't answer; Escape leaves | missing | unit |
-| the "/" command picker > asks the bot for suggestions once typing pauses, and uses the one picked | missing | unit |
-| the "/" command picker > never appears outside guild channels | missing | unit |
+| the "/" command picker > lists slash commands (subcommands as their own entries) and filters them | done | unit |
+| the "/" command picker > runs a command with its options in Discord's shape once the required ones are filled | done | unit |
+| the "/" command picker > nests a subcommand's options and offers the guild's members | done | unit |
+| the "/" command picker > keeps the fields and says so when the bot doesn't answer; Escape leaves | done | unit |
+| the "/" command picker > asks the bot for suggestions once typing pauses, and uses the one picked | done | unit |
+| the "/" command picker > never appears outside guild channels | done | unit |
 
 ### `hooks/useChannelCommands.js`
 
-**missing** · 57 lines · The bot commands someone may use in a guild channel (interactionService.fetchCommands), kept for a little while per channel so the "/" picker and the Apps menus open at once; asked again (in the background) whenever one opens after that.
+**done** · 57 lines · The bot commands someone may use in a guild channel (interactionService.fetchCommands), kept for a little while per channel so the "/" picker and the Apps menus open at once; asked again (in the background) whenever one opens after that.
 
 Needs: `services/interactionService.js`
 
 Verify: no test of its own; through `src/components/Composer.test.jsx`, `src/components/guild/GuildView.test.jsx`; on screen through `node e2e/account.mjs`, `node e2e/history-import.mjs`
+
+Native: `client/src/commands.rs` (`Kept`). `node native/compare/commands.mjs`.
 
 ### `components/PollDialog.jsx`
 
@@ -8056,7 +8068,7 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | menu item | “Copy Text” |  | partial | unit |
 | menu item | “Edit history” |  | partial | by hand |
 | menu item | “Remove Previews” |  | missing | by hand |
-| menu item | “Apps” |  | missing | unit |
+| menu item | “Apps” |  | done | unit |
 | menu item | “This wasn't me” |  | missing | by hand |
 | menu item | “Report Message” |  | missing | messagemenu.mjs |
 | menu item | “Delete Message” |  | partial | unit |
@@ -8077,8 +8089,8 @@ Verify: `npx vitest run src/components/MessageMenu.test.jsx`; `node e2e/messagem
 | MessageMenu > passes the click to Delete (Shift skips the question) | partial | unit |
 | MessageMenu > closes as soon as the text is copied, saying nothing | partial | unit |
 | MessageMenu > shows a failed copy in the menu | missing | unit |
-| MessageMenu > lists a guild bot's message commands under Apps, and runs the one picked | missing | unit |
-| MessageMenu > has no Apps without message commands | missing | unit |
+| MessageMenu > lists a guild bot's message commands under Apps, and runs the one picked | done | unit |
+| MessageMenu > has no Apps without message commands | done | unit |
 | Who reacted with what (ReactionsDialog), also for those who can't react. | missing | line 60 |
 
 ### `components/PinnedMessages.jsx`
@@ -8232,7 +8244,7 @@ Verify: `node e2e/account.mjs`, `node e2e/history-import.mjs`, `node e2e/offline
 |---|---|---|
 | Opens the picture a link from the desktop app asks for, when it's in this chat (useImageLink). | missing | line 79 |
 | Shown from the offline copy (services/offlineCopy.js): read-only, only Copy is left. | partial | line 125 |
-| A guild channel or thread (not encrypted, chat id "channel-&lt;id>"): its bots' commands, for the "/" list (Composer) and the message menus' Apps. | missing | line 151 |
+| A guild channel or thread (not encrypted, chat id "channel-&lt;id>"): its bots' commands, for the "/" list (Composer) and the message menus' Apps. | done | line 151 |
 | The composer's emoji picker. It and the reaction picker are never open together. | missing | line 171 |
 | A poll being edited: { msg, poll } (polls are edited in PollDialog, not inline). | missing | line 193 |
 | A closed poll, a voice message, a forward and an imported message can't be edited. | partial | line 205 |
@@ -11791,7 +11803,7 @@ Verify: `npx vitest run src/components/guild/MemberList.test.jsx`; `node e2e/gui
 | MemberList > opens the card over the chat, not inside the list, and closes it on Escape or a click elsewhere | missing | unit |
 | MemberList > doesn't offer anything over people as high or higher | missing | unit |
 | MemberList > tags bots and leaves a bot's own role alone | partial | unit |
-| MemberList > offers the channel's bots' user commands as Apps on the card | missing | unit |
+| MemberList > offers the channel's bots' user commands as Apps on the card | done | unit |
 | MemberList > shows no buttons without the permissions (Message, Kick, Block... are in the right-click menu) | missing | unit |
 | levels > shows levels beside pictures, not level 0, in the guild's words | done | unit |
 | levels > hides them when the guild turns them off, or off the member list | done | unit |
