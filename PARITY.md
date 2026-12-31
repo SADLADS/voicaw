@@ -4785,9 +4785,11 @@ Verify: no test of its own; through `src/components/MessageList.test.jsx`, `src/
 
 ### `hooks/useProfileCard.js`
 
-**missing** · 44 lines · Someone's picture in voice (the channel list's voice members, a voice channel's tiles, a call) opens their profile card (ProfilePopover) beside it, as a name or picture in chat does; on a phone, their full profile (UserProfile).
+**partial** · 44 lines · Someone's picture in voice (the channel list's voice members, a voice channel's tiles, a call) opens their profile card (ProfilePopover) beside it, as a name or picture in chat does; on a phone, their full profile (UserProfile).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/userProfile.js`
+
+Native: `picture` in `app/src/calling/in_voice.rs`, for the channel list and a voice channel's tiles. `node native/compare/voice-page.mjs`. From calls with E5.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/guild/VoiceChannelMembers.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
@@ -8886,7 +8888,7 @@ Verify: `node e2e/regions.mjs`, `node e2e/voicemove.mjs`; no test of its own; th
 
 Needs: `i18n/index.js`, `hooks/useVoice.js`, `hooks/useLongPress.js`
 
-Native: `app/src/calling/panel.rs`. A press on somebody's picture opens it until there are profile cards (E5), which that opens today; the right button and Enter do what they do today.
+Native: `app/src/calling/people.rs`. In a call a press on somebody's picture opens it until there are profile cards (E5), which that opens today; the right button and Enter do what they do today.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `src/components/guild/VoiceChannelMembers.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
@@ -9539,7 +9541,7 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`; on
 
 Needs: `i18n/index.js`, `voice/voiceClient.js`, `hooks/useVoice.js`
 
-Native: `Panel::key` in `app/src/calling/panel.rs`. `node native/compare/watching.mjs`, `compare/camera.mjs`.
+Native: `People::key` in `app/src/calling/people.rs`. `node native/compare/watching.mjs`, `compare/camera.mjs`, `compare/voice-page.mjs`.
 
 Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`; on screen through `node e2e/callscreenshare.mjs`, `node e2e/camera.mjs`
 
@@ -9633,22 +9635,26 @@ Verify: `node e2e/camera.mjs`, `node e2e/callscreenshare.mjs`, `node e2e/cameraf
 
 ### `voice/tileFit.js`
 
-**missing** · 15 lines · How wide camera tiles can be to fill a box without scrolling: tries every number of columns and keeps the biggest tile that fits.
+**done** · 15 lines · How wide camera tiles can be to fill a box without scrolling: tries every number of columns and keeps the biggest tile that fits.
+
+Native: `client/src/tile_fit.rs`, with the same tests.
 
 Verify: `npx vitest run src/voice/tileFit.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| fitTileWidth > lets one camera fill the box, up to the height it has | missing | unit |
-| fitTileWidth > puts two side by side on a wide box and on top of each other on a tall one | missing | unit |
-| fitTileWidth > never goes under the smallest size, scrolling instead, nor over the box | missing | unit |
-| fitTileWidth > copes with a box that has no size yet | missing | unit |
+| fitTileWidth > lets one camera fill the box, up to the height it has | done | unit |
+| fitTileWidth > puts two side by side on a wide box and on top of each other on a tall one | done | unit |
+| fitTileWidth > never goes under the smallest size, scrolling instead, nor over the box | done | unit |
+| fitTileWidth > copes with a box that has no size yet | done | unit |
 
 ### `hooks/useFittedTiles.js`
 
-**missing** · 25 lines · Keeps '--camera-tile-width' on the returned ref's element at the size that fills it with 'count' tiles (voice/tileFit.js), following its size.
+**done** · 25 lines · Keeps '--camera-tile-width' on the returned ref's element at the size that fills it with 'count' tiles (voice/tileFit.js), following its size.
 
 Needs: `voice/tileFit.js`
+
+Native: `fitted` in `app/src/calling/channel_page.rs`. `node native/compare/voice-page.mjs`.
 
 Verify: no test of its own; through `src/components/guild/GuildView.test.jsx`; on screen through `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`
 
@@ -9736,27 +9742,29 @@ Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2
 
 ### `components/guild/VoiceChannelView.jsx`
 
-**missing** · 306 lines · A voice channel's page: everyone in it as tiles (ringed while they talk, if you're in there too), and joining, or mute/deafen/share screen/disconnect once you're in.
+**partial** · 306 lines · A voice channel's page: everyone in it as tiles (ringed while they talk, if you're in there too), and joining, or mute/deafen/share screen/disconnect once you're in.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/permissions.js`, `hooks/useVoice.js`, `components/MessageReactions.jsx`, `voice/soundboard.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js` and 19 more
+
+Native: `app/src/calling/channel_page.rs`. `node native/compare/voice-page.mjs`. Watch Together, the soundboard's button and what it shows on tiles come with those.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streampopout.mjs` (and 28 more scripts that touch it); no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click | button “Watch Together” | 108 | missing | streamcorner.mjs |
-| click | button “Disconnect” | 126 | missing | camerafocus.mjs |
-| click | button “Join Voice” | 141 | missing | colours.mjs |
-| doubleclick | li `.voice-tile` | 170 | missing | camerafocus.mjs |
-| click, doubleclick, keydown | button “Watch Stream” | 199 | missing | camerafocus.mjs |
-| click | button “Bring back” | 282 | missing | camerafocus.mjs |
-| click | button “Back to everyone / Stop watching” | 283 | missing | camerafocus.mjs |
+| click | button “Disconnect” | 126 | done | camerafocus.mjs |
+| click | button “Join Voice” | 141 | done | colours.mjs |
+| doubleclick | li `.voice-tile` | 170 | done | camerafocus.mjs |
+| click, doubleclick, keydown | button “Watch Stream” | 199 | done | camerafocus.mjs |
+| click | button “Bring back” | 282 | done | camerafocus.mjs |
+| click | button “Back to everyone / Stop watching” | 283 | done | camerafocus.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Joining from here failed (full, or anything else): said here too, where a phone has no voice bar. | missing | line 64 |
-| Without Listen you're there but hear nobody (LiveKit sends you nothing). | missing | line 70 |
-| A stream being watched while a camera is on the stage: small, among the people. | missing | line 83 |
+| Joining from here failed (full, or anything else): said here too, where a phone has no voice bar. | done | line 64 |
+| Without Listen you're there but hear nobody (LiveKit sends you nothing). | done | line 70 |
+| A stream being watched while a camera is on the stage: small, among the people. | done | line 83 |
 | Once a video has played here, the panel stays open after the party ends (its activity log shows who skipped the last one) until closed. | missing | line 89 |
 
 ### `voice/micTest.js`

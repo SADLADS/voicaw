@@ -1,42 +1,31 @@
 //! Over a chat while there's a call in it: with somebody (`CallPanel.jsx`), the two of us, how it's going, and what can be
 //! done, with their screens and cameras; in a group (`GroupCallPanel.jsx`), whoever's in it, and the way in for whoever isn't.
 
-use std::cell::Cell;
-use std::collections::HashMap;
-use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Corners, Div, Entity, FocusHandle, Focusable,
-    FontWeight, KeystrokeEvent, MouseButton, MouseDownEvent, Pixels, Render, Role, SharedString,
-    Stateful, Task, Toggled, Window, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, KeystrokeEvent, Render, Role,
+    SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
-use voicaw_call::What;
 use voicaw_client::calls::{Call, Stage, With};
 use voicaw_client::pages::Route;
 
 use super::controls::{
-    HoldToTalk, Shades, Size, button, camera, camera_words, screen, screen_words, sign, toggles,
+    HoldToTalk, Shades, Size, button, camera, join, screen, sign, toggles, troubles,
 };
 use super::face::{Face, face};
+use super::people::{HasPeople, People, connected};
 use super::room::{self, Now};
-use super::show::Show;
-use super::stage::{Spot, StageView};
 use super::stage_bar::live;
-use super::volume::VolumeMenu;
 use super::{Calling, name_of, route_of, streams};
 use crate::assets::icon;
-use crate::button::{own_focus, ring};
 use crate::clock::now;
-use crate::frame::Frame;
-use crate::full::Leave;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::title_bar;
-use crate::ui::{colour, icon, placed, text, tip};
+use crate::ui::{colour, icon, text, tip};
 use crate::voice::clock;
-use crate::{menu, message_box};
 
 /// How large somebody is.
 const PICTURE: f32 = 72.;
@@ -44,6 +33,8 @@ const SMALL: f32 = 52.;
 /// How wide a camera is at most.
 const CAMERA: f32 = 320.;
 const GROUP_CAMERA: f32 = 220.;
+/// And a screen that goes on under a large camera.
+const SMALL_SCREEN: f32 = 200.;
 /// How far down somebody's muted sign is in a group, over their name.
 const MUTED: f32 = 32.;
 
@@ -53,25 +44,11 @@ pub struct Panel {
     /// The chat it's over.
     of: Route,
     hold_to_talk: Entity<HoldToTalk>,
-    /// Of those who can be pressed.
-    others: HashMap<i64, Other>,
-    /// Somebody's.
-    menu: Option<(i64, Entity<VolumeMenu>)>,
+    people: People,
     /// Every second, while there's a time to be shown.
     ticks: Option<Task<()>>,
-    /// Where cameras are in place of pictures, by whose.
-    cameras: HashMap<i64, Entity<Show>>,
-    stage: Option<Entity<StageView>>,
-    /// A screen that's watched while a camera is large.
-    small: Option<(String, Entity<Show>)>,
     /// Whoever a call's with shared their screen when it was last looked at.
     was_live: bool,
-}
-
-#[derive(Clone)]
-struct Other {
-    focus: FocusHandle,
-    place: Rc<Cell<Bounds<Pixels>>>,
 }
 
 struct Shown {
@@ -80,8 +57,12 @@ struct Shown {
     is_muted: bool,
     is_speaking: bool,
     is_live: bool,
-    /// Their camera is the large one.
-    is_large: bool,
+}
+
+impl HasPeople for Panel {
+    fn people(&mut self) -> &mut People {
+        &mut self.people
+    }
 }
 
 impl Panel {
@@ -95,27 +76,10 @@ impl Panel {
         cx.observe(&home, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&calling, window, |this, _, window, cx| this.changed(window, cx)).detach();
         let hold_to_talk = cx.new(|cx| HoldToTalk::new(calling.clone(), Size::Round, window, cx));
-        let others = HashMap::new();
         cx.observe_keystrokes(Self::key).detach();
-        let id = cx.entity_id();
-        cx.on_release(move |this, cx| {
-            this.leaves_full(cx);
-            this.calling.update(cx, |calling, cx| calling.on_page(id, false, cx));
-        })
-        .detach();
-        let mut this = Self {
-            home,
-            calling,
-            of,
-            hold_to_talk,
-            others,
-            menu: None,
-            ticks: None,
-            cameras: HashMap::new(),
-            stage: None,
-            small: None,
-            was_live: false,
-        };
+        let people = People::new(home.clone(), calling.clone(), cx);
+        let mut this =
+            Self { home, calling, of, hold_to_talk, people, ticks: None, was_live: false };
         this.changed(window, cx);
         this
     }
@@ -134,10 +98,6 @@ impl Panel {
     /// How its sound is, once there's any.
     fn now(&self, call: &Call, cx: &App) -> Option<Now> {
         self.calling.read(cx).now().filter(|now| now.call == call.id)
-    }
-
-    fn is_connected(now: Option<&Now>) -> bool {
-        now.is_some_and(|now| now.stage == room::Stage::Connected)
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -161,30 +121,19 @@ impl Panel {
             }
             Some(_) => {}
         }
-        let is_there = call.as_ref().is_some_and(|call| self.now(call, cx).is_some());
+        let now = call.as_ref().and_then(|call| self.now(call, cx));
+        let is_here = call.is_some();
         let inside = call.or_else(|| self.going(cx)).map(|call| self.inside(&call, cx));
-        let inside = inside.unwrap_or_default();
-        if self.menu.as_ref().is_some_and(|(who, _)| !is_there || !inside.contains(who)) {
-            self.close_menu(window, cx);
-        }
-        self.others.retain(|id, _| inside.contains(id));
-        for id in inside {
-            self.others.entry(id).or_insert_with(|| {
-                let focus = cx.focus_handle().tab_stop(true);
-                Other { focus, place: Rc::default() }
-            });
-        }
-        let (id, is_here) = (cx.entity_id(), self.call(cx).is_some());
-        self.calling.clone().update(cx, |calling, cx| calling.on_page(id, is_here, cx));
         self.watches(cx);
-        self.shows(window, cx);
+        let here = (is_here, now.as_ref());
+        self.people.follow(inside.unwrap_or_default(), here, window, cx);
         cx.notify();
     }
 
     /// Whoever's there, while we're in it.
     fn there(&self, cx: &App) -> Option<Now> {
         let call = self.call(cx)?;
-        self.now(&call, cx).filter(|now| Self::is_connected(Some(now)))
+        self.now(&call, cx).filter(|now| connected(Some(now)).is_some())
     }
 
     /// The other one's screen opens by itself, as nobody else watches it. Closed, it stays so until they share again.
@@ -203,80 +152,9 @@ impl Panel {
         }
     }
 
-    /// What's to be seen of whom.
-    fn shows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let now = self.there(cx);
-        let looking = self.calling.read(cx).looking().clone();
-        let is_large = looking.stage().is_some() && now.is_some();
-        let is_here = is_large && !self.calling.read(cx).is_in_window();
-        if is_here != self.stage.is_some() {
-            self.leaves_full(cx);
-            self.stage = is_here.then(|| {
-                let (home, calling) = (self.home.clone(), self.calling.clone());
-                cx.new(|cx| StageView::new(home, calling, Spot::Page, window, cx))
-            });
-        }
-        let small = looking.watching().filter(|_| now.is_some() && looking.focused().is_some());
-        if small != self.small.as_ref().map(|(who, _)| who.as_str()) {
-            self.small = small.map(|who| (who.to_owned(), self.show(who, What::Screen, cx)));
-        }
-        let on: Vec<(i64, String)> = now
-            .iter()
-            .flat_map(Now::cameras)
-            .filter(|who| looking.focused() != Some(who))
-            .filter_map(|who| Some((who.parse().ok()?, who.to_owned())))
-            .collect();
-        self.cameras.retain(|id, _| on.iter().any(|(one, _)| one == id));
-        for (id, who) in on {
-            if !self.cameras.contains_key(&id) {
-                let show = self.show(&who, What::Camera, cx);
-                self.cameras.insert(id, show);
-            }
-        }
-    }
-
-    fn show(&self, who: &str, what: What, cx: &mut Context<Self>) -> Entity<Show> {
-        let calling = self.calling.clone();
-        cx.new(|cx| {
-            let mut show = Show::new(calling, (who.to_owned(), what), what == What::Camera, cx);
-            show.set_corners(Corners::all(px(streams::ROUND)));
-            show
-        })
-    }
-
-    fn leaves_full(&self, cx: &mut App) {
-        if let Some(stage) = self.stage.as_ref().filter(|it| it.read(cx).is_full()) {
-            stage.update(cx, |_, cx| cx.emit(Leave));
-        }
-    }
-
-    /// While a camera is large: Escape is everybody again, and left and right are the others'.
     fn key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let key = &event.keystroke;
-        let held = key.modifiers;
-        let is_typing = event.context_stack.iter().any(|it| it.contains(message_box::TYPING));
-        let frame = window.root::<Frame>().flatten();
-        // What's open has its own keys, and so has another window.
-        let is_covered = frame.is_none_or(|frame| {
-            let frame = frame.read(cx);
-            frame.has_dialog() || frame.has_menu()
-        });
-        let is_elsewhere = !window.is_window_active() || is_covered || self.menu.is_some();
-        if held.control || held.alt || held.platform || is_typing || is_elsewhere {
-            return;
-        }
-        let Some(now) = self.there(cx) else { return };
-        let looking = self.calling.read(cx).looking().clone();
-        let Some(focused) = looking.focused() else { return };
-        let on: Vec<_> = now.cameras().collect();
-        let at = on.iter().position(|id| *id == focused).unwrap_or(0);
-        let next = match key.key.as_str() {
-            "escape" => None,
-            "left" if on.len() > 1 => Some(on[(at + on.len() - 1) % on.len()]),
-            "right" if on.len() > 1 => Some(on[(at + 1) % on.len()]),
-            _ => return,
-        };
-        self.calling.update(cx, |calling, cx| calling.focus(next, cx));
+        let now = self.there(cx);
+        self.people.key(event, now.as_ref(), window, cx);
     }
 
     /// Whom it shows: us first in a call with somebody, and in a group in the order they came.
@@ -295,40 +173,13 @@ impl Panel {
         }
     }
 
-    fn open_menu(
-        &mut self,
-        who: (i64, SharedString),
-        by: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let person = who.0;
-        let closes = |this: &mut Self, menu: &_, window: &mut _, cx: &mut Context<Self>| {
-            if this.menu.as_ref().is_some_and(|(_, open)| open == menu) {
-                this.close_menu(window, cx);
-            }
-        };
-        self.menu = Some((person, VolumeMenu::open(who, by, closes, window, cx)));
-        cx.notify();
-    }
-
-    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((person, menu)) = self.menu.take() else { return };
-        if menu.focus_handle(cx).is_focused(window)
-            && let Some(them) = self.others.get(&person)
-        {
-            window.focus(&them.focus, cx);
-        }
-        cx.notify();
-    }
-
     fn one(&self, shown: &Shown, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let Shown { id, ref name, is_muted, is_speaking, is_live, .. } = *shown;
+        let Shown { id, ref name, is_muted, is_speaking, is_live } = *shown;
         let is_group = matches!(self.of, Route::Group(_));
         let home = self.home.clone();
         // Who's talking is known a moment after they're muted.
         let is_speaking = is_speaking && !is_muted;
-        let camera = self.cameras.get(&id);
+        let camera = self.people.cameras.get(&id);
         let face = match camera {
             Some(show) => {
                 let most = if is_group { GROUP_CAMERA } else { CAMERA };
@@ -376,8 +227,6 @@ impl Panel {
             .children(called)
     }
 
-    /// In the call, pressing somebody else is how loud they are. Whose camera is on, ours too, is large from then on, or not
-    /// any more.
     fn person(
         &self,
         shown: &Shown,
@@ -387,11 +236,10 @@ impl Panel {
     ) -> Stateful<Div> {
         let (id, name) = (shown.id, shown.name.clone());
         let one = self.one(shown, window, cx).id(("other", id.unsigned_abs()));
-        let is_seen = shown.is_large || self.cameras.contains_key(&id);
         let is_ours = id == self.home.read(cx).directory().me();
         let state = match shown.is_muted {
-            _ if shown.is_large => "-large",
-            _ if is_seen => "-seen",
+            _ if self.people.is_large(id, cx) => "-large",
+            _ if self.people.is_seen(id, cx) => "-seen",
             true => "-muted",
             false if shown.is_speaking => "-talking",
             false => "",
@@ -402,51 +250,10 @@ impl Panel {
             Route::Group(_) => format!("other{state} {name}"),
             _ => format!("other{state}"),
         });
-        let can_press = is_there && (is_seen || !is_ours);
-        let Some(Other { focus, place }) = self.others.get(&id).filter(|_| can_press) else {
-            return one.when(matches!(self.of, Route::Group(_)), |it| it.tooltip(tip(name)));
-        };
-        let is_large = shown.is_large;
-        let says = match is_seen {
-            _ if is_large => cx.t("voice.camera.backToEveryone"),
-            true if is_ours => cx.t("voice.camera.focusOwnHint"),
-            true => cx.t_with("voice.camera.focusHint", &[("name", &name)]),
-            false => cx.t_with("voice.userVolume.dialogLabel", &[("name", &name)]),
-        };
-        let (whose, by) = (name.clone(), place.clone());
-        let at_pointer = cx.listener(move |this, press: &MouseDownEvent, window, cx| {
-            cx.stop_propagation();
-            window.prevent_default();
-            this.open_menu((id, whose.clone()), menu::at(press.position), window, cx);
-        });
-        one.role(Role::Button)
-            .aria_label(says.clone())
-            .tooltip(tip(says))
-            .track_focus(focus)
-            .cursor_pointer()
-            .when(is_seen, |it| {
-                it.aria_toggled(if is_large { Toggled::True } else { Toggled::False })
-            })
-            .on_click(cx.listener(move |this, click: &ClickEvent, window, cx| {
-                // The first of two has made it large by now.
-                match click.click_count() {
-                    1 if is_seen => this.calling.update(cx, |calling, cx| {
-                        let who = id.to_string();
-                        calling.focus((!is_large).then_some(who.as_str()), cx);
-                    }),
-                    1 => this.open_menu((id, name.clone()), by.get(), window, cx),
-                    2 if is_seen => {
-                        if let Some(stage) = &this.stage {
-                            stage.update(cx, |stage, cx| stage.toggle_full(window, cx));
-                        }
-                    }
-                    _ => {}
-                }
-            }))
-            // Nobody sets how loud they are for themselves.
-            .when(!is_ours, |it| it.on_mouse_down(MouseButton::Right, at_pointer))
-            .child(placed(place))
-            .children(ring(focus, 6., 0., window, cx))
+        if is_there && self.people.can_press(id, cx) {
+            return self.people.pressed(one, (id, name), (6., true), window, cx);
+        }
+        one.when(matches!(self.of, Route::Group(_)), |it| it.tooltip(tip(name)))
     }
 
     /// How it's going, and what the checks know that by. `mine`: this device is in it, or rung for it.
@@ -467,7 +274,7 @@ impl Panel {
                 true => (cx.t("calls.panel.calling"), "call-rings"),
                 false => (cx.t("calls.panel.incoming"), "call-rings"),
             },
-            Stage::Active if Self::is_connected(there) => {
+            Stage::Active if connected(there).is_some() => {
                 let since = call.answered_at.unwrap_or_else(now);
                 let lasts = || clock((now() - since) as f64 / 1000.).into();
                 (if is_group { cx.t("calls.group.inTheCall") } else { lasts() }, "call-lasts")
@@ -540,38 +347,14 @@ impl Panel {
     fn join(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let calls = self.calling.read(cx).calls().clone();
         let is_disabled = calls.now().is_some();
-        let focus = own_focus("join-call".into(), window, cx).tab_stop(!is_disabled);
-        let colours = cx.colours();
-        let (front, under) = (colour(colours.on_accent), colour(colours.success_hover));
-        let (label, of) = (cx.t("calls.group.join"), self.of.clone());
+        let of = self.of.clone();
         let press = move |_: &ClickEvent, _: &mut Window, _: &mut App| {
             if let Route::Group(id) = &of {
                 calls.start_in_group(id);
             }
         };
-        div()
-            .id("join-call")
-            .named("join-call")
-            .role(Role::Button)
-            .aria_label(label.clone())
-            .track_focus(&focus)
-            .relative()
-            .py(px(10.))
-            .px(px(28.))
-            .rounded(px(6.))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .bg(colour(colours.success))
-            .hover(move |it| it.bg(under))
-            .text_color(front)
-            .text_size(px(15.))
-            .line_height(px(23.))
-            .font_weight(FontWeight::BOLD)
-            .when(!is_disabled, |it| it.cursor_pointer().on_click(press))
-            .child(sign(icon::PHONE, 15.).text_color(front))
-            .child(text(label))
-            .children(ring(&focus, 6., 0., window, cx))
+        let label = cx.t("calls.group.join");
+        join("join-call", (label, Some(icon::PHONE)), is_disabled, press, window, cx)
     }
 
     /// `mine`: this device is in it, or rung for it.
@@ -583,10 +366,9 @@ impl Panel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let now = self.now(call, cx).filter(|_| mine);
-        let there = now.as_ref().filter(|_| Self::is_connected(now.as_ref()));
+        let there = connected(now.as_ref());
         let me = self.home.read(cx).directory().me();
         let is_group = matches!(call.with, With::Group { .. });
-        let looking = self.calling.read(cx).looking().clone();
         let shown: Vec<_> = self
             .inside(call, cx)
             .into_iter()
@@ -602,9 +384,8 @@ impl Panel {
                 };
                 let is_speaking = there.is_some_and(|now| now.speaking.contains(&known));
                 let is_live = there.is_some_and(|now| now.shares(&known));
-                let is_large = looking.focused() == Some(&known);
                 let name = self.name(id, call, cx);
-                Shown { id, name, is_muted, is_speaking, is_live, is_large }
+                Shown { id, name, is_muted, is_speaking, is_live }
             })
             .collect();
         let people: Vec<_> = shown
@@ -615,7 +396,7 @@ impl Panel {
             true => it.flex_wrap().justify_center().gap(px(16.)).children(people),
             false => it.gap(px(28.)).children(people),
         });
-        let people = people.when(!self.cameras.is_empty(), |it| it.items_center());
+        let people = people.when(!self.people.cameras.is_empty(), |it| it.items_center());
         let streams = there.map(|now| self.streams(now, call, window, cx)).unwrap_or_default();
         let label = match &call.with {
             With::Person(who) => {
@@ -646,32 +427,11 @@ impl Panel {
             .child(people)
             .child(status)
             .children(streams)
-            .children(there.map(|_| self.troubles(cx)).unwrap_or_default())
+            .children(there.map(|_| troubles(&self.calling, cx)).unwrap_or_default())
             .when(mine && !call.is_offered(), |it| it.child(self.buttons(window, cx)))
             .when(!mine, |it| it.child(self.join(window, cx)))
-            .children(self.menu.as_ref().map(|(_, menu)| menu.clone()))
+            .children(self.people.menu())
             .into_any_element()
-    }
-
-    /// Why our screen isn't shared, and why our camera isn't on.
-    fn troubles(&self, cx: &App) -> Vec<Stateful<Div>> {
-        let calling = self.calling.read(cx);
-        let screen = calling.screen_trouble().map(screen_words);
-        let screen = screen.map(|words| ("screen-trouble", words));
-        let camera = calling.camera_trouble().map(|why| ("camera-trouble", camera_words(why)));
-        let row = |(id, words): (&'static str, &'static str)| {
-            let words = cx.t(words);
-            div()
-                .id(id)
-                .named(id)
-                .role(Role::Alert)
-                .aria_label(words.clone())
-                .px(px(16.))
-                .text_center()
-                .text_color(colour(cx.colours().warning))
-                .child(text(words))
-        };
-        screen.into_iter().chain(camera).map(row).collect()
     }
 
     /// The large one, the small one, and whichever others there are.
@@ -686,7 +446,7 @@ impl Panel {
             Ok(id) => self.name(id, call, cx),
             Err(_) => cx.t("calls.group.someone"),
         };
-        let stage = self.stage.as_ref().map(|stage| {
+        let stage = self.people.stage.as_ref().map(|stage| {
             let is_full = stage.read(cx).is_full();
             let room = window.viewport_size().height - px(title_bar::HEIGHT);
             // As wide as there is, also when it can't be as high as that would make it; and as large while it's elsewhere.
@@ -695,15 +455,16 @@ impl Panel {
             let stage = div().absolute().inset_0().child(stage.clone());
             place.child(high).when(!is_full, |it| it.child(stage)).into_any_element()
         });
-        let small = self.small.as_ref().map(|(who, show)| {
+        let small = self.people.small.as_ref().map(|(who, show)| {
             let of = (called(who, cx), *who == now.me);
-            streams::small(show, of, &self.calling, window, cx).into_any_element()
+            let small = streams::small(show, of, &self.calling, window, cx);
+            small.mt(px(8.)).w(px(SMALL_SCREEN)).h(px(SMALL_SCREEN * 9. / 16.)).into_any_element()
         });
         let calling = self.calling.read(cx);
         let looking = calling.looking().clone();
         let away = looking.stage().filter(|_| calling.is_in_window()).map(|(what, who)| {
             let of = (what, &called(who, cx), who == now.me);
-            streams::away(of, &self.calling, window, cx).into_any_element()
+            streams::away(of, false, &self.calling, window, cx).into_any_element()
         });
         let watching = looking.watching();
         let others = now

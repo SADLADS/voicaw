@@ -3,7 +3,7 @@ import { WEB } from './today.mjs';
 
 export const LONG = { timeout: 20000 };
 /** What's shared, instead of the screen: still but for a small part, and with a sound. */
-const films = () => {
+export const films = () => {
   navigator.mediaDevices.getDisplayMedia = async () => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
     const pen = canvas.getContext('2d');

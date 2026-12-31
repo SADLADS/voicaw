@@ -16,6 +16,7 @@ use voicaw_client::server::News;
 use voicaw_client::theme::{HEADER_HEIGHT, Theme};
 
 use crate::assets::icon;
+use crate::calling::channel_page;
 use crate::channels::{GOLD, sign_of};
 use crate::clock::now;
 use crate::failed::Failed;
@@ -42,6 +43,8 @@ pub struct ChannelPage {
     /// None: the guild has none, or it isn't known yet which it opens at.
     channel: Option<i64>,
     talk: Option<Talk>,
+    /// Of a voice channel, whoever's in it.
+    voice: Option<Entity<channel_page::ChannelPage>>,
     failed: Option<Entity<Failed>>,
     /// Searches all of the guild: what it found stays from one channel to the next.
     finder: Option<Entity<Finder>>,
@@ -83,6 +86,7 @@ impl ChannelPage {
             guild,
             channel,
             talk: None,
+            voice: None,
             failed: None,
             finder: None,
             longest: 0,
@@ -121,11 +125,20 @@ impl ChannelPage {
         };
         self.failed = None;
         // The others have pages of their own. One that isn't for everybody has to be asked about first.
-        let is_shown = |it: &guilds::Channel| it.kind == ChannelType::Text && !it.nsfw;
+        let is_shown = |it: &guilds::Channel| {
+            matches!(it.kind, ChannelType::Text | ChannelType::Voice) && !it.nsfw
+        };
         let Some(channel) = self.channel(cx).filter(is_shown) else {
-            (self.talk, self.members, self.thread) = (None, None, None);
+            (self.talk, self.voice, self.members, self.thread) = (None, None, None, None);
             return;
         };
+        if channel.kind == ChannelType::Voice {
+            (self.talk, self.thread, self.is_thread_full) = (None, None, false);
+            self.look_at_voice(channel.id, window, cx);
+            self.look_beside(channel.id, window, cx);
+            return;
+        }
+        self.voice = None;
         let had_keyboard = self
             .thread
             .as_ref()
@@ -149,16 +162,7 @@ impl ChannelPage {
                 window.focus(&before, cx);
             }
         }
-        if self.members.is_none() {
-            let (home, guild) = (self.home.clone(), self.guild);
-            self.members = Some(cx.new(|cx| MemberList::new(home, guild, channel.id, cx)));
-        }
-        let guild = self.home.read(cx).guilds().guild(self.guild).map(|it| it.name.clone());
-        let guild = SharedString::from(guild.unwrap_or_default());
-        match &self.finder {
-            Some(finder) => finder.update(cx, |finder, cx| finder.faces_changed(&guild, cx)),
-            None => self.finder = guild_finder(&self.home, self.guild, guild, window, cx),
-        }
+        self.look_beside(channel.id, window, cx);
         let Some(talk) = &self.talk else { return };
         talk.set_config(&config);
         let may_write = channel.my_permissions.has(Permissions::SEND_MESSAGES);
@@ -167,6 +171,34 @@ impl ChannelPage {
         talk.faces_changed(name, closed, cx);
         if had_keyboard && self.thread.is_none() {
             window.focus(&talk.focus_handle(cx), cx);
+        }
+    }
+
+    fn look_at_voice(&mut self, channel: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.voice.as_ref().is_some_and(|voice| voice.read(cx).channel() == channel) {
+            return;
+        }
+        let Some(calling) = self.home.read(cx).calling().cloned() else { return };
+        let (home, at) = (self.home.clone(), (self.guild, channel));
+        let had_keyboard = self.focus.contains_focused(window, cx);
+        let voice = cx.new(|cx| channel_page::ChannelPage::new(home, calling, at, window, cx));
+        if had_keyboard {
+            window.focus(&voice.focus_handle(cx), cx);
+        }
+        self.voice = Some(voice);
+    }
+
+    /// Who's in the guild, and its search.
+    fn look_beside(&mut self, channel: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.members.is_none() {
+            let (home, guild) = (self.home.clone(), self.guild);
+            self.members = Some(cx.new(|cx| MemberList::new(home, guild, channel, cx)));
+        }
+        let guild = self.home.read(cx).guilds().guild(self.guild).map(|it| it.name.clone());
+        let guild = SharedString::from(guild.unwrap_or_default());
+        match &self.finder {
+            Some(finder) => finder.update(cx, |finder, cx| finder.faces_changed(&guild, cx)),
+            None => self.finder = guild_finder(&self.home, self.guild, guild, window, cx),
         }
     }
 
@@ -185,7 +217,7 @@ impl ChannelPage {
             window.focus(&self.focus, cx);
         }
         self.channel = now;
-        (self.talk, self.members, self.thread) = (None, None, None);
+        (self.talk, self.voice, self.members, self.thread) = (None, None, None, None);
         (self.is_thread_full, self.muting) = (false, None);
     }
 
@@ -325,8 +357,15 @@ impl ChannelPage {
         let press = cx.listener(move |this, _, window, cx| {
             this.show_mute_menu(&channel, window, cx);
         });
-        let bell =
-            header_button(("mute", sign), (label.clone(), label), is, under, press, window, cx);
+        let bell = header_button(
+            ("mute-channel", sign),
+            (label.clone(), label),
+            is,
+            under,
+            press,
+            window,
+            cx,
+        );
         let pins = self.talk.as_ref().map(|talk| div().ml(px(2.)).child(talk.pins().clone()));
         let threads = self.talk.as_ref().and_then(Talk::threads);
         let threads = threads.map(|threads| div().ml(px(2.)).child(threads.clone()));
@@ -397,6 +436,9 @@ impl Focusable for ChannelPage {
         if let Some(thread) = &self.thread {
             return thread.focus_handle(cx);
         }
+        if let Some(voice) = &self.voice {
+            return voice.focus_handle(cx);
+        }
         self.talk.as_ref().map_or_else(|| self.focus.clone(), |talk| talk.focus_handle(cx))
     }
 }
@@ -405,15 +447,17 @@ impl Render for ChannelPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let failed = self.failed.clone().map(IntoElement::into_any_element);
         let inside = self.talk.as_ref().map(|talk| talk.pane().clone().into_any_element());
+        let inside = inside.or_else(|| self.voice.clone().map(IntoElement::into_any_element));
         let placeholder = self.placeholder(cx).map(IntoElement::into_any_element);
-        let header = self.talk.is_some().then(|| self.header(window, cx));
+        let is_open = self.talk.is_some() || self.voice.is_some();
+        let header = is_open.then(|| self.header(window, cx));
         let hides = self.thread.is_some() || cx.settings().hides_guild_members;
         let members = self.members.clone().filter(|_| !hides);
         div()
             .size_full()
             .flex()
             .flex_col()
-            .when(self.talk.is_none() && self.thread.is_none(), |it| it.track_focus(&self.focus))
+            .when(!is_open && self.thread.is_none(), |it| it.track_focus(&self.focus))
             .bg(colour(cx.colours().bg_subtle))
             .text_size(px(TEXT))
             .line_height(relative(1.5))

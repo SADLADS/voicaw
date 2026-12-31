@@ -3,14 +3,17 @@
 
 pub mod bar;
 mod camera;
+pub mod channel_page;
 pub(crate) mod controls;
 pub mod elsewhere;
 pub mod face;
 mod games;
+pub mod in_voice;
 pub mod looking;
 mod microphone;
 mod mix;
 pub mod panel;
+mod people;
 #[cfg(feature = "drive")]
 mod pretend;
 pub mod ringing;

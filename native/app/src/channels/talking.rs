@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, MouseButton,
+    App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, MouseButton,
     MouseDownEvent, Pixels, Role, SharedString, Stateful, Subscription, WeakEntity, Window, div,
     prelude::*, px,
 };
@@ -13,19 +13,17 @@ use voicaw_client::pages::Route;
 use voicaw_client::theme::TEXT_MD;
 
 use super::{Channels, INSIDE};
-use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::calling::Calling;
-use crate::calling::face::{Face, face};
+use crate::calling::face::Face;
+use crate::calling::in_voice;
 use crate::calling::room::Stage;
-use crate::calling::stage_bar::live;
 use crate::calling::volume::VolumeMenu;
-use crate::card::{self, Card, Place, Side, Who};
+use crate::card::{Card, Place};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::menu;
 use crate::named::Named;
-use crate::presence::sign_in_line;
 use crate::ui::{colour, placed, text, tip};
 
 pub(super) struct Talking {
@@ -33,16 +31,10 @@ pub(super) struct Talking {
     follows: Option<Subscription>,
     /// How loud somebody is, and who had the keyboard before.
     menu: Option<(Entity<VolumeMenu>, FocusHandle)>,
-    /// Where they are, and their pictures.
-    places: RefCell<HashMap<(i64, Part), Place>>,
+    /// Where they are.
+    places: RefCell<HashMap<i64, Place>>,
     /// Somebody's, while it's open.
     card: WeakEntity<Card>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Part {
-    Whole,
-    Picture,
 }
 
 impl Default for Talking {
@@ -53,8 +45,8 @@ impl Default for Talking {
 }
 
 impl Talking {
-    fn place(&self, of: i64, part: Part) -> Place {
-        self.places.borrow_mut().entry((of, part)).or_default().clone()
+    fn place(&self, of: i64) -> Place {
+        self.places.borrow_mut().entry(of).or_default().clone()
     }
 
     pub fn menu(&self) -> Option<Entity<VolumeMenu>> {
@@ -161,7 +153,20 @@ impl Channels {
     ) -> Stateful<Div> {
         let person = one.user_id;
         let name: SharedString = self.home.read(cx).directory().name(person).to_owned().into();
-        let picture = self.picture(person, &name, how, window, cx);
+        let looks = Face { side: 22., ring: 2., is_speaking: how.is_speaking };
+        let this = cx.weak_entity();
+        let opened = move |card: &Entity<Card>, cx: &mut App| {
+            let opened = this.update(cx, |this, cx| {
+                cx.observe_release(card, |_, _, cx| cx.notify()).detach();
+                this.talking.card = card.downgrade();
+                cx.notify();
+            });
+            // The list is gone, and the card stays.
+            drop(opened);
+        };
+        let picture = in_voice::picture((person, &name), looks, &self.home, opened, window, cx);
+        let picture = picture.named_as(|| format!("picture in voice {name}"));
+        let muted = colour(cx.side_colours().fg_muted);
         let state = if how.is_speaking { "talking" } else { "in voice" };
         let called = name.clone();
         let line = div()
@@ -176,11 +181,11 @@ impl Channels {
             .pr(px(8.))
             .child(picture)
             .child(div().flex_1().min_w_0().truncate().child(text(name.clone())))
-            .child(self.signs(one, cx));
+            .children(in_voice::signs(one, muted, &self.home, cx));
         if !how.is_heard {
             return line.role(Role::ListItem);
         }
-        let place = self.talking.place(person, Part::Whole);
+        let place = self.talking.place(person);
         let focus = own_focus(("volume of", person.unsigned_abs()).into(), window, cx);
         let focus = focus.tab_stop(true);
         let (whose, by, from) = (name.clone(), place.clone(), focus.clone());
@@ -212,78 +217,5 @@ impl Channels {
             .on_mouse_down(MouseButton::Right, cx.listener(at_pointer))
             .child(placed(&place))
             .children(ring(&focus, 4., 0., window, cx))
-    }
-
-    /// Pressing it opens their card.
-    fn picture(
-        &self,
-        person: i64,
-        name: &SharedString,
-        how: How,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let place = self.talking.place(person, Part::Picture);
-        let focus = own_focus(("picture of", person.unsigned_abs()).into(), window, cx);
-        let focus = focus.tab_stop(true);
-        let looks = Face { side: 22., ring: 2., is_speaking: how.is_speaking };
-        let home = self.home.clone();
-        let picture = home.update(cx, |home, cx| face(person, name, looks, home, window, cx));
-        let (called, at) = (name.clone(), place.clone());
-        div()
-            .id(("picture", person.unsigned_abs()))
-            .named_as(|| format!("picture in voice {called}"))
-            .role(Role::Button)
-            .aria_label(cx.t_with("app.profile.profileOf", &[("name", name)]))
-            .track_focus(&focus)
-            .relative()
-            .flex_none()
-            .rounded_full()
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, click: &ClickEvent, window, cx| {
-                // Not how loud they are.
-                cx.stop_propagation();
-                if click.click_count() < 2 {
-                    let who = Who::Person { id: person, guild: None };
-                    if let Some(card) = card::open(who, &at, Side::Right, window, cx) {
-                        cx.observe_release(&card, |_, _, cx| cx.notify()).detach();
-                        this.talking.card = card.downgrade();
-                        cx.notify();
-                    }
-                }
-            }))
-            .child(picture)
-            .child(placed(&place))
-            .children(ring(&focus, 11., 0., window, cx))
-            .into_any_element()
-    }
-
-    fn signs(&self, one: &InVoice, cx: &App) -> Div {
-        let muted = colour(cx.side_colours().fg_muted);
-        let directory = self.home.read(cx).directory();
-        let is_bot = directory.profile(one.user_id).is_some_and(|profile| profile.is_bot);
-        let signs = [
-            (one.self_video, icon::VIDEO, "guilds.voice.cameraOn"),
-            (is_bot && one.listening, icon::EAR_LISTEN, "guilds.voice.botListening"),
-            (one.self_mute || one.self_deaf, icon::MICROPHONE_SLASH, "guilds.voice.muted"),
-            (one.self_deaf, icon::HEADPHONES_SLASH_SMALL, "guilds.voice.deafened"),
-        ];
-        let signs = signs.into_iter().filter(|(is_there, ..)| *is_there);
-        let signs = signs.map(|(_, path, says)| {
-            let says = cx.t(says);
-            div()
-                .id(path)
-                .role(Role::Image)
-                .aria_label(says.clone())
-                .tooltip(tip(says))
-                .child(sign_in_line(path, 12., muted))
-        });
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .children(one.self_stream.then(|| live(cx)))
-            .children(signs)
     }
 }

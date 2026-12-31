@@ -22,8 +22,6 @@ use crate::ui::{Moves, TEXT, colour, moving, text, tip, under_pointer};
 
 /// Corners of a camera, and of a screen that's small.
 pub const ROUND: f32 = 8.;
-/// How wide such a screen is.
-const SMALL: f32 = 200.;
 /// Somebody's picture where their camera is to be.
 const PICTURE: f32 = 72.;
 const COMES: Moves =
@@ -107,11 +105,13 @@ pub fn small(
         .child(under_pointer())
         .child(sign(icon::XMARK, TEXT).text_color(gpui::white()))
         .children(ring(&stop, 4., 0., window, cx));
-    let corner = || {
-        let it = div().absolute().bottom(px(6.)).px(px(8.)).py(px(2.)).rounded(px(4.));
+    let words = || {
+        let it = div().px(px(8.)).py(px(2.)).rounded(px(4.));
         it.bg(behind()).text_color(gpui::white())
     };
-    let called = corner().left(px(6.)).max_w(px(SMALL - 62.)).truncate();
+    let corner = || div().absolute().bottom(px(6.)).flex();
+    let called = words().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD);
+    let signs = words().text_size(px(12.)).child(live(cx));
     div()
         .id("small-screen")
         .named("small-screen")
@@ -120,9 +120,6 @@ pub fn small(
         .tooltip(tip(cx.t("voice.stream.bringToStage")))
         .track_focus(&focus)
         .relative()
-        .mt(px(8.))
-        .w(px(SMALL))
-        .h(px(SMALL * 9. / 16.))
         .rounded(px(ROUND))
         .bg(gpui::black())
         .cursor_pointer()
@@ -136,8 +133,8 @@ pub fn small(
             back.update(cx, |calling, cx| calling.focus(None, cx));
         })
         .child(show.clone())
-        .child(called.font_weight(FontWeight::SEMIBOLD).child(text(label)))
-        .child(corner().right(px(6.)).text_size(px(12.)).child(live(cx)))
+        .child(corner().left(px(6.)).right(px(56.)).child(called.child(text(label))))
+        .child(corner().right(px(6.)).child(signs))
         .child(stop)
         .children(ring(&focus, ROUND, 0., window, cx))
 }
@@ -158,6 +155,7 @@ fn note(cx: &App) -> Div {
 /// What's large is in its own window: it can be brought back, or be over.
 pub fn away(
     (what, name, is_ours): (What, &SharedString, bool),
+    in_channel: bool,
     calling: &Entity<Calling>,
     window: &mut Window,
     cx: &mut App,
@@ -166,8 +164,15 @@ pub fn away(
     let (says, stops) = match is_camera {
         true if is_ours => ("voice.camera.ownPoppedOut", "voice.camera.backToEveryone"),
         true => ("voice.camera.poppedOut", "voice.camera.backToEveryone"),
-        false if is_ours => ("calls.stream.ownPoppedOut", "calls.stream.stopWatching"),
-        false => ("calls.stream.poppedOut", "calls.stream.stopWatching"),
+        false => {
+            let says = match (in_channel, is_ours) {
+                (true, true) => "guilds.voice.ownStreamPoppedOut",
+                (true, false) => "guilds.voice.streamPoppedOut",
+                (false, true) => "calls.stream.ownPoppedOut",
+                (false, false) => "calls.stream.poppedOut",
+            };
+            (says, "calls.stream.stopWatching")
+        }
     };
     let colours = cx.colours();
     let (behind, front) = (colour(colours.bg_elevated_hover), colour(colours.fg));
@@ -211,7 +216,9 @@ pub fn away(
         false => calling.watch(None, cx),
     });
     let says = cx.t_with(says, &[("name", name)]);
-    note(cx).child(div().flex_1().min_w_0().child(text(says))).child(back).child(stop)
+    let live = (in_channel && !is_camera).then(|| live(cx));
+    let says = div().flex_1().min_w_0().child(text(says));
+    note(cx).children(live).child(says).child(back).child(stop)
 }
 
 /// Somebody shares their screen, and it isn't watched.

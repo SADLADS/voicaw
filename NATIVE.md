@@ -422,10 +422,10 @@ only processes you started, by PID.
         - [x] Dragging them to another place or category.
       - Voice channels, in pieces:
         - [x] Being in one: joining and leaving, the bar over one's own name, who's in it and talking in the list, coming back after a lost connection.
-        - [ ] Its page: everybody as tiles, cameras and screens, its buttons.
+        - [x] Its page: everybody as tiles, cameras and screens, its buttons.
         - [ ] Its text chat, beside it and by itself, and the bar's button for it.
         - [ ] Moving people to another, by dragging and from their menu, and what else can be done with them there.
-      - [ ] The soundboard and Watch Together.
+      - [ ] The soundboard and Watch Together, with their buttons on a voice channel's page and what they show there.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
@@ -447,6 +447,9 @@ only processes you started, by PID.
 
 ## Questions for the user
 
+- Found in today's app: with more people in a voice channel than fit on its page, the first ones can't be reached: they're centred, so they're over
+  the top of what can be scrolled (1206 px of them, with 40 people in a small window; `.voice-view-tiles`, `align-content: center`, in `voice.css`; `safe center`
+  would do). The native app scrolls from the first. Fix today's?
 - Found in today's app: while a channel or category is dragged and the list scrolls at its edge, it's left behind by as much as was scrolled,
   though it's meant to follow the pointer (`useChannelDrag.js`, `dy`). And the channel under it lights up as under any pointer, so its gear
   shows through the open channel, which is half transparent. The native app has neither. Fix today's?
@@ -1555,3 +1558,12 @@ only processes you started, by PID.
   connection has just gone isn't a broken microphone any more, which left people muted once they were back; it's the same in calls.
   `node native/compare/voice-channel.mjs` puts it beside today's app and tries it, also cutting the way to the call server. Not tried: that a camera comes back on after
   a lost connection. The page itself, its chat and moving people come next.
+- 2026-12-31 (E3, twentieth piece): a voice channel's page (`app/src/calling/channel_page.rs`), in place of an empty one: everybody as tiles, cameras as large as
+  they fit (`client/src/tile_fit.rs`), whoever has none under them, all in a row under something large, and joining it or what's pressed inside. What it has
+  in common with a call's panel (which cameras are seen, the large one, how loud somebody is, the keys) moved from there to `app/src/calling/people.rs`, and what
+  it has in common with the channel list to `in_voice.rs`. How many tiles go beside each other is only known once the room for them is, so they're made then
+  (`fitted`). When there are more than fit, today's app cuts off the top of the first ones, as it centres them; here they're scrolled from the first. The
+  note that a screen is in its own window may break a word earlier than today's. `node native/compare/voice-page.mjs` puts it beside today's app in
+  all six themes and tries it. The bell in a channel's header is called `mute-channel` for the checks, as the microphone is `mute` on the same page.
+  The web player's test on Windows counted a program of the build's own as one of the player's, as its number had been another's before
+  (`vctip.exe`, once on GitHub): it now also looks at when each was started.

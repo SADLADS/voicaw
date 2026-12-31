@@ -191,7 +191,7 @@ try {
       await shot('empty');
       await goes('closed');
       await shot('closed');
-      await app.click('mute');
+      await app.click('mute-channel');
       await app.place('For 1 hour');
       await away();
       await shot('muting');
@@ -208,7 +208,7 @@ try {
     };
     const mutedNative = async (theme) => {
       await goes('closed');
-      await app.click('mute');
+      await app.click('mute-channel');
       await app.place('Unmute Channel');
       await away();
       await rest(600);
@@ -337,12 +337,12 @@ try {
     await app.place('message-box');
     ok('closed, and then not any more');
 
-    await app.click('mute');
+    await app.click('mute-channel');
     await app.click('For 3 hours');
     const isMuted = async () => (await asked(page, 'GET', 'channel-mutes')).some((it) => Object.values(it).includes(closed));
     await until('it to be muted', isMuted);
     await rest(400);
-    await app.click('mute');
+    await app.click('mute-channel');
     await app.click('Unmute Channel');
     await until('it not to be', async () => !(await isMuted()));
     ok('muted under the bell, and not any more');

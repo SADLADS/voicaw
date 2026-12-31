@@ -156,6 +156,8 @@ struct Process {
     id: u32,
     /// What started it.
     parent: u32,
+    /// When. Always 0 but on Windows, which soon gives an id to another program.
+    since: u64,
     name: String,
 }
 
@@ -164,7 +166,7 @@ fn processes() -> Vec<Process> {
     let mut list = if cfg!(windows) {
         let mut list = Command::new("powershell");
         list.args(["-NoProfile", "-Command"]).arg(
-            r#"Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }"#,
+            r#"Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ParentProcessId) $([long]$_.CreationDate.Ticks) $($_.Name)" }"#,
         );
         list
     } else {
@@ -177,7 +179,8 @@ fn processes() -> Vec<Process> {
         let mut words = line.split_whitespace();
         let mut id = || words.next()?.parse().ok();
         let (id, parent) = (id()?, id()?);
-        Some(Process { id, parent, name: words.collect::<Vec<_>>().join(" ") })
+        let since = if cfg!(windows) { words.next()?.parse().ok()? } else { 0 };
+        Some(Process { id, parent, since, name: words.collect::<Vec<_>>().join(" ") })
     };
     listed.lines().filter_map(one).collect()
 }
@@ -187,9 +190,10 @@ fn family(of: u32) -> Vec<Process> {
     let all = processes();
     let mut found: Vec<_> = all.iter().filter(|one| one.id == of).cloned().collect();
     let mut at = 0;
-    while let Some(parent) = found.get(at).map(|one| one.id) {
+    while let Some((parent, since)) = found.get(at).map(|one| (one.id, one.since)) {
         for one in &all {
-            if one.parent == parent && !found.contains(one) {
+            // What's older was started by another one, which had that id before.
+            if one.parent == parent && one.since >= since && !found.contains(one) {
                 found.push(one.clone());
             }
         }
@@ -264,10 +268,7 @@ fn a_page_is_drawn_and_used() {
     over.join().unwrap();
     let until = Instant::now() + Duration::from_secs(15);
     loop {
-        // Windows gives an id to another program soon after.
-        let is_same = |one: &Process, it: &Process| {
-            one.id == it.id && (one.name == it.name || cfg!(not(windows)))
-        };
+        let is_same = |one: &Process, it: &Process| (one.id, one.since) == (it.id, it.since);
         let is_its = |one: &Process| its.iter().any(|it| is_same(one, it));
         let left: Vec<_> = processes().into_iter().filter(is_its).collect();
         if left.is_empty() {

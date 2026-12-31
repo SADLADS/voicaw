@@ -240,6 +240,64 @@ pub fn camera_words(why: Trouble) -> &'static str {
     }
 }
 
+/// Why our screen isn't shared, and why our camera isn't on.
+pub fn troubles(calling: &Entity<Calling>, cx: &App) -> Vec<Stateful<Div>> {
+    let calling = calling.read(cx);
+    let screen = calling.screen_trouble().map(screen_words);
+    let screen = screen.map(|words| ("screen-trouble", words));
+    let camera = calling.camera_trouble().map(|why| ("camera-trouble", camera_words(why)));
+    let row = |(id, words): (&'static str, &'static str)| {
+        let words = cx.t(words);
+        div()
+            .id(id)
+            .named(id)
+            .role(Role::Alert)
+            .aria_label(words.clone())
+            .px(px(16.))
+            .text_center()
+            .text_color(colour(cx.colours().warning))
+            .child(text(words))
+    };
+    screen.into_iter().chain(camera).map(row).collect()
+}
+
+/// The way into a call or a voice channel.
+pub fn join(
+    id: &'static str,
+    (label, path): (SharedString, Option<&'static str>),
+    is_disabled: bool,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let focus = own_focus(id.into(), window, cx).tab_stop(!is_disabled);
+    let colours = cx.colours();
+    let (front, under) = (colour(colours.on_accent), colour(colours.success_hover));
+    div()
+        .id(id)
+        .named(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .track_focus(&focus)
+        .relative()
+        .py(px(10.))
+        .px(px(28.))
+        .rounded(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .bg(colour(colours.success))
+        .hover(move |it| it.bg(under))
+        .text_color(front)
+        .text_size(px(15.))
+        .line_height(px(23.))
+        .font_weight(FontWeight::BOLD)
+        .when(!is_disabled, |it| it.cursor_pointer().on_click(press))
+        .children(path.map(|path| sign(path, 15.).text_color(front)))
+        .child(text(label))
+        .children(ring(&focus, 6., 0., window, cx))
+}
+
 /// Held to talk, for whoever talks that way: without a key for it, or while another one's easier. It lets go when it's
 /// gone.
 pub struct HoldToTalk {
