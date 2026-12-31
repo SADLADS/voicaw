@@ -2,16 +2,20 @@
 //! moves the window.
 
 use gpui::{
-    App, Context, Decorations, Entity, FontWeight, MouseButton, Render, Role, SharedString,
-    Stateful, Window, WindowControlArea, div, prelude::*, px,
+    AnyElement, App, Context, Decorations, Entity, FontWeight, MouseButton, Render, Role,
+    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
+use voicaw_client::pages::Route;
 use voicaw_client::theme::{RADIUS_SM, TEXT_SM};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
+use crate::guild_icon::{Look, guild_icon};
+use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pages::Pages;
+use crate::session::Sessions;
 use crate::shell::{NAME, Shell};
 use crate::ui::{colour, icon, text, tip};
 
@@ -19,6 +23,8 @@ pub const HEIGHT: f32 = 32.;
 
 pub struct TitleBar {
     pages: Entity<Pages>,
+    /// Whoever's logged in, once they are: it knows what guilds are called.
+    home: Option<Entity<Home>>,
     /// Of a window that has only one thing in it: what it's called.
     only: Option<SharedString>,
     closes: fn(&mut Window, &mut App),
@@ -34,7 +40,14 @@ impl TitleBar {
         cx.observe_window_bounds(window, |_, _, cx| cx.notify()).detach();
         let pages = Pages::of(cx);
         cx.observe(&pages, |_, _, cx| cx.notify()).detach();
-        Self { pages, only: None, closes: Shell::close, called: NAME.into(), is_pressed: false }
+        Self {
+            pages,
+            home: None,
+            only: None,
+            closes: Shell::close,
+            called: NAME.into(),
+            is_pressed: false,
+        }
     }
 
     /// Of another window than the app's own, which `closes` closes.
@@ -106,6 +119,20 @@ impl TitleBar {
             .gap(px(2.))
             .child(move_button("back", words.0, icon::ARROW_LEFT, back, Pages::back))
             .child(move_button("forward", words.1, icon::ARROW_RIGHT, forward, Pages::forward))
+    }
+
+    /// The picture of the one that's open.
+    fn guild(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let Some(Route::Guild { guild, .. }) = self.pages.read(cx).now().cloned() else {
+            return None;
+        };
+        let home = self.home.clone().filter(|_| self.only.is_none())?;
+        let sessions = Sessions::of(cx);
+        let colours = cx.side_colours();
+        let shades = (colour(colours.fg), colour(colours.bg_elevated));
+        let look = Look { side: 18., corner: RADIUS_SM, letters: 8., shades };
+        let store = &sessions.read(cx).config().s3_endpoint;
+        Some(guild_icon(home.read(cx).guilds().guild(guild)?, look, store))
     }
 
     fn window_buttons(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
@@ -192,6 +219,13 @@ impl Render for TitleBar {
         // Where a system insists on its own title bar, that one has the buttons.
         let has_buttons =
             cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
+        let home = Home::of(cx);
+        if self.home != home {
+            if let Some(home) = &home {
+                cx.observe(home, |_, _, cx| cx.notify()).detach();
+            }
+            self.home = home;
+        }
         let title = self.only.clone().unwrap_or_else(|| self.pages.read(cx).title(cx));
         if self.called != title {
             window.set_window_title(&title);
@@ -235,12 +269,20 @@ impl Render for TitleBar {
             .child(
                 div()
                     .min_w_0()
-                    .truncate()
-                    .rounded(px(RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
                     .text_color(colour(colours.fg))
                     .font_weight(FontWeight::SEMIBOLD)
                     .when(!window.is_window_active(), |title| title.opacity(0.6))
-                    .child(text(title)),
+                    .children(self.guild(cx))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .named_as(|| format!("title {title}"))
+                            .truncate()
+                            .child(text(title.clone())),
+                    ),
             )
             .child(
                 side()

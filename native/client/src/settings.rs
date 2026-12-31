@@ -2,6 +2,7 @@
 //! a plain file, as the theme's needed for the first picture, before the keyring has given its key: nothing that's
 //! anybody's secret goes in here.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -53,6 +54,9 @@ pub struct Settings {
     /// Of the list beside the rail. None: as wide as it is until somebody drags its edge.
     #[serde(deserialize_with = "or_usual")]
     pub list_width: Option<f32>,
+    /// The folders on the rail that show their guilds, by their ids, which are random.
+    #[serde(deserialize_with = "or_usual")]
+    pub open_folders: BTreeSet<i64>,
     /// Who's in a group isn't shown beside its chat.
     #[serde(deserialize_with = "or_usual")]
     pub hides_members: bool,

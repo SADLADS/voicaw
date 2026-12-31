@@ -1,6 +1,7 @@
 //! Where somebody last was, for the app to start there and for the bird to lead back to (`utils/lastChat.js`). It says who
 //! they talk to, so it's sealed like the rest that's kept, and forgotten when they log out.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -13,11 +14,14 @@ use crate::server::Place;
 const PURPOSE: &str = "voicaw/device-last/v1";
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(default)]
 struct Places {
     /// The last chat, or the last guild: that one opens its own last channel.
     chat: Option<Route>,
     /// The last page of the direct messages, which Friends is as well.
     direct: Option<Route>,
+    /// The channel each guild opens at.
+    channels: BTreeMap<i64, i64>,
 }
 
 impl Places {
@@ -34,6 +38,9 @@ impl Places {
     }
 
     fn forget(&mut self, route: &Route) {
+        if let Route::Guild { guild, .. } = route {
+            self.channels.remove(guild);
+        }
         for place in [&mut self.chat, &mut self.direct] {
             if place.as_ref() == Some(route) {
                 *place = None;
@@ -61,6 +68,15 @@ impl Last {
     /// They're there now. To be kept by [`Self::keep`].
     pub fn turn(&self, route: &Route) {
         self.0.now().turn(route);
+    }
+
+    pub fn channel(&self, guild: i64) -> Option<i64> {
+        self.0.now().channels.get(&guild).copied()
+    }
+
+    /// The guild opens there again: only where there's something to read. To be kept as well.
+    pub fn turn_channel(&self, guild: i64, channel: i64) {
+        self.0.now().channels.insert(guild, channel);
     }
 
     /// It's gone.
@@ -95,7 +111,7 @@ mod tests {
         for chat in [Route::Notes, Route::Direct(2), Route::Group("g".into()), Route::Bot(3)] {
             let there = Some(chat.clone());
             let friends_after = after(&[chat.clone(), Route::Friends, Route::Settings]);
-            assert_eq!(friends_after, Places { chat: there, direct: Some(Route::Friends) });
+            assert_eq!((friends_after.chat, friends_after.direct), (there, Some(Route::Friends)));
         }
         assert_eq!(after(&[Route::Settings]), Places::default());
     }
@@ -104,7 +120,8 @@ mod tests {
     fn a_guild_is_kept_without_its_channel_beside_the_last_direct_message() {
         let places = after(&[Route::Direct(2), Route::Guild { guild: 7, channel: Some(9) }]);
         let guild = Route::Guild { guild: 7, channel: None };
-        assert_eq!(places, Places { chat: Some(guild), direct: Some(Route::Direct(2)) });
+        let direct = Some(Route::Direct(2));
+        assert_eq!((places.chat, places.direct), (Some(guild), direct));
     }
 
     #[test]
@@ -113,6 +130,12 @@ mod tests {
         places.forget(&Route::Bot(4));
         assert_eq!(places.chat, Some(Route::Bot(3)));
         places.forget(&Route::Bot(3));
-        assert_eq!(places, Places { chat: None, direct: Some(Route::Friends) });
+        assert_eq!((&places.chat, &places.direct), (&None, &Some(Route::Friends)));
+        // And with a guild, where it was left. What an older version kept is read.
+        places.channels = BTreeMap::from([(7, 9), (8, 10)]);
+        places.forget(&Route::Guild { guild: 7, channel: None });
+        assert_eq!(places.channels, BTreeMap::from([(8, 10)]));
+        let old: Places = serde_json::from_str(r#"{"chat":"Notes","direct":null}"#).unwrap();
+        assert_eq!(old, Places { chat: Some(Route::Notes), ..Places::default() });
     }
 }

@@ -3,6 +3,7 @@
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString};
 use voicaw_client::pages::{History, Route};
 
+use crate::home::Home;
 use crate::look::Looks;
 use crate::shell::NAME;
 
@@ -131,7 +132,13 @@ impl Pages {
             Some(Route::Notes) => cx.t("chat.notes.title"),
             Some(Route::Direct(_) | Route::Group(_) | Route::Bot(_)) => cx.t("chat.dmList.title"),
             Some(Route::Settings) => cx.t("settings.pageTitle"),
-            Some(Route::Guild { .. }) | None => NAME.into(),
+            Some(Route::Guild { guild, .. }) => {
+                let home = Home::of(cx);
+                let name =
+                    home.and_then(|it| Some(it.read(cx).guilds().guild(*guild)?.name.clone()));
+                name.map_or(NAME.into(), SharedString::from)
+            }
+            None => NAME.into(),
         }
     }
 }

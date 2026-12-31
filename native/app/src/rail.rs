@@ -1,10 +1,12 @@
 //! The narrow strip down the left (`Sidebar.jsx`): the bird, which goes to the direct messages, and under it the guilds.
 
+mod guilds;
+
 use std::time::{Duration, Instant};
 
 use gpui::{
-    BoxShadow, Context, Div, ElementId, Entity, Render, Role, ScrollHandle, SharedString,
-    Transformation, Window, div, img, pattern_slash, prelude::*, px, rgb, size,
+    App, BoxShadow, Context, Div, ElementId, Entity, Hsla, Render, Role, ScrollHandle,
+    SharedString, Transformation, Window, div, img, pattern_slash, prelude::*, px, rgb, size,
 };
 use voicaw_client::directory::Unread;
 use voicaw_client::pages::Route;
@@ -102,7 +104,8 @@ impl Rail {
             .children(ring(&focus, side / 4., 0., window, cx));
         let home = self.home.as_ref().map(|home| home.read(cx));
         let has_news = home.is_some_and(|home| home.directory().has_news(now() / 1000));
-        item("bird-item", has_news, is_open, window, cx)
+        let under = under("bird-item", window, cx);
+        item("bird-item", (has_news, is_open), &under, window, cx)
             .flex_none()
             .h(px(HEADER_HEIGHT))
             .items_center()
@@ -160,13 +163,7 @@ impl Rail {
         let count = div()
             .id("count")
             .aria_label(cx.t_count("app.sidebar.unreadCount", of.count, &[]))
-            .absolute()
-            .right(px(6.))
-            .bottom(px(-3.))
-            // Cut out of the rail round it.
-            .p(px(3.))
-            .rounded(px(12.))
-            .bg(rail)
+            .map(|it| corner_sign(it, rail))
             .child(badge(count, 11., at.is_multiple_of(2), cx));
         let route = of.route.clone();
         let picture = div()
@@ -229,18 +226,28 @@ fn hat(theme: Theme, side: f32, across: f32, popped: f32) -> Option<impl IntoEle
     )
 }
 
-/// One of the rail's, with the mark at its left that says it's open or has something new, and grows under the pointer.
+/// At a picture's lower corner, cut out of the rail round it.
+fn corner_sign<E: Styled>(sign: E, rail: Hsla) -> E {
+    sign.absolute().right(px(6.)).bottom(px(-3.)).p(px(3.)).rounded(px(12.)).bg(rail)
+}
+
+/// Whether the pointer's over an [`item`].
+fn under(id: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> Entity<bool> {
+    window.use_keyed_state(ElementId::NamedInteger(id.into(), 0), cx, |_, _| false)
+}
+
+/// One of the rail's, with the mark at its left that says it has something new or is open, and grows under the pointer.
 fn item(
-    id: &'static str,
-    is_unread: bool,
-    is_open: bool,
+    id: impl Into<SharedString>,
+    is: (bool, bool),
+    under: &Entity<bool>,
     window: &mut Window,
-    cx: &mut gpui::App,
+    cx: &mut App,
 ) -> gpui::Stateful<Div> {
-    let under = window.use_keyed_state((id, 0_u32), cx, |_, _| false);
-    let is_under = *under.read(cx);
+    let id = id.into();
+    let (is_under, under) = (*under.read(cx), under.clone());
     div()
-        .id(id)
+        .id(id.clone())
         .relative()
         .w_full()
         .flex()
@@ -251,16 +258,15 @@ fn item(
                 cx.notify();
             });
         })
-        .child(mark(id, is_unread, is_open, is_under, window, cx))
+        .child(mark(&id, is, is_under, window, cx))
 }
 
 fn mark(
-    id: &'static str,
-    is_unread: bool,
-    is_open: bool,
+    id: &SharedString,
+    (is_unread, is_open): (bool, bool),
     is_under: bool,
     window: &mut Window,
-    cx: &mut gpui::App,
+    cx: &mut App,
 ) -> Div {
     const MOVES: Moves =
         Moves { lasts: Duration::from_millis(DURATION_BASE as u64), ease: [0.23, 1., 0.32, 1.] };
@@ -270,8 +276,9 @@ fn mark(
         (false, false) => 8.,
     };
     let is_there = is_open || is_under || is_unread;
-    let height = moving((id, 1_u32), long, MOVES, window, cx);
-    let shown = moving((id, 2_u32), if is_there { 1. } else { 0. }, MOVES, window, cx);
+    let height = moving(ElementId::NamedInteger(id.clone(), 1), long, MOVES, window, cx);
+    let shown =
+        moving(ElementId::NamedInteger(id.clone(), 2), f32::from(is_there), MOVES, window, cx);
     let colours = cx.side_colours();
     // Half of it's past the window's edge.
     let mark = div().w(px(8.)).h(px(height)).rounded(px(4.));
@@ -285,7 +292,7 @@ fn mark(
                 (false, true) => (0.45, 6., 1.),
                 (false, false) => (0.4, 5., 1.),
             };
-            let glow = gpui::Hsla::from(red).opacity(glow);
+            let glow = Hsla::from(red).opacity(glow);
             let shadow = falls(colours.shadow, 0., blur);
             mark.bg(rgb(0xffffff))
                 .shadow(vec![BoxShadow { color: glow, spread_radius: px(spread), ..shadow }])
@@ -316,6 +323,7 @@ impl Render for Rail {
         let unread = self.all_unread(window, cx);
         let all = div().id("inside").flex().flex_col();
         let all = all.child(self.bird(window, cx)).children(unread).pb(px(2.));
+        let all = all.children(self.guilds(window, cx));
         scrolls("rail", &self.scroll, Bar::Hidden, all, window, cx)
             .role(Role::Navigation)
             .aria_label(cx.t("app.sidebar.guilds"))

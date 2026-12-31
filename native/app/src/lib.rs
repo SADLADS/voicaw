@@ -36,6 +36,7 @@ pub mod front;
 pub mod full;
 mod gif_picker;
 mod group;
+mod guild_icon;
 mod header_button;
 pub mod home;
 pub mod known;

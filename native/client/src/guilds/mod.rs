@@ -133,8 +133,8 @@ pub struct Guilds {
     me: i64,
     /// The channel that's looked at, and a thread beside it.
     open: Vec<i64>,
-    /// In the rail's order.
-    guilds: Vec<Guild>,
+    /// In the rail's order. None until the server's said which there are.
+    guilds: Option<Vec<Guild>>,
     /// None until they're known, or known not to come.
     folders: Option<Vec<Folder>>,
     /// Of the guilds that were opened.
@@ -158,7 +158,7 @@ impl Guilds {
         Self {
             me,
             open: Vec::new(),
-            guilds: Vec::new(),
+            guilds: None,
             folders: None,
             layouts: HashMap::new(),
             unread: Vec::new(),
@@ -176,7 +176,7 @@ impl Guilds {
         let rows = || answer.as_array().into_iter().flatten();
         match list {
             List::Guilds => {
-                self.guilds = each(answer);
+                self.guilds = Some(each(answer));
                 self.voice.clear();
                 self.streams.clear();
                 for row in rows() {
@@ -258,10 +258,11 @@ impl Guilds {
         let Ok(guild) = Guild::deserialize(said) else { return Vec::new() };
         let id = guild.id;
         let mut after = Vec::new();
-        if let Some(known) = self.guilds.iter_mut().find(|known| known.id == id) {
+        let guilds = self.guilds.get_or_insert_default();
+        if let Some(known) = guilds.iter_mut().find(|known| known.id == id) {
             *known = guild;
         } else {
-            self.guilds.push(guild);
+            guilds.push(guild);
             // Its own weren't among those there were.
             after.push(After::Ask(List::Emoji));
         }
@@ -282,7 +283,7 @@ impl Guilds {
 
     /// They left it, were taken out, or it's deleted.
     pub fn remove(&mut self, guild: i64) {
-        self.guilds.retain(|it| it.id != guild);
+        self.guilds.iter_mut().for_each(|guilds| guilds.retain(|it| it.id != guild));
         self.layouts.remove(&guild);
         self.unread.retain(|it| it.guild != guild);
         self.mutes.retain(|_, mute| mute.guild != guild);
@@ -394,7 +395,9 @@ impl Guilds {
     /// Those that aren't in it stay at the end.
     fn order(&mut self, guilds: &[i64]) {
         let place = |guild: &Guild| guilds.iter().position(|id| *id == guild.id);
-        self.guilds.sort_by_key(|guild| place(guild).unwrap_or(usize::MAX));
+        if let Some(all) = &mut self.guilds {
+            all.sort_by_key(|guild| place(guild).unwrap_or(usize::MAX));
+        }
     }
 
     /// Somebody came into a voice channel, is muted or shares their screen now, or left.
@@ -518,11 +521,16 @@ impl Guilds {
 
     /// In the rail's order.
     pub fn all(&self) -> &[Guild] {
-        &self.guilds
+        self.guilds.as_deref().unwrap_or_default()
+    }
+
+    /// Whether the server's said which there are.
+    pub fn are_known(&self) -> bool {
+        self.guilds.is_some()
     }
 
     pub fn guild(&self, id: i64) -> Option<&Guild> {
-        self.guilds.iter().find(|guild| guild.id == id)
+        self.all().iter().find(|guild| guild.id == id)
     }
 
     /// None if it wasn't opened yet: [`ask_guild`] has it.
@@ -532,7 +540,7 @@ impl Guilds {
 
     /// Nothing until the folders are known, so that no guild jumps into one.
     pub fn rail(&self) -> Vec<Item> {
-        let guilds: Vec<i64> = self.guilds.iter().map(|guild| guild.id).collect();
+        let guilds: Vec<i64> = self.all().iter().map(|guild| guild.id).collect();
         self.folders.as_ref().map_or(Vec::new(), |folders| rail::build(&guilds, folders))
     }
 
@@ -621,6 +629,11 @@ impl Guilds {
                 || self.is_muted(Muted::Guild(it.guild), now);
             !is_muted || it.mentions > 0
         })
+    }
+
+    /// Of whoever's logged in, unread, muted or not.
+    pub fn mentions(&self, guild: i64) -> u64 {
+        self.unread.iter().filter(|it| it.guild == guild).map(|it| it.mentions).sum()
     }
 }
 

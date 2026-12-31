@@ -217,6 +217,7 @@ fn leaves_out_what_is_muted_but_not_mentions() {
     guilds.take(List::CategoryMutes, &json!([{ "category_id": 9, "guild_id": 5, "until": null }]));
     assert_eq!(told(&guilds, NOW), [51, 52,]);
     let is_muted = |guilds: &Guilds, channel| guilds.is_muted(Muted::Channel(channel), NOW);
+    assert_eq!((guilds.mentions(5), guilds.mentions(6)), (1, 0));
     assert!(is_muted(&guilds, 50) && !guilds.has_own_mute(Muted::Channel(50), NOW));
     // Once it's opened a guild says where its channels are, and its threads are where those are.
     let channels =
@@ -238,7 +239,7 @@ fn leaves_out_what_is_muted_but_not_mentions() {
     // Nothing of it stays.
     assert_eq!(guilds.hear(&news("guild_remove", json!({ "guildId": 5 }))), [After::Gone(5)]);
     assert!(guilds.guild(5).is_none() && guilds.layout(5).is_none() && guilds.level(50).is_none());
-    assert_eq!(guilds.next_unmuted(NOW), Some(NOW + 60));
+    assert_eq!((guilds.mentions(5), guilds.next_unmuted(NOW)), (0, Some(NOW + 60)));
     assert!(!guilds.is_muted(Muted::Category(9), NOW) && guilds.talking(5).is_none());
     assert!(guilds.unread().iter().all(|it| it.guild == 6));
 }
@@ -351,6 +352,7 @@ fn a_server_tells_the_same() {
         wait_for(server.post(path, &body).send()).unwrap()
     };
     let mut guilds = Guilds::new(me);
+    assert!(!guilds.are_known());
     let ask_all = |guilds: &mut Guilds| {
         for list in List::ALL {
             guilds.take(list, &wait_for(list.ask(&ann)).unwrap());

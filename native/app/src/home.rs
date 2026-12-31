@@ -1,6 +1,8 @@
 //! Whoever's logged in and what the app knows for them: who there is, their chats, the emoji they use and the words
 //! they taught it (`Layout.jsx`). It follows the news, and is gone when they log out.
 
+mod guilds;
+
 use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -35,6 +37,7 @@ use crate::pages::Pages;
 use crate::pictures::{Small, forget_small, small};
 use crate::session::Sessions;
 use crate::spelling::Spelling;
+use guilds::Guilded;
 
 /// The longest it's slept until somebody's to be heard again: the computer may have been asleep meanwhile.
 const LONGEST: Duration = Duration::from_secs(60);
@@ -81,6 +84,7 @@ impl Opened {
 pub struct Home {
     /// Shared with whatever has to know who somebody is while it can't ask this: it only ever reads it.
     directory: Rc<RefCell<Directory>>,
+    guilds: Guilded,
     opened: Option<Opened>,
     calling: Option<Entity<Calling>>,
     /// Why there's no list of people.
@@ -140,6 +144,7 @@ impl Home {
             .detach();
             Self {
                 directory: Rc::new(RefCell::new(Directory::new(account.id))),
+                guilds: Guilded::new(account.id),
                 opened: None,
                 calling: None,
                 trouble: None,
@@ -185,6 +190,7 @@ impl Home {
                 Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(words, cx));
                 self.opened = Some(opened);
                 List::ALL.into_iter().for_each(|list| self.ask(list, cx));
+                self.ask_guilds(cx);
             }
             Err(trouble) => self.trouble = Some(trouble),
         }
@@ -202,6 +208,7 @@ impl Home {
             Self::keep_last(opened, cx);
         }
         self.directory.borrow_mut().open(now);
+        self.enter_guild(cx);
         cx.notify();
     }
 
@@ -227,6 +234,7 @@ impl Home {
             Some(Route::Friends) => true,
             Some(Route::Group(id)) => directory.has(List::Groups) && directory.group(id).is_none(),
             Some(Route::Bot(id)) => directory.has(List::Bots) && directory.bot(*id).is_none(),
+            Some(Route::Guild { guild, .. }) => self.is_guild_gone(*guild),
             _ => false,
         };
         // Where to go instead is only known once there are people.
@@ -408,6 +416,7 @@ impl Home {
                 After::Gone(route) => self.gone(route, cx),
             }
         }
+        self.hear_guilds(news, cx);
         if let Some(opened) = &self.opened {
             opened.used.hear(news);
             opened.words.hear(news);
@@ -447,8 +456,13 @@ impl Home {
             Self::keep_last(opened, cx);
         }
         let first = self.directory().first();
+        // Whichever of a guild's channels it is.
+        let is_there = |now: &Route| match (now, route) {
+            (Route::Guild { guild: now, .. }, Route::Guild { guild, .. }) => now == guild,
+            _ => now == route,
+        };
         Pages::of(cx).update(cx, |pages, cx| {
-            if pages.now() == Some(route) {
+            if pages.now().is_some_and(is_there) {
                 pages.replace(first, cx);
             }
         });
@@ -478,7 +492,9 @@ impl Home {
     }
 
     fn wait_for_unmuted(&mut self, cx: &mut Context<Self>) {
-        let next = self.directory().next_unmuted(now() / 1000);
+        let at = now() / 1000;
+        let mutes = [self.directory().next_unmuted(at), self.guilds().next_unmuted(at)];
+        let next = mutes.into_iter().flatten().min();
         if next == self.unmuting.as_ref().map(|(at, _)| *at) {
             return;
         }

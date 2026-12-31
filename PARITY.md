@@ -4176,15 +4176,17 @@ Verify: `npx vitest run src/components/Icon.test.jsx`
 
 ### `components/guild/GuildIcon.jsx`
 
-**missing** · 22 lines · A guild's picture: its icon if it has one, otherwise its initials (like Discord).
+**done** · 22 lines · A guild's picture: its icon if it has one, otherwise its initials (like Discord).
 
 Needs: `contexts.js`, `utils/guildDisplay.js`
+
+Native: `app/src/guild_icon.rs`. `node native/compare/guilds.mjs`. One whose picture doesn't load shows its initials, as people's pictures do theirs; only that wasn't tried.
 
 Verify: `node e2e/guildfolders.mjs`; no test of its own; through `src/components/DesktopTitleBar.test.jsx`, `src/components/EmojiPicker.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| error | img `.guild-icon` | 14 | missing | guildfolders.mjs |
+| error | img `.guild-icon` | 14 | partial | guildfolders.mjs |
 
 ### `utils/letterAvatar.js`
 
@@ -5312,9 +5314,11 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `hooks/usePageTitle.js`
 
-**partial** · 94 lines · The browser tab's title, and the desktop app's window title (Electron's window follows the page's &lt;title>).
+**done** · 94 lines · The browser tab's title, and the desktop app's window title (Electron's window follows the page's &lt;title>).
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/desktop.js`, `utils/groupDisplay.js`
+
+Native: `app/src/pages.rs` (`Pages::title`), `app/src/title_bar.rs`. `node native/compare/guilds.mjs`.
 
 Verify: `npx vitest run src/hooks/usePageTitle.test.js`
 
@@ -5322,10 +5326,10 @@ Verify: `npx vitest run src/hooks/usePageTitle.test.js`
 |---|---|---|
 | page titles > web: Discord-style, with who and where | n/a (browser) | unit |
 | page titles > web: what is not known yet is left out | n/a (browser) | unit |
-| page titles > desktop: only the area, never who a chat is with | missing | unit |
-| An in-app page's title (Layout's routes): { desktop, web, guild }. | missing | line 14 |
-| What the desktop app's title bar shows (components/DesktopTitleBar.jsx): { text, guild }, the window's title and the guild it's in, if any. | missing | line 55 |
-| Layout's: the title of whichever page is open. | partial | line 89 |
+| page titles > desktop: only the area, never who a chat is with | done | unit |
+| An in-app page's title (Layout's routes): { desktop, web, guild }. | done | line 14 |
+| What the desktop app's title bar shows (components/DesktopTitleBar.jsx): { text, guild }, the window's title and the guild it's in, if any. | done | line 55 |
+| Layout's: the title of whichever page is open. | done | line 89 |
 
 ### `components/ConnectionStrip.jsx`
 
@@ -5721,6 +5725,8 @@ Verify: no test of its own; through `src/components/DesktopTitleBar.test.jsx`; o
 
 Needs: `i18n/index.js`, `utils/desktop.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `hooks/usePageTitle.js`, `components/Inbox.jsx`, `hooks/useDesktopWindow.js`
 
+Native: `app/src/title_bar.rs`. `node native/compare/guilds.mjs`, `compare/window.mjs`. The inbox comes with notifications (E6).
+
 Verify: `npx vitest run src/components/DesktopTitleBar.test.jsx`; `node e2e/titlebar.mjs`, `node e2e/android.mjs`, `node e2e/downloads.mjs`, `node e2e/imagemenu.mjs` (and 4 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
@@ -5733,7 +5739,7 @@ Verify: `npx vitest run src/components/DesktopTitleBar.test.jsx`; `node e2e/titl
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| DesktopTitleBar > shows the page's title, with its guild's icon in a guild, and leaves room for itself | missing | unit |
+| DesktopTitleBar > shows the page's title, with its guild's icon in a guild, and leaves room for itself | done | unit |
 | DesktopTitleBar > works the window: minimise, maximise (restore once maximised), close | done | unit |
 | DesktopTitleBar > has no inbox before logging in | missing | unit |
 | DesktopTitleBar > the inbox lists what notified you, worded as notifications, and opens one | missing | unit |
@@ -10955,16 +10961,16 @@ Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen
 
 Needs: `utils/server.js`
 
-Native: `client/src/guilds/rail.rs`. Its logic is there, checked by `cargo test -p voicaw-client guilds::`; the app shows it with the next pieces of E3. Which folders are open here comes with them.
+Native: `client/src/guilds/rail.rs`, `app/src/rail/guilds.rs`. `cargo test -p voicaw-client guilds::`, `node native/compare/guilds.mjs`. Dragging comes with the rail's menus. Which folders are open is in the settings of this device, for every server together: their ids are random.
 
 Verify: `npx vitest run src/utils/guildFolders.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| buildRail > puts each folder where its first guild is | partial | unit |
-| buildRail > shows a folder with one guild left as that guild | partial | unit |
-| buildRail > round-trips through the saved layout | partial | unit |
-| folderLabel > is the name, or the guilds’ names | partial | unit |
+| buildRail > puts each folder where its first guild is | done | unit |
+| buildRail > shows a folder with one guild left as that guild | done | unit |
+| buildRail > round-trips through the saved layout | done | unit |
+| folderLabel > is the name, or the guilds’ names | done | unit |
 | dropTarget > combines on a guild’s middle, and goes between near its edges | partial | unit |
 | dropTarget > goes into folders | partial | unit |
 | dropTarget > only goes between rows when dragging a folder | partial | unit |
@@ -10972,12 +10978,12 @@ Verify: `npx vitest run src/utils/guildFolders.test.js`
 | applyDrop > adds a guild to a folder and takes one out | partial | unit |
 | applyDrop > moves a folder whole | partial | unit |
 | applyDrop > says when nothing moved | partial | unit |
-| The rail's items from the guilds (in rail order) and the folders ({ id, name, color, guildIds }). | partial | line 11 |
+| The rail's items from the guilds (in rail order) and the folders ({ id, name, color, guildIds }). | done | line 11 |
 | Where a dragged item would land, from the rail's rows as drawn and the pointer's height 'y'. | partial | line 53 |
 | The items after dropping the item 'key' at 'target' (dropTarget's), or null if nothing moved. | partial | line 79 |
 | A guild inside a folder: in the folder beside it (a folder dragged there goes beside the folder instead). | partial | line 117 |
-| Which folders are open on this device (as Discord, not synced): a Set of ids. | missing | line 143 |
-| Private mode or storage off: it just isn't remembered. | missing | line 160 |
+| Which folders are open on this device (as Discord, not synced): a Set of ids. | done | line 143 |
+| Private mode or storage off: it just isn't remembered. | n/a (browser) | line 160 |
 
 ### `components/guild/FolderMenu.jsx`
 
@@ -11354,11 +11360,13 @@ Verify: `npx vitest run src/components/guild/GuildSettingsDialog.test.jsx`; `nod
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `utils/lastChat.js`, `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `services/guildService.js`, `components/guild/AddGuildDialog.jsx`, `utils/permissions.js` and 12 more
 
+Native: `app/src/rail.rs`, `app/src/rail/guilds.rs`. `node native/compare/guilds.mjs`, `compare/menu.mjs`. "+", the menus and dragging come with the next piece of E3.
+
 Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`, `node e2e/birdbutton.mjs`, `node e2e/christmas.mjs` (and 21 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button `.nav-icon` | 178 | missing | birdbutton.mjs |
+| click | button `.nav-icon` | 178 | done | birdbutton.mjs |
 | click | button “Add a guild” | 252 | missing | railvoice.mjs |
 
 | Behaviour or edge case | Status | From |
@@ -11370,19 +11378,19 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 | the rail\'s DM button > turns round as you go between a guild and DMs | done | unit |
 | the rail\'s DM button > pops on every click, and goes nowhere once on the DM side | done | unit |
 | clicking where you already are > stays in the open DM instead of going to bare /dm and back | done | unit |
-| clicking where you already are > stays in the open guild's channel, and still opens another guild | missing | unit |
-| the guild rail voice speaker > is grey where others are in voice, green where you are, and none elsewhere | missing | unit |
-| the guild rail voice speaker > is green as soon as this device joins, and moves above a mention badge | missing | unit |
+| clicking where you already are > stays in the open guild's channel, and still opens another guild | done | unit |
+| the guild rail voice speaker > is grey where others are in voice, green where you are, and none elsewhere | partial (green once voice channels can be joined) | unit |
+| the guild rail voice speaker > is green as soon as this device joins, and moves above a mention badge | partial (green once voice channels can be joined) | unit |
 | the guild rail menu > offers the owner's guild options (no Leave), and a member's (no settings) | missing | unit |
 | the guild rail menu > marks a guild read and sets its notification level | missing | unit |
 | the guild rail menu > mutes a guild for a while, and unmutes a muted one | missing | unit |
 | the guild rail menu > leaves a guild after asking, and loads a layout not opened yet | missing | unit |
-| guild folders > shows a closed folder as its guilds together, and opens it on a click (remembered here) | missing | unit |
+| guild folders > shows a closed folder as its guilds together, and opens it on a click (remembered here) | done | unit |
 | guild folders > marks a folder read, renames and recolours it, and ungroups it | missing | unit |
-| The guild rail down the left (like Discord's): the bird (DMs), then each guild (a pill on the left marks unread messages, a taller one the open guild), then "+" to create or join… | missing | line 33 |
+| The guild rail down the left (like Discord's): the bird (DMs), then each guild (a pill on the left marks unread messages, a taller one the open guild), then "+" to create or join… | partial ("+" is missing) | line 33 |
 | A folder that's gone (ungrouped on another device) closes its menu and dialog. | missing | line 78 |
-| Helper to check if path is active (starts with) | missing | line 83 |
-| Clicking the DMs or the guild you're already in does nothing (as in Discord): following the link would open bare /dm or /guild/:id, which shows an empty page for a moment before… | missing | line 85 |
+| Helper to check if path is active (starts with) | done | line 83 |
+| Clicking the DMs or the guild you're already in does nothing (as in Discord): following the link would open bare /dm or /guild/:id, which shows an empty page for a moment before… | done | line 85 |
 | The bird logo is the DM button. It faces left in the encrypted chats (DMs, group DMs, notes) and Friends, and turns round to face right everywhere else, bot DMs included (they… | done | line 92 |
 
 ### `hooks/useChannelDrag.js`
@@ -11683,7 +11691,7 @@ Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/v
 
 Needs: `utils/voiceStreams.js`, `utils/ws-client.js`, `services/guildService.js`, `utils/permissions.js`, `utils/guildFolders.js`
 
-Native: `client/src/guilds`. Its logic is there, checked by `cargo test -p voicaw-client guilds::`; the app shows it with the next pieces of E3.
+Native: `client/src/guilds`, `app/src/home/guilds.rs`. `cargo test -p voicaw-client guilds::`, `node native/compare/guilds.mjs`.
 
 Verify: `npx vitest run src/hooks/useGuildList.test.js`
 
@@ -11695,15 +11703,15 @@ Verify: `npx vitest run src/hooks/useGuildList.test.js`
 | useGuildList guild mutes > drops a channel read on another device, mentions and all, and recounts a partly read one | partial | unit |
 | useGuildList guild mutes > leaves a muted guild's unread messages out, but not its mentions, until unmuted or run out | partial | unit |
 | useGuildList category mutes > leaves a muted category's channels and threads out, but not their mentions, until unmuted or run out | partial | unit |
-| useGuildList folders > builds the rail from the folders, saves a new one and follows other devices | partial | unit |
-| The rail waits for the folders the first time, so its guilds don't jump into them. | partial | line 64 |
+| useGuildList folders > builds the rail from the folders, saves a new one and follows other devices | partial (saving one comes with dragging) | unit |
+| The rail waits for the folders the first time, so its guilds don't jump into them. | done | line 64 |
 | A live message in a channel whose category isn't known yet (its guild not opened, no unread row from the server), in a guild with a muted category: the unread list is fetched… | partial | line 100 |
 | Mutes changed on another device, voice joins and leaves, and emoji added or removed, while this one was offline are caught up on. | partial | line 244 |
 | Each channel's category ({ [channelId]: categoryId }; a thread: its channel's), from the layouts opened so far and the unread rows (which carry it for guilds not opened yet). | partial | line 279 |
-| Puts the guilds in 'guildIds' order (any not listed keep their place at the end). | partial | line 333 |
+| Puts the guilds in 'guildIds' order (any not listed keep their place at the end). | done | line 333 |
 | not opened yet: its layout will have it | partial | line 399 |
 | A channel read on one of your devices: its unread row (and mentions) goes, or (read up to an older message) the counts are fetched again. | partial | line 435 |
-| Sent to you, right after the message itself, when it mentions you. | partial | line 441 |
+| Sent to you, right after the message itself, when it mentions you. | done | line 441 |
 | Archived threads leave the list (the channel's thread list still has them). | partial | line 455 |
 
 ### `components/guild/MemberList.jsx`

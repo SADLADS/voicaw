@@ -394,7 +394,7 @@ only processes you started, by PID.
       `Route::Guild`, its name and picture go in the title bar (`Pages::title`).
       Piece by piece:
       - [x] The guilds without a window (`client/src/guilds`): what's in them, unread and muted, who's in voice, folders and dragging them.
-      - [ ] They're in the app (`Home` asks and hears) and on the rail: pictures, pills, mentions, the speaker, folders opened and closed, the title bar.
+      - [x] They're in the app (`Home` asks and hears) and on the rail: pictures, pills, mentions, the speaker, folders opened and closed, the title bar.
       - [ ] The rail's menus and dialogs: a guild's and a folder's, + to make or join one, inviting, dragging.
       - [ ] The list of channels: categories, threads, who's in voice, what's unread; its menus, muting and notification levels.
       - [ ] A text channel: its messages (`useChannel.js`), writing, reacting, pinning, mentions of people, roles and channels, guilds' emoji.
@@ -1384,3 +1384,9 @@ only processes you started, by PID.
   every place each guild and folder can be dropped at (`vectors/guilds.mjs`), and all of it is tried against today's server. Different from today's: after a
   lost connection what's unread is asked for again as well, as it is for people. Found on the way: the server says 1 and not `true` for a role that's everyone's, which
   `Role` couldn't read; its test had `true`.
+- 2026-12-31: E3, second piece: the guilds in the app (`app/src/home/guilds.rs`) and on the rail (`app/src/rail/guilds.rs`, `guild_icon.rs`), with the title
+  bar's name and picture. A guild opens at the channel it was left at (`Last`), or its first; a channel that isn't there is asked for once more before it's
+  left; being put out of the guild that's open, or finding it gone at the start, leads to the friends. Its page is empty until its channels are there,
+  and "+" isn't drawn until it does something. Which folders are open is kept with the device's settings, not by server as today: their ids are random. The
+  green speaker (we're in voice there) can't be tried before voice channels are; only the grey one was. `compare/guilds.mjs`: the rail beside today's in all six themes, within a step of
+  colour and a pixel, and what others do being seen at once. Its bar wasn't compared with today's, which only its desktop app has: looked at only.
