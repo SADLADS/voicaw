@@ -7,7 +7,7 @@
 // (Its other windows are a popped-out screen share, which the page draws itself, windowOpen.js,
 // and the in-game overlay, overlay.js.)
 const path = require('path');
-const { app, BrowserWindow, Menu, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, sharedTexture, shell } = require('electron');
+const { app, BrowserWindow, Menu, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, protocol, screen, session, sharedTexture, shell } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const { execFile, execFileSync, spawn } = require('child_process');
@@ -36,6 +36,7 @@ const { createRichPresenceServer } = require('./richPresence');
 const { createGameActivities, downloadPicture, pictureFrom } = require('./gameActivities');
 const { identifyGame, steamApps, steamPicture, steamRoots } = require('./gameLookup');
 const { inGamingMode } = require('./gamingMode');
+const { systemIdle } = require('./idle');
 const { createOverlay, OVERLAY_PRELOAD } = require('./overlay');
 const { runningSteamGames } = require('./runningGames');
 const { gameWindowCentre } = require('./gameWindow');
@@ -487,6 +488,7 @@ function setUpIpc() {
     ipcMain.on('desktop:login-get', (event) => { event.returnValue = fromApp(event) ? apiLogin.pageLogin() : null; });
     ipcMain.on('desktop:login-set', (event, token) => { event.returnValue = fromApp(event) ? login.set(token) : false; });
     ipcMain.handle('desktop:info', (event) => (fromApp(event) ? { version: app.getVersion(), packaged: app.isPackaged } : null));
+    ipcMain.handle('desktop:idle', (event) => (fromApp(event) ? systemIdle(powerMonitor) : null));
     ipcMain.handle('desktop:settings', (event) => (fromApp(event) ? settings.get() : null));
     ipcMain.handle('desktop:update-settings', (event, changes) => {
         if (!fromApp(event)) return null;

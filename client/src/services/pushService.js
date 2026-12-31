@@ -1,4 +1,5 @@
 import api from '../utils/api';
+import { isMobileDevice } from '../utils/presence';
 import { desktop, isDesktopApp } from '../utils/desktop';
 import { androidNotificationState, androidSubscription, isAndroidApp, requestAndroidNotifications, setAndroidLoggedOut } from '../utils/android';
 import { refreshPresence } from '../utils/ws-client';
@@ -124,7 +125,7 @@ export async function ensureSubscription(vapidPublicKey) {
     }
   }
 
-  await api.post('/save-subscription', { subscription: subscription.toJSON(), updateSecret: await pushUpdateSecret() });
+  await api.post('/save-subscription', { subscription: subscription.toJSON(), mobile: isMobileDevice(), updateSecret: await pushUpdateSecret() });
   return subscription;
 }
 
@@ -197,8 +198,8 @@ export async function closeNotifications(tag) {
   }
 }
 
-// A chat's notification (`dm-5`, `group-3`, `channel-12`, `bot-dm-7`, server/push.js).
-const CHAT_TAG = /^(dm|group|channel|bot-dm)-\d+$/;
+// A chat's notification (`dm-5`, `group-<uuid>`, `channel-12`, `bot-dm-7`, server/push.js).
+const CHAT_TAG = /^((dm|channel|bot-dm)-\d+|group-[\w-]+)$/;
 
 // Closes this browser's notifications for chats read since, on another device: a clear only
 // reaches a browser with a page open (web push must show something), so one that was closed then

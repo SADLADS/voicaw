@@ -153,7 +153,7 @@
   you sign up with an invite, you aren't asked why, and Voicaw only counts that the invite was
   used, not who used it.</p>
 <p>Some settings are kept with your account so they follow you: muted and pinned conversations,
-  muted guilds, categories and channels, your order of guilds and your guild folders (their names and colours), notification levels, which reactions to your messages you're told about, favourite GIFs, which of your profile's tabs others see, whether pictures in NSFW channels are blurred, and whether
+  muted guilds, categories and channels, your order of guilds and your guild folders (their names and colours), notification levels, which reactions to your messages you're told about, how long after you leave your computer your phone is notified, favourite GIFs, which of your profile's tabs others see, whether pictures in NSFW channels are blurred, and whether
   you have said you are 18 or over (only that answer: never your date of birth or age). Most
   others (theme, language, privacy choices, unsent drafts) stay on the device.</p>
 
@@ -175,7 +175,11 @@
     push service (Google, Mozilla, Apple or Microsoft), encrypted so only your browser can read
     them. On Android they go through Google's Firebase Cloud Messaging, each one encrypted for your
     phone first, so Google only learns that your phone got something, when, and how big it was.
-    The text you see in a notification is decrypted on your device.</li>
+    The text you see in a notification is decrypted on your device. While you're using your
+    computer, Voicaw's server holds back your phone's notifications: for that, each device tells it
+    how long ago you last used it (in the desktop app, any keyboard or mouse input on the computer,
+    never what it was), which is kept only in memory while you're connected, and a browser says
+    whether it's on a phone when it signs up for notifications.</li>
   <li><strong>GIFs</strong> come from KLIPY. When you search, Voicaw's server asks KLIPY for you,
     with a code that isn't your account; the GIFs themselves load from KLIPY, which sees your IP
     address. You can make GIFs wait until you tap them in Settings → Privacy.</li>

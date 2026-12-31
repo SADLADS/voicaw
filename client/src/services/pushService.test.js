@@ -116,6 +116,7 @@ describe('ensureSubscription', () => {
     expect(registration.pushManager.subscribe).not.toHaveBeenCalled();
     expect(api.post).toHaveBeenCalledWith('/save-subscription', {
       subscription: { endpoint: 'https://push.test/existing', keys: { p256dh: 'p', auth: 'a' } },
+      mobile: false,
       updateSecret: 'device-secret',
     });
   });

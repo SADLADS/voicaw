@@ -29,6 +29,7 @@ import '../assets/css/hljs-light.css';
 import { ChannelMentionContext, ConfigContext, InteractionContext, LayoutContext } from '../contexts';
 import { ensureSubscription, getPushStatus } from '../services/pushService';
 import { useGuildList } from '../hooks/useGuildList';
+import { useInFront } from '../hooks/useInFront';
 import { useGroupList } from '../hooks/useGroupList';
 import { useBotDmList } from '../hooks/useBotDmList';
 import { useConversationSettings } from '../hooks/useConversationSettings';
@@ -127,19 +128,23 @@ export default function Layout({ user, onLogout }) {
   const onGuildRemoved = useCallback((removedId) => {
     if (String(removedId) === guildId) navigate('/dm', { replace: true });
   }, [guildId, navigate]);
-  const guildList = useGuildList({ userId: user?.id, activeChannelId: guildMatch?.[2] ?? null, activeThreadId: threadId, onRemoved: onGuildRemoved });
+  // The open chat only counts as being read while the app is in front (utils/inFront.js).
+  const inFront = useInFront();
+  const guildList = useGuildList({ userId: user?.id, activeChannelId: inFront ? guildMatch?.[2] ?? null : null, activeThreadId: inFront ? threadId : null, onRemoved: onGuildRemoved });
   // Group DMs: /dm/g/:groupId. Leaving (or being removed from) the one on screen goes back.
   const groupId = /^\/dm\/g\/([0-9a-f-]+)/.exec(location.pathname)?.[1] ?? null;
+  const readingGroupId = inFront ? groupId : null;
   const onGroupRemoved = useCallback((removedId) => {
     if (removedId === groupId) navigate('/dm', { replace: true });
   }, [groupId, navigate]);
-  const groupList = useGroupList({ userId: user?.id, activeGroupId: groupId, onRemoved: onGroupRemoved });
+  const groupList = useGroupList({ userId: user?.id, activeGroupId: readingGroupId, onRemoved: onGroupRemoved });
   // Conversations with bots: /dm/b/:dmId (not end-to-end encrypted; BotDm).
   const botDmId = Number(/^\/dm\/b\/(\d+)/.exec(location.pathname)?.[1]) || null;
+  const readingBotDmId = inFront ? botDmId : null;
   const onBotDmRemoved = useCallback((removedId) => {
     if (removedId === botDmId) navigate('/dm', { replace: true });
   }, [botDmId, navigate]);
-  const botDmList = useBotDmList({ userId: user?.id, activeDmId: botDmId, onRemoved: onBotDmRemoved });
+  const botDmList = useBotDmList({ userId: user?.id, activeDmId: readingBotDmId, onRemoved: onBotDmRemoved });
 
   // The chat the app reopens on, and the DM page the rail goes back to (utils/lastChat.js). One
   // reopened that's gone since (a guild or group left, a conversation with a bot deleted, while
@@ -191,8 +196,8 @@ export default function Layout({ user, onLogout }) {
     () => botDmList.botDms.map((d) => (d.unread && conversationSettings.isMuted('bot', d.id) ? { ...d, unread: 0 } : d)),
     [botDmList.botDms, conversationSettings]
   );
-  const hasUnreadGroups = activeGroups.some((g) => g.unread > 0 && g.id !== groupId)
-    || activeBotDms.some((d) => d.unread > 0 && d.id !== botDmId);
+  const hasUnreadGroups = activeGroups.some((g) => g.unread > 0 && g.id !== readingGroupId)
+    || activeBotDms.some((d) => d.unread > 0 && d.id !== readingBotDmId);
   // Groups and bot DMs count alike for the badges below (each has `unread`).
   const activeChats = useMemo(() => [...activeGroups, ...activeBotDms], [activeGroups, activeBotDms]);
   // Muted channels and guilds don't count, unless they mention you.
@@ -345,10 +350,10 @@ export default function Layout({ user, onLogout }) {
   const railUnreadChats = useMemo(
     () => unreadChats({
       unreadDms: activeUnreadDms,
-      groups: activeGroups.filter((g) => g.id !== groupId),
-      botDms: activeBotDms.filter((d) => d.id !== botDmId),
+      groups: activeGroups.filter((g) => g.id !== readingGroupId),
+      botDms: activeBotDms.filter((d) => d.id !== readingBotDmId),
     }),
-    [activeUnreadDms, activeGroups, groupId, activeBotDms, botDmId]
+    [activeUnreadDms, activeGroups, readingGroupId, activeBotDms, readingBotDmId]
   );
   useDesktopApp({ navigate, unreadDms: activeUnreadDms, groups: activeChats, guildUnread: guildList.activeUnread });
   useFaviconDot({ unreadDms: activeUnreadDms, groups: activeChats, guildUnread: guildList.activeUnread });

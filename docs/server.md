@@ -15,7 +15,8 @@ unexpected errors. The rest:
 - `sockets.js`: the `clients` map, `sendToUserSockets`, online status (`getStatus`, see Online
   status), `isViewingConversation`, and
   `attachWebSocketServer` (the ws server).
-- `push.js`: web push sending and the DM push payload.
+- `push.js`: web push sending and the DM push payload. `phonePushes.js`: keeping phones quiet while
+  their owner is at a computer. `readTags.js`: whether a notification's chat has been read.
 - `s3.js`: pre-signed upload URLs. Bucket setup at startup (`bucketSetup.js`: each bucket on its
   own, public through a bucket policy where the store has them; Garage doesn't, see Object store
   in `README.md`) logs and carries on if the store is down. The SDK's default request checksums

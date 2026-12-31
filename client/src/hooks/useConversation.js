@@ -40,6 +40,7 @@ import { dmPreviewsContext, openDmPreviews, sealDmPreviews } from '../services/l
 import { previewsFor } from '../services/linkPreviewService';
 import { t } from '../i18n';
 import { codedError } from '../utils/errors';
+import { useReadInFront } from './useInFront';
 
 // Older history is fetched in pages this size as you scroll up.
 export const PAGE_SIZE = 50;
@@ -115,15 +116,19 @@ export function useConversation({ id, user, chatUser, onRead, notes = false }) {
   };
 
   // `opening`: the read on opening the chat, which says where its unread messages started.
-  const markRead = async ({ opening = false } = {}) => {
+  const readInFront = useReadInFront(chatKey);
+  const markRead = (options) => readInFront(sendRead, options);
+  const sendRead = async ({ opening }) => {
     try {
-      if (!chatUser || notes || isOfflineMode()) return;
+      if (!chatUser || notes || isOfflineMode()) return true;
       const chatId = id;
       const first = await markMessagesRead(chatUser.id);
       if (opening && first != null && activeChatId.current === chatId) setFirstUnread({ id: first });
       onRead?.();
+      return true;
     } catch (err) {
       console.warn('Failed to mark messages as read', err);
+      return false;
     }
   };
 

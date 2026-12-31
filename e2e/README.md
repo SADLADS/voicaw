@@ -11,6 +11,7 @@ node e2e/serve.mjs &     # web :5199, API :3099, object store :3100, LiveKit :31
                          # E2E_WEB/API/S3/LIVEKIT_PORT
 node e2e/smoke.mjs       # two users, one message delivered live; an example to copy
 node e2e/readsync.mjs [dir] # reading on one device clears the other's (Bob on two browsers, no reload): a DM's dot; a guild mention's rail dot and badge
+node e2e/awayread.mjs [dir] # a chat open behind another window isn't read (Bob on two browsers): its dot / mention badge shows on both, and goes on both once the window is back, New divider above; the phone notifications setting (saved to the account, themes, languages, phone)
 node e2e/catchup.mjs     # an open DM gets what its websocket missed: dropped, then a reconnect; dropped, then the app hidden 5 s+ and shown (a notification tap); once each, live ones still once
 node e2e/unreaddelete.mjs # a DM deleted before it was read takes its unread badge with it, live and after a reload
 node e2e/guilds.mjs [dir] # guilds end to end (desktop + phone); screenshots into dir

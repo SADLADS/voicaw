@@ -269,6 +269,27 @@ one user at a time).
   `guild_channel_read { guildId, channelId, allRead }` (useGuildList drops the channel's unread
   row, mentions included); bot DMs already had `bot_dm_read`. Read only up to an older message
   (`allRead: false`), the device fetches its counts again instead. `e2e/readsync.mjs` checks it.
+- **When a chat is read** (`client/src/utils/inFront.js`, `hooks/useInFront.js`, 2026-12-31): only
+  while the app is in front (page visible and window focused). The chat hooks mark read through
+  `useReadInFront`: at once in front, otherwise the latest read waits until the window is back
+  (dropped if the chat is left first; a failed one is retried every 5 s, six tries in all). Until
+  then the open chat counts as unread like any other: `Layout` passes the unread lists no active
+  chat while not in front, and the sidebars show its dot and badge. Before, a chat left open on
+  an unfocused computer was read as each message came, which cleared it on every device.
+- **Phones while you're at a computer** (`server/phonePushes.js`, 2026-12-31): while someone is using
+  a computer that can notify them, `sendPushToUser` leaves their phones out (the Android app, and
+  browsers saved with `mobile: true` by `/save-subscription`) and holds the newest push per tag in
+  memory. Each presence says how long ago the device had input (`awayMs`: input in the page, or in
+  the desktop app anywhere on the computer, `getIdle` in its bridge; a locked computer says a day).
+  A computer counts for `phonePushMinutes` after that (account preference, 1 to 10, default 5;
+  Settings → Notifications → Notifications on your phone), and only if it's the desktop app with notifications on
+  or a browser whose login has a push subscription; otherwise phones are sent to at once. The
+  status sweep (`releaseHeld`, every 15 s) sends what's held after two checks in a row with no
+  computer in use (left, locked, closed): chats only if still unread (`readTags.js`), anything else
+  only if it came after the last input. Calls and the test notification are never held. A restart
+  forgets what's held (the chats are still unread in the app). Apps from before don't send
+  `awayMs`, so they never hold a phone's pushes back. The online status isn't affected: it keeps to
+  `idleIn`.
 - **Clearing read chats** (`clearNotifications` in `push.js`): reading a chat anywhere takes its
   notification down on the reader's other devices. The four read routes (`/dm-mark-read`,
   `/group-dms/:id/read`, `/channels/:id/read`, `/bot-dms/:id/read`) call it once nothing is left

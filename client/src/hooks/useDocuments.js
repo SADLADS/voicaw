@@ -8,6 +8,7 @@ import {
   markChannelRead,
   removeDocumentReaction,
 } from '../services/guildService';
+import { useReadInFront } from './useInFront';
 
 // Document channels: the feed (useDocumentFeed) and one open document (useDocument), kept
 // current by the websocket. Replies are guild messages (useChannel with a documentId).
@@ -113,6 +114,7 @@ export function useDocumentFeed({ channelId, showing, onRead }) {
 
   // Shown: the channel counts as being looked at (no pushes for it), and is read.
   const newest = newestReply(documents);
+  const readInFront = useReadInFront(showing ? channelId : null);
   useEffect(() => {
     if (!showing || !channelId) return undefined;
     setActiveChat(`channel-${channelId}`);
@@ -120,10 +122,12 @@ export function useDocumentFeed({ channelId, showing, onRead }) {
   }, [showing, channelId]);
   useEffect(() => {
     if (!showing || !loaded || !channelId) return;
-    markChannelRead(channelId, newest)
-      .then(() => onReadRef.current?.())
-      .catch((err) => console.warn('Failed to mark channel as read', err));
-  }, [showing, loaded, channelId, newest]);
+    readInFront(() => markChannelRead(channelId, newest)
+      .then(() => onReadRef.current?.(), (err) => {
+        console.warn('Failed to mark channel as read', err);
+        return false;
+      }));
+  }, [showing, loaded, channelId, newest, readInFront]);
 
   return { documents, loaded, error, reload, apply };
 }
