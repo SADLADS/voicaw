@@ -63,7 +63,7 @@ impl Known for Someone {
         let channel = server::Place::ours().own_channel(link)?;
         (channel == ("1", "5")).then(|| "5".into())
     }
-    fn emoji(&self, _: &str) -> ImageSource {
+    fn emoji(&self, _: &str, _: gpui::Pixels) -> ImageSource {
         icon::BELL.into()
     }
 }

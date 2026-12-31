@@ -680,7 +680,9 @@ impl Render for Composer {
             .on_click(send);
         let emoji_label = cx.t("chat.composer.emoji");
         let emoji = (icon::FACE_SMILE, 24.);
-        let emoji = icon_button("emoji", emoji_label, emoji, (muted, front), window, cx)
+        // Lit as long as its picker's open.
+        let emoji_shades = (if self.picker.is_some() { front } else { muted }, front);
+        let emoji = icon_button("emoji", emoji_label, emoji, emoji_shades, window, cx)
             .aria_expanded(self.picker.is_some())
             .on_click(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
                 this.emoji_pressed(window, cx);

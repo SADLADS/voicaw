@@ -9,7 +9,7 @@ use std::time::Duration;
 use gpui::{Context, Task};
 use serde_json::Value;
 use voicaw_client::guilds::rail::Item;
-use voicaw_client::guilds::{After, Guilds, List, ask_guild, ask_members, save_rail};
+use voicaw_client::guilds::{After, Guilds, List, ask_guild, ask_members, ask_viewers, save_rail};
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::ChannelType;
 use voicaw_client::server::{Failure, News};
@@ -27,6 +27,8 @@ enum Asked {
     /// What's in one.
     Guild(i64),
     Members(i64),
+    /// Who sees a guild's channel.
+    Viewers(i64, i64),
 }
 
 pub(super) struct Guilded {
@@ -39,13 +41,15 @@ pub(super) struct Guilded {
     missing: Option<i64>,
     /// Why what's in a guild couldn't be had.
     trouble: Option<(i64, Failure)>,
+    /// All of them have been asked for, as a channel wasn't known.
+    has_sought: bool,
 }
 
 impl Guilded {
     pub(super) fn new(me: i64) -> Self {
         let guilds = Rc::new(RefCell::new(Guilds::new(me)));
         let (asking, soon) = (HashMap::new(), HashMap::new());
-        Self { guilds, asking, soon, missing: None, trouble: None }
+        Self { guilds, asking, soon, missing: None, trouble: None, has_sought: false }
     }
 }
 
@@ -131,6 +135,7 @@ impl Home {
                 Asked::List(list) => list.ask(&server).await,
                 Asked::Guild(guild) => ask_guild(&server, guild).await,
                 Asked::Members(guild) => ask_members(&server, guild).await,
+                Asked::Viewers(_, channel) => ask_viewers(&server, channel).await,
             };
             let _ = this.update(cx, |this, cx| {
                 let is_again = this.guilds.asking.remove(&what) == Some(true);
@@ -148,6 +153,9 @@ impl Home {
                         let mut directory = this.directory.borrow_mut();
                         answer.as_array().into_iter().flatten().for_each(|it| directory.meet(it));
                         guilds.take_members(guild, &answer);
+                    }
+                    (Asked::Viewers(guild, channel), Ok(answer)) => {
+                        guilds.take_viewers(guild, channel, &answer);
                     }
                     (Asked::List(List::Folders), Err(_)) => guilds.without_folders(),
                     // It's asked for again with the next connection.
@@ -192,6 +200,9 @@ impl Home {
                 After::Ask(list) => self.ask_for(Asked::List(list), cx),
                 After::AskGuild(guild) => self.ask_for(Asked::Guild(guild), cx),
                 After::AskMembers(guild) => self.ask_for(Asked::Members(guild), cx),
+                After::AskViewers(guild, channel) => {
+                    self.ask_for(Asked::Viewers(guild, channel), cx);
+                }
                 After::AskSoon(list) => {
                     let waiting = cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(SOON).await;
@@ -236,10 +247,15 @@ impl Home {
         };
         if let Some(open) = channel.and_then(|id| layout.channel(id)) {
             self.guilds.missing = None;
+            let (viewers, is_known) =
+                (Asked::Viewers(guild, open.id), guilds.viewers(open.id).is_some());
             // A voice channel would only show who's talking.
             if matches!(open.kind, ChannelType::Text | ChannelType::List | ChannelType::Doc) {
                 opened.last.turn_channel(guild, open.id);
                 Self::keep_last(opened, cx);
+            }
+            if !is_known {
+                self.ask_unless_asked(viewers, cx);
             }
             return;
         }
@@ -258,6 +274,13 @@ impl Home {
         let unopened = self.guilds().unopened();
         for guild in unopened {
             self.ask_unless_asked(Asked::Guild(guild), cx);
+        }
+    }
+
+    /// A channel that's mentioned may be in a guild that wasn't opened: they're all asked for, once.
+    pub fn seek_channels(&mut self, cx: &mut Context<Self>) {
+        if self.guilds().are_known() && !std::mem::replace(&mut self.guilds.has_sought, true) {
+            self.ask_all_guilds(cx);
         }
     }
 

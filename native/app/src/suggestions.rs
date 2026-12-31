@@ -14,11 +14,13 @@ use voicaw_client::theme::RADIUS_LG;
 
 use crate::assets::icon;
 use crate::avatar::avatar;
+use crate::channels::lock;
 use crate::clock::{now, when_changed};
 use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::picture;
 use crate::named::Named;
+use crate::presence::sign_in_line;
 use crate::scroll::{Bar, scrolls, show_row};
 use crate::title_bar;
 use crate::ui::{colour, icon, lifted, text, with_bold};
@@ -74,6 +76,10 @@ impl Suggestions {
         let shown = suggest(
             self.message_box.read(cx).editor().before_cursor(),
             self.dismissed.as_deref(),
+            |wanted, most| match self.around.guilds() {
+                Some(guilds) => guilds.find_emoji(wanted, most),
+                None => Vec::new(),
+            },
             || self.around.mentionable(),
             |words| dates.read(words, now()),
         );
@@ -132,8 +138,10 @@ impl Suggestions {
             item => item.clone(),
         };
         let used = self.around.used();
-        if let (Item::Emoji(one), Some(used)) = (&item, used) {
-            used.used(one.id);
+        match (&item, used) {
+            (Item::Emoji(one), Some(used)) => used.used(one.id),
+            (Item::Added(one), Some(used)) => used.used(&Used::custom_id(&one.id)),
+            _ => {}
         }
         let (long, written) = (shown.typed.len(), item.written(used.map_or(0, Used::tone)));
         window.focus(&self.message_box.focus_handle(cx), cx);
@@ -192,6 +200,12 @@ impl Suggestions {
                 let drawn = div().flex_none().child(picture(drawn, SIDE, &*self.around));
                 [Some(drawn), Some(name(format!(":{}:", one.id).into())), None]
             }
+            Item::Added(one) => {
+                let written = format!("<:{}:{}>", one.name, one.id);
+                let drawn = div().flex_none().child(picture(&written, SIDE, &*self.around));
+                let guild = note(&one.guild, muted);
+                [Some(drawn), Some(name(format!(":{}:", one.name).into())), Some(guild)]
+            }
             Item::Person(one) => {
                 let shown = self.around.picture(&one.id.to_string());
                 let shown = avatar(one.id, one.username.clone(), shown, SIDE);
@@ -217,7 +231,9 @@ impl Suggestions {
             Item::Channel(one) => {
                 let path = self.around.channel_icon(&one.id).unwrap_or(icon::HASHTAG);
                 let under = one.category.as_ref().map(|category| note(category, muted));
-                [Some(sign(small(path))), Some(name(one.name.clone().into())), under]
+                let drawn = div().relative().child(sign_in_line(path, 16., muted));
+                let drawn = drawn.children(one.is_private.then(|| lock(muted, cx)));
+                [Some(sign(drawn.into_any_element())), Some(name(one.name.clone().into())), under]
             }
             Item::Time(at, style) => {
                 let reads = cx.dates().timestamp(*at, Some(*style), now());

@@ -312,7 +312,10 @@ impl MessageText {
 
     /// What a bot sent with it. What was there already stays.
     pub fn set_plain(&mut self, plain: &Plain, cx: &mut Context<Self>) {
-        let Plain { panels, files, .. } = plain;
+        let Plain { panels, files, calls, .. } = plain;
+        if calls.everyone != std::mem::replace(&mut self.texts.tells_everyone, calls.everyone) {
+            self.changed(cx);
+        }
         if [self.panels.len(), self.enclosed.len(), panels.len(), files.len()] == [0; 4] {
             return;
         }

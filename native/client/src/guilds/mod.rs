@@ -5,12 +5,13 @@
 //! news ([`Guilds::hear`]), which says what has to be asked again.
 
 mod layout;
+mod named;
 pub mod rail;
 mod requests;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -18,9 +19,9 @@ use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
 pub use requests::{
-    Invite, accept_invite, ask_guild, ask_members, create_guild, create_invite, delete_category,
-    delete_channel, leave_guild, mark_read, save_rail, set_channel_level, set_guild_level,
-    set_mute, vanity_code,
+    Invite, accept_invite, ask_guild, ask_members, ask_viewers, create_guild, create_invite,
+    delete_category, delete_channel, leave_guild, mark_read, save_rail, set_channel_level,
+    set_guild_level, set_mute, vanity_code,
 };
 
 use crate::permissions::{ChannelType, Permissions, roles_of, yes};
@@ -70,6 +71,8 @@ pub enum After {
     AskGuild(i64),
     /// Who's in it, for [`Guilds::take_members`].
     AskMembers(i64),
+    /// Who sees this channel of a guild, for [`Guilds::take_viewers`].
+    AskViewers(i64, i64),
     /// They aren't in it any more, or it was deleted.
     Gone(i64),
 }
@@ -156,6 +159,8 @@ pub struct Guilds {
     layouts: HashMap<i64, Layout>,
     /// By guild, of those that were opened.
     members: HashMap<i64, HashMap<i64, Member>>,
+    /// Of a guild's channel that's open, once it's known.
+    viewers: Option<(i64, i64, HashSet<i64>)>,
     unread: Vec<Unread>,
     /// The category of channels in guilds that weren't opened, as far as it was said.
     categories: HashMap<i64, Option<i64>>,
@@ -179,6 +184,7 @@ impl Guilds {
             folders: None,
             layouts: HashMap::new(),
             members: HashMap::new(),
+            viewers: None,
             unread: Vec::new(),
             categories: HashMap::new(),
             mutes: HashMap::new(),
@@ -315,6 +321,7 @@ impl Guilds {
     /// Somebody's somewhere else now. What comes there isn't unread; the chat itself tells the server.
     pub fn open(&mut self, channel: Option<i64>, thread: Option<i64>) {
         self.open = channel.into_iter().chain(thread).collect();
+        self.viewers.take_if(|(_, of, _)| channel != Some(*of));
         self.read_open();
     }
 
@@ -329,8 +336,14 @@ impl Guilds {
 
     pub fn hear(&mut self, news: &News) -> Vec<After> {
         let News::Event { kind, body } = news else { return Vec::new() };
+        let mut after = self.hear_event(kind, body);
+        after.extend(self.viewers_after(kind, body));
+        after
+    }
+
+    fn hear_event(&mut self, kind: &str, body: &Value) -> Vec<After> {
         let id = |name: &str| body[name].as_i64();
-        match kind.as_str() {
+        match kind {
             // A new connection: anything before it may have been missed, also in the guilds that are known already.
             "presence_snapshot" => {
                 let mut opened: Vec<i64> = self.layouts.keys().copied().collect();

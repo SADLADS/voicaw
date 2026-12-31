@@ -1,12 +1,16 @@
 //! What's written in a chat by its id, and what it's shown as.
 
+use std::cell::{Ref, RefCell};
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, ImageSource, ObjectFit, Pixels, SharedString, StyledImage, img, prelude::*, px,
+    AnyElement, ImageSource, ObjectFit, Pixels, SharedString, StyledImage, img, prelude::*,
 };
 use voicaw_client::chat::{Message, Parent, Webhook};
 use voicaw_client::editor::{Names, NoNames};
 use voicaw_client::emoji::{Quick, Used};
 use voicaw_client::gifs::Gifs;
+use voicaw_client::guilds::Guilds;
 use voicaw_client::pages::Route;
 use voicaw_client::server::Place;
 use voicaw_client::suggestions::Mentionable;
@@ -16,9 +20,6 @@ use crate::avatar::avatar;
 use crate::message_box::Around;
 use crate::pictures::{Small, small};
 use crate::presence::added;
-
-/// How large a picker shows them.
-const EMOJI: f32 = 24.;
 
 /// What somebody may do in a chat, besides writing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,7 +100,11 @@ pub trait Known: Names {
         None
     }
     /// What the emoji somebody added is called now, if it can be used here.
-    fn usable_emoji(&self, _id: &str) -> Option<String> {
+    fn usable_emoji(&self, id: &str) -> Option<String> {
+        Some(self.guilds()?.emoji_by_id(id)?.name)
+    }
+    /// Whose own emoji can be used, too. Not to be held on to.
+    fn guilds(&self) -> Option<Ref<'_, Guilds>> {
         None
     }
     /// Who and what's offered for "@" and "#".
@@ -114,14 +119,15 @@ pub trait Known: Names {
     fn gifs(&self) -> Option<&Gifs> {
         None
     }
-    /// The picture of an emoji somebody added.
-    fn emoji(&self, id: &str) -> ImageSource;
+    /// The picture of an emoji somebody added, to be drawn `side` across.
+    fn emoji(&self, id: &str, side: Pixels) -> ImageSource;
 }
 
 /// Outside of any chat: only whoever's logged in, and the emoji they use.
 pub struct Mine {
     pub used: Option<Used>,
     pub store: String,
+    pub guilds: Rc<RefCell<Guilds>>,
 }
 
 impl Names for Mine {
@@ -137,11 +143,17 @@ impl Names for Mine {
 }
 
 impl Known for Mine {
+    fn store(&self) -> Option<String> {
+        Some(self.store.clone())
+    }
+    fn guilds(&self) -> Option<Ref<'_, Guilds>> {
+        Some(self.guilds.borrow())
+    }
     fn used(&self) -> Option<&Used> {
         self.used.as_ref()
     }
-    fn emoji(&self, id: &str) -> ImageSource {
-        added(id, px(EMOJI), &self.store)
+    fn emoji(&self, id: &str, side: Pixels) -> ImageSource {
+        added(id, side, &self.store)
     }
 }
 

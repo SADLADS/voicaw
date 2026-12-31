@@ -208,7 +208,9 @@ impl UserMenu {
         }
         let used = self.home.read(cx).chats().map(|opened| opened.used.clone());
         let store = self.sessions.read(cx).config().s3_endpoint.clone();
-        let (known, opener) = (Rc::new(Mine { used, store }), self.emoji_button.clone());
+        let guilds = self.home.read(cx).shared_guilds();
+        let known = Rc::new(Mine { used, store, guilds });
+        let opener = self.emoji_button.clone();
         let picker = cx.new(|cx| EmojiPicker::new(known, opener, window, cx));
         cx.subscribe_in(&picker, window, |this, _, picked, window, cx| match picked {
             Picked::Emoji(emoji) => this.set_emoji(Some(emoji.clone()), cx),

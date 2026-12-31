@@ -40,7 +40,7 @@ impl Names for Someone {
 }
 
 impl Known for Someone {
-    fn emoji(&self, _: &str) -> ImageSource {
+    fn emoji(&self, _: &str, _: gpui::Pixels) -> ImageSource {
         icon::BELL.into()
     }
 }

@@ -209,6 +209,16 @@ fn invite(link: &str, place: &Place) -> Option<String> {
     Some(PATH.captures(url.path())?[1].to_owned())
 }
 
+/// The guild and the channel that a link's to, if it's to one.
+pub fn channel_link(link: &str, place: &Place) -> Option<(i64, i64)> {
+    static PATH: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new("^https?://[^/]+/guild/([0-9]+)/([0-9]+)/?$").expect("a pattern")
+    });
+    let found = PATH.captures(link)?;
+    Url::parse(link).ok().filter(|url| is_ours(url, place))?;
+    Some((found[1].parse().ok()?, found[2].parse().ok()?))
+}
+
 fn event(link: &str, place: &Place) -> Option<Preview> {
     static PATH: LazyLock<Regex> =
         LazyLock::new(|| Regex::new("^/guild/([0-9]+)(?:/[0-9]+)?/?$").expect("a pattern"));
@@ -320,6 +330,17 @@ mod tests {
             previews("https://chat.test/invite/cool", &[], &other, true),
             [Preview::Invite("cool".into())]
         );
+    }
+
+    #[test]
+    fn a_link_to_a_channel() {
+        let of = |link: &str| channel_link(link, &Place::ours());
+        assert_eq!(of("https://app.voicaw.com/guild/5/61"), Some((5, 61)));
+        assert_eq!(of("https://app.voicaw.com/guild/5/61/"), Some((5, 61)));
+        for other in ["guild/5", "guild/5/61?in=2", "guild/5/61/7", "guild/a/61"] {
+            assert_eq!(of(&format!("https://app.voicaw.com/{other}")), None, "{other}");
+        }
+        assert_eq!(of("https://a.test/guild/5/61"), None);
     }
 
     #[test]

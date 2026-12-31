@@ -152,7 +152,8 @@ impl Allowed {
                 let (does, text) = (does.clone(), Arc::<str>::from(&*one.text));
                 let label = cx.t_with("chat.messageMenu.reactWith", &[("name", &one.name)]);
                 let is_mine = has_mine(message, &one.text, known);
-                let shown = kept_picture(&one.text, px(22.), &|id| known.emoji(id));
+                let side = px(22.);
+                let shown = kept_picture(&one.text, side, &|id| known.emoji(id, side));
                 let item = Item::new(label).picture(
                     move || shown().into_any_element(),
                     format!(":{}:", one.code),

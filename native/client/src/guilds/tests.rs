@@ -499,3 +499,74 @@ fn who_is_in_a_guild() {
     guilds.remove(5);
     assert!(!guilds.has_members(5));
 }
+
+/// Who and what a message in a channel can mention, and where channels are known from.
+#[test]
+fn knows_who_can_be_mentioned() {
+    let mut guilds = guilds();
+    let channels =
+        [channel(61, "text", None, &json!({})), channel(62, "voice", Some(9), &json!({}))];
+    let mut said = alpha(&channels, &[]);
+    let role = |id: i64, mentionable: i64, is_everyone: i64| json!({ "id": id, "name": format!("r{id}"), "position": 1, "color": null, "mentionable": mentionable, "is_everyone": is_everyone });
+    said["roles"] = json!([role(8, 1, 0), role(7, 0, 0), role(5, 0, 1)]);
+    said["my_permissions"] = json!(0);
+    guilds.put(&said);
+    let roles = |guilds: &Guilds| {
+        let who = guilds.mentionable(5);
+        (who.roles.into_iter().map(|role| role.id).collect::<Vec<_>>(), who.everyone)
+    };
+    assert_eq!(roles(&guilds), (vec!["8".into()], false));
+    said["my_permissions"] = json!(Permissions::MENTION_EVERYONE);
+    guilds.put(&said);
+    assert_eq!(roles(&guilds), (vec!["8".into(), "7".into()], true));
+    let named = guilds.mentionable(5).channels.into_iter().map(|it| (it.id, it.category.is_some()));
+    assert_eq!(named.collect::<Vec<_>>(), [("61".into(), false), ("62".into(), true)]);
+    assert_eq!(guilds.channel(62).map(|(guild, it)| (guild, it.id)), Some((5, 62)));
+    assert!(guilds.channel(99).is_none());
+
+    guilds.take_members(5, &json!([{ "id": 3 }, { "id": 1 }, { "id": 2 }]));
+    assert_eq!(guilds.people(5, 61), [1, 2, 3]);
+    // Only of the one that's open.
+    guilds.take_viewers(5, 61, &json!([1, 2]));
+    assert_eq!(guilds.people(5, 61), [1, 2, 3]);
+    guilds.open(Some(61), None);
+    guilds.take_viewers(5, 61, &json!([1, 2]));
+    assert_eq!((guilds.people(5, 61), guilds.people(5, 62)), (vec![1, 2], vec![1, 2, 3]));
+    let joins =
+        |guild: i64| news("guild_member_add", json!({ "guildId": guild, "member": { "id": 4 } }));
+    assert_eq!(guilds.hear(&joins(5)), [After::AskViewers(5, 61)]);
+    assert_eq!(guilds.hear(&joins(6)), []);
+    guilds.open(Some(62), None);
+    assert_eq!(guilds.hear(&joins(5)), []);
+}
+
+#[test]
+fn finds_the_emoji_of_guilds() {
+    let mut guilds = guilds();
+    let one =
+        |id: i64, guild: i64, name: &str| json!({ "id": id, "guild_id": guild, "name": name });
+    let first = guilds.all()[0].id;
+    let last = guilds.all().last().unwrap().id;
+    assert_ne!(first, last);
+    let all = json!([
+        one(1, last, "Blob"),
+        one(2, last, "party_blob"),
+        one(3, first, "blobby"),
+        one(4, first, "Blob")
+    ]);
+    guilds.take(List::Emoji, &all);
+    let found = |wanted, most| {
+        guilds.find_emoji(wanted, most).into_iter().map(|it| it.id).collect::<Vec<_>>()
+    };
+    assert_eq!(found("blob", 9), ["4", "1", "3", "2"]);
+    assert_eq!(found(":BLOB:", 2), ["4", "1"]);
+    assert_eq!(found("party blob", 9), ["2"]);
+    assert_eq!(found(" ", 9), [""; 0]);
+    assert_eq!(guilds.emoji_named("Blob").unwrap().id, "4");
+    assert!(guilds.emoji_named("blob").is_none());
+    assert_eq!(guilds.emoji_by_id("2").unwrap().name, "party_blob");
+    assert_eq!(
+        guilds.with_emoji().map(|(guild, all)| (guild.id, all.len())).collect::<Vec<_>>(),
+        [(first, 2), (last, 2)]
+    );
+}

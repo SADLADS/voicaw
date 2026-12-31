@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, AsyncApp, EntityId, Global, ImageCacheError, ImageSource, Pixels, RenderImage, Task,
-    Window,
+    App, AsyncApp, EntityId, Global, ImageCacheError, ImageSource, ObjectFit, Pixels, RenderImage,
+    Task, Window, div, img, prelude::*, px,
 };
 use voicaw_client::attachment::Stored;
 use voicaw_client::chat::Chats;
@@ -16,6 +16,8 @@ use voicaw_client::encryption::Picture;
 
 use super::decode;
 use super::files::{Source, file};
+use crate::look::Looks;
+use crate::ui::{colour, text};
 
 /// Between tries of one that couldn't be had, while it's looked at.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -90,6 +92,34 @@ pub fn small(of: Small, side: Pixels) -> ImageSource {
         let seen = look((name.clone(), across), &of, window.current_view(), cx)?;
         Some(seen.ok_or_else(|| ImageCacheError::Asset("it can't be had".into())))
     })
+}
+
+/// An emoji somebody added, or its name if it's been deleted.
+#[derive(IntoElement)]
+pub struct Emoji {
+    pub picture: ImageSource,
+    pub name: String,
+    /// How large it is, and what's left at its sides.
+    pub side: Pixels,
+    pub beside: Pixels,
+}
+
+impl RenderOnce for Emoji {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let is_gone = matches!(&self.picture, ImageSource::Custom(look) if matches!(look(window, cx), Some(Err(_))));
+        if is_gone {
+            let shade = colour(cx.colours().fg_muted);
+            // As low as the words around it.
+            return div()
+                .relative()
+                .top(px(1.))
+                .text_color(shade)
+                .child(text(format!(":{}:", self.name)));
+        }
+        // It has an id to move by.
+        let picture = img(self.picture).id("emoji").size(self.side);
+        div().child(picture.mx(self.beside).object_fit(ObjectFit::Contain))
+    }
 }
 
 fn look(key: (String, u32), of: &Rc<Small>, view: EntityId, cx: &mut App) -> Option<Seen> {

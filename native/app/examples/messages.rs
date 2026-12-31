@@ -67,7 +67,7 @@ impl Known for Someone {
     fn store(&self) -> Option<String> {
         Some(std::env::var("STORE").unwrap_or_else(|_| "https://s3".into()))
     }
-    fn emoji(&self, _: &str) -> ImageSource {
+    fn emoji(&self, _: &str, _: gpui::Pixels) -> ImageSource {
         icon::BELL.into()
     }
 }

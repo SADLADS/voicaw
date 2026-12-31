@@ -81,7 +81,7 @@ impl Known for Someone {
         let given = std::env::var("LARGEST").ok().and_then(|it| it.parse().ok());
         given.unwrap_or(500 * 1024 * 1024)
     }
-    fn emoji(&self, _: &str) -> ImageSource {
+    fn emoji(&self, _: &str, _: gpui::Pixels) -> ImageSource {
         icon::BELL.into()
     }
 }

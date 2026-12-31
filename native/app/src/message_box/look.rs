@@ -140,7 +140,9 @@ pub fn object(object: &Kind, colours: &Colours, around: &dyn Around, cx: &App) -
             return attachment(label, colours, cx);
         }
         Kind::CustomEmoji { id, .. } => {
-            let image = img(around.emoji(id)).size(FONT_SIZE * 1.375).mx(FONT_SIZE * 0.05);
+            let image = img(around.emoji(id, FONT_SIZE * 1.375))
+                .size(FONT_SIZE * 1.375)
+                .mx(FONT_SIZE * 0.05);
             return Object {
                 element: image.into_any_element(),
                 below: FONT_SIZE * 0.3,

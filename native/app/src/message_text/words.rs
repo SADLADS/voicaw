@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Bounds, Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div, img,
+    App, Bounds, Entity, FontWeight, Hsla, Pixels, Point, SharedString, Transformation, div,
     prelude::*, px, radians, size,
 };
 use voicaw_client::attachment::Address;
@@ -19,7 +19,7 @@ use super::head::{Around, SMALL};
 use super::{Look as Whole, Texts};
 use crate::assets::icon;
 use crate::clock::now;
-use crate::pictures::{Chosen, Gallery, PictureView, Shot};
+use crate::pictures::{Chosen, Emoji, Gallery, PictureView, Shot};
 use crate::rich_text::{Backdrop, Look, Object, Paragraph, RichText};
 use crate::ui::{colour, icon, text, tip};
 
@@ -532,15 +532,17 @@ impl Inline {
                 let below = super::SIZE * EMOJI_BELOW;
                 Object { element: div().child(emoji).into_any_element(), below, middle: None }
             }
-            Self::CustomEmoji { id, size, is_large, .. } => {
-                let image = img(texts.known.emoji(id)).object_fit(gpui::ObjectFit::Contain);
-                let image = if *is_large {
-                    image.size(LARGE_EMOJI).mx(px(1.)).my(px(2.))
-                } else {
-                    image.size(*size * EMOJI).mx(*size * EMOJI_MARGIN)
+            Self::CustomEmoji { id, name, size, is_large } => {
+                let (side, beside, above) = match is_large {
+                    true => (LARGE_EMOJI, px(1.), px(2.)),
+                    false => (*size * EMOJI, *size * EMOJI_MARGIN, px(0.)),
                 };
+                let (picture, name) = (texts.known.emoji(id, side), name.clone());
                 Object {
-                    element: div().child(image).into_any_element(),
+                    element: div()
+                        .py(above)
+                        .child(Emoji { picture, name, side, beside })
+                        .into_any_element(),
                     below: *size * EMOJI_BELOW,
                     middle: None,
                 }

@@ -388,7 +388,7 @@ only processes you started, by PID.
       - [x] With its sound, never with the app's own: a window's program's on Windows, or all others' (`sound/src/others.rs`,
             `Call::share_sound`).
       - [x] Games on Windows, as `electron/game-capture` does (Answered): which games of Steam's are being played (`desktop/src/games.rs`).
-      - [ ] Their pictures, by `voicaw-capture.exe` (ours, `electron/game-capture/helper`) with OBS's own files, unmodified, beside the program:
+      - [x] Their pictures, by `voicaw-capture.exe` (ours, `electron/game-capture/helper`) with OBS's own files, unmodified, beside the program:
             in place of the window's in the same share, or the window's if it can't be, with why. The Games tab. GitHub's build makes and
             fetches the files. Games that say themselves what they are (Rich Presence) join the list with E6.
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
@@ -406,7 +406,7 @@ only processes you started, by PID.
         - [x] Its page (`app/src/channel.rs`): reading and writing, its header and muting, webhooks' and bots' names, names in their roles' colours,
               what one may do there, coming back to the newest, forwarding into channels, reporting.
         - [x] Previews of GIF sites (`gifv`), and removing previews (`canRemovePreviews`, `ChatPane.jsx`).
-        - [ ] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
+        - [x] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
       - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
@@ -1445,3 +1445,10 @@ only processes you started, by PID.
   of a server, for guilds' messages: previews sent in encrypted chats are read as before. Like today's app, a GIF waits to be asked for by the same setting as
   Klipy's, and says which site it's from. The × beside a preview asks first, unless Shift is held, and the menu doesn't. The script has another site of its own behind
   a proxy, with a certificate only that run trusts, as the app asks nothing of this computer.
+- 2026-12-31: E2's games are ticked: on GitHub's Windows the real helper and hook gave a game's own pictures (`shares_what_a_game_draws`, build of `8c6bcbe1`).
+  Real games still have to be tried by somebody on a Windows PC.
+- 2026-12-31: E3, eighth piece: mentions and guilds' own emoji (`compare/mentions.mjs`, beside today's in all six themes). What a message can name of guilds is in
+  `client/src/guilds/named.rs`. Offered are those who see the channel, asked for again whenever that may have changed, and all members until it's known. A channel
+  that isn't known makes the app ask for all guilds, once per login. Guilds' emoji can be used in every chat, and one that was deleted shows as its name.
+  Pictures of emoji are fetched for the size they're drawn at: large ones were blurred before. `@everyone` was never marked, though the server said it was told.
+  Today's picker makes what leads to its kinds of emoji greyer until the pointer's on them, which GPUI can't do to pictures: they're only paler here, as before.

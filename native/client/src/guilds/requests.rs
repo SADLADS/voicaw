@@ -38,6 +38,11 @@ pub async fn ask_members(server: &Server, guild: i64) -> Result<Value, Failure> 
     server.get(format!("guilds/{guild}/members")).send().await
 }
 
+/// The ids of those who see a channel, for [`Guilds::take_viewers`](super::Guilds::take_viewers).
+pub async fn ask_viewers(server: &Server, channel: i64) -> Result<Value, Failure> {
+    server.get(format!("channels/{channel}/members")).send().await
+}
+
 /// As [`Guilds::set_rail`](super::Guilds::set_rail) gives it. Their other devices follow.
 pub async fn save_rail(server: &Server, guilds: &[i64], folders: &[Folder]) -> Result<(), Failure> {
     let body = json!({ "guildIds": guilds, "folders": folders });

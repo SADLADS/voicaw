@@ -1,15 +1,16 @@
 //! Who there is and what they're called, for the messages and the message box of a direct chat, one's own notes, a group or a
 //! guild's channel.
 
-use std::cell::RefCell;
+use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 
-use gpui::{ImageSource, SharedString, px};
+use gpui::{ImageSource, Pixels, SharedString, px};
+use voicaw_client::chat::channel_link;
 use voicaw_client::directory::Directory;
 use voicaw_client::editor::Names;
 use voicaw_client::emoji::Used;
 use voicaw_client::gifs::Gifs;
-use voicaw_client::guilds::{Guilds, Layout};
+use voicaw_client::guilds::{Channel, Guilds, Layout};
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::Permissions;
 use voicaw_client::server::{Config, Place};
@@ -22,9 +23,8 @@ use crate::known::{Known, May};
 use crate::message_box::Around;
 use crate::presence::added;
 
-/// How large a message has somebody's picture, and a picker an emoji.
+/// How large a message has somebody's picture.
 const PICTURE: f32 = 44.;
-const EMOJI: f32 = 24.;
 
 pub struct Between {
     pub directory: Rc<RefCell<Directory>>,
@@ -37,6 +37,8 @@ pub struct Between {
     pub name: RefCell<SharedString>,
     /// What the message box is called.
     pub label: RefCell<SharedString>,
+    /// Asks for the guilds that weren't opened yet: there's a channel that isn't known.
+    pub seek: Box<dyn Fn()>,
 }
 
 impl Between {
@@ -55,6 +57,22 @@ impl Between {
     fn with_layout<T>(&self, read: impl FnOnce(&Layout, i64) -> Option<T>) -> Option<T> {
         let (guild, channel) = self.in_guild()?;
         read(self.guilds.borrow().layout(guild)?, channel)
+    }
+
+    /// Of any guild.
+    fn with_channel<T>(&self, id: i64, read: impl FnOnce(i64, &Channel) -> T) -> Option<T> {
+        let guilds = self.guilds.borrow();
+        let found = guilds.channel(id).map(|(guild, channel)| read(guild, channel));
+        if found.is_none() {
+            (self.seek)();
+        }
+        found
+    }
+
+    /// Where one that's mentioned is.
+    pub fn way_to(&self, id: &str) -> Option<Route> {
+        let id = id.parse().ok()?;
+        self.with_channel(id, |guild, _| Route::guild(guild, Some(id)))
     }
 
     fn store_address(&self) -> String {
@@ -77,7 +95,7 @@ impl Names for Between {
     }
     fn channel(&self, id: &str) -> Option<String> {
         let id = id.parse().ok()?;
-        self.with_layout(|layout, _| Some(layout.channel(id)?.name.clone()))
+        self.with_channel(id, |_, channel| channel.name.clone())
     }
 }
 
@@ -109,7 +127,7 @@ impl Known for Between {
     }
     fn channel_icon(&self, id: &str) -> Option<&'static str> {
         let id = id.parse().ok()?;
-        self.with_layout(|layout, _| Some(sign_of(layout.channel(id)?.kind)))
+        self.with_channel(id, |_, channel| sign_of(channel.kind))
     }
     fn is_me(&self, id: &str) -> bool {
         id.parse() == Ok(self.directory.borrow().me())
@@ -153,6 +171,14 @@ impl Known for Between {
     fn own_page(&self, link: &str) -> Option<String> {
         self.place.own_page(link)
     }
+    fn linked_channel(&self, link: &str) -> Option<String> {
+        let (guild, channel) = channel_link(link, &self.place)?;
+        let is_there = self.with_channel(channel, |of, _| of == guild)?;
+        is_there.then(|| channel.to_string())
+    }
+    fn guilds(&self) -> Option<Ref<'_, Guilds>> {
+        Some(self.guilds.borrow())
+    }
     fn mentionable(&self) -> Mentionable {
         let directory = self.directory.borrow();
         let me = directory.me();
@@ -162,17 +188,24 @@ impl Known for Between {
                 let group = directory.group(id);
                 group.into_iter().flat_map(|it| &it.members).map(|member| member.id).collect()
             }
+            Route::Guild { guild, channel, .. } => {
+                self.guilds.borrow().people(*guild, channel.unwrap_or_default())
+            }
             Route::Bot(id) => {
                 directory.bot(*id).map(|it| it.bot_id).into_iter().chain([me]).collect()
             }
             _ => vec![me],
+        };
+        let others = match &self.of {
+            Route::Guild { guild, .. } => self.guilds.borrow().mentionable(*guild),
+            _ => Mentionable::default(),
         };
         let people = all.iter().filter_map(|id| {
             let profile = directory.profile(*id)?;
             let (name, username) = (profile.name().to_owned(), profile.username.clone());
             Some(Person { id: *id, name, username })
         });
-        Mentionable { people: people.collect(), ..Mentionable::default() }
+        Mentionable { people: people.collect(), ..others }
     }
     fn used(&self) -> Option<&Used> {
         Some(&self.used)
@@ -180,8 +213,8 @@ impl Known for Between {
     fn gifs(&self) -> Option<&Gifs> {
         self.config.borrow().has_gifs.then_some(&self.gifs)
     }
-    fn emoji(&self, id: &str) -> ImageSource {
-        added(id, px(EMOJI), &self.store_address())
+    fn emoji(&self, id: &str, side: Pixels) -> ImageSource {
+        added(id, side, &self.store_address())
     }
 }
 

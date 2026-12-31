@@ -190,7 +190,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/channels/:channelId/read` | `markChannelReadToLatest` | `services/guildService.js`:213 | missing | `components/Sidebar.test.jsx`, server `channelMutes.test.js` |
 | `PUT` | `/guilds/:guildId/channels/:channelId/move` | `moveChannel` | `services/guildService.js`:219 | missing | `components/guild/GuildSidebar.test.jsx`, server `categoryPermissions.test.js` |
 | `PUT` | `/guilds/:guildId/categories/:categoryId/move` | `moveCategory` | `services/guildService.js`:224 | missing | `components/guild/GuildSidebar.test.jsx`, server `channelMove.test.js` |
-| `GET` | `/channels/:channelId/members` | `fetchChannelMembers` | `services/guildService.js`:229 | missing | `components/documents/DocChannelView.test.jsx`, server `mentions.test.js` |
+| `GET` | `/channels/:channelId/members` | `fetchChannelMembers` | `services/guildService.js`:229 | done | `components/documents/DocChannelView.test.jsx`, server `mentions.test.js` |
 | `PUT` | `/guilds/:guildId/notifications` | `setGuildNotifications` | `services/guildService.js`:234 | missing | `components/Sidebar.test.jsx`, server `channelMutes.test.js` |
 | `GET` | `/channel-mutes` | `fetchChannelMutes` | `services/guildService.js`:239 | missing | `hooks/useGuildList.test.js`, server `channelMutes.test.js` |
 | `PUT` | `/channels/:channelId/mute` | `muteChannel` | `services/guildService.js`:244 | missing | `components/guild/GuildSidebar.test.jsx`, server `channelMutes.test.js` |
@@ -717,7 +717,7 @@ Verify: no test of its own; through `src/App.test.jsx`, `src/components/Activiti
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | Opens the EPUB or PDF reader (ReaderProvider): 'openReader({ kind: 'epub' \| 'pdf', name, load(onProgress) -> Promise&lt;Blob>, positionKey })'. | done | line 22 |
-| Guild channels that '&lt;#id>' mentions name (Layout): 'channels' ({ id: { id, guildId, name, type, private } }: every channel you can see in the guilds opened so far) and… | missing | line 27 |
+| Guild channels that '&lt;#id>' mentions name (Layout): 'channels' ({ id: { id, guildId, name, type, private } }: every channel you can see in the guilds opened so far) and… | done | line 27 |
 | Whether what's drawn inside is from an NSFW guild channel (GuildView, GuildSearch): its media is covered until clicked, unless Settings turns that off (hooks/useMediaCover.js). | missing | line 34 |
 | Threads of the guild text channel on screen (GuildView): 'openThread(threadId)' shows one beside the channel, 'createThread(msg)' asks for a name and starts one from a message… | missing | line 38 |
 
@@ -2782,18 +2782,20 @@ Verify: no test of its own; through `src/components/DmMenu.test.jsx`; on screen 
 
 **missing** · 60 lines · Custom (guild) emoji: plain images in the object store at emojis/&lt;id>, written '&lt;:name:id>' in message text.
 
+Native: `client/src/guilds/named.rs`, `app/src/emoji_picker.rs`; checked by `native/compare/mentions.mjs`.
+
 Verify: `npx vitest run src/emoji/customEmoji.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| custom emoji helpers > reads and writes the &lt;:name:id> form | partial | unit |
-| custom emoji helpers > finds the image by id | missing | unit |
-| custom emoji helpers > searches by name, best match first | missing | unit |
-| custom emoji helpers > finds an emoji by name, in rail order when several guilds have one | missing | unit |
+| custom emoji helpers > reads and writes the &lt;:name:id> form | done | unit |
+| custom emoji helpers > finds the image by id | done | unit |
+| custom emoji helpers > searches by name, best match first | done | unit |
+| custom emoji helpers > finds an emoji by name, in rail order when several guilds have one | done | unit |
 | custom emoji helpers > names an uploaded file | missing | unit |
 | Called once the server config (with the object store's address) has loaded. | missing | line 7 |
-| Its image URL ('s3Endpoint' if given, else the one set at start); null before either is known. | missing | line 12 |
-| The custom emoji called 'name' (the first, in rail order, if several guilds have one). | missing | line 52 |
+| Its image URL ('s3Endpoint' if given, else the one set at start); null before either is known. | done | line 12 |
+| The custom emoji called 'name' (the first, in rail order, if several guilds have one). | done | line 52 |
 
 ### `utils/groupDisplay.js`
 
@@ -3106,20 +3108,20 @@ Verify: `npx vitest run src/utils/mentions.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| mentions > shows mentions as @name in plain text, unknown people too | missing | unit |
-| mentions > shows role mentions by name too | missing | unit |
-| mentions > shows channel mentions as #name, unknown ones as #unknown-channel | missing | unit |
+| mentions > shows mentions as @name in plain text, unknown people too | done | unit |
+| mentions > shows role mentions by name too | done | unit |
+| mentions > shows channel mentions as #name, unknown ones as #unknown-channel | done | unit |
 | mentions > finds channels by the start of their name first, then anywhere, in the guild's order | done | unit |
-| mentions > tells whether a message is for you: by name, @everyone/@here that pinged, or your roles | missing | unit |
+| mentions > tells whether a message is for you: by name, @everyone/@here that pinged, or your roles | done | unit |
 | mentions > finds people by display name or username, showing the display name | done | unit |
 | mentions > suggests people, then roles, then @everyone and @here | done | unit |
-| mentions > tells whether a message mentions someone | missing | unit |
+| mentions > tells whether a message mentions someone | done | unit |
 | mentions > finds people by the start of their name first, then anywhere in it | done | unit |
-| rehypeMentions > marks mentions in message text, keeping the text around them | missing | unit |
-| rehypeMentions > marks role mentions and @everyone/@here (not in words or addresses) | missing | unit |
-| rehypeMentions > marks channel mentions | missing | unit |
-| rehypeMentions > leaves code and look-alikes alone | missing | unit |
-| Someone who isn't in the chat (any more), a role that's gone, a channel you can't see (or that's gone). | missing | line 23 |
+| rehypeMentions > marks mentions in message text, keeping the text around them | done | unit |
+| rehypeMentions > marks role mentions and @everyone/@here (not in words or addresses) | done | unit |
+| rehypeMentions > marks channel mentions | done | unit |
+| rehypeMentions > leaves code and look-alikes alone | done | unit |
+| Someone who isn't in the chat (any more), a role that's gone, a channel you can't see (or that's gone). | done | line 23 |
 | A forward's mentions were the original's: they never ping (utils/forwardMarkup.js). | missing | line 63 |
 | People ([{ id, username }]) matching what's been typed after "@" in their display name or username, best first: starting with it, then containing it; alphabetical (by the name… | done | line 77 |
 | Keep room for the roles and @everyone/@here when there are many people. | done | line 108 |
@@ -3923,7 +3925,7 @@ Verify: `npx vitest run src/emoji/emojiIndex.test.js`
 | splitting text into emoji > recognises emoji typed without the FE0F variation selector | partial | unit |
 | splitting text into emoji > leaves plain text and digits alone | partial | unit |
 | splitting text into emoji > detects emoji-only messages (up to 27) | partial | unit |
-| isEmojiOnly with custom emoji > counts custom emoji as emoji | partial | unit |
+| isEmojiOnly with custom emoji > counts custom emoji as emoji | done | unit |
 | Discord shows messages made only of emoji (up to 27, custom ones included) larger. | partial | line 147 |
 
 ### `emoji/emojiUsage.js`
@@ -3966,7 +3968,7 @@ Verify: `npx vitest run src/emoji/emojiUsage.test.js`
 
 ### `emoji/customEmojiContext.js`
 
-**missing** · 10 lines · The custom emoji you can use (Layout provides it): { guilds: [{ guild, emojis }] in your guild rail order, byId: Map(id -> emoji, each with its 'guild') }.
+**done** · 10 lines · The custom emoji you can use (Layout provides it): { guilds: [{ guild, emojis }] in your guild rail order, byId: Map(id -> emoji, each with its 'guild') }.
 
 Verify: no test of its own; through `src/components/EmojiPicker.test.jsx`, `src/components/Layout.test.jsx`; on screen through `node e2e/emojisheets.mjs`, `node e2e/emojiusage.mjs`
 
@@ -4065,7 +4067,7 @@ Verify: no test of its own; through `src/components/Composer.test.jsx`; on scree
 |---|---|---|
 | ":smi" right after a space/bracket or at the start (so not "12:30" or "https://"). | partial | line 7 |
 | The ":smi" being typed before the cursor, or null. | partial | line 17 |
-| Typing the closing colon of a known :shortcode: turns it into the emoji (like Discord): a standard one, else a custom emoji of that name. | partial | line 38 |
+| Typing the closing colon of a known :shortcode: turns it into the emoji (like Discord): a standard one, else a custom emoji of that name. | done | line 38 |
 | After this edit has finished (and not in the middle of a keyboard's composition). | partial | line 58 |
 
 ### `emoji/quickReactions.js`
@@ -4103,8 +4105,8 @@ Verify: `npx vitest run src/emoji/rehypeTwemoji.test.js`
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | rehypeTwemoji > renders emoji as self-hosted Twemoji images, keeping the text around them | missing | unit |
-| rehypeTwemoji > leaves emoji inside code alone | missing | unit |
-| rehypeTwemoji > renders custom emoji as their images, marked with their name | missing | unit |
+| rehypeTwemoji > leaves emoji inside code alone | done | unit |
+| rehypeTwemoji > renders custom emoji as their images, marked with their name | done | unit |
 | rehypeTwemoji > leaves text without emoji untouched | missing | unit |
 
 ### `hooks/useDictionarySync.js`
@@ -4469,11 +4471,11 @@ Verify: `npx vitest run src/components/EmojiPicker.test.jsx src/components/Emoji
 | EmojiPicker > shows the hovered emoji's :shortcode: (not its full name) | partial | unit |
 | EmojiPicker > closes on Escape and on clicking outside | partial | unit |
 | EmojiPicker > Enter in the search box picks the top result | partial | unit |
-| EmojiPicker custom emoji > puts each guild's emoji after Frequently Used and before the standard ones, in rail order | missing | unit |
-| EmojiPicker custom emoji > picks a custom emoji as &lt;:name:id> and remembers it | missing | unit |
-| EmojiPicker custom emoji > finds custom emoji first when searching | missing | unit |
-| EmojiPicker image loading > only loads custom emoji images once they come near the visible area | missing | unit |
-| Custom emoji images only load once they're within a screen of the picker's visible area. | missing | line 23 |
+| EmojiPicker custom emoji > puts each guild's emoji after Frequently Used and before the standard ones, in rail order | done | unit |
+| EmojiPicker custom emoji > picks a custom emoji as &lt;:name:id> and remembers it | done | unit |
+| EmojiPicker custom emoji > finds custom emoji first when searching | done | unit |
+| EmojiPicker image loading > only loads custom emoji images once they come near the visible area | done | unit |
+| Custom emoji images only load once they're within a screen of the picker's visible area. | done | line 23 |
 | An emoji &lt;img> that stays invisible until its picture has loaded, and if it fails: browsers draw a broken-image icon and the alt text meanwhile, which flashed across the picker. | missing | line 54 |
 | A standard emoji: its cell of a sprite sheet (emojiSheets.js), so a whole category shows at once, or its own SVG if it isn't on one. | partial | line 71 |
 | Without IntersectionObserver (old browsers, tests) fall back to the browser's lazy loading. | n/a (browser) | line 93 |
@@ -7177,7 +7179,7 @@ Verify: `npx vitest run src/editor/messageDoc.test.js`
 | messageDoc > round-trips message text, lines included | done | unit |
 | messageDoc > turns attachment placeholders into chips and back | done | unit |
 | messageDoc > turns a sent message's attachments into chips, keeping their links exactly | done | unit |
-| messageDoc > turns custom emoji into images when their URL is known | missing | unit |
+| messageDoc > turns custom emoji into images when their URL is known | done | unit |
 | messageDoc > copies a selection as message text, objects included | done | unit |
 | messageDoc > gives the current line up to the cursor, with objects as one character | done | unit |
 | messageDoc mentions > turns mentions of known people into @name nodes and back | done | unit |
@@ -7233,17 +7235,17 @@ Native: `app/src/message_box/`, checked against today's box by `native/compare/b
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | MessageEditor > is a labelled textbox showing its placeholder while empty | partial | unit |
-| MessageEditor > completes a custom emoji, and shows &lt;:name:id> from text as its image | missing | unit |
+| MessageEditor > completes a custom emoji, and shows &lt;:name:id> from text as its image | done | unit |
 | MessageEditor > shows timestamps as they will read, typed, pasted as text or inserted | missing | unit |
 | MessageEditor > keeps a relative timestamp counting | missing | unit |
-| MessageEditor > completes a mention, and shows &lt;@id> of people it knows as @name | missing | unit |
+| MessageEditor > completes a mention, and shows &lt;@id> of people it knows as @name | done | unit |
 | MessageEditor > shows markdown as it will look, keeping the text exactly as typed | done | unit |
 | MessageEditor > reports text and the line up to the cursor | missing | unit |
 | MessageEditor > sends on Enter when asked to, and makes a new line with Shift+Enter | done | unit |
 | MessageEditor > makes a new line on Enter otherwise (mobile) | missing | unit |
 | MessageEditor > lets onKeyDown take a key first | missing | unit |
 | MessageEditor > holds attachments as chips, and removes them by id | missing | unit |
-| MessageEditor > shows custom emoji as images | partial | unit |
+| MessageEditor > shows custom emoji as images | done | unit |
 | MessageEditor > refuses edits past maxLength, but not attachments | partial | unit |
 | MessageEditor > pastes files to onPasteFiles and everything else as plain text | partial | unit |
 | MessageEditor > takes tracking out of pasted links when asked to, and undo puts it back | missing | unit |
@@ -7256,8 +7258,8 @@ Native: `app/src/message_box/`, checked against today's box by `native/compare/b
 | Text a keyboard puts in whole (Android keyboards' clipboard suggestion, which fires no paste event; also a word committed at once): links in it lose their tracking too, as its own… | missing | line 231 |
 | After ProseMirror has read the composition's last change. | missing | line 251 |
 | Mid-composition (IME, some phone keyboards): the text isn't final yet. | done | line 311 |
-| Replaces the 'count' characters before the cursor (a ":blob" or ":blob:" being completed) with a custom emoji ({ id, name, url }) and a space. | missing | line 340 |
-| Replaces the 'count' characters before the cursor (an "@na" being completed) with a mention ({ id, name }) and a space. | partial | line 350 |
+| Replaces the 'count' characters before the cursor (a ":blob" or ":blob:" being completed) with a custom emoji ({ id, name, url }) and a space. | done | line 340 |
+| Replaces the 'count' characters before the cursor (an "@na" being completed) with a mention ({ id, name }) and a space. | done | line 350 |
 | Replaces the 'count' characters before the cursor (an "@time tomorrow 8pm") with a timestamp ({ unix, style }) and a space. | partial | line 385 |
 | Replaces the 'count' characters before the cursor (e.g. a ":smi" being completed). | partial | line 395 |
 
@@ -7269,6 +7271,8 @@ Needs: `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `component
 
 Native: `app/src/suggestions.rs`. `node native/compare/suggesting.mjs`.
 
+Native: `client/src/guilds/named.rs`, `client/src/suggestions.rs`, `app/src/suggestions.rs`; checked by `native/compare/mentions.mjs`.
+
 Verify: `node e2e/timeshortcut.mjs`, `node e2e/channel-mentions.mjs`, `node e2e/colours.mjs`, `node e2e/emojicopy.mjs` (and 4 more scripts that touch it); no test of its own; through `src/components/Composer.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
@@ -7277,7 +7281,7 @@ Verify: `node e2e/timeshortcut.mjs`, `node e2e/channel-mentions.mjs`, `node e2e/
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| The "@name" autocomplete list shown above the composer, like EmojiSuggestions (and styled the same): 'items' from searchMentions (utils/mentions): people, roles (in their colour),… | partial | line 23 |
+| The "@name" autocomplete list shown above the composer, like EmojiSuggestions (and styled the same): 'items' from searchMentions (utils/mentions): people, roles (in their colour),… | done | line 23 |
 | mousedown (not click) so the message box keeps focus. | partial | line 54 |
 
 ### `components/EditorSuggestions.jsx`
@@ -7437,7 +7441,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
 | click, keydown | span “Spoiler, select to reveal” | 85 | done | unit |
-| click, keydown | span `.mention` | 120 | missing | unit |
+| click, keydown | span `.mention` | 120 | done | unit |
 | error | img `.emoji` | 168 | missing | unit |
 | click | a | 210 | missing | by hand |
 | click | button “React with {{name}}” | 384 | missing | by hand |
@@ -7465,7 +7469,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MessageList > shows mentions by name and highlights messages that mention you | missing | unit |
+| MessageList > shows mentions by name and highlights messages that mention you | done | unit |
 | MessageList > draws the "New" divider above the first unread message, starting a new group there | missing | unit |
 | MessageList > draws one line with the date and "New" where a new day starts at the first unread message | missing | unit |
 | MessageList > highlights the message being replied to until the reply is sent or cancelled | missing | unit |
@@ -7475,9 +7479,9 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | MessageList > compact: no pictures, a short time on the first line, the name on every line | partial | unit |
 | MessageList > opens the edit history from "edited", except on bots' messages | missing | unit |
 | MessageList > hides spoilers until clicked, and in reply previews | missing | unit |
-| MessageList > draws role mentions in their colour, and @everyone only when it pinged | missing | unit |
-| MessageList > draws channel mentions as links to the channel, and asks for the rest of the guilds when one is unknown | missing | unit |
-| MessageList > draws a pasted channel link as the channel's mention, and leaves it a link for those who can't see it | missing | unit |
+| MessageList > draws role mentions in their colour, and @everyone only when it pinged | done | unit |
+| MessageList > draws channel mentions as links to the channel, and asks for the rest of the guilds when one is unknown | done | unit |
+| MessageList > draws a pasted channel link as the channel's mention, and leaves it a link for those who can't see it | done | unit |
 | MessageList > opens links to the app's own pages in place, and others in a new tab | missing | unit |
 | MessageList > marks messages from the current user as sent and others as received | partial | unit |
 | MessageList > shows edit/delete buttons only for the current user's own hovered message | missing | unit |
@@ -7488,7 +7492,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | MessageList > keeps edits within maxPlaintextLength | missing | unit |
 | MessageList > saves on Enter and cancels on Escape | missing | unit |
 | MessageList > suggests emoji for a ":shortcode" typed while editing | missing | unit |
-| MessageList > suggests mentions and channels while editing | missing | unit |
+| MessageList > suggests mentions and channels while editing | done | unit |
 | MessageList > goes back to the bottom when you send a message, not when someone else does | missing | unit |
 | MessageList > keeps following when the content grows under it, and stops when you scroll up | partial | unit |
 | loading older messages > asks for older messages when the top of the list is near | partial | unit |
@@ -7529,9 +7533,9 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | double-clicking a message (Settings → Appearance, per device) > toggles the chosen reaction; without Add Reactions, only takes yours off | missing | unit |
 | double-clicking a message (Settings → Appearance, per device) > on a touch screen, two quick taps count (and its own dblclick doesn't again) | missing | unit |
 | A spoiler ('\|\|text\|\|', from remarkDiscord): hidden until clicked (or Enter), then stays shown. | missing | line 76 |
-| A channel mention ('&lt;#id>'): its icon and current name; clicking opens it. | missing | line 98 |
-| A mention (from rehypeMentions): '@name', highlighted more when it's you; a role in its colour; @everyone/@here as a mention only if the message pinged them (else plain text); a… | missing | line 132 |
-| A custom emoji; one that's been deleted (image gone) shows as ':name:' text. | missing | line 164 |
+| A channel mention ('&lt;#id>'): its icon and current name; clicking opens it. | done | line 98 |
+| A mention (from rehypeMentions): '@name', highlighted more when it's you; a role in its colour; @everyone/@here as a mention only if the message pinged them (else plain text); a… | done | line 132 |
+| A custom emoji; one that's been deleted (image gone) shows as ':name:' text. | done | line 164 |
 | Emoji images from rehypeTwemoji, not attachments. | missing | line 173 |
 | A link. A bare link to a guild channel (channelLink, as Copy Link gives it) is drawn as that channel's mention for those who can see the channel, and stays a link for everyone… | missing | line 181 |
 | react-markdown blanks URLs with unknown schemes; let draft placeholders through so pending messages can show their attachments while uploading. | missing | line 217 |

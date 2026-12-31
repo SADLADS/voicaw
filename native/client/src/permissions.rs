@@ -257,6 +257,9 @@ pub struct Role {
     pub color: Option<u32>,
     #[serde(default, deserialize_with = "yes")]
     pub is_everyone: bool,
+    /// By anybody.
+    #[serde(default, deserialize_with = "yes")]
+    pub mentionable: bool,
 }
 
 /// Somebody's roles, of the guild's (the highest first).

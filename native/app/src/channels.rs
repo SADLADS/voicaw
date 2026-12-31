@@ -327,17 +327,7 @@ impl Channels {
                 None => it.text_color(front).group_hover(group, move |it| it.text_color(under)),
             })
         };
-        let lock = channel.private.then(|| {
-            let shade = light.unwrap_or(front);
-            div()
-                .absolute()
-                .right(px(-4.))
-                .top(px(-3.))
-                .p(px(1.))
-                .rounded(px(2.))
-                .bg(colour(colours.bg_base))
-                .child(sign_in_line(icon::LOCK, 0.55 * TEXT_BODY, shade))
-        });
+        let lock = channel.private.then(|| lock(light.unwrap_or(front), cx));
         let sign = looks
             .fading(div().id("sign"), &group)
             .flex_none()
@@ -603,6 +593,18 @@ fn listed(
 
 fn name_of(name: String) -> Div {
     div().min_w_0().truncate().child(text(name))
+}
+
+/// That not everybody sees it, at its sign's corner.
+pub fn lock(shade: Hsla, cx: &App) -> Div {
+    div()
+        .absolute()
+        .right(px(-4.))
+        .top(px(-3.))
+        .p(px(1.))
+        .rounded(px(2.))
+        .bg(colour(cx.colours().bg_base))
+        .child(sign_in_line(icon::LOCK, 0.55 * TEXT_BODY, shade))
 }
 
 pub fn sign_of(kind: ChannelType) -> &'static str {

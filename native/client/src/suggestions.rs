@@ -7,7 +7,7 @@ use icu_normalizer::DecomposingNormalizerBorrowed;
 use regex::Regex;
 
 use crate::editor::{Content, Object};
-use crate::emoji::{self, Emoji};
+use crate::emoji::{self, Added, Emoji};
 use crate::theme::Colour;
 
 const EMOJI: usize = 8;
@@ -41,6 +41,8 @@ pub struct Channel {
     pub name: String,
     /// What it's under.
     pub category: Option<String>,
+    /// Not everybody sees it.
+    pub is_private: bool,
 }
 
 /// Who and what can be mentioned in a chat.
@@ -57,6 +59,8 @@ pub struct Mentionable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
     Emoji(&'static Emoji),
+    /// One of a guild's own.
+    Added(Added),
     Person(Person),
     Role(Role),
     /// `everyone` or `here`.
@@ -158,10 +162,11 @@ impl Mentionable {
 }
 
 /// `before`: the line up to the cursor. `dismissed`: what was typed when somebody didn't want any. `who` is only asked if a
-/// mention's typed, and `read` for when some words are, in seconds since 1970.
+/// mention's typed, `added` for guilds' own emoji (what they're to be like, and how many), and `read` for when some words are, in seconds since 1970.
 pub fn suggest(
     before: &str,
     dismissed: Option<&str>,
+    added: impl Fn(&str, usize) -> Vec<Added>,
     who: impl Fn() -> Mentionable,
     read: impl Fn(&str) -> Option<i64>,
 ) -> Option<Suggested> {
@@ -171,7 +176,10 @@ pub fn suggest(
         (!items.is_empty()).then_some(Suggested { kind, query, items, typed })
     };
     let emoji = typed(&EMOJI_QUERY).and_then(|typed| {
-        let found = emoji::search(&typed[1..], EMOJI).into_iter().map(Item::Emoji).collect();
+        let wanted = &typed[1..];
+        let found = added(wanted, EMOJI).into_iter().map(Item::Added);
+        let found = found.chain(emoji::search(wanted, EMOJI).into_iter().map(Item::Emoji));
+        let found = found.take(EMOJI).collect();
         suggested(Kind::Emoji, typed, found)
     });
     if emoji.is_some() {
@@ -209,6 +217,7 @@ impl Item {
     pub fn written(&self, tone: u8) -> Content {
         let object = match self {
             Self::Emoji(one) => return Content::plain(&format!("{} ", one.in_tone(tone))),
+            Self::Added(one) => Object::CustomEmoji { id: one.id.clone(), name: one.name.clone() },
             Self::Everyone(name) => return Content::plain(&format!("@{name} ")),
             Self::TimeWords => return Content::plain("@time "),
             Self::Person(one) => Object::Person { id: one.id.to_string(), name: one.name.clone() },
@@ -224,11 +233,13 @@ impl Item {
     }
 }
 
-/// The emoji that a line ends with by its name, `:smile:`, and how long that is.
-pub fn named_emoji(before: &str) -> Option<(usize, &'static Emoji)> {
+/// The emoji that a line ends with by its name, `:smile:`, and how long that is. `added`: the one of a guild's own that's
+/// called so.
+pub fn named_emoji(before: &str, added: impl Fn(&str) -> Option<Added>) -> Option<(usize, Item)> {
     let typed = first(&WHOLE_EMOJI, before)?;
-    let name = typed[1..typed.len() - 1].to_lowercase();
-    Some((typed.len(), emoji::find(emoji::named(&name)?)?))
+    let name = &typed[1..typed.len() - 1];
+    let drawn = emoji::named(&name.to_lowercase()).and_then(emoji::find).map(Item::Emoji);
+    Some((typed.len(), drawn.or_else(|| added(name).map(Item::Added))?))
 }
 
 #[cfg(test)]
@@ -282,8 +293,12 @@ mod tests {
             let found: Vec<_> = found.collect();
             assert_eq!(json!(found), case["found"], "{case}");
         }
-        let channel =
-            |one: &Value| Channel { id: text(&one[0]), name: text(&one[1]), category: None };
+        let channel = |one: &Value| Channel {
+            id: text(&one[0]),
+            name: text(&one[1]),
+            category: None,
+            is_private: false,
+        };
         let channels = all(&vectors["channels"]["all"]).map(channel).collect();
         let who = Mentionable { channels, ..Mentionable::default() };
         for (query, expected) in vectors["channels"]["found"].as_object().unwrap() {
@@ -296,16 +311,23 @@ mod tests {
         }
     }
 
+    /// A guild's own.
+    fn blob(wanted: &str, _: usize) -> Vec<Added> {
+        let one = Added { id: "7".into(), name: "blob_smile".into(), guild: "Club".into() };
+        Vec::from_iter(one.name.contains(wanted).then_some(one))
+    }
+
     fn offered(before: &str, dismissed: Option<&str>) -> Option<Suggested> {
         let person = |id, name: &str| Person { id, name: name.into(), username: name.into() };
-        let general = Channel { id: "5".into(), name: "general".into(), category: None };
+        let general =
+            Channel { id: "5".into(), name: "general".into(), category: None, is_private: false };
         let who = || Mentionable {
             people: vec![person(1, "tim"), person(2, "timer"), person(3, "ann")],
             channels: vec![general.clone()],
             ..Mentionable::default()
         };
         let read = |words: &str| (!words.contains(['b', '#'])).then_some(100);
-        suggest(before, dismissed, who, read)
+        suggest(before, dismissed, blob, who, read)
     }
 
     #[test]
@@ -347,15 +369,22 @@ mod tests {
         assert_eq!(written("@ti", 2), ("@ti".into(), "@time ".into()));
         assert_eq!(written("(@time 8pm", 2), ("@time 8pm".into(), "<t:100:R> ".into()));
         assert_eq!(written("#g", 0), ("#g".into(), "<#5> ".into()));
+        assert_eq!(written(":smi", 0), (":smi".into(), "<:blob_smile:7> ".into()));
         assert_eq!(written(":wave", 0), (":wave".into(), "👋🏻 ".into()));
         assert_eq!(Item::Everyone("here").written(0).message(), "@here ");
     }
 
     #[test]
     fn a_whole_name_is_its_emoji() {
-        let named = |before| named_emoji(before).map(|(long, one)| (long, one.id));
-        assert_eq!(named("ok :Smile:"), Some((7, "smile")));
-        assert_eq!(named(":+1:"), Some((4, "+1")));
+        let added = |name: &str| blob(name, 1).into_iter().find(|one| one.name == name);
+        let named = |before| {
+            let (long, one) = named_emoji(before, added)?;
+            Some((long, one.written(0).message()))
+        };
+        assert_eq!(named("ok :Smile:"), Some((7, "😄 ".into())));
+        assert_eq!(named(":+1:"), Some((4, "👍 ".into())));
+        assert_eq!(named(":blob_smile:"), Some((12, "<:blob_smile:7> ".into())));
+        assert_eq!(named(":Blob_smile:"), None);
         for nothing in [":smile", "a:smile:", ":xyzzy:", "::", "12:30:"] {
             assert_eq!(named(nothing), None, "{nothing}");
         }

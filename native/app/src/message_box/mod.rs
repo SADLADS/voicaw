@@ -20,7 +20,7 @@ use voicaw_client::{
     },
     emoji::Used,
     spelling::Misspelled,
-    suggestions::named_emoji,
+    suggestions::{Item, named_emoji},
     theme::{Colour, Theme},
 };
 
@@ -79,7 +79,7 @@ impl Names for Label {
 }
 
 impl Known for Label {
-    fn emoji(&self, _: &str) -> ImageSource {
+    fn emoji(&self, _: &str, _: Pixels) -> ImageSource {
         SharedString::default().into()
     }
 }
@@ -791,14 +791,21 @@ impl MessageBox {
         if self.field.is_some() || !self.editor.selection().is_empty() {
             return;
         }
-        let Some((long, emoji)) = named_emoji(self.editor.before_cursor()) else { return };
+        let added = |name: &str| self.around.guilds()?.emoji_named(name);
+        let Some((long, item)) = named_emoji(self.editor.before_cursor(), added) else { return };
         let used = self.around.used();
-        let written = Content::plain(emoji.in_tone(used.map_or(0, Used::tone)));
+        let (written, id) = match &item {
+            Item::Emoji(one) => {
+                (Content::plain(one.in_tone(used.map_or(0, Used::tone))), one.id.to_owned())
+            }
+            Item::Added(one) => (item.written(0), Used::custom_id(&one.id)),
+            _ => return,
+        };
         self.editor.end_step();
         self.editor.complete(long, &written);
         self.editor.end_step();
         if let Some(used) = used {
-            used.used(emoji.id);
+            used.used(&id);
         }
     }
 

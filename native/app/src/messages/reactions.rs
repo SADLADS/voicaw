@@ -7,9 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Anchor, AnyElement, Bounds, Context, Div, FontWeight, ImageSource, MouseButton, ObjectFit,
-    Pixels, Role, SharedString, Task, Toggled, Window, anchored, canvas, deferred, div, img, point,
-    prelude::*, px,
+    Anchor, AnyElement, Bounds, Context, Div, FontWeight, ImageSource, MouseButton, Pixels, Role,
+    SharedString, Task, Toggled, Window, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 use voicaw_client::chat::{Reacted, reacted};
 use voicaw_client::emoji::code_of;
@@ -22,6 +21,7 @@ use crate::known::Known;
 use crate::look::Looks;
 use crate::message_text::{Act, Pressed, Target};
 use crate::named::Named;
+use crate::pictures::Emoji;
 use crate::ui::{colour, falls, placed, text, tip, with_bold};
 
 /// The card comes and goes only after a while: so that the pointer can go over to it.
@@ -325,7 +325,7 @@ impl MessageRow {
 
 /// An emoji by itself, one of those there are or one that somebody added.
 pub fn picture(one: &str, side: Pixels, known: &dyn Known) -> Div {
-    kept_picture(one, side, &|id| known.emoji(id))()
+    kept_picture(one, side, &|id| known.emoji(id, side))()
 }
 
 /// The same, to be drawn again and again. `added`: the picture of one that somebody added, by its id.
@@ -336,14 +336,14 @@ pub fn kept_picture(
 ) -> impl Fn() -> Div + use<> {
     let what = as_emoji(one);
     let added = match &what {
-        What::CustomEmoji { id, .. } => Some(added(id)),
+        What::CustomEmoji { id, name } => Some((added(id), name.clone())),
         _ => None,
     };
     let one = one.to_owned();
     move || match (&added, &what) {
-        (Some(added), _) => {
-            // It has an id to move by.
-            div().child(img(added.clone()).id("emoji").size(side).object_fit(ObjectFit::Contain))
+        (Some((picture, name)), _) => {
+            let (picture, name) = (picture.clone(), name.clone());
+            div().child(Emoji { picture, name, side, beside: px(0.) })
         }
         (_, What::Emoji { text: one, .. }) => {
             div().size(side).text_size(side).line_height(side).child(text(one.clone()))

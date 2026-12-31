@@ -12,6 +12,15 @@ mod used;
 pub use all::{Emoji, KINDS, by_id, code_of, custom, find, search};
 pub use used::{Quick, Used};
 
+/// One of a guild's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Added {
+    pub id: String,
+    pub name: String,
+    /// What the guild's called.
+    pub guild: String,
+}
+
 include!(concat!(env!("OUT_DIR"), "/emoji.rs"));
 include!(concat!(env!("OUT_DIR"), "/emoji_names.rs"));
 

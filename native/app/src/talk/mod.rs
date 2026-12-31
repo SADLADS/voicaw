@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Div, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString,
+    AnyElement, App, AsyncApp, Div, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
 use voicaw_client::attachment::is_pdf;
@@ -70,6 +70,15 @@ impl Talk {
         let (opened, server) = (there.chats()?, sessions.server()?);
         let config = sessions.shared_config();
         let longest = config.longest_message;
+        let (asks, later) = (home.downgrade(), cx.to_async());
+        // It's found out while a message is drawn: not before that's done.
+        let seek = move || {
+            let asks = asks.clone();
+            let seeks = async move |cx: &mut AsyncApp| {
+                let _ = asks.update(cx, Home::seek_channels);
+            };
+            later.spawn(seeks).detach();
+        };
         let around = Rc::new(Between {
             directory: there.shared_directory(),
             guilds: there.shared_guilds(),
@@ -80,6 +89,7 @@ impl Talk {
             config: RefCell::new(config),
             name: RefCell::new(name.clone()),
             label: RefCell::default(),
+            seek: Box::new(seek),
         });
         let with = around.clone();
         let empty = move |cx: &App| {
@@ -206,6 +216,11 @@ impl Does {
             Told::Report(message) => self.report(message, window, cx),
             Told::Pressed(_, Target::Link(link)) => open_link(&link.address, cx),
             Told::Pressed(_, Target::Page(path)) => self.go_to(path, cx),
+            Told::Pressed(_, Target::Channel(id)) => {
+                if let Some(route) = self.around.way_to(id) {
+                    go(route, cx);
+                }
+            }
             Told::Pressed(message, Target::Gallery(all)) => {
                 viewer::open(all.clone(), place(message, cx), window, cx);
             }

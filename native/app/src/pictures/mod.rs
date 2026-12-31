@@ -27,7 +27,7 @@ use crate::ui::{colour, ease, falls, icon, text, tip, under_pointer};
 pub use decode::still;
 use decode::{Drawn, Extent, Opened, fit};
 pub use files::{Source, file, keep, keep_sent, want};
-pub use small::{Small, forget_small, small};
+pub use small::{Emoji, Small, forget_small, small};
 
 /// How it's shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

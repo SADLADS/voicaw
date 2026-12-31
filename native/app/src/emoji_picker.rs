@@ -9,23 +9,26 @@ use std::time::Duration;
 use gpui::{
     Anchor, Animation, AnimationExt, AnyElement, App, AvailableSpace, Bounds, ClickEvent,
     ContentMask, Context, Deferred, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, Role, SharedString, Stateful,
-    Toggled, Window, anchored, canvas, deferred, div, point, prelude::*, px, size,
+    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, Role, ScrollHandle,
+    SharedString, Stateful, Toggled, Window, anchored, canvas, deferred, div, point, prelude::*,
+    px, size,
 };
 use voicaw_client::editor::Field;
-use voicaw_client::emoji::{self, KINDS, Used};
+use voicaw_client::emoji::{self, Added, KINDS, Used};
 use voicaw_client::gifs::Gif;
+use voicaw_client::guilds::Guild;
 use voicaw_client::theme::{DURATION_BASE, RADIUS_LG};
 
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::gif_picker::{Chosen, GifPicker, tab};
+use crate::guild_icon;
 use crate::known::Known;
 use crate::look::Looks;
 use crate::message_box::{Around, BoxEvent, MessageBox};
 use crate::messages::picture;
 use crate::named::Named;
-use crate::scroll::{Bar, Place, Reach, around};
+use crate::scroll::{Bar, Place, Reach, around, scrolls};
 use crate::ui::{colour, ease_out, icon, lifted, text, tip, under_pointer};
 
 pub const WIDTH: f32 = 360.;
@@ -40,6 +43,8 @@ const AROUND: (f32, f32, f32) = (4., 8., 8.);
 /// How many of those used most.
 const MOST: usize = 16;
 const FOUND: usize = 120;
+/// Of guilds' own, which come first.
+const FOUND_ADDED: usize = 60;
 /// What the skin tones are shown on.
 const HAND: &str = "hand";
 
@@ -74,15 +79,15 @@ pub enum Picked {
 #[derive(Clone)]
 enum One {
     Drawn(&'static emoji::Emoji),
-    /// That somebody added: its id, and what it's called.
-    Added(String, String),
+    /// One of a guild's own.
+    Added(Added),
 }
 
 impl One {
     /// As it's counted.
     fn of(id: &str, known: &dyn Known) -> Option<Self> {
         match id.strip_prefix("custom:") {
-            Some(id) => Some(Self::Added(id.to_owned(), known.usable_emoji(id)?)),
+            Some(id) => known.guilds()?.emoji_by_id(id).map(Self::Added),
             None => emoji::by_id(id).map(Self::Drawn),
         }
     }
@@ -90,21 +95,29 @@ impl One {
     fn written(&self, tone: u8) -> String {
         match self {
             Self::Drawn(one) => one.in_tone(tone).to_owned(),
-            Self::Added(id, name) => format!("<:{name}:{id}>"),
+            Self::Added(one) => format!("<:{}:{}>", one.name, one.id),
         }
     }
 
     fn code(&self) -> String {
         match self {
             Self::Drawn(one) => format!(":{}:", one.id),
-            Self::Added(_, name) => format!(":{name}:"),
+            Self::Added(one) => format!(":{}:", one.name),
         }
     }
 
     fn name(&self) -> String {
         match self {
             Self::Drawn(one) => one.name.to_owned(),
-            Self::Added(..) => self.code(),
+            Self::Added(_) => self.code(),
+        }
+    }
+
+    /// What's said of it under the pointer.
+    fn hint(&self) -> String {
+        match self {
+            Self::Drawn(_) => self.code(),
+            Self::Added(one) => format!("{} ({})", self.code(), one.guild),
         }
     }
 }
@@ -112,7 +125,16 @@ impl One {
 /// Some of them, under what they're called.
 struct Section {
     name: Option<SharedString>,
+    sign: Sign,
     all: Range<usize>,
+}
+
+/// What leads to them.
+enum Sign {
+    Used,
+    Guild(Guild),
+    /// The first of them.
+    First,
 }
 
 /// Where they are, for how wide it is.
@@ -165,6 +187,8 @@ pub struct EmojiPicker {
     /// Which section should be scrolled to.
     goes_to: Option<usize>,
     grid: Grid,
+    /// How far what leads to them is scrolled.
+    kinds: ScrollHandle,
     place: Place,
     /// A GIF can be picked as well.
     has_gifs: bool,
@@ -211,6 +235,7 @@ impl EmojiPicker {
             reveal: false,
             goes_to: None,
             grid: Grid::default(),
+            kinds: ScrollHandle::new(),
             place: Place::default(),
             has_gifs: false,
             gifs: None,
@@ -288,13 +313,26 @@ impl EmojiPicker {
     fn show_all(&mut self, cx: &App) {
         let most = self.known.used().map(|used| used.most(MOST)).unwrap_or_default();
         self.all = most.iter().filter_map(|id| One::of(id, &*self.known)).collect();
-        let used =
-            Section { name: Some(cx.t("chat.emojiPicker.frequent")), all: 0..self.all.len() };
+        let used = Section {
+            name: Some(cx.t("chat.emojiPicker.frequent")),
+            sign: Sign::Used,
+            all: 0..self.all.len(),
+        };
         self.sections = Vec::from_iter((!self.all.is_empty()).then_some(used));
+        for (guild, added) in self.known.guilds().iter().flat_map(|guilds| guilds.with_emoji()) {
+            let start = self.all.len();
+            self.all.extend(added.iter().map(|one| One::Added(one.of(guild))));
+            let (name, sign) = (Some(guild.name.clone().into()), Sign::Guild(guild.clone()));
+            self.sections.push(Section { name, sign, all: start..self.all.len() });
+        }
         for (name, kind) in &KINDS {
             let start = self.all.len();
             self.all.extend(kind.iter().map(One::Drawn));
-            self.sections.push(Section { name: Some(cx.t(name)), all: start..self.all.len() });
+            self.sections.push(Section {
+                name: Some(cx.t(name)),
+                sign: Sign::First,
+                all: start..self.all.len(),
+            });
         }
     }
 
@@ -307,8 +345,11 @@ impl EmojiPicker {
                 self.show_all(cx);
             }
         } else {
-            self.all = emoji::search(&wanted, FOUND).into_iter().map(One::Drawn).collect();
-            self.sections = vec![Section { name: None, all: 0..self.all.len() }];
+            let added = self.known.guilds().map(|guilds| guilds.find_emoji(&wanted, FOUND_ADDED));
+            self.all = added.into_iter().flatten().map(One::Added).collect();
+            self.all.extend(emoji::search(&wanted, FOUND).into_iter().map(One::Drawn));
+            let all = 0..self.all.len();
+            self.sections = vec![Section { name: None, sign: Sign::First, all }];
             self.wanted = Some(wanted);
         }
         cx.notify();
@@ -320,7 +361,7 @@ impl EmojiPicker {
         if let Some(used) = self.known.used() {
             match one {
                 One::Drawn(one) => used.used(one.id),
-                One::Added(id, _) => used.used(&Used::custom_id(id)),
+                One::Added(one) => used.used(&Used::custom_id(&one.id)),
             }
         }
         cx.emit(Picked::Emoji(one.written(self.tone)));
@@ -501,7 +542,7 @@ impl EmojiPicker {
             .role(Role::Button)
             .aria_label(one.name())
             .when(is_at, |it| it.aria_active_descendant().bg(over))
-            .tooltip(tip(one.code()))
+            .tooltip(tip(one.hint()))
             .size_full()
             .flex()
             .items_center()
@@ -563,21 +604,26 @@ impl EmojiPicker {
     /// To what they are.
     fn kinds(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let over = colour(cx.colours().bg_elevated_hover);
-        let has_used = self.sections.len() > KINDS.len();
         let all: Vec<_> = self.sections.iter().enumerate().collect();
         let all = all.into_iter().filter_map(|(index, section)| {
             let name = section.name.clone()?;
-            let sign = if has_used && index == 0 {
-                let shade = colour(cx.colours().fg_muted);
-                let clock = icon(icon::CLOCK).size(px(20.)).text_color(shade);
-                clock.into_any_element()
-            } else {
-                // Unlit until the pointer's on it.
-                div()
-                    .opacity(0.75)
-                    .group_hover("kind", |it| it.opacity(1.))
-                    .child(picture(&self.all[section.all.start].written(0), px(20.), &*self.known))
-                    .into_any_element()
+            // Unlit until the pointer's on it.
+            let unlit = |by: f32| div().opacity(by).group_hover("kind", |it| it.opacity(1.));
+            let sign = match &section.sign {
+                Sign::Used => {
+                    let shade = colour(cx.colours().fg_muted);
+                    div().child(icon(icon::CLOCK).size(px(20.)).text_color(shade))
+                }
+                Sign::Guild(guild) => {
+                    let shades = (colour(cx.colours().on_accent), colour(cx.colours().accent));
+                    let look = guild_icon::Look { side: 22., corner: 11., letters: 9., shades };
+                    let store = self.known.store().unwrap_or_default();
+                    unlit(0.85).child(guild_icon::guild_icon(guild, look, &store))
+                }
+                Sign::First => {
+                    let first = self.all[section.all.start].written(0);
+                    unlit(0.75).child(picture(&first, px(20.), &*self.known))
+                }
             };
             let focus = own_focus(("kind", index).into(), window, cx).tab_stop(true);
             let button = div()
@@ -602,21 +648,19 @@ impl EmojiPicker {
             Some(button.when(index + 1 == self.sections.len(), |it| it.named("last-kind")))
         });
         let all: Vec<_> = all.collect();
-        // There's always room for them, but in a low window: the wheel moves them then.
-        div()
+        let all = div()
             .id("kinds")
             .role(Role::Navigation)
             .aria_label(cx.t("chat.emojiPicker.categoriesLabel"))
-            .flex_none()
             .flex()
             .flex_col()
-            .overflow_hidden()
             .gap(px(2.))
             .px(px(4.))
             .py(px(6.))
-            .border_r_1()
-            .border_color(colour(cx.colours().border_dark))
-            .children(all)
+            .children(all.into_iter().map(IntoElement::into_any_element));
+        let edge = colour(cx.colours().border_dark);
+        let all = scrolls("kinds-scrolled", &self.kinds, Bar::Hidden, all, window, cx);
+        div().flex_none().h_full().border_r_1().border_color(edge).child(all.h_full())
     }
 
     fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -716,7 +760,18 @@ impl EmojiPicker {
             Some(one) => {
                 let shown = picture(&one.written(self.tone), px(28.), &*self.known);
                 let code = div().min_w_0().truncate().child(text(one.code()));
-                line.child(div().flex_none().child(shown)).child(code)
+                let from = match one {
+                    One::Added(one) => {
+                        Some(cx.t_with("chat.emojiPicker.from", &[("guild", &one.guild)]))
+                    }
+                    One::Drawn(_) => None,
+                };
+                let from = from.map(|from| {
+                    let shade = colour(colours.fg_muted);
+                    let from = div().ml_auto().min_w_0().truncate().child(text(from));
+                    from.text_size(px(12.)).text_color(shade)
+                });
+                line.child(div().flex_none().child(shown)).child(code).children(from)
             }
             None => line.child(text(cx.t("chat.emojiPicker.pick"))),
         }

@@ -42,7 +42,7 @@ pub use conversation::{Chat, PAGE, Page, Version};
 pub use files::{Attached, Looking, attached_in, length_with};
 pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
-pub use links::{Preview, file_name, site};
+pub use links::{Preview, channel_link, file_name, site};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
 pub use plain::{Byline, Calls, Field, File, Panel, Picture, Plain, Update, Webhook};
 pub use poll::{Added, Choice, LONGEST_OPTION, LONGEST_QUESTION, MOST_OPTIONS, Poll, Tally};
