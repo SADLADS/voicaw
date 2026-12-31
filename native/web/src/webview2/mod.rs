@@ -18,7 +18,7 @@ use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, CoreWebView2EnvironmentOptions,
     CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, DownloadStartingEventHandler, Error,
-    NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    ExecuteScriptCompletedHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
     PermissionRequestedEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler,
     take_pwstr,
 };
@@ -414,10 +414,22 @@ impl Page {
                 self.debug("Emulation.setFocusEmulationEnabled", &json!({ "enabled": is_focused }));
             }
             Ask::LeaveFullScreen => {
-                // Nobody waits for it.
-                let _ = unsafe { self.view.ExecuteScript(w!("document.exitFullscreen()"), None) };
+                self.run("document.exitFullscreen()", false);
             }
+            Ask::Run { script, is_answered } => self.run(&script, is_answered),
         }
+    }
+
+    fn run(&self, script: &str, is_answered: bool) {
+        let done = is_answered.then(|| {
+            ExecuteScriptCompletedHandler::create(Box::new(|result, answer: String| {
+                let answer = if result.is_ok() { answer } else { "null".into() };
+                tell(&News::Answer(answer), &[]);
+                Ok(())
+            }))
+        });
+        // Fails only when the page is gone, which is heard of.
+        let _ = unsafe { self.view.ExecuteScript(&HSTRING::from(script), done.as_ref()) };
     }
 
     /// What the tools for developers can do: a mouse and keys that the page takes for real ones, which a window that's

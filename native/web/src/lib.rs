@@ -67,6 +67,11 @@ enum Ask {
     },
     Focus(bool),
     LeaveFullScreen,
+    /// In the page, as if it were the page's own.
+    Run {
+        script: String,
+        is_answered: bool,
+    },
 }
 
 /// What comes from the page.
@@ -80,6 +85,8 @@ pub enum News {
     /// Pressed, and leads elsewhere: for the browser. It's `http` or `https`.
     Link(String),
     FullScreen(bool),
+    /// What a script came to, as JSON. `null` too if it went wrong.
+    Answer(String),
     /// There's no web view on this computer, so there won't be anything. Why, for whoever looks into it.
     Unavailable(String),
 }
@@ -140,6 +147,16 @@ impl Player {
 
     pub fn leave_full_screen(&mut self) -> io::Result<()> {
         self.ask(&Ask::LeaveFullScreen)
+    }
+
+    /// Has the page do it.
+    pub fn run(&mut self, script: &str) -> io::Result<()> {
+        self.ask(&Ask::Run { script: script.into(), is_answered: false })
+    }
+
+    /// Has the page work it out: a [`News::Answer`] follows.
+    pub fn ask_page(&mut self, script: &str) -> io::Result<()> {
+        self.ask(&Ask::Run { script: script.into(), is_answered: true })
     }
 
     pub fn process(&self) -> u32 {

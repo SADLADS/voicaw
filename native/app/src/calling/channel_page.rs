@@ -9,6 +9,7 @@ use gpui::{
 use voicaw_client::guilds::{Channel, InVoice};
 use voicaw_client::permissions::Permissions;
 use voicaw_client::tile_fit::{GAP, LEAST, tile_width};
+use voicaw_client::watch_party::Party;
 
 use super::controls::{
     HoldToTalk, Shades, Size, button, camera, join, screen, sign, toggles, troubles,
@@ -29,6 +30,7 @@ use crate::scroll::{Bar, scrolls, sideways};
 use crate::session::Sessions;
 use crate::soundboard::{SHOWN, SoundboardButton};
 use crate::ui::{Moves, colour, ease, falls, moving, text};
+use crate::watch_party::{self, WatchParty};
 
 /// Around the tiles.
 const AROUND: f32 = 16.;
@@ -51,6 +53,10 @@ pub struct ChannelPage {
     people: People,
     hold_to_talk: Entity<HoldToTalk>,
     soundboard: Entity<SoundboardButton>,
+    watch_party: Option<Entity<WatchParty>>,
+    /// It was opened here, or something has been on since: then it stays when that's over.
+    is_watching: bool,
+    beside: ScrollHandle,
     /// It was pressed here to join: why that failed is said here too.
     has_tried: bool,
     /// Somebody's, while it's open.
@@ -145,6 +151,11 @@ impl ChannelPage {
         if let Some(played) = home.read(cx).soundboard().cloned() {
             cx.observe(&played, |_, _, cx| cx.notify()).detach();
         }
+        let watch_party = home.read(cx).watch_party().cloned();
+        if let Some(watch) = &watch_party {
+            watch.update(cx, |watch, cx| watch.open((guild, channel), cx));
+            cx.observe_in(watch, window, |this, _, window, cx| this.changed(window, cx)).detach();
+        }
         let mut this = Self {
             people: People::new(home.clone(), calling.clone(), cx),
             home,
@@ -153,6 +164,9 @@ impl ChannelPage {
             channel,
             hold_to_talk,
             soundboard,
+            watch_party,
+            is_watching: false,
+            beside: ScrollHandle::new(),
             has_tried: false,
             card: WeakEntity::new_invalid(),
             tiles: ScrollHandle::new(),
@@ -189,8 +203,76 @@ impl ChannelPage {
         let inside = self.seen(cx).map(|seen| seen.channel.voice).unwrap_or_default();
         let inside = inside.into_iter().map(|one| one.user_id).collect();
         let here = (self.is_here(cx), self.now(cx));
+        let is_here = here.0;
+        if let Some(watch) = self.watch_party.clone().filter(|_| is_here) {
+            WatchParty::play(&watch, window, cx);
+        }
+        self.is_watching |= is_here && self.party(cx).is_some();
         self.people.follow(inside, (here.0, here.1.as_ref()), window, cx);
         cx.notify();
+    }
+
+    /// What's on here.
+    fn party(&self, cx: &App) -> Option<Party> {
+        self.watch_party.as_ref()?.read(cx).party(self.channel).cloned()
+    }
+
+    /// It has the page, unless a screen or a camera does.
+    fn shows_party(&self, cx: &App) -> bool {
+        let has_one = self.is_watching || self.party(cx).is_some();
+        self.is_here(cx) && has_one && self.people.stage.is_none()
+    }
+
+    fn watch_together(
+        &mut self,
+        room: Room<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (Some(seen), Some(watch)) = (self.seen(cx), self.watch_party.clone()) else {
+            return div().into_any_element();
+        };
+        let closes = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.is_watching = false;
+            cx.notify();
+        });
+        let what = (self.channel, seen.channel.my_permissions);
+        let place = (room, &self.beside);
+        watch_party::shows((&watch, &self.home), what, place, closes, window, cx).into_any_element()
+    }
+
+    fn watch_together_button(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        self.watch_party.as_ref()?;
+        let is_shown = self.shows_party(cx);
+        // There's no closing it while something's on.
+        let is_fixed = self.party(cx).is_some() && self.people.stage.is_none();
+        let colours = cx.colours();
+        let front = colour(if is_shown { colours.online } else { colours.fg });
+        let shades = Shades {
+            front,
+            behind: Some(colour(colours.bg_elevated)),
+            front_under: front,
+            behind_under: colour(colours.bg_elevated_hover),
+        };
+        let press = cx.listener(move |this, _: &ClickEvent, _, cx| {
+            if this.people.stage.is_some() {
+                this.calling.update(cx, |calling, cx| {
+                    calling.focus(None, cx);
+                    calling.watch(None, cx);
+                });
+            } else if !is_fixed {
+                this.is_watching = !this.is_watching;
+            }
+            cx.notify();
+        });
+        let label = cx.t("voice.watchParty.title");
+        let sign = ("watch-together", icon::CLAPPERBOARD);
+        let it = button(sign, label, Size::Round, shades, press, window, cx);
+        Some(it.aria_toggled(is_shown.into()).when(is_fixed, Styled::cursor_default))
     }
 
     fn key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -628,6 +710,7 @@ impl ChannelPage {
             .children(camera(&self.calling, Size::Round, window, cx))
             .children(screen(&self.calling, Size::Round, window, cx))
             .children(self.soundboard.read(cx).is_shown(cx).then(|| self.soundboard.clone()))
+            .children(self.watch_together_button(window, cx))
             .child(leave)
     }
 
@@ -698,6 +781,11 @@ impl Render for ChannelPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(seen) = self.seen(cx) else { return div().into_any_element() };
         let stage = self.people.stage.clone();
+        let shows_party = self.shows_party(cx);
+        let party = shows_party
+            .then(|| div().flex_1().min_h_0().child(fitted(cx.entity(), Self::watch_together)));
+        let banner = self.party(cx).filter(|_| !seen.is_here);
+        let banner = banner.map(|party| watch_party::banner(&party, cx));
         let place = |it: Div| div().px(px(12.)).pt(px(12.)).child(it);
         let large = stage.as_ref().map(|stage| {
             let is_full = stage.read(cx).is_full();
@@ -707,14 +795,14 @@ impl Render for ChannelPage {
         let away = seen.now.as_ref().and_then(|now| self.away(now, window, cx));
         let tiles = if seen.channel.voice.is_empty() {
             Self::nobody(cx).into_any_element()
-        } else if stage.is_some() {
+        } else if stage.is_some() || shows_party {
             self.row(&seen, window, cx).into_any_element()
         } else {
             fitted(cx.entity(), Self::everybody).into_any_element()
         };
-        let tiles = div().map(|it| match stage {
-            Some(_) => it.flex_none().child(tiles),
-            None => it.flex_1().min_h_0().child(tiles),
+        let tiles = div().map(|it| match stage.is_some() || shows_party {
+            true => it.flex_none().child(tiles),
+            false => it.flex_1().min_h_0().child(tiles),
         });
         let is_there = seen.is_here && seen.now.is_some();
         let troubles = if is_there { troubles(&self.calling, cx) } else { Vec::new() };
@@ -730,6 +818,8 @@ impl Render for ChannelPage {
             .size_full()
             .flex()
             .flex_col()
+            .children(party)
+            .children(banner)
             .children(large)
             .children(away.map(|away| place(away).flex_none()))
             .child(tiles)

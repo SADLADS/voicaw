@@ -22,7 +22,7 @@ use crate::named::Named;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
 use crate::rich_text::Look;
 use crate::ui::{colour, icon, text, tip, under_pointer};
-use crate::web_player::{Told, WebPlayer};
+use crate::web_player::{Told, WebPlayer, youtube_site};
 
 pub(super) enum Shown {
     Card(Box<Card>),
@@ -371,7 +371,7 @@ impl YouTube {
             return cx.emit(Pressed(Target::Link(self.link.clone())));
         }
         // No cookies, and what was pressed is what plays.
-        let site = site();
+        let site = youtube_site();
         let address = format!("{site}/embed/{}?autoplay=1", self.id);
         let label = cx.t("media.youtube.video");
         let player = cx.new(|cx| WebPlayer::new(address, label, window, cx));
@@ -386,6 +386,8 @@ impl YouTube {
                 cx.emit(Pressed(Target::Link(this.link.clone())));
                 cx.notify();
             }
+            // It isn't asked anything.
+            Told::Answer(_) => {}
             Told::Over => {
                 this.player = None;
                 cx.notify();
@@ -451,15 +453,6 @@ impl YouTube {
             .child(words)
             .into_any_element()
     }
-}
-
-/// Where the players are. `compare/playing.mjs` has one of its own.
-fn site() -> String {
-    #[cfg(feature = "drive")]
-    if let Ok(site) = std::env::var("PLAYERS") {
-        return site;
-    }
-    "https://www.youtube-nocookie.com".into()
 }
 
 impl Render for YouTube {

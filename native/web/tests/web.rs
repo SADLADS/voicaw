@@ -220,6 +220,8 @@ fn a_page_is_drawn_and_used() {
         }
     });
     let mut shown = Shown { player, news };
+    // Asked before it's there: it still comes.
+    shown.player.ask_page("1").unwrap();
     shown.turns("page", [255, 0, 0]);
     assert_eq!(referer.recv().unwrap(), from);
 
@@ -248,6 +250,19 @@ fn a_page_is_drawn_and_used() {
         _ => None,
     };
     assert_eq!(shown.wait("link", link), "https://elsewhere.example/a");
+
+    // Told what to do, and asked.
+    shown.player.run("turn('#f0f')").unwrap();
+    shown.turns("script", [255, 0, 255]);
+    let answer = |news: &News, _: &[u8]| match news {
+        News::Answer(json) => Some(json.clone()),
+        _ => None,
+    };
+    let asked = "[innerWidth, !document.querySelector('video').paused]";
+    shown.player.ask_page(asked).unwrap();
+    assert_eq!(shown.wait("answer", answer), "[200,true]");
+    shown.player.ask_page("nobody.knows").unwrap();
+    assert_eq!(shown.wait("answer to nonsense", answer), "null");
 
     // Twice as large, as on a screen with small pixels: the page is the same.
     shown.player.resize(Size { width: 400, height: 200, scale: 2. }).unwrap();

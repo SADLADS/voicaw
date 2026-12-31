@@ -17,6 +17,7 @@
     "files": {
       "choose": "Choose file",
       "none": "No file chosen"
-    }
+    },
+    "noWebPlayer": "YouTube's videos can't play inside Voicaw: this computer has no web view. On Linux that's WebKitGTK, often a package called libwebkit2gtk-4.1-0. Install it, then start Voicaw again."
   }
 }

@@ -49,6 +49,7 @@ pub mod tile_fit;
 pub mod voice;
 pub mod voice_message;
 pub mod volumes;
+pub mod watch_party;
 pub mod zoom;
 
 pub use voicaw_core::{link_cleaner, post_quantum, search};

@@ -427,7 +427,7 @@ only processes you started, by PID.
         - [x] Moving people to another, by dragging them (today's app has no menu for it, nor anything else to do with them there).
       - The soundboard and Watch Together, in pieces:
         - [x] The soundboard: its button and panel, hearing what's played and join sounds, the emoji on somebody's tile.
-        - [ ] Watch Together: the party on a voice channel's page, its player and its button, in step with the others.
+        - [x] Watch Together: the party on a voice channel's page, its player and its button, in step with the others.
         - [ ] What's added to it: links, YouTube's search, the guild's media server, the queue and what happened.
         - [ ] It in the corner and in a window of its own.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
@@ -1590,3 +1590,12 @@ only processes you started, by PID.
   Two older faults came out of it. On PulseAudio only one thing at a time could play: all streams had the same `sync_id`, so while a call played, the app's own
   sounds and anything else were refused (`sound/src/pulse.rs`). And sound with one channel was 3 dB quieter than in today's app, voice messages too (`decoder/src/sound.rs`).
   `node native/compare/soundboard.mjs` compares and tries it all, through a sound server of its own. That playing too often says nothing wasn't tried: the throwaway server has no limits.
+- 2026-12-31 (E3, twenty-fourth piece): Watch Together on a voice channel's page (`client/src/watch_party.rs`, `app/src/watch_party.rs`, `watch_party/player.rs`,
+  `watch_party/panel.rs`): its button, what's on, and YouTube's player kept where the server's clock says, with our own controls; everybody's play, pause, seek
+  and skip, and how loud it is only here. YouTube's page isn't in a frame here, where it doesn't listen to messages, so the web view's process can now run
+  something in its page and ask it things (`Ask::Run`, `News::Answer`), and the player's own functions are called; nobody can press or focus YouTube's page itself. A slider can now
+  say when it's let go. Away from the page it plays on unseen: the corner and its own window are the last piece, adding videos the next. With two
+  checks running at once the web view three times took more than ten seconds to open its page. Watched once, it waited 3 s for the disk while its libraries were
+  read, and opened; the longer ones didn't come back to be watched. Alone it takes one or two seconds.
+  `node native/compare/watch-party.mjs` puts it beside today's app in all six themes and tries it with a stand-in for YouTube (`compare/youtube.mjs`), and with
+  `--youtube` with YouTube's own. On Windows it's built and the web view's test asks a page things, but the player itself was only tried on Linux. The older scripts no longer hide its button in today's.

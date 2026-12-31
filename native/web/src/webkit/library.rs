@@ -36,7 +36,9 @@ functions! {
     {
     g_free(Object);
     g_idle_add_full(c_int, unsafe extern "C" fn(Object) -> c_int, Object, Object) -> c_uint;
+    g_error_free(Object);
     g_object_ref(Object) -> Object;
+    g_object_unref(Object);
     g_signal_connect_data(Object, Text, Object, Object, Object, c_int) -> u64;
 
     gdk_display_get_default() -> Object;
@@ -77,6 +79,8 @@ functions! {
     cairo_surface_destroy(Object);
     cairo_surface_flush(Object);
 
+    jsc_value_to_json(Object, c_uint) -> Object;
+
     soup_message_headers_replace(Object, Text, Text);
 
     webkit_navigation_action_get_request(Object) -> Object;
@@ -89,6 +93,7 @@ functions! {
     webkit_uri_request_new(Text) -> Object;
     webkit_web_context_new_ephemeral() -> Object;
     webkit_web_view_evaluate_javascript(Object, Text, isize, Text, Text, Object, Object, Object);
+    webkit_web_view_evaluate_javascript_finish(Object, Object, *mut Object) -> Object;
     webkit_web_view_get_settings(Object) -> Object;
     webkit_web_view_load_request(Object, Object);
     webkit_web_view_get_type() -> usize;

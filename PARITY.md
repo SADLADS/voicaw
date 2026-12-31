@@ -365,7 +365,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `POST` | `/guilds/:guildId/soundboard/:soundId/ready` | `addSound` | `voice/soundboard.js`:239 | missing | server `soundboard.test.js` |
 | `PATCH` | `/guilds/:guildId/soundboard/:soundId` | `updateSound` | `voice/soundboard.js`:244 | missing | server `soundboard.test.js` |
 | `DELETE` | `/guilds/:guildId/soundboard/:soundId` | `deleteSound` | `voice/soundboard.js`:248 | missing | server `soundboard.test.js` |
-| `GET` | `/guilds/:guildId/channels/:channelId/watch-party` | `loadWatchParty` | `voice/watchParty.js`:122 | missing | `voice/watchParty.test.js`, server `mediaServers.test.js` |
+| `GET` | `/guilds/:guildId/channels/:channelId/watch-party` | `loadWatchParty` | `voice/watchParty.js`:122 | done | `voice/watchParty.test.js`, server `mediaServers.test.js` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/search` | `searchVideos` | `voice/watchParty.js`:170 | missing | `components/voice/WatchPartyPanel.test.jsx` |
 | `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addVideo` | `voice/watchParty.js`:175 | missing | `components/voice/WatchPartyPanel.test.jsx` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-search` | `searchMedia` | `voice/watchParty.js`:181 | missing | `components/voice/WatchPartyPanel.test.jsx` |
@@ -374,9 +374,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/stream/:itemId` | `streamOf` | `voice/watchParty.js`:195 | missing | `components/Activities.test.jsx` |
 | `DELETE` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId` | `removeVideo` | `voice/watchParty.js`:217 | missing | by hand (browser's network panel) |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId/move` | `moveVideo` | `voice/watchParty.js`:220 | missing | by hand (browser's network panel) |
-| `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/playback` | `setPlayback` | `voice/watchParty.js`:224 | missing | by hand (browser's network panel) |
-| `POST` | `/guilds/:guildId/channels/:channelId/watch-party/skip` | `skipVideo` | `voice/watchParty.js`:227 | missing | `voice/watchParty.test.js` |
-| `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/duration` | `reportDuration` | `voice/watchParty.js`:234 | missing | `voice/watchParty.test.js` |
+| `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/playback` | `setPlayback` | `voice/watchParty.js`:224 | done | by hand (browser's network panel) |
+| `POST` | `/guilds/:guildId/channels/:channelId/watch-party/skip` | `skipVideo` | `voice/watchParty.js`:227 | done | `voice/watchParty.test.js` |
+| `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/duration` | `reportDuration` | `voice/watchParty.js`:234 | done | `voice/watchParty.test.js` |
 | `GET` | `/bot-dms` | `fetchBotDms` | `services/botDmService.js`:7 | done | `components/Layout.test.jsx`, server `botDms.test.js` |
 | `POST` | `/bot-dms` | `startBotDm` | `services/botDmService.js`:9 | partial | server `botDms.test.js` |
 | `GET` | `/bot-dms/:dmId/messages` | `fetchBotDmMessages` | `services/botDmService.js`:10 | done | `components/BotDm.test.jsx`, server `botDms.test.js` |
@@ -557,7 +557,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `guild_voice_channel` | received | `voice/voiceClient.js` | done | `voice/voiceClient.test.js`, server `voiceRegions.test.js` |
 | `guild_voice_move` | received | `voice/voiceClient.js` | done | `voice/voiceClient.test.js`, server `voice.test.js` |
 | `guild_voice_state` | received | `hooks/useGuildList.js` | missing | `hooks/useGuildList.test.js`, server `voice.test.js` |
-| `guild_watch_party` | received | `voice/watchParty.js`, `hooks/useGuildList.js` | missing | `voice/watchParty.test.js`, server `watchParty.test.js` |
+| `guild_watch_party` | received | `voice/watchParty.js`, `hooks/useGuildList.js` | done | `voice/watchParty.test.js`, server `watchParty.test.js` |
 
 ## What's kept, and where
 
@@ -586,7 +586,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | localStorage | `sidebarWidth` | The left column's width | yes | `utils/sidebarWidth.js` | done | `utils/sidebarWidth.test.js` |
 | localStorage | `keyboardHeight` | The phone keyboard's last height | yes | `utils/keyboardHeight.js` | missing | `utils/keyboardHeight.test.js` |
 | localStorage | `videoPrefs` | Video volume | yes | `utils/videoPlayer.js` | missing | `utils/videoPlayer.test.js` |
-| localStorage | `watchPartyVolume` | Watch Together volume | yes | `components/voice/WatchPartyPlayer.jsx` | missing | by hand: change it, reload |
+| localStorage | `watchPartyVolume` | Watch Together volume | yes | `components/voice/WatchPartyPlayer.jsx` | done | by hand: change it, reload |
 | localStorage | `audioSettings` | Microphone, speakers, processing, push to talk | yes | `voice/audioSettings.js` | partial (`Settings::voice`; not in Settings yet) | `voice/audioSettings.test.js` |
 | localStorage | `videoSettings` | Which camera | yes | `voice/videoSettings.js` | missing | `voice/videoSettings.test.js` |
 | localStorage | `voicePrefs` | Muted, deafened | yes | `voice/voiceClient.js` | partial | `voice/voiceClient.test.js` |
@@ -5281,7 +5281,7 @@ Verify: no test of its own; through `src/components/UserProfile.test.jsx`; on sc
 
 ### `components/UserProfile.jsx`
 
-**missing** · 526 lines · What the colour picker starts at before a colour is chosen (the app's accent).
+**missing** · 525 lines · What the colour picker starts at before a colour is chosen (the app's accent).
 
 Uses, from later phases: `voice/soundboard.js` (9). Leave those parts out until then.
 
@@ -5295,7 +5295,7 @@ Verify: `npx vitest run src/components/UserProfile.test.jsx`; `node e2e/userprof
 | click | button “Close” | 114 | missing | unit |
 | click | button “Close” | 115 | missing | unit |
 | click | button “View profile picture” | 122 | missing | unit |
-| click | button “Message” | 226 | missing | unit, userprofile.mjs |
+| click | button “Message” | 227 | missing | unit, userprofile.mjs |
 | click | button `.user-profile-tab` | 142 | missing | userprofile.mjs |
 | click | button `.user-profile-row` | 170 | missing | userprofile.mjs |
 | click | button `.user-profile-row` | 187 | missing | userprofile.mjs |
@@ -9338,31 +9338,35 @@ Verify: no test of its own; through `src/components/Layout.test.jsx`; on screen 
 
 ### `voice/youtubeEmbed.js`
 
-**missing** · 149 lines · A YouTube player from youtube-nocookie.com, driven over the messages its embed page understands (what YouTube's iframe API script does, without loading that script: it would run YouTube's code in our page, next to the keys).
+**done** · 149 lines · A YouTube player from youtube-nocookie.com, driven over the messages its embed page understands (what YouTube's iframe API script does, without loading that script: it would run YouTube's code in our page, next to the keys).
+
+Native: `client/src/watch_party.rs` (`youtube`), `web`. The page is YouTube's own and not in a frame, so its player's functions are called and it's asked twice a second, instead of messages to and fro. `node native/compare/watch-party.mjs` (`--youtube`: with YouTube's own).
 
 Verify: `npx vitest run src/voice/youtubeEmbed.test.js`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| listens | `message` on this.host |  | missing | unit |
-| listens | `load` on iframe |  | missing | unit |
+| listens | `message` on this.host |  | done | unit |
+| listens | `load` on iframe |  | done | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| embedUrl > asks for the scripting interface without YouTube's own controls | missing | unit |
-| YouTubeEmbed > says it is listening until the frame answers, then follows what it reports | missing | unit |
-| YouTubeEmbed > ignores messages from anywhere else | missing | unit |
-| YouTubeEmbed > sends commands, and guesses the time between reports while playing | missing | unit |
-| Until the frame answers, say so every 250 ms (it may not be listening itself yet). | missing | line 54 |
-| Where the video is now (the last report moved on by the time since, while playing). | missing | line 103 |
-| Only YouTube's videos: a media server's play in a &lt;video> (mediaElementPlayer.js). | missing | line 110 |
-| Seeking a cued video starts it: useWatchPartySync cues it again at the new point instead. | missing | line 115 |
+| embedUrl > asks for the scripting interface without YouTube's own controls | done | unit |
+| YouTubeEmbed > says it is listening until the frame answers, then follows what it reports | done | unit |
+| YouTubeEmbed > ignores messages from anywhere else | done | unit |
+| YouTubeEmbed > sends commands, and guesses the time between reports while playing | done | unit |
+| Until the frame answers, say so every 250 ms (it may not be listening itself yet). | done | line 54 |
+| Where the video is now (the last report moved on by the time since, while playing). | done | line 103 |
+| Only YouTube's videos: a media server's play in a &lt;video> (mediaElementPlayer.js). | done | line 110 |
+| Seeking a cued video starts it: useWatchPartySync cues it again at the new point instead. | done | line 115 |
 
 ### `voice/watchParty.js`
 
-**missing** · 301 lines · Watch Together (server/watchParty.js): each voice channel's party as the server last said, and the server's clock, which every player follows.
+**partial** · 301 lines · Watch Together (server/watchParty.js): each voice channel's party as the server last said, and the server's clock, which every player follows.
 
 Needs: `i18n/index.js`, `utils/api.js`, `utils/ws-client.js`, `utils/youtube.js`
+
+Native: `client/src/watch_party.rs`, `app/src/watch_party.rs`. `node native/compare/watch-party.mjs`. Links, the queue and what happened come with the next piece.
 
 Verify: `npx vitest run src/voice/watchParty.test.js`
 
@@ -9372,47 +9376,49 @@ Verify: `npx vitest run src/voice/watchParty.test.js`
 | mediaIdFromLink > leaves other servers' links and anything else alone | missing | unit |
 | videoIdFromInput > takes links of every kind, and nothing else (that is searched for) | missing | unit |
 | looksLikeLink > tells links from words | missing | unit |
-| expectedPosition > moves on while playing, stops at the end, and stays put while paused | missing | unit |
-| formatClock > reads like a player | missing | unit |
+| expectedPosition > moves on while playing, stops at the end, and stays put while paused | done | unit |
+| formatClock > reads like a player | done | unit |
 | movedItem > finds the one item a drag moved, and what it now sits before | missing | unit |
-| the store > loads a party and sets the clock from the answer | missing | unit |
-| the store > follows events, and their server time only ever moves the clock forward | missing | unit |
-| the store > applies what a change answers | missing | unit |
-| the store > reports a video's length once | missing | unit |
+| the store > loads a party and sets the clock from the answer | done | unit |
+| the store > follows events, and their server time only ever moves the clock forward | done | unit |
+| the store > applies what a change answers | done | unit |
+| the store > reports a video's length once | done | unit |
 | the activity log > comes whole from GET, then grows with the events (once each) | missing | unit |
 | the activity log > keeps the log when the last video is skipped, and forgets it when the channel emptied | missing | unit |
 | the activity log > keeps the last 100 | missing | unit |
-| channelId -> { guildId, users }: reloaded after a reconnect | missing | line 30 |
-| Ended without an action: the channel emptied, and the server forgot its log. | missing | line 71 |
-| Events missed while offline: ask again. | missing | line 80 |
-| The channel's party: undefined until known, null when there's none. | missing | line 98 |
-| Keeps the channel's party loaded while mounted (and reloaded after reconnecting). | missing | line 126 |
+| channelId -> { guildId, users }: reloaded after a reconnect | done | line 30 |
+| Ended without an action: the channel emptied, and the server forgot its log. | done | line 71 |
+| Events missed while offline: ask again. | done | line 80 |
+| The channel's party: undefined until known, null when there's none. | done | line 98 |
+| Keeps the channel's party loaded while mounted (and reloaded after reconnecting). | done | line 126 |
 | The one item 'next' moved compared with 'previous' (two orders of the same ids, after a drag), and the id it now sits before (null: the end); null if none moved. | missing | line 237 |
-| The place on the channel page the player sits over (WatchPartyPanel sets it). | missing | line 273 |
+| The place on the channel page the player sits over (WatchPartyPanel sets it). | done | line 273 |
 
 ### `hooks/useWatchPartySync.js`
 
-**missing** · 107 lines · Keeps 'embed' (a YouTubeEmbed, or a MediaElementPlayer for a media server's video) on the party's video, at the point the server's clock says, playing or paused as the party is: twice a second it compares and, if it has to, loads, plays, pauses or seeks.
+**partial** · 107 lines · Keeps 'embed' (a YouTubeEmbed, or a MediaElementPlayer for a media server's video) on the party's video, at the point the server's clock says, playing or paused as the party is: twice a second it compares and, if it has to, loads, plays, pauses or seeks.
 
 Needs: `voice/youtubeEmbed.js`, `voice/watchParty.js`
+
+Native: `client/src/watch_party.rs` (`Follower`), `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos come with the next piece.
 
 Verify: `npx vitest run src/hooks/useWatchPartySync.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| useWatchPartySync > loads the party's video at the point the server says, and sets the volume | missing | unit |
-| useWatchPartySync > doesn't load again the video the frame was opened on | missing | unit |
-| useWatchPartySync > starts a video that should be playing, and gives up asking after three tries | missing | unit |
-| useWatchPartySync > moves a playing video back into step once it drifts | missing | unit |
-| useWatchPartySync > pauses with the party, at its point | missing | unit |
-| useWatchPartySync > loads the next video when the party moves on, and reports lengths it learns | missing | unit |
+| useWatchPartySync > loads the party's video at the point the server says, and sets the volume | done | unit |
+| useWatchPartySync > doesn't load again the video the frame was opened on | done | unit |
+| useWatchPartySync > starts a video that should be playing, and gives up asking after three tries | done | unit |
+| useWatchPartySync > moves a playing video back into step once it drifts | done | unit |
+| useWatchPartySync > pauses with the party, at its point | done | unit |
+| useWatchPartySync > loads the next video when the party moves on, and reports lengths it learns | done | unit |
 | useWatchPartySync > leaves a video of the other kind to its own player | missing | unit |
 | useWatchPartySync > loads the video again on a click after it failed | missing | unit |
-| seconds off before a playing video is moved back into step | missing | line 6 |
-| play commands ignored in a row: the browser won't autoplay | missing | line 9 |
-| The frame opens on its first video by itself (its address): not loaded a second time. | missing | line 25 |
-| Seeking a cued YouTube video starts it: cue it again at the new point instead. | missing | line 70 |
-| A change from the server is acted on at once, not at the next check. | missing | line 81 |
+| seconds off before a playing video is moved back into step | done | line 6 |
+| play commands ignored in a row: the browser won't autoplay | done | line 9 |
+| The frame opens on its first video by itself (its address): not loaded a second time. | done | line 25 |
+| Seeking a cued YouTube video starts it: cue it again at the new point instead. | done | line 70 |
+| A change from the server is acted on at once, not at the next check. | done | line 81 |
 | It couldn't be loaded (a media server's video): try again. | missing | line 96 |
 
 ### `voice/mediaElementPlayer.js`
@@ -9451,9 +9457,11 @@ Verify: no test of its own; through `src/components/voice/WatchPartyPanel.test.j
 
 ### `components/voice/WatchPartyPlayer.jsx`
 
-**missing** · 402 lines · Channels whose video was let load this session, with "Show YouTube videos straight away" off.
+**partial** · 402 lines · Channels whose video was let load this session, with "Show YouTube videos straight away" off.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `services/cornerSlot.js`, `components/Icon.jsx`, `utils/permissions.js`, `hooks/useVoice.js`, `voice/youtubeEmbed.js`, `voice/watchParty.js`, `hooks/useWatchPartySync.js`, `voice/mediaElementPlayer.js`, `voice/watchPartyWindow.js`
+
+Native: `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos, the corner and a window of its own come with the next pieces; until then it plays on unseen away from its page.
 
 Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/mediaservers.mjs`, `node e2e/camerafocus.mjs` (and 5 more scripts that touch it); no test of its own; through `src/components/Layout.test.jsx`
 
@@ -9462,31 +9470,31 @@ Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/medias
 | click | button “Go to the voice channel” | 243 | missing | streamcorner.mjs |
 | click | button “Pop out” | 247 | missing | streamcorner.mjs |
 | click | button “Stop watching here” | 251 | missing | by hand |
-| doubleclick | div `.watch-party-shield` | 263 | missing | streamcorner.mjs |
+| doubleclick | div `.watch-party-shield` | 263 | done | streamcorner.mjs |
 | click | button “Try again” | 268 | missing | by hand |
-| click | button “Click to watch” | 271 | missing | by hand |
-| click | button “Watch” | 279 | missing | streamcorner.mjs |
-| click | button “Pause / Play” | 294 | missing | streamcorner.mjs |
-| click | button “Skip” | 305 | missing | streamcorner.mjs |
-| change, pointerup, keyup, blur | range “Position in the video” | 320 | missing | by hand |
-| click | button “Unmute the video / Mute the video” | 336 | missing | by hand |
-| change | range “Video volume (just for you)” | 347 | missing | by hand |
+| click | button “Click to watch” | 271 | done | by hand |
+| click | button “Watch” | 279 | done | streamcorner.mjs |
+| click | button “Pause / Play” | 294 | done | streamcorner.mjs |
+| click | button “Skip” | 305 | done | streamcorner.mjs |
+| change, pointerup, keyup, blur | range “Position in the video” | 320 | done | by hand |
+| click | button “Unmute the video / Mute the video” | 336 | done | by hand |
+| change | range “Video volume (just for you)” | 347 | done | by hand |
 | click | button “Pop out” | 359 | missing | streamcorner.mjs |
 | click | button “Bring back” | 364 | missing | streamcorner.mjs |
-| click | button “Exit full screen / Full screen” | 369 | missing | streamcorner.mjs |
-| listens | `fullscreenchange` on doc |  | missing | by hand |
+| click | button “Exit full screen / Full screen” | 369 | done | streamcorner.mjs |
+| listens | `fullscreenchange` on doc |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | Watch Together's player (voice/watchParty.js): the voice channel you're in, while its party has a video: YouTube's in its frame, the guild's media server's in a &lt;video>… | missing | line 45 |
 | The window goes once there's nothing to watch. | missing | line 67 |
-| YouTube waits for a click with "Show YouTube videos straight away" off; the guild's own media server doesn't. | missing | line 118 |
+| YouTube waits for a click with "Show YouTube videos straight away" off; the guild's own media server doesn't. | done | line 118 |
 | Small, it needs the corner, which shows one player at a time (services/cornerSlot.js): while another has it, this one plays on unseen (in step, with its sound) until it's free. | missing | line 126 |
-| the seek bar's value while dragged | missing | line 136 |
-| Over the slot while it's on screen (followed every frame: the phone layout slides panes). | missing | line 139 |
+| the seek bar's value while dragged | done | line 136 |
+| Over the slot while it's on screen (followed every frame: the phone layout slides panes). | done | line 139 |
 | Full screen in the document it's in: the pop-out window's, when it's there. | missing | line 194 |
-| Clicks go to our controls, not the player's own (everyone's must stay in step). | missing | line 262 |
-| YouTube's frame, opened on the video playing when it appeared (later ones are loaded through it: a new address would reload it), at the party's point; 'data-item-id' tells the… | missing | line 384 |
+| Clicks go to our controls, not the player's own (everyone's must stay in step). | done | line 262 |
+| YouTube's frame, opened on the video playing when it appeared (later ones are loaded through it: a new address would reload it), at the party's point; 'data-item-id' tells the… | done | line 384 |
 
 ### `components/call/IncomingCall.jsx`
 
@@ -9721,9 +9729,11 @@ Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watch
 
 ### `components/voice/WatchPartyPanel.jsx`
 
-**missing** · 294 lines · Watch Together on a voice channel's page, once you're in its voice: paste a YouTube link to add it, or search YouTube and add from what it finds (WatchPartySearchResults); with the guild's media server (Jellyfin or Emby, 'guild.media\_server') a switch beside the box searches it instead (WatchPartyMediaResults, shows opening to their episodes), and links to its own web app add that item; the player's place…
+**partial** · 294 lines · Watch Together on a voice channel's page, once you're in its voice: paste a YouTube link to add it, or search YouTube and add from what it finds (WatchPartySearchResults); with the guild's media server (Jellyfin or Emby, 'guild.media\_server') a switch beside the box searches it instead (WatchPartyMediaResults, shows opening to their episodes), and links to its own web app add that item; the player's place…
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `utils/permissions.js`, `voice/watchParty.js`, `voice/watchPartyWindow.js`, `hooks/useDragReorder.js`, `components/voice/WatchPartyActivity.jsx`, `components/voice/WatchPartySearchResults.jsx`, `components/voice/WatchPartyMediaResults.jsx`
+
+Native: `app/src/watch_party/panel.rs`. `node native/compare/watch-party.mjs`. Adding videos and the queue come with the next piece.
 
 Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2e/watchparty.mjs`, `node e2e/watchsearch.mjs`, `node e2e/streamcorner.mjs`, `node e2e/mediaservers.mjs` (and 1 more scripts that touch it)
 
@@ -9731,7 +9741,7 @@ Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2
 |---|---|---|---|---|
 | click | button “Bring back” | 161 | missing | streamcorner.mjs |
 | mousedown | div `.watch-party-side` | 174 | missing | watchparty.mjs |
-| click | button “Close Watch Together” | 178 | missing | by hand |
+| click | button “Close Watch Together” | 178 | done | by hand |
 | click | button `.watch-party-source` | 186 | missing | mediaservers.mjs |
 | submit | form `.watch-party-add` | 199 | missing | watchparty.mjs |
 | change | text | 200 | missing | by hand |
@@ -9757,13 +9767,13 @@ Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/profiles.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/permissions.js`, `hooks/useVoice.js`, `components/MessageReactions.jsx`, `voice/soundboard.js`, `components/voice/UserAvatar.jsx`, `hooks/useVolumeMenu.js`, `hooks/useProfileCard.js` and 19 more
 
-Native: `app/src/calling/channel_page.rs`. `node native/compare/voice-page.mjs`. The soundboard's button and what it shows on tiles: `compare/soundboard.mjs`. Watch Together comes with a later piece.
+Native: `app/src/calling/channel_page.rs`. `node native/compare/voice-page.mjs`. The soundboard's button and what it shows on tiles: `compare/soundboard.mjs`. Watch Together's button, place and banner: `compare/watch-party.mjs`.
 
 Verify: `node e2e/camerafocus.mjs`, `node e2e/profilecards.mjs`, `node e2e/streamcorner.mjs`, `node e2e/streampopout.mjs` (and 28 more scripts that touch it); no test of its own; through `src/components/guild/GuildView.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Watch Together” | 108 | missing | streamcorner.mjs |
+| click | button “Watch Together” | 108 | done | streamcorner.mjs |
 | click | button “Disconnect” | 126 | done | camerafocus.mjs |
 | click | button “Join Voice” | 141 | done | colours.mjs |
 | doubleclick | li `.voice-tile` | 170 | done | camerafocus.mjs |

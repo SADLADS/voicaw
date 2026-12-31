@@ -4,9 +4,9 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, DispatchPhase, ElementId, FocusHandle, HitboxBehavior, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Window, canvas, div,
-    prelude::*, px,
+    App, Bounds, DispatchPhase, ElementId, FocusHandle, HitboxBehavior, KeyDownEvent, KeyUpEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Window,
+    canvas, div, prelude::*, px,
 };
 
 use crate::button::{own_focus, ring};
@@ -19,6 +19,7 @@ const THUMB: f32 = 16.;
 const LINE: f32 = 8.;
 
 type Change = Rc<dyn Fn(f32, &mut Window, &mut App)>;
+type LetGo = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(IntoElement)]
 pub struct Slider {
@@ -29,6 +30,7 @@ pub struct Slider {
     step: f32,
     value: f32,
     change: Change,
+    let_go: Option<LetGo>,
     focus: Option<FocusHandle>,
     is_disabled: bool,
 }
@@ -49,6 +51,7 @@ impl Slider {
             step,
             value,
             change: Rc::new(change),
+            let_go: None,
             focus: None,
             is_disabled: false,
         }
@@ -57,6 +60,12 @@ impl Slider {
     /// One of the caller's, to give it the keyboard. It has its own otherwise.
     pub fn focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+
+    /// What's done once it isn't being moved any more, by the mouse or a key.
+    pub fn on_let_go(mut self, let_go: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.let_go = Some(Rc::new(let_go));
         self
     }
 
@@ -72,7 +81,7 @@ struct Held(Option<Pixels>);
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, label, range, step, value, change, focus, is_disabled } = self;
+        let Self { id, label, range, step, value, change, let_go: ends, focus, is_disabled } = self;
         let (least, most) = (*range.start(), *range.end());
         let at = ((value - least) / (most - least)).clamp(0., 1.);
         let focus = focus.unwrap_or_else(|| own_focus(id.clone(), window, cx));
@@ -93,7 +102,7 @@ impl RenderOnce for Slider {
             }
         };
         let hears = {
-            let focus = focus.clone();
+            let (focus, ends) = (focus.clone(), ends.clone());
             move |on: Bounds<Pixels>, hitbox: gpui::Hitbox, window: &mut Window| {
                 let (pressed, dragged, let_go) = (held.clone(), held.clone(), held);
                 let (go, drag) = (to.clone(), to);
@@ -119,9 +128,12 @@ impl RenderOnce for Slider {
                         drag(event.position.x - off, on, window, cx);
                     }
                 });
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let_go.update(cx, |it, _| it.0 = None);
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture
+                        && let_go.update(cx, |it, _| it.0.take()).is_some()
+                        && let Some(ends) = &ends
+                    {
+                        ends(window, cx);
                     }
                 });
             }
@@ -180,6 +192,9 @@ impl RenderOnce for Slider {
                     cx.stop_propagation();
                     change(to.clamp(least, most), window, cx);
                 })
+            })
+            .when_some(ends.filter(|_| !is_disabled), |it, ends| {
+                it.on_key_up(move |_: &KeyUpEvent, window, cx| ends(window, cx))
             })
             .child(track)
             .child(moved)

@@ -85,7 +85,7 @@ try {
     await page.setViewportSize({ width: SIZE.width, height: HEIGHT });
     await page.evaluate(() => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); });
     await goes(ann);
-    await page.addStyleTag({ content: '.guild-events-button, .watch-party-toggle, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
+    await page.addStyleTag({ content: '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
     drawn.shot = async (what, before = async () => {}) => {
       for (const theme of themes) {
         await page.evaluate(async (theme) => (await import('/src/utils/theme.js')).setThemeChoice(theme), theme);

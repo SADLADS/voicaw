@@ -221,6 +221,31 @@ unsafe extern "C" fn leave_full_screen(_: Object, _: Object) -> c_int {
     1
 }
 
+unsafe extern "C" fn ran(view: Object, result: Object, _: Object) {
+    with_page(|page| {
+        let web = &page.web;
+        let mut answer = String::from("null");
+        // SAFETY: a script's result, as this is only given with those. What's made here is let go of here.
+        unsafe {
+            let mut error = null_mut();
+            let value =
+                (web.webkit_web_view_evaluate_javascript_finish)(view, result, &raw mut error);
+            if !error.is_null() {
+                (web.g_error_free)(error);
+            }
+            if !value.is_null() {
+                let json = (web.jsc_value_to_json)(value, 0);
+                if !json.is_null() {
+                    answer = CStr::from_ptr(json.cast()).to_string_lossy().into_owned();
+                    (web.g_free)(json);
+                }
+                (web.g_object_unref)(value);
+            }
+        }
+        tell(&News::Answer(answer), &[]);
+    });
+}
+
 unsafe extern "C" fn ended(_: Object, _: c_int, _: Object) {
     std::process::exit(1);
 }
@@ -242,12 +267,19 @@ impl Page {
             Ask::Mouse { what, x, y } => self.mouse(what, x.into(), y.into()),
             Ask::Key { key, is_down, held } => self.key(&key, is_down, held),
             Ask::Focus(is_focused) => self.focus(is_focused),
-            Ask::LeaveFullScreen => self.run(c"document.exitFullscreen()"),
+            Ask::LeaveFullScreen => self.run(c"document.exitFullscreen()", false),
+            Ask::Run { script, is_answered } => {
+                // One with a 0 in it isn't a script.
+                if let Ok(script) = CString::new(script) {
+                    self.run(&script, is_answered);
+                }
+            }
         }
     }
 
-    fn run(&self, script: &CStr) {
+    fn run(&self, script: &CStr, is_answered: bool) {
         let none: Text = std::ptr::null();
+        let done = if is_answered { ran as *const () as Object } else { null_mut() };
         unsafe {
             (self.web.webkit_web_view_evaluate_javascript)(
                 self.view,
@@ -256,7 +288,7 @@ impl Page {
                 none,
                 none,
                 null_mut(),
-                null_mut(),
+                done,
                 null_mut(),
             );
         }

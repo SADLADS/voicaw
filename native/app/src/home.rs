@@ -39,6 +39,7 @@ use crate::pictures::{Small, forget_small, small};
 use crate::session::Sessions;
 use crate::soundboard::Soundboard;
 use crate::spelling::Spelling;
+use crate::watch_party::WatchParty;
 use guilds::Guilded;
 
 /// The longest it's slept until somebody's to be heard again: the computer may have been asleep meanwhile.
@@ -90,6 +91,7 @@ pub struct Home {
     opened: Option<Opened>,
     calling: Option<Entity<Calling>>,
     soundboard: Option<Entity<Soundboard>>,
+    watch_party: Option<Entity<WatchParty>>,
     /// Why there's no list of people.
     trouble: Option<Trouble>,
     /// The lists that are asked for just now, and whether they have to be again after that.
@@ -147,6 +149,7 @@ impl Home {
                 opened: None,
                 calling: None,
                 soundboard: None,
+                watch_party: None,
                 trouble: None,
                 asking: HashMap::new(),
                 looks: None,
@@ -187,6 +190,7 @@ impl Home {
             Ok((opened, orders)) => {
                 let calling = Calling::new(opened.calls.clone(), orders, cx);
                 self.soundboard = Some(Soundboard::new(&cx.entity(), calling.clone(), cx));
+                self.watch_party = Some(WatchParty::new(&cx.entity(), calling.clone(), cx));
                 self.calling = Some(calling);
                 let words = Some(opened.words.clone());
                 Spelling::shared(cx).update(cx, |spelling, cx| spelling.set_words(words, cx));
@@ -313,6 +317,11 @@ impl Home {
     /// There's one as soon as there are [`Self::chats`].
     pub fn soundboard(&self) -> Option<&Entity<Soundboard>> {
         self.soundboard.as_ref()
+    }
+
+    /// As long as there's one.
+    pub fn watch_party(&self) -> Option<&Entity<WatchParty>> {
+        self.watch_party.as_ref()
     }
 
     pub fn calling(&self) -> Option<&Entity<Calling>> {

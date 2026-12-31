@@ -85,7 +85,7 @@ try {
     // Seen from outside without having joined: a link doesn't.
     await page.goto(`${WEB}/guild/${guild}/${lounge}`);
     await page.waitForSelector('.voice-view-join', LONG);
-    const hides = () => page.addStyleTag({ content: '.guild-events-button, .watch-party-toggle, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
+    const hides = () => page.addStyleTag({ content: '.guild-events-button, .guild-menu-item:has(.fa-trophy) { display: none !important; }' });
     await hides();
     const drawn = async (what) => {
       await page.mouse.move(600, 5);

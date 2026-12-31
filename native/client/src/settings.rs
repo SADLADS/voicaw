@@ -72,6 +72,9 @@ pub struct Settings {
     /// Of every video in a message.
     #[serde(deserialize_with = "or_usual")]
     pub video_loudness: Loudness,
+    /// Of what's watched together.
+    #[serde(deserialize_with = "or_usual")]
+    pub party_loudness: Loudness,
     #[serde(deserialize_with = "or_usual")]
     pub pip: PictureInPicture,
     /// Of every PDF.

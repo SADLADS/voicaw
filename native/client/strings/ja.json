@@ -17,6 +17,7 @@
     "files": {
       "choose": "ファイルを選択",
       "none": "ファイルが選択されていません"
-    }
+    },
+    "noWebPlayer": "このコンピューターには Web ビューがないため、YouTube の動画を Voicaw の中で再生できません。Linux では WebKitGTK(多くの場合 libwebkit2gtk-4.1-0 というパッケージ)が必要です。インストールしてから Voicaw を起動し直してください。"
   }
 }

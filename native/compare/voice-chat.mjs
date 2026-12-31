@@ -56,7 +56,7 @@ try {
     const goes = async (channel, chat = '') => {
       await page.goto(`${WEB}/guild/${guild}/${channel}${chat}`);
       await page.waitForSelector('.guild-channel', LONG);
-      await page.addStyleTag({ content: '.guild-events-button, .watch-party-toggle { display: none !important; }' });
+      await page.addStyleTag({ content: '.guild-events-button { display: none !important; }' });
     };
     const drawn = async (what) => {
       await page.mouse.move(600, 5);

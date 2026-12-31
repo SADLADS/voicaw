@@ -21,11 +21,22 @@ use crate::ui;
 /// The site it's told it's in, as today's app does: YouTube plays nothing without one.
 const REFERER: &str = "https://app.voicaw.com/";
 
+/// Where YouTube's players are. `compare/playing.mjs` has one of its own.
+pub fn youtube_site() -> String {
+    #[cfg(feature = "drive")]
+    if let Ok(site) = std::env::var("PLAYERS") {
+        return site;
+    }
+    "https://www.youtube-nocookie.com".into()
+}
+
 pub enum Told {
     /// Something in it leads elsewhere: `http` or `https`.
     Link(String),
     /// There's no web view on this computer.
     Unavailable,
+    /// What it answered to [`WebPlayer::ask_page`], as JSON.
+    Answer(String),
     /// It's over, whatever it was.
     Over,
 }
@@ -44,6 +55,10 @@ pub struct WebPlayer {
     focus: FocusHandle,
     is_focused: bool,
     is_over: Cell<bool>,
+    /// It's told what to do ([`Self::run`]), and can't be used itself.
+    is_steered: bool,
+    /// Its upper corners.
+    round: Cell<Pixels>,
     /// The mouse was pressed on it, and is held.
     is_held: bool,
     is_full: bool,
@@ -89,11 +104,33 @@ impl WebPlayer {
             focus,
             is_focused: false,
             is_over: Cell::new(false),
+            is_steered: false,
+            round: Cell::default(),
             is_held: false,
             is_full: false,
             full: None,
             _focus: focuses,
         }
+    }
+
+    pub fn steered(mut self, round: Pixels) -> Self {
+        self.is_steered = true;
+        self.round.set(round);
+        self
+    }
+
+    pub fn set_round(&self, round: Pixels) {
+        self.round.set(round);
+    }
+
+    /// Has the page do something.
+    pub fn run(&self, script: String) {
+        self.ask(move |player| player.run(&script));
+    }
+
+    /// Has the page work something out: [`Told::Answer`] follows.
+    pub fn ask_page(&self, script: &'static str) {
+        self.ask(move |player| player.ask_page(script));
     }
 
     fn set_focus(&mut self, is_focused: bool) {
@@ -165,6 +202,7 @@ impl WebPlayer {
                 cx.notify();
             }
             News::Link(address) => cx.emit(Told::Link(address)),
+            News::Answer(json) => cx.emit(Told::Answer(json)),
             News::FullScreen(true) => self.open_full(cx),
             News::FullScreen(false) => {
                 self.close_full(cx);
@@ -263,7 +301,8 @@ impl WebPlayer {
     fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window) {
         let Some(picture) = &self.picture else { return };
         // Fails only when the graphics card has no room: the next one may fit.
-        let corners = Corners::default();
+        let round = self.round.get();
+        let corners = Corners { top_left: round, top_right: round, ..Corners::default() };
         let _ = window.paint_image(bounds, bounds, corners, picture.clone(), 0, false);
         if self.is_fresh.replace(false) {
             self.ask(Player::ask_next);
@@ -310,6 +349,9 @@ impl WebPlayer {
             },
             move |bounds, hitbox, window, cx| {
                 painted.read(cx).paint(bounds, window);
+                if painted.read(cx).is_steered {
+                    return;
+                }
                 window.set_cursor_style(CursorStyle::Arrow, &hitbox);
                 listen(&painted, bounds, hitbox, window);
             },
@@ -382,9 +424,12 @@ fn listen(player: &Entity<WebPlayer>, bounds: Bounds<Pixels>, hitbox: Hitbox, wi
 /// In the page.
 impl Render for WebPlayer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.is_steered {
+            return div().size_full().child(self.picture(cx)).into_any_element();
+        }
         // Black while it's somewhere else.
         let picture = (!self.is_full).then(|| self.picture(cx));
-        self.around(cx).children(picture)
+        self.around(cx).children(picture).into_any_element()
     }
 }
 

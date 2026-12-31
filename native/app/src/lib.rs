@@ -102,5 +102,6 @@ mod user_panel;
 pub mod video;
 pub mod viewer;
 pub mod voice;
+mod watch_party;
 mod web_player;
 pub mod when;
