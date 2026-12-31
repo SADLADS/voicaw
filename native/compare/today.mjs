@@ -7,6 +7,7 @@ import { BARS, SIZE, until } from './drive.mjs';
 
 process.env.E2E_WEB_PORT ??= '5287';
 process.env.E2E_API_PORT ??= '3287';
+process.env.E2E_STILL ??= '1';
 export const API = `http://localhost:${process.env.E2E_API_PORT}`;
 export const WEB = `http://localhost:${process.env.E2E_WEB_PORT}`;
 

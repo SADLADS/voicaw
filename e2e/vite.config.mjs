@@ -13,6 +13,8 @@ export default async (env) => {
   config.server = {
     port: webPort,
     strictPort: true,
+    // E2E_STILL=1: the source doesn't change while it runs. Watching it takes watches the host only has so many of.
+    ...(process.env.E2E_STILL === '1' && { watch: null }),
     proxy: {
       '/api': { target: `http://localhost:${apiPort}`, configure: dropOrigin('proxyReq') },
       '/ws': { target: `ws://localhost:${apiPort}`, ws: true, configure: dropOrigin('proxyReqWs') },

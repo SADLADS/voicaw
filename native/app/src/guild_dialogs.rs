@@ -3,15 +3,15 @@
 
 use gpui::{
     AnyElement, App, ClipboardItem, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, Render, Role, ScrollHandle, SharedString, Stateful, Task, Window, div,
-    prelude::*, px, relative, rgb,
+    Focusable, FontWeight, KeyDownEvent, Render, Role, ScrollHandle, SharedString, Stateful, Task,
+    Toggled, Window, div, prelude::*, px, relative, rgb,
 };
 use serde_json::Value;
 use voicaw_client::dates::Moment;
 use voicaw_client::editor::Field;
 use voicaw_client::guilds::rail::{Folder, Item};
 use voicaw_client::guilds::{
-    Guild, Invite, accept_invite, create_guild, create_invite, vanity_code,
+    Guild, Invite, Level, accept_invite, create_guild, create_invite, vanity_code,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::SWATCHES;
@@ -21,9 +21,10 @@ use voicaw_client::theme::TEXT_SM;
 use crate::button::{Button, Kind, Size, own_focus, ring};
 use crate::choices::Select;
 use crate::colour_picker::{Chosen, ColourPicker, written};
-use crate::dialog::{self, Dialog, body};
-use crate::form::framed_on_dialog;
-use crate::form_dialog::{Form, FormDialog, fill_in, hint};
+use crate::dialog::{self, Dialog, actions, body};
+use crate::form::{dot, framed_on_dialog};
+use crate::form_dialog::{Form, FormDialog, fill_in, hint, small};
+use crate::guild_menus::{LEVELS, set_level};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::menu::Picked;
@@ -155,7 +156,7 @@ impl AddGuild {
         let then = |home: &mut Home, said: Value, cx: &mut Context<Home>| {
             home.put_guild(&said, cx);
             if let Some(guild) = said["id"].as_i64() {
-                cx.defer(move |cx| go(Route::Guild { guild, channel: None }, cx));
+                cx.defer(move |cx| go(Route::guild(guild, None), cx));
             }
         };
         let added = Home::ask_there(ask, then, cx);
@@ -671,4 +672,146 @@ pub fn folder_settings(folder: &Folder, window: &mut Window, cx: &mut App) {
         FolderLook { colour: folder.color, folder, name, picker: None }
     };
     fill_in(title, make, window, cx);
+}
+
+/// Which messages of a guild somebody's told of (`NotificationDialog.jsx`), kept as soon as it's picked.
+struct Told {
+    guild: i64,
+    level: Level,
+    /// The one before is chosen again if it can't be kept.
+    keeping: Option<Task<()>>,
+    trouble: Option<SharedString>,
+    scroll: ScrollHandle,
+    focus: FocusHandle,
+}
+
+impl EventEmitter<DismissEvent> for Told {}
+
+impl Focusable for Told {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+pub fn notification_settings(guild: i64, window: &mut Window, cx: &mut App) {
+    let Some(home) = Home::of(cx) else { return };
+    let Some(layout) = home.read(cx).guilds().layout(guild) else { return };
+    let (level, title) = (layout.my_level, cx.t("guildAdmin.guildMenu.notifications"));
+    let inside = cx.new(|cx| {
+        closes_without(&home, move |home| home.guilds().guild(guild).is_some(), cx);
+        let (scroll, focus) = (ScrollHandle::new(), cx.focus_handle());
+        Told { guild, level, keeping: None, trouble: None, scroll, focus }
+    });
+    opens(title, inside, window, cx);
+}
+
+impl Told {
+    fn choose(&mut self, level: Level, cx: &mut Context<Self>) {
+        if self.level == level {
+            return;
+        }
+        let before = std::mem::replace(&mut self.level, level);
+        self.trouble = None;
+        let kept = set_level(self.guild, level, cx);
+        self.keeping = Some(cx.spawn(async move |this, cx| {
+            if let Err(why) = kept.await {
+                let _ = this.update(cx, |this, cx| {
+                    (this.level, this.trouble) = (before, Some(why));
+                    cx.notify();
+                });
+            }
+        }));
+        cx.notify();
+    }
+
+    /// All of them are one stop for Tab.
+    fn on_key(&mut self, key: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let count = LEVELS.len();
+        let at = LEVELS.iter().position(|(level, _)| *level == self.level).unwrap_or_default();
+        let to = match key.keystroke.key.as_str() {
+            "down" | "right" => (at + 1) % count,
+            "up" | "left" => (at + count - 1) % count,
+            _ => return,
+        };
+        cx.stop_propagation();
+        self.choose(LEVELS[to].0, cx);
+    }
+
+    fn level(&self, at: usize, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        const HINTS: [&str; 3] = [
+            "guildAdmin.notifyLevels.all.hint",
+            "guildAdmin.notifyLevels.mentions.hint",
+            "guildAdmin.notifyLevels.none.hint",
+        ];
+        let (level, key) = LEVELS[at];
+        let (is_chosen, words, says) = (self.level == level, cx.t(key), cx.t(HINTS[at]));
+        let focus = is_chosen.then_some(&self.focus);
+        let name = words.clone();
+        div()
+            .id(("level", at))
+            .named_as(|| format!("level {name}"))
+            .role(Role::RadioButton)
+            .aria_label(words.clone())
+            .aria_description(says.clone())
+            .aria_toggled(if is_chosen { Toggled::True } else { Toggled::False })
+            .flex()
+            .items_start()
+            .gap(px(10.))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.focus(&this.focus, cx);
+                this.choose(level, cx);
+            }))
+            .child(div().mt(px(4.)).child(dot(is_chosen, 16., focus, window, cx)))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().font_weight(FontWeight::BOLD).child(text(words)))
+                    .child(small(says, cx).ml(px(5.)).mt(px(2.))),
+            )
+    }
+}
+
+impl Render for Told {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let legend = cx.t("guildAdmin.notifications.legend");
+        let words = div()
+            .mt(px(14.))
+            // 10 px between all of them, but 6 under this.
+            .mb(px(-4.))
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(colour(cx.colours().fg_muted))
+            .child(text(legend.clone()));
+        let levels: Vec<_> = (0..LEVELS.len()).map(|at| self.level(at, window, cx)).collect();
+        let levels = div()
+            .id("levels")
+            .role(Role::RadioGroup)
+            .aria_label(legend)
+            .track_focus(&self.focus.clone().tab_stop(true))
+            .on_key_down(cx.listener(Self::on_key))
+            .pb(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(words)
+            .children(levels);
+        let mut inside = vec![levels.into_any_element()];
+        inside.push(hint(cx.t("guildAdmin.notifications.deviceHint"), cx));
+        inside.extend(self.trouble.clone().map(|why| trouble(why, cx).into_any_element()));
+        let done = Button::new("done", cx.t("common.done"))
+            .size(Size::Small)
+            .called("done")
+            .on_press(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)));
+        div()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .text_size(px(TEXT))
+            .line_height(relative(1.5))
+            .child(body(&self.scroll, inside, window, cx))
+            .child(actions(cx).child(done))
+    }
 }

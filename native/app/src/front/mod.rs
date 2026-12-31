@@ -15,6 +15,7 @@ use voicaw_client::theme::TEXT_SM;
 use crate::assets::icon;
 use crate::bot::BotPage;
 use crate::button::{Button, Kind, Size};
+use crate::channels::Channels;
 use crate::direct::Direct;
 use crate::directs::Directs;
 use crate::frame::Page;
@@ -87,6 +88,7 @@ impl Front {
                 Which::App => {
                     let sides = Home::of(cx).map(|home| Sides {
                         directs: cx.new(|cx| Directs::new(home.clone(), cx)),
+                        channels: cx.new(|cx| Channels::new(home.clone(), cx)),
                         user_panel: cx.new(|cx| UserPanel::new(home.clone(), cx)),
                         home,
                     });
@@ -107,6 +109,7 @@ impl Front {
 struct Sides {
     home: Entity<Home>,
     directs: Entity<Directs>,
+    channels: Entity<Channels>,
     user_panel: Entity<UserPanel>,
 }
 
@@ -135,9 +138,13 @@ fn shows(route: &Route, sides: Option<&Sides>, window: &mut Window, cx: &mut App
             Page::new(cx.new(|cx| Empty { focus: cx.focus_handle(), line }))
         }
     };
-    let list = sides.filter(|_| route.is_direct()).map(|sides| List {
-        view: sides.directs.clone().into(),
-        foot: Some(sides.user_panel.clone().into()),
+    let list = sides.and_then(|sides| {
+        let view = match route {
+            Route::Guild { .. } => sides.channels.clone().into(),
+            route if route.is_direct() => sides.directs.clone().into(),
+            _ => return None,
+        };
+        Some(List { view, foot: Some(sides.user_panel.clone().into()) })
     });
     Shown { page, list }
 }

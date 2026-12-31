@@ -1,7 +1,7 @@
 //! A dialog with something to fill in: Cancel, and a button that does it. It closes once it's done, or says why it isn't.
 
 use gpui::{
-    AnyElement, App, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Render,
+    AnyElement, App, Context, DismissEvent, Div, EventEmitter, FocusHandle, Focusable, Render,
     ScrollHandle, SharedString, Task, Window, div, prelude::*, px, relative,
 };
 
@@ -116,11 +116,13 @@ pub fn fill_in<F: Form>(
 
 /// Something small that's said in one (`.vc-hint`).
 pub fn hint(words: SharedString, cx: &App) -> AnyElement {
+    small(words, cx).my(px(4.)).into_any_element()
+}
+
+pub fn small(words: SharedString, cx: &App) -> Div {
     div()
-        .my(px(4.))
         .text_size(px(13.))
         .line_height(px(19.5))
         .text_color(colour(cx.colours().fg_muted))
         .child(text(words))
-        .into_any_element()
 }

@@ -333,7 +333,7 @@ impl Render for Stand {
                     .child(row("friends", Route::Friends))
                     .child(row("direct", Route::Direct(2)))
                     .child(row("bot", Route::Bot(3)))
-                    .child(row("guild", Route::Guild { guild: 7, channel: Some(9) }))
+                    .child(row("guild", Route::guild(7, Some(9))))
                     .children(many);
                 all.child(scrolls("rows", &self.scroll, Bar::Side, rows, window, cx).size_full())
             }

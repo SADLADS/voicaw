@@ -44,7 +44,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Whoever hears nobody (`.headphones-icon.slashed` in voice.css): a line across, 2 px wide at either size, with a gap
     // beside it.
     let (width, height, headphones) = icons.get("headphones").ok_or("no headphones")?;
-    for (name, size) in [("headphones-slash", 17.), ("headphones-slash-large", 20.)] {
+    for (name, size) in [
+        ("headphones-slash-small", 12.),
+        ("headphones-slash", 17.),
+        ("headphones-slash-large", 20.),
+    ] {
         let pixel = f64::from(*height) / size;
         let (left, middle) = (f64::from(height - width) / 2., f64::from(*height) / 2.);
         let line = |wide: f64, more: f64, fill: &str| {

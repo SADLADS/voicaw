@@ -18,8 +18,8 @@ use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
 pub use requests::{
-    Invite, accept_invite, ask_guild, create_guild, create_invite, leave_guild, mark_read,
-    mute_guild, save_rail, set_guild_level, unmute_guild, vanity_code,
+    Invite, accept_invite, ask_guild, create_guild, create_invite, delete_category, delete_channel,
+    leave_guild, mark_read, save_rail, set_channel_level, set_guild_level, set_mute, vanity_code,
 };
 
 use crate::permissions::yes;

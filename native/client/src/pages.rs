@@ -12,19 +12,27 @@ pub enum Route {
     Group(String),
     /// A conversation's id, not the bot's.
     Bot(i64),
-    /// Without a channel, the guild's own first one.
+    /// Without a channel, the guild's own first one. `thread`: one of the channel's, open over it.
     Guild {
         guild: i64,
         channel: Option<i64>,
+        #[serde(default)]
+        thread: Option<i64>,
     },
     Settings,
 }
 
 impl Route {
+    pub fn guild(guild: i64, channel: Option<i64>) -> Self {
+        Self::Guild { guild, channel, thread: None }
+    }
+
     /// The page at an address of today's app: `/dm/12`. None for one that isn't any of these, and for `/dm` itself, which
     /// is wherever somebody starts.
-    pub fn read(path: &str) -> Option<Self> {
-        let path = path.split(['?', '#']).next()?.trim_matches('/');
+    pub fn read(address: &str) -> Option<Self> {
+        let address = address.split('#').next()?;
+        let (path, query) = address.split_once('?').unwrap_or((address, ""));
+        let path = path.trim_matches('/');
         let parts: Vec<_> = path.split('/').collect();
         Some(match *parts {
             ["dm", "friends"] => Self::Friends,
@@ -32,9 +40,14 @@ impl Route {
             ["dm", "g", id] => Self::Group(id.to_owned()),
             ["dm", "b", id] => Self::Bot(id.parse().ok()?),
             ["dm", id] => Self::Direct(id.parse().ok()?),
-            ["guild", guild] => Self::Guild { guild: guild.parse().ok()?, channel: None },
+            ["guild", guild] => Self::guild(guild.parse().ok()?, None),
             ["guild", guild, channel] => {
-                Self::Guild { guild: guild.parse().ok()?, channel: Some(channel.parse().ok()?) }
+                let thread = query.split('&').find_map(|part| part.strip_prefix("thread="));
+                Self::Guild {
+                    guild: guild.parse().ok()?,
+                    channel: Some(channel.parse().ok()?),
+                    thread: thread.and_then(|thread| thread.parse().ok()),
+                }
             }
             ["settings", ..] => Self::Settings,
             _ => return None,
@@ -49,8 +62,11 @@ impl Route {
             Self::Direct(id) => format!("/dm/{id}"),
             Self::Group(id) => format!("/dm/g/{id}"),
             Self::Bot(id) => format!("/dm/b/{id}"),
-            Self::Guild { guild, channel: None } => format!("/guild/{guild}"),
-            Self::Guild { guild, channel: Some(channel) } => format!("/guild/{guild}/{channel}"),
+            Self::Guild { guild, channel: None, .. } => format!("/guild/{guild}"),
+            Self::Guild { guild, channel: Some(channel), thread } => {
+                let thread = thread.map(|thread| format!("?thread={thread}"));
+                format!("/guild/{guild}/{channel}{}", thread.unwrap_or_default())
+            }
             Self::Settings => "/settings".to_owned(),
         }
     }
@@ -142,7 +158,7 @@ impl History {
 mod tests {
     use super::*;
 
-    const GUILD: Route = Route::Guild { guild: 7, channel: Some(99) };
+    const GUILD: Route = Route::Guild { guild: 7, channel: Some(99), thread: None };
 
     #[test]
     fn goes_back_and_forward() {
@@ -160,9 +176,11 @@ mod tests {
         assert_eq!(history.now(), &Route::Direct(2));
     }
 
+    const THREAD: Route = Route::Guild { guild: 7, channel: Some(99), thread: Some(4) };
+
     #[test]
     fn reads_addresses_of_todays_app() {
-        let guild = |channel| Some(Route::Guild { guild: 7, channel });
+        let guild = |channel| Some(Route::guild(7, channel));
         for (path, route) in [
             ("/dm/12", Some(Route::Direct(12))),
             ("/dm/notes/", Some(Route::Notes)),
@@ -171,6 +189,8 @@ mod tests {
             ("/dm/b/4", Some(Route::Bot(4))),
             ("/guild/7", guild(None)),
             ("/guild/7/99?event=3", guild(Some(99))),
+            ("/guild/7/99?full=1&thread=4#top", Some(THREAD)),
+            ("/guild/7/99?thread=none", guild(Some(99))),
             ("/settings/privacy#keys", Some(Route::Settings)),
             ("/dm", None),
             ("/dm/ben", None),
@@ -178,6 +198,8 @@ mod tests {
         ] {
             assert_eq!(Route::read(path), route, "{path}");
         }
+        assert_eq!(Route::read(&THREAD.path()), Some(THREAD));
+        assert_eq!(THREAD.path(), "/guild/7/99?thread=4");
     }
 
     #[test]

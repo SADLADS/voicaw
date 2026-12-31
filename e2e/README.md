@@ -251,6 +251,7 @@ for 1.5 s then is silent for 1.5 s, over and over. `serve.mjs` also leaves its L
 address and keys where `livekitInfoPath()` says (scripts that ask LiveKit itself need
 `E2E_API_PORT` too).
 Scripts need the same `E2E_WEB_PORT` as `serve.mjs` when not using the default.
+`E2E_STILL=1`: the web app's source isn't watched for changes, for when the host has no file watches left (`ENOSPC`).
 Never use port 3002 (the live API) or 7880-7882 (the live LiveKit); `serve.mjs` refuses them
 (and 5173, Vite's default). Kill test
 processes by PID, never `pkill -f` with a pattern that's in your own command line (it kills your

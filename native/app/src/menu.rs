@@ -11,7 +11,7 @@ use gpui::{
     Render, Role, ScrollHandle, SharedString, Task, Toggled, Window, anchored, canvas, deferred,
     div, point, prelude::*, px,
 };
-use voicaw_client::theme::{DURATION_BASE, RADIUS_LG, RADIUS_SM, TEXT_MD, TEXT_SM};
+use voicaw_client::theme::{Colours, DURATION_BASE, RADIUS_LG, RADIUS_SM, TEXT_MD, TEXT_SM};
 
 use crate::assets::icon;
 use crate::look::Looks;
@@ -46,6 +46,8 @@ pub struct Item {
     /// the rest.
     picture: Option<(Picture, SharedString)>,
     is_danger: bool,
+    /// What most come for.
+    is_accent: bool,
     is_disabled: bool,
     /// One of several to choose from: whether it's the one.
     chosen: Option<bool>,
@@ -67,6 +69,7 @@ impl Item {
             icon: None,
             picture: None,
             is_danger: false,
+            is_accent: false,
             is_disabled: false,
             chosen: None,
             does: Does::Nothing,
@@ -97,6 +100,11 @@ impl Item {
 
     pub fn danger(mut self) -> Self {
         self.is_danger = true;
+        self
+    }
+
+    pub fn accent(mut self) -> Self {
+        self.is_accent = true;
         self
     }
 
@@ -182,6 +190,8 @@ pub struct Menu {
     trouble: Option<SharedString>,
     /// It's over what it's of, with its icons first.
     is_over: bool,
+    /// Of the left side: in its colours, and as wide as that instead of as what's in it.
+    side: Option<Pixels>,
     focus: FocusHandle,
 }
 
@@ -235,6 +245,7 @@ impl Menu {
             doing: None,
             trouble: None,
             is_over: false,
+            side: None,
             focus: cx.focus_handle(),
         }
     }
@@ -243,6 +254,16 @@ impl Menu {
     pub fn over(mut self) -> Self {
         self.is_over = true;
         self
+    }
+
+    /// Of the left side, and as wide as that.
+    pub fn on_side(mut self, width: Pixels) -> Self {
+        self.side = Some(width);
+        self
+    }
+
+    fn colours(&self, cx: &App) -> &'static Colours {
+        if self.side.is_some() { cx.side_colours() } else { cx.colours() }
     }
 
     /// The submenu's if that's open and `is_sub`, else the menu's.
@@ -374,7 +395,7 @@ impl Menu {
         (picture, name): &(Picture, SharedString),
         cx: &Context<Self>,
     ) -> AnyElement {
-        let colours = cx.colours();
+        let colours = self.colours(cx);
         // As much as there's room for, beside each other.
         let count = count_pictures(&self.entries) as f32;
         let room = self.panel.bounds.get().size.width.max(px(LOWEST_WIDTH));
@@ -422,7 +443,7 @@ impl Menu {
         if let Some(picture) = &item.picture {
             return self.pictured(row, item, picture, cx);
         }
-        let colours = cx.colours();
+        let colours = self.colours(cx);
         let panel = match &self.open {
             Some(open) if is_sub => &open.panel,
             _ => &self.panel,
@@ -434,8 +455,10 @@ impl Menu {
             // Under the pointer too.
             () if is_open => (Some(colours.bg_elevated_hover), colours.fg),
             () if is_under && item.is_danger => (Some(colours.danger), colours.on_accent),
+            () if is_under && item.is_accent => (Some(colours.accent), colours.fg),
             () if is_under => (Some(colours.accent), colours.on_accent),
             () if is_at => (Some(colours.bg_elevated_hover), colours.fg),
+            () if item.is_accent => (None, colours.accent_text),
             () if item.is_danger => (None, colours.danger_text),
             () => (None, colours.fg_muted),
         };
@@ -545,7 +568,7 @@ impl Menu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colours = cx.colours();
+        let colours = self.colours(cx);
         let rows = entries.iter().enumerate().map(|(row, entry)| match entry {
             Entry::Item(item) => self.row(is_sub, row, item, cx),
             Entry::Line => div()
@@ -594,6 +617,7 @@ impl Menu {
             .flex_col()
             .min_w(px(if self.is_over { 190. } else { LOWEST_WIDTH }))
             .max_w(px(280.).min(room.width))
+            .when_some(self.side.filter(|_| !is_sub), |it, width| it.w(width).max_w(width))
             .max_h(room.height)
             .p(px(PADDING))
             .rounded(px(RADIUS_LG))

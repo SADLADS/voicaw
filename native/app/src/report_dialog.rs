@@ -170,7 +170,7 @@ impl ReportDialog {
                 window.focus(&this.categories, cx);
                 this.choose(at, cx);
             }))
-            .child(dot(is_chosen, focus, window, cx))
+            .child(dot(is_chosen, 13., focus, window, cx))
             .child(text(label))
             .named(CATEGORIES[at].0)
     }

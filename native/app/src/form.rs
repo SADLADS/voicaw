@@ -272,21 +272,27 @@ fn unticked(cx: &App) -> (u32, u32) {
 }
 
 /// Chrome's dot, for one of some of which only one can be chosen.
-/// `focus`: if the keyboard's at it, when it's at them.
-pub(crate) fn dot(is_on: bool, focus: Option<&FocusHandle>, window: &Window, cx: &App) -> Div {
+/// `side`: 13 across as it comes. `focus`: if the keyboard's at it, when it's at them.
+pub(crate) fn dot(
+    is_on: bool,
+    side: f32,
+    focus: Option<&FocusHandle>,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let colours = cx.colours();
     let round = |side: f32| {
         div().flex().flex_none().items_center().justify_center().size(px(side)).rounded_full()
     };
     let border = if is_on { 0. } else { 1. };
-    let it = round(13.).relative();
-    let it = it.children(focus.and_then(|focus| ring(focus, 6.5, border, window, cx)));
+    let it = round(side).relative();
+    let it = it.children(focus.and_then(|focus| ring(focus, side / 2., border, window, cx)));
     if !is_on {
         let (line, inside) = unticked(cx);
         return it.border_1().border_color(gpui::rgb(line)).bg(gpui::rgb(inside));
     }
     let accent = colour(colours.accent);
-    let inside = round(11.).bg(colour(colours.on_accent)).child(round(8.).bg(accent));
+    let inside = round(side - 2.).bg(colour(colours.on_accent)).child(round(side - 5.).bg(accent));
     it.bg(accent).child(inside)
 }
 

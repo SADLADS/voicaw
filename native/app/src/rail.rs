@@ -2,7 +2,6 @@
 
 mod dragging;
 mod guilds;
-mod menus;
 
 use std::time::{Duration, Instant};
 
@@ -305,34 +304,13 @@ fn mark(
     let height = moving(ElementId::NamedInteger(id.clone(), 1), long, MOVES, window, cx);
     let shown =
         moving(ElementId::NamedInteger(id.clone(), 2), f32::from(is_there), MOVES, window, cx);
-    let colours = cx.side_colours();
-    // Half of it's past the window's edge.
-    let mark = div().w(px(8.)).h(px(height)).rounded(px(4.));
-    let mark = match cx.theme() {
-        // A candy cane.
-        Theme::Christmas => {
-            const STRIPE: f32 = 3. * std::f32::consts::SQRT_2;
-            let red = rgb(0xe0474f);
-            let (glow, blur, spread) = match (is_open, is_under) {
-                (true, _) => (0.5, 8., 2.),
-                (false, true) => (0.45, 6., 1.),
-                (false, false) => (0.4, 5., 1.),
-            };
-            let glow = Hsla::from(red).opacity(glow);
-            let shadow = falls(colours.shadow, 0., blur);
-            mark.bg(rgb(0xffffff))
-                .shadow(vec![BoxShadow { color: glow, spread_radius: px(spread), ..shadow }])
-                .child(div().size_full().rounded(px(4.)).bg(pattern_slash(red, STRIPE, STRIPE)))
-        }
-        // Candy corn.
-        Theme::Halloween => mark
-            .flex()
-            .flex_col()
-            .child(div().h(px(0.3 * height)).rounded_t(px(4.)).bg(colour(colours.fg)))
-            .child(div().h(px(0.34 * height)).bg(colour(colours.unread)))
-            .child(div().flex_1().rounded_b(px(4.)).bg(colour(colours.accent))),
-        _ => mark.bg(colour(colours.unread)),
+    let glow = match (is_open, is_under) {
+        (true, _) => (0.5, 8., 2.),
+        (false, true) => (0.45, 6., 1.),
+        (false, false) => (0.4, 5., 1.),
     };
+    // Half of it's past the window's edge.
+    let mark = pip(height, glow, cx);
     div()
         .absolute()
         .left(px(-4.))
@@ -394,5 +372,31 @@ impl Render for Rail {
             .w(px(WIDTH))
             .h_full()
             .bg(colour(cx.side_colours().bg_rail))
+    }
+}
+
+/// What says that something's new or open, half of which is to be cut off. `glow`: at Christmas, how strong, how wide and how far.
+pub fn pip(height: f32, (glow, blur, spread): (f32, f32, f32), cx: &App) -> Div {
+    let colours = cx.side_colours();
+    let mark = div().w(px(8.)).h(px(height)).rounded(px(4.));
+    match cx.theme() {
+        // A candy cane.
+        Theme::Christmas => {
+            const STRIPE: f32 = 3. * std::f32::consts::SQRT_2;
+            let red = rgb(0xe0474f);
+            let shadow = falls(colours.shadow, 0., blur);
+            let color = Hsla::from(red).opacity(glow);
+            mark.bg(rgb(0xffffff))
+                .shadow(vec![BoxShadow { color, spread_radius: px(spread), ..shadow }])
+                .child(div().size_full().rounded(px(4.)).bg(pattern_slash(red, STRIPE, STRIPE)))
+        }
+        // Candy corn.
+        Theme::Halloween => mark
+            .flex()
+            .flex_col()
+            .child(div().h(px(0.3 * height)).rounded_t(px(4.)).bg(colour(colours.fg)))
+            .child(div().h(px(0.34 * height)).bg(colour(colours.unread)))
+            .child(div().flex_1().rounded_b(px(4.)).bg(colour(colours.accent))),
+        _ => mark.bg(colour(colours.unread)),
     }
 }

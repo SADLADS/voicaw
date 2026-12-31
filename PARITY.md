@@ -4753,9 +4753,11 @@ Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`
 
 ### `components/guild/ChannelIcon.jsx`
 
-**missing** · 18 lines · # for a text channel, a speaker for voice, a checklist for a list, a page for documents; a private one gets a small lock (like Discord).
+**done** · 18 lines · # for a text channel, a speaker for voice, a checklist for a list, a page for documents; a private one gets a small lock (like Discord).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`
+
+Native: `app/src/channels.rs`. `node native/compare/channels.mjs`.
 
 Verify: `node e2e/roles.mjs`; no test of its own; through `src/components/MessageList.test.jsx`, `src/components/ShareDialog.test.jsx`
 
@@ -10942,7 +10944,7 @@ Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `utils/levels.js`, `components/ContextMenu.jsx`
 
-Native: `app/src/rail/menus.rs`. `node native/compare/rail.mjs`. Guild Settings, Leaderboard and Audit Log come with what they open (E3).
+Native: `app/src/guild_menus.rs`. `node native/compare/rail.mjs`. Guild Settings, Leaderboard and Audit Log come with what they open (E3).
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
@@ -10995,7 +10997,7 @@ Verify: `npx vitest run src/utils/guildFolders.test.js`
 
 Needs: `contexts.js`, `i18n/index.js`, `services/guildService.js`, `components/ContextMenu.jsx`, `utils/guildFolders.js`
 
-Native: `app/src/rail/menus.rs`. `node native/compare/rail.mjs`.
+Native: `app/src/guild_menus.rs`. `node native/compare/rail.mjs`.
 
 Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen through `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`
 
@@ -11546,54 +11548,60 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 ### `components/guild/NotificationDialog.jsx`
 
-**missing** · 54 lines · Your notification level for the guild (all messages, only mentions, nothing): which of its messages push to your devices.
+**done** · 54 lines · Your notification level for the guild (all messages, only mentions, nothing): which of its messages push to your devices.
 
 Needs: `i18n/index.js`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`
 
+Native: `app/src/guild_dialogs.rs`. `node native/compare/channels.mjs`.
+
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Done” | 35 | missing | by hand |
-| change | radio | 41 | missing | by hand |
+| click | button “Done” | 35 | done | by hand |
+| change | radio | 41 | done | by hand |
 
 ### `components/guild/ChannelMenu.jsx`
 
-**missing** · 133 lines · A channel's menu in the channel list (right-click, or touch and hold on a phone), like Discord's: Mark As Read, Mute Channel (for how long) or Unmute, its Notification Settings (your own level for it, or the guild's), Copy Link, Copy Channel ID; with Manage Channels also Edit, Duplicate (a copy with the same permissions: 'onClone') and Delete.
+**partial** · 133 lines · A channel's menu in the channel list (right-click, or touch and hold on a phone), like Discord's: Mark As Read, Mute Channel (for how long) or Unmute, its Notification Settings (your own level for it, or the guild's), Copy Link, Copy Channel ID; with Manage Channels also Edit, Duplicate (a copy with the same permissions: 'onClone') and Delete.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `components/ContextMenu.jsx`, `components/guild/ChannelIcon.jsx`
 
+Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`. Edit and Duplicate come with making and changing channels (E3).
+
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Mark As Read” |  | missing | by hand |
-| menu item | “Unmute Channel” |  | missing | by hand |
-| menu item | “Mute Channel” |  | missing | by hand |
-| menu item | “Notification Settings” |  | missing | by hand |
-| menu item | “Use Guild Default” |  | missing | by hand |
-| menu item | “Copy Link” |  | missing | by hand |
+| menu item | “Mark As Read” |  | done | by hand |
+| menu item | “Unmute Channel” |  | done | by hand |
+| menu item | “Mute Channel” |  | done | by hand |
+| menu item | “Notification Settings” |  | done | by hand |
+| menu item | “Use Guild Default” |  | done | by hand |
+| menu item | “Copy Link” |  | done | by hand |
 | menu item | “Edit Channel” |  | missing | by hand |
 | menu item | “Duplicate Channel” |  | missing | by hand |
-| menu item | “Delete Channel” |  | missing | by hand |
+| menu item | “Delete Channel” |  | done | by hand |
 
 ### `components/guild/CategoryMenu.jsx`
 
-**missing** · 90 lines · A category's menu in the channel list (right-click, or touch and hold on a phone): Mark As Read (every channel in it you can see), Mute Category (for how long: every channel in it and their threads, as muting each would) / Unmute Category, Collapse / Expand, Copy Category ID (the bot API's); with Manage Channels also Edit, Create Channel (in it) and Delete (its channels stay, uncategorised).
+**partial** · 90 lines · A category's menu in the channel list (right-click, or touch and hold on a phone): Mark As Read (every channel in it you can see), Mute Category (for how long: every channel in it and their threads, as muting each would) / Unmute Category, Collapse / Expand, Copy Category ID (the bot API's); with Manage Channels also Edit, Create Channel (in it) and Delete (its channels stay, uncategorised).
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `components/ContextMenu.jsx`
+
+Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`. Edit and Create Channel come with making and changing channels (E3).
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| menu item | “Mark As Read” |  | missing | by hand |
-| menu item | “Unmute Category” |  | missing | by hand |
-| menu item | “Mute Category” |  | missing | by hand |
-| menu item | “Expand Category / Collapse Category” |  | missing | by hand |
+| menu item | “Mark As Read” |  | done | by hand |
+| menu item | “Unmute Category” |  | done | by hand |
+| menu item | “Mute Category” |  | done | by hand |
+| menu item | “Expand Category / Collapse Category” |  | done | by hand |
 | menu item | “Edit Category” |  | missing | by hand |
 | menu item | “Create Channel” |  | missing | by hand |
-| menu item | “Delete Category” |  | missing | by hand |
+| menu item | “Delete Category” |  | done | by hand |
 
 ### `components/guild/CloneChannelDialog.jsx`
 
@@ -11611,9 +11619,11 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 ### `components/guild/GuildSidebar.jsx`
 
-**missing** · 699 lines · Loaded when first opened, not with the app (Memory and start-up in docs/desktop-and-site.md).
+**partial** · 699 lines · Loaded when first opened, not with the app (Memory and start-up in docs/desktop-and-site.md).
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `i18n/index.js`, `services/voiceService.js`, `voice/voiceClient.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `utils/levels.js`, `hooks/useBackCloses.js`, `components/ContextMenu.jsx` and 28 more
+
+Native: `app/src/channels.rs`, `app/src/guild_menus.rs`. `node native/compare/channels.mjs`. Making, changing and dragging channels, joining and moving in voice, Guild Settings and events come with their own pieces (E3, E4). A thread's row opens its address; the thread itself comes with threads.
 
 Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`, `node e2e/categorymute.mjs`, `node e2e/categorypermissions.mjs` (and 84 more scripts that touch it)
 
@@ -11621,80 +11631,80 @@ Verify: `npx vitest run src/components/guild/GuildSidebar.test.jsx`; `node e2e/v
 |---|---|---|---|---|
 | click | button “Edit {{name}}” | 341 | missing | by hand |
 | click | button “Live: {{name}}” | 364 | missing | by hand |
-| click | button `.guild-header-button` | 389 | missing | voicemove.mjs |
-| click | button “Invite People” | 403 | missing | unit |
+| click | button `.guild-header-button` | 389 | done | voicemove.mjs |
+| click | button “Invite People” | 403 | done | unit |
 | click | button “Guild Settings” | 408 | missing | unit |
 | click | button “Leaderboard” | 413 | missing | levels.mjs |
 | click | button “Audit Log” | 418 | missing | voicemove.mjs |
 | click | button “Create Event” | 423 | missing | unit |
 | click | button “Create Channel” | 429 | missing | unit |
 | click | button “Create Category” | 432 | missing | unit |
-| click | button “Notification Settings” | 437 | missing | unit |
-| click | button “Leave Guild” | 443 | missing | unit |
-| contextmenu, touchstart | nav “Channels” | 452 | missing | unit |
+| click | button “Notification Settings” | 437 | done | unit |
+| click | button “Leave Guild” | 443 | done | unit |
+| contextmenu, touchstart | nav “Channels” | 452 | done | unit |
 | click | button “Calendar” | 475 | missing | unit |
 | click | button “Happening now: {{name}}” | 485 | missing | by hand |
-| click | button `.guild-category-toggle` | 519 | missing | guilds.mjs |
+| click | button `.guild-category-toggle` | 519 | done | guilds.mjs |
 | click | button “Edit category {{name}}” | 533 | missing | by hand |
 | click | button “Create channel in {{name}}” | 542 | missing | by hand |
 | menu item | “Create Channel” |  | missing | unit |
 | menu item | “Create Category” |  | missing | unit |
-| menu item | “Invite People” |  | missing | unit |
-| listens | `mousedown` on document |  | missing | by hand |
+| menu item | “Invite People” |  | done | unit |
+| listens | `mousedown` on document |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
 | moving people between voice channels > lets an administrator drag someone onto another voice channel | missing | unit |
 | moving people between voice channels > isn't offered to members who aren't administrators, or on a phone | missing | unit |
 | moving people between voice channels > lists the threads you joined under their channel, opening in full view | missing | unit |
-| moving people between voice channels > lists channels under their categories, marking the open one | missing | unit |
-| moving people between voice channels > marks unread channels, except the open one | missing | unit |
-| moving people between voice channels > shows unread mentions of you as a red count, except on the open channel | missing | unit |
-| moving people between voice channels > dims a muted channel and doesn't mark it unread, but still counts mentions of you | missing | unit |
-| moving people between voice channels > dims the channels of a muted category, the bell on the category only | missing | unit |
-| moving people between voice channels > right-clicking a channel opens its menu: a member's | missing | unit |
+| moving people between voice channels > lists channels under their categories, marking the open one | done | unit |
+| moving people between voice channels > marks unread channels, except the open one | done | unit |
+| moving people between voice channels > shows unread mentions of you as a red count, except on the open channel | done | unit |
+| moving people between voice channels > dims a muted channel and doesn't mark it unread, but still counts mentions of you | done | unit |
+| moving people between voice channels > dims the channels of a muted category, the bell on the category only | done | unit |
+| moving people between voice channels > right-clicking a channel opens its menu: a member's | done | unit |
 | moving people between voice channels > an owner's channel menu also edits, duplicates and deletes; a voice channel's mutes its chat | missing | unit |
-| moving people between voice channels > marks a channel read from its menu | missing | unit |
-| moving people between voice channels > mutes a channel from its menu, for as long as picked | missing | unit |
-| moving people between voice channels > sets a channel's own notification level, or back to the guild's | missing | unit |
-| moving people between voice channels > copies a link to the channel | missing | unit |
-| moving people between voice channels > copies a channel's id, and a category's as bots see it | missing | unit |
+| moving people between voice channels > marks a channel read from its menu | done | unit |
+| moving people between voice channels > mutes a channel from its menu, for as long as picked | done | unit |
+| moving people between voice channels > sets a channel's own notification level, or back to the guild's | done | unit |
+| moving people between voice channels > copies a link to the channel | done | unit |
+| moving people between voice channels > copies a channel's id, and a category's as bots see it | done | unit |
 | moving people between voice channels > duplicates and deletes a channel from its menu | missing | unit |
 | moving people between voice channels > a category's menu collapses it and, for managers, edits and deletes it | missing | unit |
-| moving people between voice channels > mutes a category from its menu, for as long as picked, and unmutes it | missing | unit |
+| moving people between voice channels > mutes a category from its menu, for as long as picked, and unmutes it | done | unit |
 | moving people between voice channels > right-clicking the list's empty space offers creating and inviting, as allowed | missing | unit |
-| moving people between voice channels > a member's empty-space menu only invites; right-clicking a channel still opens the channel's | missing | unit |
-| moving people between voice channels > on a phone: no edit buttons, and touch and hold opens the menu as a sheet | missing | unit |
-| moving people between voice channels > offers to unmute a muted channel, saying until when | missing | unit |
-| moving people between voice channels > collapses a category but keeps unread channels showing, and remembers it | missing | unit |
+| moving people between voice channels > a member's empty-space menu only invites; right-clicking a channel still opens the channel's | done | unit |
+| moving people between voice channels > on a phone: no edit buttons, and touch and hold opens the menu as a sheet | n/a (phone) | unit |
+| moving people between voice channels > offers to unmute a muted channel, saying until when | done | unit |
+| moving people between voice channels > collapses a category but keeps unread channels showing, and remembers it | done | unit |
 | moving people between voice channels > gives the owner management items and edit buttons | missing | unit |
-| moving people between voice channels > lets a member invite and leave, but not manage | missing | unit |
+| moving people between voice channels > lets a member invite and leave, but not manage | done | unit |
 | moving people between voice channels > offers what your permissions allow | missing | unit |
-| moving people between voice channels > shows a lock on private channels | missing | unit |
+| moving people between voice channels > shows a lock on private channels | done | unit |
 | moving people between voice channels > opens the invite dialog with a fresh link | missing | unit |
-| moving people between voice channels > lists who's in a voice channel under it, with mute and deafen | missing | unit |
+| moving people between voice channels > lists who's in a voice channel under it, with mute and deafen | done | unit |
 | moving people between voice channels > rings whoever is talking in your own voice channel | missing | unit |
 | moving people between voice channels > joins a voice channel on click (desktop) but only opens it on a phone | missing | unit |
-| moving people between voice channels > opens a thread over its channel on a phone (no full view there) | missing | unit |
-| moving people between voice channels > doesn't join from a phone | missing | unit |
+| moving people between voice channels > opens a thread over its channel on a phone (no full view there) | n/a (phone) | unit |
+| moving people between voice channels > doesn't join from a phone | n/a (phone) | unit |
 | events > shows how many there are and which voice channel has one on, and lists them | missing | unit |
 | events > opens the event a link names | missing | unit |
 | events > offers Create Event to those with Create Events | missing | unit |
 | The guild's column next to the guild rail (like Discord): its name, with a menu (invite, settings, audit log, create channel/category, leave), then its channels, grouped in… | missing | line 82 |
-| Touch and hold on the list's empty space (not a row) opens its menu on a phone. | missing | line 142 |
+| Touch and hold on the list's empty space (not a row) opens its menu on a phone. | n/a (phone) | line 142 |
 | An event link opens the event, a repeating one's on its date (&on=) if it has one (and the link's ?event= goes, so closing it stays closed). | missing | line 153 |
-| The menu closes with Back on a phone, and on any click outside it. | missing | line 168 |
-| A muted channel isn't unread (its mentions still count). | missing | line 189 |
-| The row whose menu is open (gone if it was deleted meanwhile). | missing | line 198 |
+| The menu closes with Back on a phone, and on any click outside it. | done | line 168 |
+| A muted channel isn't unread (its mentions still count). | done | line 189 |
+| The row whose menu is open (gone if it was deleted meanwhile). | done | line 198 |
 | Events on now, soonest started first: listed under Calendar (and a voice one under its channel). | missing | line 210 |
-| Storage unavailable: it just won't be remembered. | missing | line 224 |
+| Storage unavailable: it just won't be remembered. | done | line 224 |
 | A voice channel joins on click (desktop). | missing | line 242 |
 | A joined thread, indented under its channel; on a computer it opens in full view, as in Discord (on a phone a thread always covers its channel). | missing | line 251 |
-| A voice channel's messages are only seen while its chat is open. | missing | line 279 |
-| Muted itself or with its category (only its own mute gets the bell; the category has one). | missing | line 284 |
+| A voice channel's messages are only seen while its chat is open. | done | line 279 |
+| Muted itself or with its category (only its own mute gets the bell; the category has one). | done | line 284 |
 | Opens the chat without joining (clicking the channel joins). | missing | line 328 |
-| Right-click on the empty space (a row's own menu has already handled its clicks). | missing | line 456 |
-| Collapsed, a category still shows the open channel, unread ones and your voice channel (like Discord). | missing | line 504 |
+| Right-click on the empty space (a row's own menu has already handled its clicks). | done | line 456 |
+| Collapsed, a category still shows the open channel, unread ones and your voice channel (like Discord). | partial (your own voice channel comes with voice channels) | line 504 |
 | Back to the date edited ("this event"), or the event (a new one after "this and following"). | missing | line 631 |
 
 ### `hooks/useGuildList.js`

@@ -11,13 +11,13 @@ use voicaw_client::pages::Route;
 use voicaw_client::theme::{Colour, RADIUS_LG};
 
 use super::dragging::{Drawn, Mark};
-use super::menus::{show_folder_menu, show_guild_menu};
 use super::{FACE_MOVES, Marked, Rail, corner_sign, item, under};
 use crate::assets::icon;
 use crate::button::{own_focus, ring};
 use crate::clock::now;
 use crate::directs::badge;
 use crate::guild_icon::{Look, guild_icon};
+use crate::guild_menus::{show_folder_menu, show_guild_menu};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pages::go;
@@ -156,7 +156,7 @@ impl Rail {
                 .on_click(move |_, _, cx| {
                     // Where they are already, nothing happens.
                     if is_click() && !signs.is_open {
-                        go(Route::Guild { guild: id, channel: None }, cx);
+                        go(Route::guild(id, None), cx);
                     }
                 })
                 .child(guild_icon(guild, look, store))

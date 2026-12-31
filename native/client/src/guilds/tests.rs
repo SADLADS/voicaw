@@ -335,7 +335,6 @@ fn has_a_rail_with_folders() {
 fn a_server_tells_the_same() {
     use std::time::Duration;
 
-    use reqwest::Method;
     use tokio::time::timeout;
 
     use crate::server::{Live, Presence, Server, wait_for};
@@ -416,34 +415,32 @@ fn a_server_tells_the_same() {
     }
 
     let club = theirs;
-    for (path, what) in [
-        (format!("channels/{general}/mute"), Muted::Channel(general)),
-        (format!("guilds/{club}/mute"), Muted::Guild(club)),
-    ] {
+    let category = guilds.layout(club).unwrap().categories[0].id;
+    for what in [Muted::Channel(general), Muted::Category(category), Muted::Guild(club)] {
         let now = jiff::Timestamp::now().as_second();
-        let muting = ann.ask(Method::PUT, path.clone()).with(&json!({ "duration": 900 })).send();
-        guilds.take_mute(&wait_for(muting).unwrap());
+        guilds.take_mute(&wait_for(set_mute(&ann, club, what, Some(Some(900)))).unwrap());
         assert!(guilds.has_own_mute(what, now) && guilds.muted_until(what).is_some());
         // As another device is told of it, and as it's asked for.
         ask_all(&mut guilds);
         assert!(guilds.has_own_mute(what, now));
-        guilds.take_mute(&wait_for(ann.ask(Method::DELETE, path).send()).unwrap());
+        guilds.take_mute(&wait_for(set_mute(&ann, club, what, None)).unwrap());
         assert!(!guilds.is_muted(what, now));
     }
-    guilds.take_mute(&wait_for(mute_guild(&ann, club, None)).unwrap());
+    guilds.take_mute(&wait_for(set_mute(&ann, club, Muted::Guild(club), Some(None))).unwrap());
     assert_eq!(guilds.muted_until(Muted::Guild(club)), None);
     assert!(guilds.has_own_mute(Muted::Guild(club), 0));
-    guilds.take_mute(&wait_for(unmute_guild(&ann, club)).unwrap());
+    guilds.take_mute(&wait_for(set_mute(&ann, club, Muted::Guild(club), None)).unwrap());
     assert!(!guilds.has_own_mute(Muted::Guild(club), 0));
     guilds.put(&wait_for(set_guild_level(&ann, club, Level::None)).unwrap());
     assert_eq!(guilds.layout(club).unwrap().my_level, Level::None);
     wait_for(mark_read(&ann, &[general, thread])).unwrap();
     ask_all(&mut guilds);
     assert_eq!(guilds.unread(), []);
-    let level = ann.ask(Method::PUT, format!("channels/{general}/notifications"));
-    guilds.take_level(&wait_for(level.with(&json!({ "level": "all" })).send()).unwrap());
+    guilds.take_level(&wait_for(set_channel_level(&ann, general, Some(Level::All))).unwrap());
     ask_all(&mut guilds);
     assert_eq!(guilds.level(general), Some(Level::All));
+    guilds.take_level(&wait_for(set_channel_level(&ann, general, None)).unwrap());
+    assert_eq!(guilds.level(general), None);
 
     let folder = Folder { id: 9, name: None, color: Some(0xff), guilds: vec![theirs, ours] };
     let (order, folders) = guilds.set_rail(&[Item::Folder(folder.clone())]);
@@ -452,6 +449,15 @@ fn a_server_tells_the_same() {
     ask_all(&mut other);
     assert_eq!(other.rail(), [Item::Folder(folder.clone())]);
     assert_eq!(other.folder_name(&folder), "Club, Test Guild");
+
+    let layout = guilds.layout(ours).unwrap();
+    let (channel, category) = (layout.channels[0].id, layout.categories[0].id);
+    wait_for(delete_category(&ann, ours, category)).unwrap();
+    wait_for(delete_channel(&ann, ours, channel)).unwrap();
+    while !guilds.layout(ours).unwrap().channels.is_empty() {
+        hear(&mut guilds, "guild_update");
+    }
+    assert!(guilds.layout(ours).unwrap().categories.is_empty());
 
     wait_for(leave_guild(&ann, theirs)).unwrap();
     assert_eq!(hear(&mut guilds, "guild_remove"), [After::Gone(theirs)]);

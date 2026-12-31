@@ -28,7 +28,7 @@ impl Places {
     fn turn(&mut self, route: &Route) {
         let chat = match route {
             Route::Friends | Route::Settings => None,
-            Route::Guild { guild, .. } => Some(Route::Guild { guild: *guild, channel: None }),
+            Route::Guild { guild, .. } => Some(Route::guild(*guild, None)),
             chat => Some(chat.clone()),
         };
         self.chat = chat.or(self.chat.take());
@@ -118,8 +118,8 @@ mod tests {
 
     #[test]
     fn a_guild_is_kept_without_its_channel_beside_the_last_direct_message() {
-        let places = after(&[Route::Direct(2), Route::Guild { guild: 7, channel: Some(9) }]);
-        let guild = Route::Guild { guild: 7, channel: None };
+        let places = after(&[Route::Direct(2), Route::guild(7, Some(9))]);
+        let guild = Route::guild(7, None);
         let direct = Some(Route::Direct(2));
         assert_eq!((places.chat, places.direct), (Some(guild), direct));
     }
@@ -133,7 +133,7 @@ mod tests {
         assert_eq!((&places.chat, &places.direct), (&None, &Some(Route::Friends)));
         // And with a guild, where it was left. What an older version kept is read.
         places.channels = BTreeMap::from([(7, 9), (8, 10)]);
-        places.forget(&Route::Guild { guild: 7, channel: None });
+        places.forget(&Route::guild(7, None));
         assert_eq!(places.channels, BTreeMap::from([(8, 10)]));
         let old: Places = serde_json::from_str(r#"{"chat":"Notes","direct":null}"#).unwrap();
         assert_eq!(old, Places { chat: Some(Route::Notes), ..Places::default() });

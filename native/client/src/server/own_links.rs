@@ -46,6 +46,10 @@ impl Place {
         self.page(&format!("guild/{guild}"))
     }
 
+    pub fn channel_link(&self, guild: i64, channel: i64) -> String {
+        self.page(&format!("guild/{guild}/{channel}"))
+    }
+
     /// The guild and the channel in a link to one.
     pub fn own_channel<'a>(&self, link: &'a str) -> Option<(&'a str, &'a str)> {
         let (_, [origin, guild, channel]) = CHANNEL.captures(link)?.extract();

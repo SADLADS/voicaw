@@ -89,6 +89,8 @@ pub struct Channel {
     /// Of a voice channel, whoever's in it, as they came.
     #[serde(default)]
     pub voice: Vec<InVoice>,
+    /// How many can be in a voice channel. None or 0: as many as come.
+    pub user_limit: Option<u64>,
     pub watch_party: Option<Watched>,
 }
 

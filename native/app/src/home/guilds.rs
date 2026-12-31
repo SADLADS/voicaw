@@ -66,7 +66,7 @@ impl Home {
     /// They aren't in it any more.
     pub fn left_guild(&mut self, guild: i64, cx: &mut Context<Self>) {
         self.guilds.guilds.remove(guild);
-        self.gone(Route::Guild { guild, channel: None }, cx);
+        self.gone(Route::guild(guild, None), cx);
         self.changed(cx);
     }
 
@@ -167,7 +167,7 @@ impl Home {
                     });
                     self.guilds.soon.insert(list, waiting);
                 }
-                After::Gone(guild) => self.gone(Route::Guild { guild, channel: None }, cx),
+                After::Gone(guild) => self.gone(Route::guild(guild, None), cx),
             }
         }
     }
@@ -178,7 +178,7 @@ impl Home {
 
     fn guild_open(&self, cx: &mut Context<Self>) -> Option<(i64, Option<i64>)> {
         match Pages::of(cx).read(cx).now() {
-            Some(Route::Guild { guild, channel }) => Some((*guild, *channel)),
+            Some(Route::Guild { guild, channel, .. }) => Some((*guild, *channel)),
             _ => None,
         }
     }
@@ -205,7 +205,7 @@ impl Home {
             return self.ask_unless_asked(guild, cx);
         }
         if let Some(first) = layout.first(opened.last.channel(guild)) {
-            let route = Route::Guild { guild, channel: Some(first.id) };
+            let route = Route::guild(guild, Some(first.id));
             Pages::of(cx).update(cx, |pages, cx| pages.replace(route, cx));
         }
     }

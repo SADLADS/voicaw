@@ -71,7 +71,7 @@ it changed to `PARITY.md`.
   small, commented system calls.
 - Reuse, don't copy by hand: the English, Russian, Japanese and Thai JSON files, the theme colours
   (generated from `voicaw.css`), Twemoji, sounds and icons all come from where they are today.
-- Permissive licences only (MIT, Apache, BSD, ISC, MPL as a library), and FFmpeg (LGPL, Answered). GPL ones not.
+- Permissive licences only (MIT, Apache, BSD, ISC, MPL as a library), and FFmpeg (LGPL, Answered). GPL ones not, but for OBS's game capture files on Windows (Answered).
 - Versions pinned in `Cargo.lock`; `cargo audit` or `cargo deny` clean.
 - Errors are handled: no `unwrap` on anything from outside the program.
 
@@ -387,7 +387,7 @@ only processes you started, by PID.
             `voicaw-screen`), ourselves as Live, stopping.
       - [x] With its sound, never with the app's own: a window's program's on Windows, or all others' (`sound/src/others.rs`,
             `Call::share_sound`).
-      - [ ] Games on Windows, as `electron/game-capture` does. Waits for an answer (Questions: OBS's files are under the GPL).
+      - [ ] Games on Windows, as `electron/game-capture` does: with OBS's own files, unmodified, beside the program (Answered).
       Voice channels' pages, the soundboard and Watch Together come with guilds (E3), the overlay with E6, the microphone's test with E5.
 - [ ] E3 Guilds: text channels, members, roles, settings (phase 12).
       Voice channels' pages, the soundboard and Watch Together (phase 9's rows for guilds) are pieces of it as well. A guild's page is opened by
@@ -396,7 +396,7 @@ only processes you started, by PID.
       - [x] The guilds without a window (`client/src/guilds`): what's in them, unread and muted, who's in voice, folders and dragging them.
       - [x] They're in the app (`Home` asks and hears) and on the rail: pictures, pills, mentions, the speaker, folders opened and closed, the title bar.
       - [x] The rail's menus and dialogs: a guild's and a folder's, + to make or join one, inviting, dragging.
-      - [ ] The list of channels: categories, threads, who's in voice, what's unread; its menus, muting and notification levels.
+      - [x] The list of channels: categories, threads, who's in voice, what's unread; its menus, muting and notification levels.
       - [ ] A text channel: its messages (`useChannel.js`), writing, reacting, pinning, mentions of people, roles and channels, guilds' emoji.
       - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
@@ -423,12 +423,6 @@ only processes you started, by PID.
       the PDF and video processes shut off from files and the network. **Then the user decides on releasing.**
 
 ## Questions for the user
-
-- **Games on Windows (E2) wait for this:** today's app captures a game in exclusive full screen with OBS's hook and its helpers, unmodified
-  programs under the GPL v2 (chosen 2026-11-10, for the Electron app). Here GPL isn't allowed. May the native app's Windows installer have the
-  same files beside it, with their licence and source as today, driven by our own code as separate programs? Otherwise: a hook of our own (much work, not
-  signed by anybody that games' anti-cheat knows), or no Games tab: then a game in exclusive full screen is a frozen picture, and one in a
-  window or borderless is shared as any window. Nothing else waits for it.
 
 - Found in today's app: the list of a stream's qualities is meant to have a line over "Receiving…", but it has none: `voice.css` asks for
   `--vc-border`, which no theme has. The native app has none either until then. `--vc-border-light` in both?
@@ -491,6 +485,10 @@ only processes you started, by PID.
   again before it takes them out, or the apps say that they're out?
 
 ## Answered
+
+- **Games on Windows** (2026-12-31): the installer may include OBS's hook and its helpers, although they're under the GPL v2:
+  "yeah you can include OBS". As today's app does: the same unmodified files, with their licence and source, driven by our own code as
+  separate programs. Only these: nothing else under the GPL.
 
 - **YouTube plays inside the app** (2026-12-30): not in the person's browser. "Functionality should be the same as it is
   now." The same for Watch Together with YouTube (E2). It takes a web view, only for these: Windows has one, on Linux it has
@@ -1397,3 +1395,8 @@ only processes you started, by PID.
   in line. What's dragged onto something shrinks as today's, but not a badge on it. `compare/rail.mjs`: beside today's in all six themes, and everything
   tried on a real server: read, muted, copied, left, made, joined, invited with a limit, a guild's own link, dragged beside, onto, into and out of,
   and a folder that's taken apart on another device closing its menu and settings. `drive.mjs` can hold the mouse's button now (`grab`, `drop`).
+- 2026-12-31: E3, fourth piece: a guild's list of channels (`app/src/channels.rs`, its menus in `guild_menus.rs` with the rail's). `Route::Guild` says which
+  thread is open, as today's address does. Which categories are closed is in the settings of this device. What a menu can't do yet isn't in it.
+  A row is half a pixel less high than today's (35, not 35.5): GPUI puts text on whole pixels. `compare/channels.mjs`: beside today's in all six
+  themes, and tried on a real server: read, muted, told of everything, copied, opened, closed, deleted, somebody coming to talk, a channel that's gone closing
+  its menu. The host had no file watches left (editors have them), so today's app is served without watching its source there (`E2E_STILL`).

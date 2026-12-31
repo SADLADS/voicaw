@@ -57,6 +57,9 @@ pub struct Settings {
     /// The folders on the rail that show their guilds, by their ids, which are random.
     #[serde(deserialize_with = "or_usual")]
     pub open_folders: BTreeSet<i64>,
+    /// The categories whose channels aren't listed, in any guild.
+    #[serde(deserialize_with = "or_usual")]
+    pub closed_categories: BTreeSet<i64>,
     /// Who's in a group isn't shown beside its chat.
     #[serde(deserialize_with = "or_usual")]
     pub hides_members: bool,

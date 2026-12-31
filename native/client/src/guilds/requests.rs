@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::rail::Folder;
-use super::{Level, List};
+use super::{Level, List, Muted};
 use crate::server::{Failure, Server};
 
 impl List {
@@ -62,18 +62,45 @@ pub async fn mark_read(server: &Server, channels: &[i64]) -> Result<(), Failure>
     futures::future::try_join_all(channels.iter().map(read)).await.map(drop)
 }
 
-/// For how many seconds, if not until it's taken back. The answer is for [`Guilds::take_mute`](super::Guilds::take_mute).
-pub async fn mute_guild(
+/// Mutes it for `Some` seconds, or until it's taken back if there are none. None: not muted any more. The answer is for
+/// [`Guilds::take_mute`](super::Guilds::take_mute). `guild`: the one it's in.
+pub async fn set_mute(
     server: &Server,
     guild: i64,
-    seconds: Option<u32>,
+    what: Muted,
+    muting: Option<Option<u32>>,
 ) -> Result<Value, Failure> {
-    let path = format!("guilds/{guild}/mute");
-    server.ask(Method::PUT, path).with(&json!({ "duration": seconds })).send().await
+    let path = match what {
+        Muted::Channel(channel) => format!("channels/{channel}/mute"),
+        Muted::Category(category) => format!("guilds/{guild}/categories/{category}/mute"),
+        Muted::Guild(guild) => format!("guilds/{guild}/mute"),
+    };
+    match muting {
+        Some(seconds) => {
+            server.ask(Method::PUT, path).with(&json!({ "duration": seconds })).send().await
+        }
+        None => server.ask(Method::DELETE, path).send().await,
+    }
 }
 
-pub async fn unmute_guild(server: &Server, guild: i64) -> Result<Value, Failure> {
-    server.ask(Method::DELETE, format!("guilds/{guild}/mute")).send().await
+/// None: as the guild's. The answer is for [`Guilds::take_level`](super::Guilds::take_level).
+pub async fn set_channel_level(
+    server: &Server,
+    channel: i64,
+    level: Option<Level>,
+) -> Result<Value, Failure> {
+    let path = format!("channels/{channel}/notifications");
+    server.ask(Method::PUT, path).with(&json!({ "level": level })).send().await
+}
+
+/// With all that's in it.
+pub async fn delete_channel(server: &Server, guild: i64, channel: i64) -> Result<(), Failure> {
+    server.ask(Method::DELETE, format!("guilds/{guild}/channels/{channel}")).done().await
+}
+
+/// Its channels stay, in none.
+pub async fn delete_category(server: &Server, guild: i64, category: i64) -> Result<(), Failure> {
+    server.ask(Method::DELETE, format!("guilds/{guild}/categories/{category}")).done().await
 }
 
 /// Theirs, for every channel there without its own. Gives the guild, for [`Guilds::put`](super::Guilds::put).
