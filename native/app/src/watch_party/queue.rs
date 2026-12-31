@@ -168,7 +168,9 @@ impl Side {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
             div().id(("remove", id.unsigned_abs())).child(button.on_click(press))
         });
-        let about = [item.duration.map(clock), added_by(item, &self.home, cx)];
+        // Who made one of YouTube's isn't said here, as today.
+        let of = item.media.as_ref().and_then(|media| media.about(cx.language()));
+        let about = [of, item.duration.map(clock), added_by(item, &self.home, cx)];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let words = div()
             .flex_1()

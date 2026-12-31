@@ -73,9 +73,12 @@ pub fn shows(
             place.flex_none().w(px(wide)).h(px(stage + CONTROLS)).children(player)
         }
         None => {
-            let words = match may.has(Permissions::QUEUE_VIDEOS) {
-                true => "voice.watchParty.emptyCanAdd",
-                false => "voice.watchParty.emptyCantAdd",
+            let words = match (may.has(Permissions::QUEUE_VIDEOS), side.read(cx).media_server(cx)) {
+                (false, _) => cx.t("voice.watchParty.emptyCantAdd"),
+                (_, Some(server)) => {
+                    cx.t_with("voice.watchParty.media.emptyCanAdd", &[("server", &server.name)])
+                }
+                _ => cx.t("voice.watchParty.emptyCanAdd"),
             };
             let muted = colour(colours.fg_muted);
             place
@@ -93,7 +96,7 @@ pub fn shows(
                 .text_center()
                 .text_color(muted)
                 .child(sign(icon::CLAPPERBOARD, 32.).text_color(muted))
-                .child(div().max_w(px(320.)).child(text(cx.t(words))))
+                .child(div().max_w(px(320.)).child(text(words)))
         }
     };
     let beside = div().child(side.clone());

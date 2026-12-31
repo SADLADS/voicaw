@@ -429,7 +429,8 @@ only processes you started, by PID.
         - [x] The soundboard: its button and panel, hearing what's played and join sounds, the emoji on somebody's tile.
         - [x] Watch Together: the party on a voice channel's page, its player and its button, in step with the others.
         - [x] What's added to it: links, YouTube's search, the queue and what happened.
-        - [ ] The guild's media server: searching it, its shows' episodes, its links, and playing its videos in step.
+        - [x] The guild's media server: searching it, its shows' episodes and its links.
+        - [ ] Playing the media server's videos in step.
         - [ ] It in the corner and in a window of its own.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
@@ -452,6 +453,10 @@ only processes you started, by PID.
 
 ## Questions for the user
 
+- The guild's media server at home: the native app never asks a private address (192.168.… and the like) for pictures or videos of other sites, so that nobody's
+  link makes it look around a home network. Our server only takes public addresses for a media server, but at the home where it stands, its name may lead to a private one,
+  and then the native app shows no posters there, and wouldn't play its videos. Today's app asks it, as a browser does. Allow it for the address that a guild has connected
+  (whoever manages the guild then decides what's asked there), or leave it refused? It's refused until then.
 - Found in today's app: with more people in a voice channel than fit on its page, the first ones can't be reached: they're centred, so they're over
   the top of what can be scrolled (1206 px of them, with 40 people in a small window; `.voice-view-tiles`, `align-content: center`, in `voice.css`; `safe center`
   would do). The native app scrolls from the first. Fix today's?
@@ -1610,3 +1615,9 @@ only processes you started, by PID.
   GitHub's Windows build of the piece before failed on a client test that compared JSON as text: GPUI has the fields keep their order, so built together they come in another one.
   The test reads it now, and the client's tests are run both by themselves and built together with GPUI (`cargo test -p voicaw-client -p voicaw-app`) before each push.
   `watching` failed three times with the computer busy, once in this app (somebody's camera wasn't large within 10 s), and passed on a quiet one. Why it was late isn't known.
+- 2026-12-31 (E3, twenty-sixth piece): the guild's media server in Watch Together: a switch between it and YouTube, what a search of it found with its posters, a show's episodes
+  and back, links to its own page, and what its videos are in the queue (`client/src/watch_party.rs`: `Video`, `Media`, `MediaServer`; `app/src/watch_party/search.rs`, `side.rs`).
+  Playing them is a step of its own: what the media server has to convert comes as HLS, which our FFmpeg wasn't built to read. The app is to fetch its pieces itself and hand them
+  to the decoder one after the other, starting again at the right one after a jump, so FFmpeg only needs its reader for MPEG-TS, and still no network.
+  `node native/compare/watch-media.mjs` puts it beside today's app in all six themes and tries it with a stand-in for Jellyfin (`compare/jellyfin.mjs`). The stand-in's own
+  posters can't be shown (it's on this computer, which the app doesn't ask), so both apps get one of YouTube's pictures. No real media server was asked yet.

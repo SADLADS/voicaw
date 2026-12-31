@@ -368,9 +368,9 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party` | `loadWatchParty` | `voice/watchParty.js`:122 | done | `voice/watchParty.test.js`, server `mediaServers.test.js` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/search` | `searchVideos` | `voice/watchParty.js`:170 | done | `components/voice/WatchPartyPanel.test.jsx` |
 | `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addVideo` | `voice/watchParty.js`:175 | done | `components/voice/WatchPartyPanel.test.jsx` |
-| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-search` | `searchMedia` | `voice/watchParty.js`:181 | missing | `components/voice/WatchPartyPanel.test.jsx` |
-| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-episodes/:seriesId` | `mediaEpisodes` | `voice/watchParty.js`:186 | missing | `components/voice/WatchPartyPanel.test.jsx` |
-| `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addMedia` | `voice/watchParty.js`:191 | missing | `components/voice/WatchPartyPanel.test.jsx` |
+| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-search` | `searchMedia` | `voice/watchParty.js`:181 | done | `components/voice/WatchPartyPanel.test.jsx` |
+| `GET` | `/guilds/:guildId/channels/:channelId/watch-party/media-episodes/:seriesId` | `mediaEpisodes` | `voice/watchParty.js`:186 | done | `components/voice/WatchPartyPanel.test.jsx` |
+| `POST` | `/guilds/:guildId/channels/:channelId/watch-party/queue` | `addMedia` | `voice/watchParty.js`:191 | done | `components/voice/WatchPartyPanel.test.jsx` |
 | `GET` | `/guilds/:guildId/channels/:channelId/watch-party/stream/:itemId` | `streamOf` | `voice/watchParty.js`:195 | missing | `components/Activities.test.jsx` |
 | `DELETE` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId` | `removeVideo` | `voice/watchParty.js`:217 | done | by hand (browser's network panel) |
 | `PUT` | `/guilds/:guildId/channels/:channelId/watch-party/queue/:itemId/move` | `moveVideo` | `voice/watchParty.js`:220 | done | by hand (browser's network panel) |
@@ -9366,14 +9366,14 @@ Verify: `npx vitest run src/voice/youtubeEmbed.test.js`
 
 Needs: `i18n/index.js`, `utils/api.js`, `utils/ws-client.js`, `utils/youtube.js`
 
-Native: `client/src/watch_party.rs`, `app/src/watch_party.rs`. `node native/compare/watch-party.mjs`. `compare/watch-queue.mjs`. The media server comes with the next piece.
+Native: `client/src/watch_party.rs`, `app/src/watch_party.rs`. `node native/compare/watch-party.mjs`. `compare/watch-queue.mjs`. `compare/watch-media.mjs`. Playing the media server's videos comes with the next piece.
 
 Verify: `npx vitest run src/voice/watchParty.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| mediaIdFromLink > reads the item out of links to the guild's media server's web app | missing | unit |
-| mediaIdFromLink > leaves other servers' links and anything else alone | missing | unit |
+| mediaIdFromLink > reads the item out of links to the guild's media server's web app | done | unit |
+| mediaIdFromLink > leaves other servers' links and anything else alone | done | unit |
 | videoIdFromInput > takes links of every kind, and nothing else (that is searched for) | done | unit |
 | looksLikeLink > tells links from words | done | unit |
 | expectedPosition > moves on while playing, stops at the end, and stays put while paused | done | unit |
@@ -9714,22 +9714,24 @@ Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watch
 
 ### `components/voice/WatchPartyMediaResults.jsx`
 
-**missing** · 83 lines · What a search of the guild's media server (Jellyfin or Emby) in WatchPartyPanel found: 'search' is { query, series, results } (results null while searching; 'series' { id, title } while a show's episodes are listed).
+**done** · 83 lines · What a search of the guild's media server (Jellyfin or Emby) in WatchPartyPanel found: 'search' is { query, series, results } (results null while searching; 'series' { id, title } while a show's episodes are listed).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `voice/watchParty.js`
+
+Native: `app/src/watch_party/search.rs`. `node native/compare/watch-media.mjs`.
 
 Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watchkeyboard.mjs`; no test of its own; through `src/components/voice/WatchPartyPanel.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Back to the results” | 21 | missing | by hand |
-| click | button “Close the search results” | 26 | missing | watchsearch.mjs |
-| click | button “Episodes” | 61 | missing | by hand |
-| click | button `.isAdded` | 65 | missing | by hand |
+| click | button “Back to the results” | 21 | done | by hand |
+| click | button “Close the search results” | 26 | done | watchsearch.mjs |
+| click | button “Episodes” | 61 | done | by hand |
+| click | button `.isAdded` | 65 | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| In a show's list, its name goes without saying. | missing | line 39 |
+| In a show's list, its name goes without saying. | done | line 39 |
 
 ### `components/voice/WatchPartyPanel.jsx`
 
@@ -9737,7 +9739,7 @@ Verify: `node e2e/watchsearch.mjs`, `node e2e/mediaservers.mjs`, `node e2e/watch
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/errors.js`, `components/Icon.jsx`, `utils/permissions.js`, `voice/watchParty.js`, `voice/watchPartyWindow.js`, `hooks/useDragReorder.js`, `components/voice/WatchPartyActivity.jsx`, `components/voice/WatchPartySearchResults.jsx`, `components/voice/WatchPartyMediaResults.jsx`
 
-Native: `app/src/watch_party/panel.rs`, `side.rs`, `queue.rs`. `node native/compare/watch-party.mjs`, `compare/watch-queue.mjs`. The media server and the window of its own come with the next pieces.
+Native: `app/src/watch_party/panel.rs`, `side.rs`, `queue.rs`. `node native/compare/watch-party.mjs`, `compare/watch-queue.mjs`. `compare/watch-media.mjs`. The window of its own comes with a later piece.
 
 Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2e/watchparty.mjs`, `node e2e/watchsearch.mjs`, `node e2e/streamcorner.mjs`, `node e2e/mediaservers.mjs` (and 1 more scripts that touch it)
 
@@ -9746,7 +9748,7 @@ Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2
 | click | button “Bring back” | 161 | missing | streamcorner.mjs |
 | mousedown | div `.watch-party-side` | 174 | done | watchparty.mjs |
 | click | button “Close Watch Together” | 178 | done | by hand |
-| click | button `.watch-party-source` | 186 | missing | mediaservers.mjs |
+| click | button `.watch-party-source` | 186 | done | mediaservers.mjs |
 | submit | form `.watch-party-add` | 199 | done | watchparty.mjs |
 | change | text | 200 | done | by hand |
 | pointerdown, click | button “Remove from the queue” | 270 | done | watchparty.mjs |
@@ -9757,11 +9759,11 @@ Verify: `npx vitest run src/components/voice/WatchPartyPanel.test.jsx`; `node e2
 | WatchPartyPanel search > adds results one by one, marking them added | done | unit |
 | WatchPartyPanel search > says when nothing was found or YouTube failed, and shows no thumbnails if YouTube waits | done | unit |
 | WatchPartyPanel search > keeps the box focused when its buttons are pressed (a phone's layout moves otherwise) | done | unit |
-| WatchPartyPanel with a media server > searches the media server first, YouTube when switched to | missing | unit |
-| WatchPartyPanel with a media server > opens a show to its episodes, and back | missing | unit |
-| WatchPartyPanel with a media server > adds links to the server's web app and YouTube's alike | missing | unit |
-| WatchPartyPanel with a media server > describes its videos in the queue | missing | unit |
-| Where words are searched for: the media server, once the guild has one (its admins set it up to be used), or YouTube. | missing | line 45 |
+| WatchPartyPanel with a media server > searches the media server first, YouTube when switched to | done | unit |
+| WatchPartyPanel with a media server > opens a show to its episodes, and back | done | unit |
+| WatchPartyPanel with a media server > adds links to the server's web app and YouTube's alike | done | unit |
+| WatchPartyPanel with a media server > describes its videos in the queue | done | unit |
+| Where words are searched for: the media server, once the guild has one (its admins set it up to be used), or YouTube. | done | line 45 |
 | On a phone the keyboard goes, so the results have the screen. | n/a (phone) | line 100 |
 | Pressing a button here leaves the box focused. | done | line 144 |
 

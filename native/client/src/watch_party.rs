@@ -9,9 +9,11 @@ use regex::Regex;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use url::form_urlencoded::byte_serialize;
+use url::Url;
+use url::form_urlencoded::{byte_serialize, parse};
 
 use crate::chat::youtube_video;
+use crate::i18n::Language;
 use crate::server::{Failure, Server};
 
 /// How often a player is looked at.
@@ -32,7 +34,114 @@ pub struct Item {
     /// In seconds. None until a player has said, and of what's live.
     #[serde(default)]
     pub duration: Option<f64>,
+    /// About one of the guild's own server.
+    #[serde(default)]
+    pub media: Option<Media>,
     pub added_by: Option<i64>,
+}
+
+impl Item {
+    /// Who made it, or what it's an episode of.
+    pub fn about(&self, language: Language) -> Option<String> {
+        match &self.media {
+            Some(media) => media.about(language),
+            None => self.author.clone(),
+        }
+    }
+}
+
+/// The guild's own server for films and shows (Jellyfin or Emby).
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct MediaServer {
+    pub name: String,
+    pub url: String,
+}
+
+impl MediaServer {
+    /// The item that a link to its own web page is for.
+    fn item(&self, link: &str) -> Option<String> {
+        static ID: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^[\w-]{1,64}$").expect("a pattern"));
+        let (link, server) = (Url::parse(link).ok()?, Url::parse(&self.url).ok()?);
+        let under = server.path().strip_suffix('/').unwrap_or(server.path());
+        if link.origin() != server.origin() || !link.path().starts_with(under) {
+            return None;
+        }
+        // Its pages are told apart after the #.
+        let after = link.fragment().and_then(|it| it.split_once('?')).map(|(_, after)| after);
+        let asked = after.or(link.query())?;
+        let (_, id) = parse(asked.as_bytes()).find(|(key, _)| key == "id")?;
+        ID.is_match(&id).then(|| id.into_owned())
+    }
+}
+
+/// What the guild's server says of a video or a show.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Media {
+    #[serde(rename = "type")]
+    kind: String,
+    series: Option<String>,
+    season: Option<i64>,
+    episode: Option<i64>,
+    year: Option<i64>,
+    pub image_url: Option<String>,
+}
+
+impl Media {
+    /// It has episodes, and can't be watched itself.
+    pub fn is_show(&self) -> bool {
+        self.kind == "Series"
+    }
+
+    /// Its picture is as wide as a video, not a poster.
+    pub fn is_wide(&self) -> bool {
+        matches!(&*self.kind, "Episode" | "Video")
+    }
+
+    fn number(&self, language: Language) -> Option<String> {
+        let (season, episode) = (self.season?, self.episode?);
+        let key = "voice.watchParty.media.episodeNumber";
+        Some(language.text(key, &[("season", &season), ("episode", &episode)]))
+    }
+
+    /// The show it's of and which episode, or when it's from.
+    pub fn about(&self, language: Language) -> Option<String> {
+        if self.is_show() {
+            return Some(language.text("voice.watchParty.media.show", &[]));
+        }
+        match &self.series {
+            Some(series) => {
+                let parts: Vec<_> =
+                    [Some(series.clone()), self.number(language)].into_iter().flatten().collect();
+                Some(parts.join(" · "))
+            }
+            None => self.year.map(|year| year.to_string()),
+        }
+    }
+
+    /// Among a show's episodes, whose name goes without saying.
+    pub fn about_in_show(&self, language: Language) -> Option<String> {
+        self.number(language).or_else(|| self.about(language))
+    }
+}
+
+/// Which video.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash)]
+pub enum Video {
+    #[serde(rename = "video_id")]
+    Youtube(String),
+    /// Of the guild's own server.
+    #[serde(rename = "media_id")]
+    Media(String),
+}
+
+impl Video {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Youtube(id) | Self::Media(id) => id,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -140,10 +249,11 @@ impl Log {
     }
 }
 
-/// What a search found on YouTube.
+/// What a search found.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Found {
-    pub video_id: String,
+    #[serde(flatten)]
+    pub video: Video,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
@@ -152,6 +262,9 @@ pub struct Found {
     pub duration: Option<f64>,
     #[serde(default)]
     pub live: bool,
+    /// Empty for YouTube's.
+    #[serde(flatten)]
+    pub media: Media,
 }
 
 /// What's in the box.
@@ -159,7 +272,7 @@ pub struct Found {
 pub enum Typed {
     Nothing,
     /// A link to this video.
-    Video(String),
+    Video(Video),
     /// Another link.
     Link,
     /// To be searched for.
@@ -167,7 +280,8 @@ pub enum Typed {
 }
 
 impl Typed {
-    pub fn read(text: &str) -> Self {
+    /// `server`: the guild's own.
+    pub fn read(text: &str, server: Option<&MediaServer>) -> Self {
         static LINK: LazyLock<Regex> = LazyLock::new(|| {
             let link = r"(?i)^(https?://|www\.)\S+$|^((m|music)\.)?youtu(\.be|be\.com)/\S*$";
             Regex::new(link).expect("a pattern")
@@ -181,7 +295,10 @@ impl Typed {
             let has_scheme = start.starts_with("http://") || start.starts_with("https://");
             let link = if has_scheme { text.to_owned() } else { format!("https://{text}") };
             if let Some(video) = youtube_video(&link) {
-                return Self::Video(video);
+                return Self::Video(Video::Youtube(video));
+            }
+            if let Some(item) = server.and_then(|server| server.item(text)) {
+                return Self::Video(Video::Media(item));
             }
         }
         if LINK.is_match(text) { Self::Link } else { Self::Words }
@@ -453,9 +570,12 @@ pub async fn skip(server: &Server, place: Place, item: i64) -> Result<Value, Fai
     server.ask(Method::POST, path(place, "/skip")).with(&body).send().await
 }
 
-/// Answers what's on, too. `video`: YouTube's.
-pub async fn add(server: &Server, place: Place, video: &str) -> Result<Value, Failure> {
-    let body = json!({ "videoId": video });
+/// Answers what's on, too.
+pub async fn add(server: &Server, place: Place, video: &Video) -> Result<Value, Failure> {
+    let body = match video {
+        Video::Youtube(id) => json!({ "videoId": id }),
+        Video::Media(id) => json!({ "mediaId": id }),
+    };
     server.ask(Method::POST, path(place, "/queue")).with(&body).send().await
 }
 
@@ -474,10 +594,26 @@ pub async fn move_before(
     server.ask(Method::PUT, path(place, &format!("/queue/{item}/move"))).with(&body).send().await
 }
 
-/// Asked by the server: YouTube doesn't see us.
-pub async fn search(server: &Server, place: Place, words: &str) -> Result<Vec<Found>, Failure> {
-    let words: String = byte_serialize(words.as_bytes()).collect();
-    let said: Value = server.get(path(place, &format!("/search?q={words}"))).send().await?;
+/// Where to look for videos. The server does it: neither sees us.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Search {
+    Youtube(String),
+    Media(String),
+    /// The episodes of this show on the guild's server.
+    Episodes(String),
+}
+
+pub async fn search(server: &Server, place: Place, what: &Search) -> Result<Vec<Found>, Failure> {
+    let encoded = |text: &str| byte_serialize(text.as_bytes()).collect::<String>();
+    let path = path(
+        place,
+        &match what {
+            Search::Youtube(words) => format!("/search?q={}", encoded(words)),
+            Search::Media(words) => format!("/media-search?q={}", encoded(words)),
+            Search::Episodes(show) => format!("/media-episodes/{}", encoded(show)),
+        },
+    );
+    let said: Value = server.get(path).send().await?;
     let all = said["results"].as_array().into_iter().flatten();
     Ok(all.filter_map(|one| Found::deserialize(one).ok()).collect())
 }
@@ -522,18 +658,70 @@ mod tests {
 
     #[test]
     fn a_link_is_added_and_words_are_searched_for() {
-        let video = |text| assert_eq!(Typed::read(text), Typed::Video("dQw4w9WgXcQ".into()));
+        let video = |text| {
+            assert_eq!(Typed::read(text, None), Typed::Video(Video::Youtube("dQw4w9WgXcQ".into())))
+        };
         video("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=4");
         video(" youtu.be/dQw4w9WgXcQ ");
         video("HTTPS://m.youtube.com/shorts/dQw4w9WgXcQ");
         video("music.youtube.com/watch?v=dQw4w9WgXcQ");
         for link in ["https://vimeo.com/1", "www.example.com", "youtube.com/feed", "youtu.be/"] {
-            assert_eq!(Typed::read(link), Typed::Link, "{link}");
+            assert_eq!(Typed::read(link, None), Typed::Link, "{link}");
         }
         for words in ["me at the zoo", "dQw4w9WgXcQ", "zoo", "example.com", "see https://a.b"] {
-            assert_eq!(Typed::read(words), Typed::Words, "{words}");
+            assert_eq!(Typed::read(words, None), Typed::Words, "{words}");
         }
-        assert_eq!(Typed::read("  "), Typed::Nothing);
+        assert_eq!(Typed::read("  ", None), Typed::Nothing);
+    }
+
+    #[test]
+    fn links_to_the_guilds_server_are_its_videos() {
+        let typed = |text, url: &str| {
+            let server = MediaServer { name: "Films".into(), url: url.into() };
+            Typed::read(text, Some(&server))
+        };
+        let item = |id: &str| Typed::Video(Video::Media(id.into()));
+        let server = "https://media.example.com";
+        let link = "https://media.example.com/web/#/details?id=56c8ee1a5415471a&serverId=x";
+        assert_eq!(typed(link, server), item("56c8ee1a5415471a"));
+        assert_eq!(Typed::read(link, None), Typed::Link);
+        let link = " https://media.example.com/web/index.html#!/item?id=6&serverId=x ";
+        assert_eq!(typed(link, server), item("6"));
+        let under = "https://example.com/jellyfin";
+        let link = "https://example.com/jellyfin/web/#/details?id=abc";
+        assert_eq!(typed(link, under), item("abc"));
+        for (link, of) in [
+            ("https://example.com/other/web/#/details?id=abc", under),
+            ("https://elsewhere.example.com/web/#/details?id=abc", server),
+            ("https://media.example.com/web/#/home", server),
+            ("https://media.example.com/web/#/details?id=../x", server),
+        ] {
+            assert_eq!(typed(link, of), Typed::Link, "{link}");
+        }
+        assert_eq!(typed("a film", server), Typed::Words);
+    }
+
+    #[test]
+    fn what_was_found_says_what_it_is() {
+        let found = |said: Value| Found::deserialize(said).unwrap();
+        let english = Language::default();
+        let one = found(json!({ "video_id": "a", "title": "A", "duration": 19, "live": false }));
+        assert_eq!((one.video, one.media), (Video::Youtube("a".into()), Media::default()));
+        let one = found(json!({
+            "media_id": "m", "type": "Episode", "title": "Pilot", "series": "Clouds", "season": 1,
+            "episode": 2, "year": 1999, "duration": 60, "image_url": null,
+        }));
+        assert_eq!(one.video, Video::Media("m".into()));
+        assert!(one.media.is_wide() && !one.media.is_show());
+        assert_eq!(one.media.about(english).unwrap(), "Clouds · S1 E2");
+        assert_eq!(one.media.about_in_show(english).unwrap(), "S1 E2");
+        let show = found(json!({ "media_id": "s", "type": "Series", "year": 1999 }));
+        assert!(show.media.is_show());
+        assert_eq!(show.media.about(english).unwrap(), "Show");
+        let film = found(json!({ "media_id": "f", "type": "Movie", "series": null, "year": 1999 }));
+        assert_eq!(film.media.about(english).unwrap(), "1999");
+        let on = json!({ "id": 1, "source": "media", "media_id": "f", "media": { "type": "Movie", "year": 1999 }, "added_by": 7 });
+        assert_eq!(party(json!({ "current": on })).current.about(english).unwrap(), "1999");
     }
 
     #[test]

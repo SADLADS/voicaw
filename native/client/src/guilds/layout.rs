@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::{Levels, each};
 use crate::permissions::{ChannelType, Permissions, Role, yes};
+use crate::watch_party::MediaServer;
 
 /// What there is of every guild somebody's in, before it's opened.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -160,6 +161,8 @@ pub struct Layout {
     /// Those that aren't archived, the one written in last first.
     pub threads: Vec<Thread>,
     pub levels: Levels,
+    /// For Watch Together, once somebody has connected one.
+    pub media_server: Option<MediaServer>,
 }
 
 impl Channel {
@@ -189,6 +192,7 @@ impl Layout {
             channels: each(&guild["channels"]),
             threads: each(&guild["threads"]),
             levels: Levels::deserialize(&guild["levels"]).unwrap_or_default(),
+            media_server: MediaServer::deserialize(&guild["media_server"]).ok(),
         })
     }
 

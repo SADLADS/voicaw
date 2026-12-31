@@ -11,7 +11,9 @@ use voicaw_client::dates::Moment;
 use voicaw_client::editor::Field;
 use voicaw_client::permissions::Permissions;
 use voicaw_client::server::Failure;
-use voicaw_client::watch_party::{Did, Entry, Item, Party, Place, Typed, add, clock};
+use voicaw_client::watch_party::{
+    Did, Entry, Item, MediaServer, Party, Place, Typed, Video, add, clock,
+};
 
 use super::WatchParty;
 use super::panel::title;
@@ -37,13 +39,15 @@ pub struct Side {
     pub(super) place: Place,
     /// A link, or what's searched for.
     field: Entity<MessageBox>,
+    /// Words are searched for on YouTube, though the guild has a server of its own.
+    wants_youtube: bool,
     /// The link that's being added.
     adding_link: Option<Task<()>>,
     pub(super) trouble: Option<SharedString>,
     pub(super) search: Option<Search>,
     /// Videos that were added from what was found.
-    pub(super) added: HashSet<String>,
-    pub(super) adding: Option<String>,
+    pub(super) added: HashSet<Video>,
+    pub(super) adding: Option<Video>,
     pub(super) dragged: Dragged,
     shows_log: bool,
     scrolled: ScrollHandle,
@@ -64,7 +68,11 @@ impl Side {
             cx.notify();
         })
         .detach();
-        cx.observe(&home, |_, _, cx| cx.notify()).detach();
+        cx.observe(&home, |this, _, cx| {
+            this.name_field(cx);
+            cx.notify();
+        })
+        .detach();
         let hint = cx.t("voice.watchParty.linkPlaceholder");
         let field = cx.new(|cx| {
             let label = hint.clone();
@@ -79,11 +87,12 @@ impl Side {
             cx.notify();
         })
         .detach();
-        Self {
+        let mut this = Self {
             watch,
             home,
             place,
             field,
+            wants_youtube: false,
             adding_link: None,
             trouble: None,
             search: None,
@@ -92,7 +101,32 @@ impl Side {
             dragged: Dragged::default(),
             shows_log: false,
             scrolled: ScrollHandle::new(),
-        }
+        };
+        this.name_field(cx);
+        this
+    }
+
+    /// The guild's own, if it has one.
+    pub(super) fn media_server(&self, cx: &App) -> Option<MediaServer> {
+        let home = self.home.read(cx);
+        home.guilds().layout(self.place.0)?.media_server.clone()
+    }
+
+    /// Words are searched for there, not on YouTube.
+    pub(super) fn searches_media(&self, cx: &App) -> bool {
+        !self.wants_youtube && self.media_server(cx).is_some()
+    }
+
+    /// Says where it searches.
+    fn name_field(&mut self, cx: &mut Context<Self>) {
+        let server = self.media_server(cx).filter(|_| !self.wants_youtube);
+        let hint = match server {
+            Some(server) => {
+                cx.t_with("voice.watchParty.media.placeholder", &[("server", &server.name)])
+            }
+            None => cx.t("voice.watchParty.linkPlaceholder"),
+        };
+        self.field.update(cx, |field, cx| field.rename(hint.clone(), hint, cx));
     }
 
     pub(super) fn party<'a>(&self, cx: &'a App) -> Option<&'a Party> {
@@ -119,14 +153,20 @@ impl Side {
         if self.adding_link.is_some() {
             return;
         }
-        let video = match Typed::read(&written) {
+        let server = self.media_server(cx);
+        let video = match Typed::read(&written, server.as_ref()) {
             Typed::Nothing => return,
             Typed::Words => {
                 self.trouble = None;
                 return self.look_for(written.trim().to_owned(), cx);
             }
             Typed::Link => {
-                self.trouble = Some(cx.t("voice.watchParty.notAVideo"));
+                self.trouble = Some(match &server {
+                    Some(server) => {
+                        cx.t_with("voice.watchParty.media.notAVideo", &[("server", &server.name)])
+                    }
+                    None => cx.t("voice.watchParty.notAVideo"),
+                });
                 return cx.notify();
             }
             Typed::Video(video) => video,
@@ -172,10 +212,67 @@ impl Side {
         div().flex_none().flex().items_center().justify_between().child(words).children(close)
     }
 
+    /// Where words are searched for, if the guild has a server of its own.
+    fn sources(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let server = self.media_server(cx)?;
+        let colours = cx.colours();
+        let (muted, front) = (colour(colours.fg_muted), colour(colours.fg));
+        let (behind, over) = (colour(colours.bg_subtle), colour(colours.bg_hover));
+        let youtube = cx.t("voice.watchParty.media.youtube");
+        let one = |(id, words, is_youtube): (&'static str, SharedString, bool)| {
+            let is_on = self.wants_youtube == is_youtube;
+            let focus = own_focus(id.into(), window, cx).tab_stop(true);
+            div()
+                .id(id)
+                .named(id)
+                .role(Role::Button)
+                .aria_label(words.clone())
+                .aria_toggled(is_on.into())
+                .track_focus(&focus)
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .px(px(10.))
+                .py(px(4.))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .text_center()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if is_on { front } else { muted })
+                .when(is_on, |it| it.bg(over))
+                .hover(|it| it.text_color(front))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.wants_youtube = is_youtube;
+                    this.name_field(cx);
+                    cx.notify();
+                }))
+                .child(div().truncate().child(text(words)))
+                .children(ring(&focus, 6., 0., window, cx))
+        };
+        let both = [("from-media", server.name.into(), false), ("from-youtube", youtube, true)];
+        let both = both.map(one);
+        Some(
+            div()
+                .id("party-sources")
+                .named("party-sources")
+                .role(Role::Group)
+                .aria_label(cx.t("voice.watchParty.media.searchWhere"))
+                .flex_none()
+                .flex()
+                .gap(px(4.))
+                .p(px(3.))
+                .rounded(px(8.))
+                .bg(behind)
+                .children(both),
+        )
+    }
+
     fn add_box(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let colours = cx.colours();
         let (line, behind) = (colour(colours.border_light), colour(colours.bg_base));
-        let typed = Typed::read(self.field.read(cx).editor().text());
+        let server = self.media_server(cx);
+        let typed = Typed::read(self.field.read(cx).editor().text(), server.as_ref());
         let words = match typed {
             Typed::Words => "voice.watchParty.search.submit",
             _ if self.party(cx).is_some() => "voice.watchParty.addToQueue",
@@ -284,6 +381,7 @@ impl Render for Side {
             .flex_col()
             .gap(px(8.))
             .child(self.head(window, cx))
+            .children(if may_add { self.sources(window, cx) } else { None })
             .children(may_add.then(|| self.add_box(window, cx)))
             .children(trouble)
             .children(if may_add { self.results(window, cx) } else { None })
@@ -372,7 +470,7 @@ fn describe(entry: &Entry, home: &Entity<Home>, cx: &App) -> SharedString {
 fn now_watching(party: &Party, home: &Entity<Home>, cx: &App) -> Stateful<Div> {
     let colours = cx.colours();
     let (muted, item) = (colour(colours.fg_muted), &party.current);
-    let about = [item.author.clone(), item.duration.map(clock), added_by(item, home, cx)];
+    let about = [item.about(cx.language()), item.duration.map(clock), added_by(item, home, cx)];
     let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     div()
         .id("party-now")

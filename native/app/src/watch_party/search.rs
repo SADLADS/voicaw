@@ -1,13 +1,14 @@
-//! What a search of YouTube found (`WatchPartySearchResults.jsx`). The server asks it; only the pictures come from there, so
-//! there are none if Settings → Privacy has YouTube wait.
+//! What a search found on YouTube (`WatchPartySearchResults.jsx`) or on the guild's own server (`WatchPartyMediaResults.jsx`),
+//! whose shows open to their episodes. Our server asks them; only the pictures come from there, and none of YouTube's if
+//! Settings → Privacy has it wait.
 
 use std::collections::HashMap;
 
 use gpui::{
-    ClickEvent, Context, Div, Entity, FontWeight, Role, ScrollHandle, Stateful, Task, Window, div,
-    prelude::*, px,
+    ClickEvent, Context, Div, Entity, FontWeight, Role, ScrollHandle, SharedString, Stateful, Task,
+    Window, div, prelude::*, px,
 };
-use voicaw_client::watch_party::{Found, add, clock, search};
+use voicaw_client::watch_party::{Found, Search as Asked, Video, add, clock, search};
 
 use super::panel::title;
 use super::player::tool;
@@ -25,9 +26,15 @@ const HIGHEST: f32 = 360.;
 
 pub(super) struct Search {
     words: String,
-    /// None until YouTube has answered.
+    /// On the guild's own server.
+    is_media: bool,
+    /// The episodes of this show.
+    show: Option<SharedString>,
+    /// What was found before the show was opened.
+    back: Option<Box<Search>>,
+    /// None until there's an answer.
     found: Option<Vec<Found>>,
-    pictures: HashMap<String, Entity<PictureView>>,
+    pictures: HashMap<Video, Entity<PictureView>>,
     scrolled: ScrollHandle,
     /// Another search ends it.
     _asking: Task<()>,
@@ -35,8 +42,26 @@ pub(super) struct Search {
 
 impl Side {
     pub(super) fn look_for(&mut self, words: String, cx: &mut Context<Self>) {
+        let is_media = self.searches_media(cx);
+        let asked = if is_media { Asked::Media } else { Asked::Youtube };
+        self.added.clear();
+        self.ask(asked(words.clone()), (words, is_media, None), cx);
+    }
+
+    fn open_show(&mut self, id: String, title: SharedString, cx: &mut Context<Self>) {
+        let words = self.search.as_ref().map(|it| it.words.clone()).unwrap_or_default();
+        self.trouble = None;
+        self.ask(Asked::Episodes(id), (words, true, Some(title)), cx);
+    }
+
+    fn ask(
+        &mut self,
+        wanted: Asked,
+        (words, is_media, show): (String, bool, Option<SharedString>),
+        cx: &mut Context<Self>,
+    ) {
         let Some(server) = Sessions::of(cx).read(cx).server().cloned() else { return };
-        let (place, wanted) = (self.place, words.clone());
+        let place = self.place;
         let asking = cx.spawn(async move |this, cx| {
             let answer = search(&server, place, &wanted).await;
             // Fails when the page was closed.
@@ -44,16 +69,19 @@ impl Side {
                 match answer {
                     Ok(found) => this.show_found(found, cx),
                     Err(failure) => {
-                        this.search = None;
+                        this.go_back();
                         this.failed(&failure, cx);
                     }
                 }
                 cx.notify();
             });
         });
-        self.added.clear();
+        let back = self.search.take().filter(|_| show.is_some()).map(Box::new);
         self.search = Some(Search {
             words,
+            is_media,
+            show,
+            back,
             found: None,
             pictures: HashMap::new(),
             scrolled: ScrollHandle::new(),
@@ -62,22 +90,36 @@ impl Side {
         cx.notify();
     }
 
+    /// To what was found before a show was opened, or to nothing.
+    fn go_back(&mut self) {
+        self.search = self.search.take().and_then(|search| search.back).map(|back| *back);
+    }
+
     fn show_found(&mut self, found: Vec<Found>, cx: &mut Context<Self>) {
         let may_ask = cx.settings().privacy.youtube;
         let Some(search) = &mut self.search else { return };
-        for one in found.iter().filter(|_| may_ask) {
-            let address = format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", one.video_id);
+        for one in &found {
+            let address = match &one.video {
+                Video::Youtube(id) if may_ask => {
+                    format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg")
+                }
+                Video::Youtube(_) => continue,
+                Video::Media(_) => match &one.media.image_url {
+                    Some(address) => address.clone(),
+                    None => continue,
+                },
+            };
             let source = Source::Site(address);
-            // It's YouTube's setting that counts, not the one for other sites' pictures.
+            // The setting for other sites' pictures isn't about these.
             want(&source, cx);
             let of = Picture { source, size: None, name: "".into(), is_spoiler: false };
             let picture = cx.new(|cx| PictureView::new(of, Shape::Found, cx));
-            search.pictures.insert(one.video_id.clone(), picture);
+            search.pictures.insert(one.video.clone(), picture);
         }
         search.found = Some(found);
     }
 
-    fn add_found(&mut self, video: String, cx: &mut Context<Self>) {
+    fn add_found(&mut self, video: Video, cx: &mut Context<Self>) {
         (self.adding, self.trouble) = (Some(video.clone()), None);
         let (place, wanted) = (self.place, video.clone());
         let done = self.watch.update(cx, |watch, cx| {
@@ -100,7 +142,9 @@ impl Side {
 
     pub(super) fn results(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let search = self.search.as_ref()?;
-        let words = cx.t_with("voice.watchParty.search.resultsFor", &[("query", &search.words)]);
+        let words = search.show.clone().unwrap_or_else(|| {
+            cx.t_with("voice.watchParty.search.resultsFor", &[("query", &search.words)])
+        });
         let front = colour(cx.colours().fg);
         let close = ("close-search", icon::XMARK, front);
         let close = tool(close, cx.t("voice.watchParty.search.close"), None, window, cx);
@@ -108,16 +152,32 @@ impl Side {
             this.search = None;
             cx.notify();
         }));
+        let back = search.show.is_some().then(|| {
+            let back = ("found-back", icon::CHEVRON_LEFT, front);
+            let back = tool(back, cx.t("voice.watchParty.media.back"), None, window, cx);
+            back.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.go_back();
+                cx.notify();
+            }))
+        });
+        let (searching, none) = match (search.is_media, &search.show) {
+            (_, Some(_)) => {
+                ("voice.watchParty.media.searching", "voice.watchParty.media.noEpisodes")
+            }
+            (true, _) => ("voice.watchParty.media.searching", "voice.watchParty.media.none"),
+            _ => ("voice.watchParty.search.searching", "voice.watchParty.search.none"),
+        };
         let head = div()
             .flex()
             .items_center()
             .justify_between()
             .gap(px(8.))
-            .child(label(words.clone(), cx).min_w_0().truncate())
+            .children(back)
+            .child(label(words, cx).min_w_0().truncate())
             .child(close);
         let inside = match search.found.as_deref() {
-            None => note(cx.t("voice.watchParty.search.searching"), cx),
-            Some([]) => note(cx.t("voice.watchParty.search.none"), cx).named("found-none"),
+            None => note(cx.t(searching), cx),
+            Some([]) => note(cx.t(none), cx).named("found-none"),
             Some(found) => {
                 let rows: Vec<_> =
                     found.iter().map(|one| self.found(search, one, window, cx)).collect();
@@ -137,20 +197,32 @@ impl Side {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let video = one.video_id.clone();
+        let video = one.video.clone();
         let is_added = self.added.contains(&video);
+        let is_show = one.media.is_show();
         let plays_now = self.party(cx).is_none();
         let title = title(one.title.as_ref(), cx);
         let (says, words) = match (is_added, plays_now) {
+            _ if is_show => {
+                ("voice.watchParty.media.episodesOf", "voice.watchParty.media.episodes")
+            }
             (true, _) => ("voice.watchParty.search.addedLabel", "voice.watchParty.search.added"),
             (_, true) => ("voice.watchParty.search.playLabel", "voice.watchParty.play"),
             _ => ("voice.watchParty.search.addLabel", "voice.watchParty.search.add"),
         };
         let says = cx.t_with(says, &[("title", &title)]);
-        let id = format!("add {video}");
-        let button = pressable(id, cx.t(words), says, !is_added, window, cx);
+        let id = format!("add {}", video.id());
+        let button = pressable(id, cx.t(words), says, !is_added && !is_show, window, cx);
         let muted = colour(cx.colours().fg_muted);
         let button = match (is_added, self.adding.is_some()) {
+            _ if is_show => {
+                let (id, title) = (video.id().to_owned(), title.clone());
+                let opens = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.open_show(id.clone(), title.clone(), cx);
+                });
+                let arrow = icon(icon::CHEVRON_RIGHT).size(px(16.)).text_color(muted);
+                button.cursor_pointer().child(arrow).on_click(opens)
+            }
             (true, _) => {
                 let check = icon(icon::CHECK).size(px(16.)).text_color(muted);
                 // Before its words.
@@ -165,11 +237,20 @@ impl Side {
             true => Some(cx.t("voice.watchParty.search.live").to_string()),
             false => one.duration.filter(|long| *long > 0.).map(clock),
         };
-        let about: Vec<_> = [one.author.clone(), long].into_iter().flatten().collect();
+        let made_by = match (search.is_media, &search.show) {
+            (_, Some(_)) => one.media.about_in_show(cx.language()),
+            (true, _) => one.media.about(cx.language()),
+            _ => one.author.clone(),
+        };
+        let about: Vec<_> = [made_by, long].into_iter().flatten().collect();
         let behind = colour(cx.colours().bg_subtle);
-        let picture = search.pictures.get(&one.video_id).map(|picture| {
-            let place = div().flex_none().w(px(80.)).h(px(45.)).rounded(px(4.)).bg(behind);
-            place.child(picture.clone())
+        let picture = search.pictures.get(&one.video).cloned();
+        // The guild's server's keep their place without one. Posters are in the middle of it.
+        let is_poster = search.is_media && !one.media.is_wide();
+        let picture = (search.is_media || picture.is_some()).then(|| {
+            let place = div().flex_none().h(px(45.)).rounded(px(4.)).bg(behind);
+            let place = if is_poster { place.w(px(30.)).mx(px(25.)) } else { place.w(px(80.)) };
+            place.children(picture)
         });
         let name = div()
             .text_size(px(14.4))
@@ -180,7 +261,7 @@ impl Side {
         let about =
             div().truncate().text_size(px(12.8)).text_color(muted).child(text(about.join(" · ")));
         div()
-            .id(format!("found {}", one.video_id))
+            .id(format!("found {}", one.video.id()))
             .role(Role::ListItem)
             .flex_none()
             .flex()
