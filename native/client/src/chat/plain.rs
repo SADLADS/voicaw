@@ -1,5 +1,5 @@
 //! What's in a message besides its text where the server reads along: what a bot sends with it (`MessageEmbeds.jsx`,
-//! `MessageFiles.jsx`).
+//! `MessageFiles.jsx`), who's called in it, and who it's from if that's nobody with an account.
 
 use std::sync::Arc;
 
@@ -7,8 +7,9 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::message::Row;
 use crate::attachment::{Address, safe};
-use crate::encryption::Media;
+use crate::encryption::{Embed, Media, from_server};
 
 /// Discord's: neither panels nor previews are shown.
 const SUPPRESS_EMBEDS: i64 = 1 << 2;
@@ -22,6 +23,94 @@ pub struct Plain {
     pub files: Vec<File>,
     /// Nothing's shown for the links in its text.
     pub hides_previews: bool,
+    /// Its sender's a bot.
+    pub is_bots: bool,
+    /// Its name is the message's own.
+    pub webhook: Option<Webhook>,
+    pub calls: Calls,
+    /// It's a poll that doesn't say yet who chose what: how many people voted. Only our own votes are here then.
+    pub hidden_voters: Option<usize>,
+    /// What's shown is made from this again when a part of it changes.
+    said: Said,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Webhook {
+    pub id: i64,
+    /// Each message has the picture it was sent with.
+    pub picture: Option<Arc<str>>,
+}
+
+impl Webhook {
+    pub(super) fn new(id: Option<i64>, picture: Option<&str>) -> Option<Self> {
+        let picture = picture.filter(|url| !url.is_empty()).map(Arc::from);
+        Some(Self { id: id?, picture })
+    }
+}
+
+/// Who a message calls that isn't named in its text alone: the server says whether its sender may.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calls {
+    pub everyone: bool,
+    pub roles: Vec<i64>,
+}
+
+impl Calls {
+    fn read(everyone: &Value, roles: &Value) -> Self {
+        let roles = roles.as_array().into_iter().flatten().filter_map(Value::as_i64);
+        Self {
+            everyone: *everyone == true || everyone.as_i64().is_some_and(|it| it != 0),
+            roles: roles.collect(),
+        }
+    }
+}
+
+/// As the server has it.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Said {
+    embeds: Value,
+    attachments: Value,
+    flags: i64,
+}
+
+/// What's new of a message besides its text. None: that's as it was.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Update {
+    embeds: Option<Value>,
+    attachments: Option<Value>,
+    flags: Option<i64>,
+    calls: Option<Calls>,
+    hidden_voters: Option<Option<usize>>,
+    /// Of the pages its links lead to.
+    pub(super) previews: Option<Vec<Embed>>,
+}
+
+impl Update {
+    /// Of what the server says has happened to it.
+    pub(super) fn heard(body: &Value) -> Self {
+        let list = |name: &str| body.get(name).filter(|list| list.is_array()).cloned();
+        let calls = body.get("mention_everyone");
+        Self {
+            embeds: list("embeds"),
+            attachments: list("attachments"),
+            flags: body["flags"].as_i64(),
+            calls: calls.map(|everyone| Calls::read(everyone, &body["mention_roles"])),
+            hidden_voters: body.get("hidden_voters").map(voters),
+            previews: body["link_embeds"].as_array().map(|all| from_server(all)),
+        }
+    }
+
+    pub(super) fn flags(flags: i64) -> Self {
+        Self { flags: Some(flags), ..Self::default() }
+    }
+
+    pub(super) fn voters(hidden: Option<usize>) -> Self {
+        Self { hidden_voters: Some(hidden), ..Self::default() }
+    }
+}
+
+fn voters(value: &Value) -> Option<usize> {
+    value.as_u64().and_then(|count| usize::try_from(count).ok())
 }
 
 /// A part of a message in a frame of its own.
@@ -111,14 +200,46 @@ impl From<FileRow> for File {
 }
 
 impl Plain {
-    /// As the server has them. What it says otherwise than it should is left out.
-    pub(super) fn read(embeds: &Value, attachments: &Value, flags: i64) -> Self {
+    pub(super) fn of(row: &Row) -> Self {
+        let said = Said {
+            embeds: row.embeds.clone(),
+            attachments: row.attachments.clone(),
+            flags: row.flags,
+        };
+        Self {
+            is_bots: row.sender_bot.is_some_and(|it| it != 0),
+            webhook: Webhook::new(row.webhook_id, row.webhook_avatar.as_deref()),
+            calls: Calls::read(&row.mention_everyone, &row.mention_roles),
+            hidden_voters: row.hidden_voters,
+            ..Self::read(said)
+        }
+    }
+
+    /// As it is after that.
+    pub(super) fn with(&self, new: &Update) -> Self {
+        let said = Said {
+            embeds: new.embeds.as_ref().unwrap_or(&self.said.embeds).clone(),
+            attachments: new.attachments.as_ref().unwrap_or(&self.said.attachments).clone(),
+            flags: new.flags.unwrap_or(self.said.flags),
+        };
+        Self {
+            is_bots: self.is_bots,
+            webhook: self.webhook.clone(),
+            calls: new.calls.as_ref().unwrap_or(&self.calls).clone(),
+            hidden_voters: new.hidden_voters.unwrap_or(self.hidden_voters),
+            ..Self::read(said)
+        }
+    }
+
+    /// What the server says otherwise than it should is left out.
+    fn read(said: Said) -> Self {
+        let Said { embeds, attachments, flags } = &said;
         let each = |list: &Value| list.as_array().cloned().unwrap_or_default();
         let files = each(attachments).into_iter();
         let mut files: Vec<File> = files
             .filter_map(|row| Some(serde_json::from_value::<FileRow>(row).ok()?.into()))
             .collect();
-        let hides_previews = flags & SUPPRESS_EMBEDS != 0;
+        let hides_previews = *flags & SUPPRESS_EMBEDS != 0;
         let panels = if hides_previews { Vec::new() } else { each(embeds) };
         let panels: Vec<_> = panels.iter().map(|embed| Panel::read(embed, &files)).collect();
         let is_shown = |file: &File| {
@@ -126,7 +247,7 @@ impl Plain {
             shown.any(|it| it.as_ref().is_some_and(|it| it.file.url == file.address.url))
         };
         files.retain(|file| !is_shown(file));
-        Self { panels, files, hides_previews }
+        Self { panels, files, hides_previews, said, ..Self::default() }
     }
 }
 
@@ -197,19 +318,38 @@ mod tests {
             "footer": { "text": "Day 2" }, "provider": {},
             "fields": [{ "name": "White", "value": "**Ann**", "inline": true }],
         }]);
-        let Plain { panels, files: rest, hides_previews } = Plain::read(&embeds, &files, 0);
+        let said = Said { embeds, attachments: files, flags: 0 };
+        let plain = Plain::read(said);
+        let Plain { panels, files: rest, hides_previews, .. } = &plain;
         let panel = &panels[0];
         assert_eq!((panel.colour, panel.at), (Some(0x58_65_f2), Some(1_767_323_045_000)));
         assert_eq!(panel.title.as_ref().unwrap().link.as_deref(), Some("https://a.test/"));
         let (icon, size) = panel.author.as_ref().unwrap().icon.as_ref().unwrap();
         assert_eq!((icon.is_ours, *size), (false, Some(128)));
         assert!(panel.image.as_ref().unwrap().is_ours && panel.fields[0].is_inline);
-        assert!(panel.site.is_none() && !hides_previews);
+        assert!(panel.site.is_none() && !*hides_previews);
         // The picture's shown in the panel already.
         assert_eq!(rest.iter().map(|file| &*file.address.kind).collect::<Vec<_>>(), ["text/plain"]);
 
-        let bare = Plain::read(&embeds, &files, SUPPRESS_EMBEDS);
+        // They're hidden, and shown again.
+        let bare = plain.with(&Update::flags(SUPPRESS_EMBEDS));
         assert_eq!((bare.panels.len(), bare.files.len(), bare.hides_previews), (0, 2, true));
-        assert_eq!(Plain::read(&Value::Null, &json!("odd"), 0), Plain::default());
+        assert_eq!(bare.with(&Update::flags(0)), plain);
+        let odd = Plain::read(Said { attachments: json!("odd"), ..Said::default() });
+        assert!(odd.panels.is_empty() && odd.files.is_empty());
+    }
+
+    #[test]
+    fn what_changes_of_a_message() {
+        let calls = |body: Value| Update::heard(&body).calls;
+        assert_eq!(calls(json!({ "flags": 4 })), None);
+        let called = Calls { everyone: true, roles: vec![3, 5] };
+        assert_eq!(calls(json!({ "mention_everyone": 1, "mention_roles": [3, 5] })), Some(called));
+        assert_eq!(calls(json!({ "mention_everyone": 0 })), Some(Calls::default()));
+        // How many voted, and that the votes themselves are there now.
+        let voted = Plain::default().with(&Update::heard(&json!({ "hidden_voters": 2 })));
+        assert_eq!(voted.hidden_voters, Some(2));
+        assert_eq!(voted.with(&Update::flags(0)).hidden_voters, Some(2));
+        assert_eq!(voted.with(&Update::voters(None)).hidden_voters, None);
     }
 }

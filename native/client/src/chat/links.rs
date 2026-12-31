@@ -49,18 +49,17 @@ impl Message {
     /// `place`: whose invites and events those in it are.
     pub fn previews(&self, place: &Place) -> Vec<Preview> {
         let Some(text) = self.body.text() else { return Vec::new() };
-        let mut all = previews(text, &self.embeds, place);
-        if let Some(plain) = &self.plain {
+        match &self.plain {
+            Some(plain) if plain.hides_previews => Vec::new(),
             // Where the server reads along, it's the one that looks at pages, and at files.
-            let is_file =
-                |it: &Preview| matches!(it, Preview::Picture { .. } | Preview::Video { .. });
-            all.retain(|one| !plain.hides_previews && !is_file(one));
+            Some(_) => previews(text, &self.embeds, place, false),
+            None => previews(text, &self.embeds, place, true),
         }
-        all
     }
 }
 
-fn previews(text: &str, embeds: &[Embed], place: &Place) -> Vec<Preview> {
+/// `has_files`: links to what's a picture or a video by its name are shown as that.
+fn previews(text: &str, embeds: &[Embed], place: &Place, has_files: bool) -> Vec<Preview> {
     if !text.contains("://") || Poll::read(text).is_some() {
         return Vec::new();
     }
@@ -84,7 +83,7 @@ fn previews(text: &str, embeds: &[Embed], place: &Place) -> Vec<Preview> {
             if !videos.iter().any(is_it) {
                 videos.push(Preview::YouTube { id, link: link.clone() });
             }
-        } else if let Some(kind) = file(link) {
+        } else if let Some(kind) = file(link).filter(|_| has_files) {
             let (link, file) =
                 (link.clone(), Media { url: link.clone(), width: None, height: None });
             files.push(match kind {
@@ -272,7 +271,7 @@ mod tests {
             page(Kind::Link, "https://a.test/x"),
             page(Kind::Link, "https://youtu.be/dQw4w9WgXcQ"),
         ];
-        let shown = previews(text, &embeds, &ours);
+        let shown = previews(text, &embeds, &ours, true);
         assert!(matches!(
             &shown[..],
             [Preview::Card(_), Preview::Invite(code), Preview::YouTube { .. }, Preview::Picture { .. }]
@@ -282,14 +281,14 @@ mod tests {
         assert_eq!(shown.iter().position(Preview::is_ours), Some(1));
         assert_eq!(shown.iter().filter(|one| one.is_ours()).count(), 1);
         let forward = format!("fwd:v1:{{}}\n{text}");
-        assert_eq!(previews(&forward, &embeds, &ours), shown);
+        assert_eq!(previews(&forward, &embeds, &ours, true), shown);
         let poll = r#"poll:v1:{"q":"https://a.test/cat.png","o":[{"id":"aaaaaaaa","t":"a"}]}"#;
-        assert_eq!(previews(poll, &[], &ours), []);
+        assert_eq!(previews(poll, &[], &ours, true), []);
         // Another server's own.
         let other = Place::new("https://chat.test/api/", "wss://chat.test/api/socket").unwrap();
-        assert_eq!(previews("https://voicaw.com/invite/cool", &[], &other), []);
+        assert_eq!(previews("https://voicaw.com/invite/cool", &[], &other, true), []);
         assert_eq!(
-            previews("https://chat.test/invite/cool", &[], &other),
+            previews("https://chat.test/invite/cool", &[], &other, true),
             [Preview::Invite("cool".into())]
         );
     }
@@ -298,7 +297,7 @@ mod tests {
     fn what_is_only_a_file_is_shown_as_one() {
         let shown = |kind| {
             let embed = page(kind, "https://a.test/x");
-            previews("https://a.test/x", &[embed], &Place::ours()).remove(0)
+            previews("https://a.test/x", &[embed], &Place::ours(), true).remove(0)
         };
         assert!(matches!(shown(Kind::Image), Preview::Picture { link, file }
             if link == "https://a.test/x" && file.url == "https://a.test/x.jpg"));

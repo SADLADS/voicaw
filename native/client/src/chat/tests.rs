@@ -21,6 +21,8 @@ use crate::server::{Live, News, Presence, wait_for};
 use crate::throwaway::Throwaway;
 use crate::throwaway::chats::Today;
 
+mod channels;
+
 const PASSWORD: &str = "correct horse";
 
 /// The native app with somebody logged in.

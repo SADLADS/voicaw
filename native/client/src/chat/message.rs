@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::changes::Members;
 use super::files::Attached;
 use super::kept::Found;
-use super::plain::Plain;
+use super::plain::{Plain, Webhook};
 use super::reader::Sealed;
 use crate::encryption::Embed;
 
@@ -148,6 +148,9 @@ pub struct Parent {
     pub body: Option<Body>,
     /// What it is, if it isn't a message.
     pub system: Option<Arc<str>>,
+    /// Which webhook it's from, if it's one's.
+    #[serde(skip)]
+    pub webhook: Option<Webhook>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -191,12 +194,22 @@ pub(super) struct Row {
     pub parent_edited: Option<i64>,
     pub parent_sender_id: Option<i64>,
     pub parent_username: Option<String>,
+    pub parent_webhook_id: Option<i64>,
+    pub parent_webhook_avatar: Option<String>,
+    pub parent_import_id: Option<i64>,
     pub reactions: Vec<ReactionRow>,
     pub poll_reactions: Vec<ReactionRow>,
-    /// A bot's.
+    /// Where the server reads along.
     pub embeds: Value,
     pub attachments: Value,
     pub flags: i64,
+    pub link_embeds: Value,
+    pub webhook_id: Option<i64>,
+    pub webhook_avatar: Option<String>,
+    pub sender_bot: Option<i64>,
+    pub mention_everyone: Value,
+    pub mention_roles: Value,
+    pub hidden_voters: Option<usize>,
 }
 
 impl Row {
@@ -218,6 +231,8 @@ pub(super) struct ReactionRow {
     #[serde(default)]
     pub message_id: i64,
     pub user_id: i64,
+    /// Encrypted, or the emoji itself.
+    #[serde(alias = "emoji")]
     pub content: String,
     pub timestamp: Option<i64>,
 }

@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use super::Group;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
-use super::plain::Plain;
-use crate::encryption::{Conversation, Embed, Links, Refused, Row as SentRow, Sent, Signature};
+use super::plain::{Plain, Webhook};
+use crate::encryption::{
+    Conversation, Embed, Links, Refused, Row as SentRow, Sent, Signature, from_server,
+};
 
 /// Everything it takes, so that it can go to another thread.
 #[derive(Clone)]
@@ -96,8 +98,7 @@ impl Reader {
     /// Those that open, and are from who the server says. `of`: the message they're on.
     pub fn reactions(&self, of: &Sealed, rows: &[ReactionRow]) -> Vec<Reaction> {
         let open = |row: &ReactionRow| match self {
-            // There are none yet.
-            Self::Plain => Err(Refused),
+            Self::Plain => Ok(row.content.clone()),
             Self::Direct { key, me, with } => {
                 key.open_reaction(of.id, row.user_id, Self::people(*me, *with, of.by), &row.content)
             }
@@ -166,8 +167,8 @@ impl Reader {
             // Something newer than this app.
             Some(_) => Text::only(Body::Unknown),
         };
-        let plain = matches!(self, Self::Plain)
-            .then(|| Plain::read(&row.embeds, &row.attachments, row.flags).into());
+        let is_plain = matches!(self, Self::Plain);
+        let plain = is_plain.then(|| Plain::of(&row).into());
         let shown = text.body.text().zip(row.link_previews.as_deref());
         let sent_at = if sealed.is_edited { row.edited_at } else { Some(row.timestamp) };
         Message {
@@ -182,14 +183,19 @@ impl Reader {
                 by_name: row.parent_username.as_deref().map(Arc::from),
                 body: quoted.filter(|_| row.system.is_none()).map(|quoted| quoted.body),
                 system: row.parent_system.as_deref().map(Arc::from),
+                webhook: Webhook::new(row.parent_webhook_id, row.parent_webhook_avatar.as_deref()),
             }),
             is_edited: sealed.is_edited,
             edited_at: row.edited_at,
             pin: row.pinned_at.map(|at| Pin { at, by: row.pinned_by }),
             reactions: self.reactions(&sealed, &row.reactions),
-            embeds: shown
-                .map(|(shown, previews)| self.embeds(&sealed, shown, previews))
-                .unwrap_or_default(),
+            embeds: match shown {
+                Some((shown, previews)) => self.embeds(&sealed, shown, previews),
+                None if is_plain => {
+                    from_server(row.link_embeds.as_array().map_or(&[], Vec::as_slice))
+                }
+                None => Vec::new(),
+            },
             plain,
             is_misplaced: text.is_misplaced(&sealed, sent_at),
             is_unsigned: text.is_unsigned,
@@ -219,10 +225,12 @@ fn parent_of(row: &Row) -> Option<Sealed<'_>> {
     if row.parent_system.is_some() {
         return None;
     }
+    // A webhook has no account, nor has everybody in an archive that was brought in: only where nothing's encrypted.
+    let has_no_account = row.parent_webhook_id.is_some() || row.parent_import_id.is_some();
     Some(Sealed {
         content: row.parent_content.as_deref().filter(|content| !content.is_empty())?,
         id: row.parent_message_id?,
-        by: row.parent_sender_id?,
+        by: row.parent_sender_id.or(has_no_account.then_some(0))?,
         epoch: row.parent_epoch,
         reply_to: row.parent_reply_to,
         is_edited: row.parent_edited.unwrap_or(0) != 0,

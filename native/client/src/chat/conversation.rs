@@ -11,8 +11,9 @@ use super::files::{Attached, without_lost};
 use super::kept::Following;
 use super::links::to_preview;
 use super::message::{Body, Id, Message, Parent, Pin, Reaction, ReactionRow, Row};
+use super::plain::Update;
 use super::reader::{Reader, Sealed};
-use super::timeline::{Change, Edit};
+use super::timeline::{Change, Edit, Timeline};
 use super::unsent::Outgoing;
 use super::{Chats, Group, Person, Result, Trouble, Trust, nonce, now, read};
 use crate::attachment::uploads_in;
@@ -44,6 +45,20 @@ pub(super) enum With {
     Bot {
         id: i64,
     },
+    /// A guild's, or a thread in one. The server reads along.
+    Channel {
+        id: i64,
+    },
+}
+
+/// Which of a chat's messages.
+#[derive(Clone, Copy)]
+enum Which {
+    Newest,
+    Before(i64),
+    After(i64),
+    /// That one, and half a page on either side.
+    Around(i64),
 }
 
 pub struct Page {
@@ -100,6 +115,11 @@ impl Chats {
     pub fn bot(&self, conversation: i64) -> Chat {
         Chat { chats: self.clone(), with: With::Bot { id: conversation } }
     }
+
+    /// Of a guild, with messages in it, or a thread.
+    pub fn channel(&self, id: i64) -> Chat {
+        Chat { chats: self.clone(), with: With::Channel { id } }
+    }
 }
 
 impl Chat {
@@ -109,6 +129,7 @@ impl Chat {
             With::Person { id, .. } => id.to_string(),
             With::Group { id } => format!("group-{id}"),
             With::Bot { id } => format!("bot-dm-{id}"),
+            With::Channel { id } => format!("channel-{id}"),
         }
     }
 
@@ -134,6 +155,20 @@ impl Chat {
         matches!(&self.with, With::Bot { .. })
     }
 
+    /// The server reads along, and nothing's kept here.
+    fn is_plain(&self) -> bool {
+        matches!(&self.with, With::Bot { .. } | With::Channel { .. })
+    }
+
+    /// For its messages.
+    pub fn timeline(&self) -> Timeline {
+        if let With::Channel { .. } = &self.with {
+            Timeline::by_time()
+        } else {
+            Timeline::default()
+        }
+    }
+
     pub(super) fn is_notes(&self) -> bool {
         matches!(&self.with, With::Person { id, .. } if *id == self.me())
     }
@@ -148,7 +183,7 @@ impl Chat {
                 return Ok(Reader::Direct { key: key.clone(), me: self.me(), with: *id });
             }
             With::Group { id } => id,
-            With::Bot { .. } => return Ok(Reader::Plain),
+            With::Bot { .. } | With::Channel { .. } => return Ok(Reader::Plain),
         };
         let group = match self.chats.0.opened(id) {
             Some(group) if epochs.into_iter().flatten().all(|epoch| group.key(epoch).is_some()) => {
@@ -175,12 +210,22 @@ impl Chat {
             With::Person { id, .. } => format!("dm-messages/{id}"),
             With::Group { id } => format!("group-dms/{id}/messages"),
             With::Bot { id } => format!("bot-dms/{id}/messages"),
+            With::Channel { id } => format!("channels/{id}/messages"),
         }
     }
 
     pub(super) async fn rows(&self, before: Option<i64>, limit: usize) -> Result<Vec<Row>> {
-        let before = before.map(|id| format!("&before={id}")).unwrap_or_default();
-        let path = format!("{}?limit={limit}{before}", self.messages());
+        self.some(before.map_or(Which::Newest, Which::Before), limit).await
+    }
+
+    async fn some(&self, which: Which, limit: usize) -> Result<Vec<Row>> {
+        let which = match which {
+            Which::Newest => String::new(),
+            Which::Before(id) => format!("&before={id}"),
+            Which::After(id) => format!("&after={id}"),
+            Which::Around(id) => format!("&around={id}"),
+        };
+        let path = format!("{}?limit={limit}{which}", self.messages());
         Ok(self.chats.0.server.get(path).send().await?)
     }
 
@@ -203,16 +248,37 @@ impl Chat {
         Ok(Page { messages: self.open_rows(rows).await?, has_more })
     }
 
+    /// Whether it can be asked for what's around a message, and after it: else older ones are asked for until it's there.
+    pub fn can_go_around(&self) -> bool {
+        matches!(&self.with, With::Channel { .. })
+    }
+
+    /// Those around a message, and whether there may be newer ones. None if it isn't here.
+    pub async fn page_around(&self, message: i64) -> Result<Option<(Page, bool)>> {
+        let rows = self.some(Which::Around(message), PAGE).await?;
+        let Some(at) = rows.iter().position(|row| row.id == message) else { return Ok(None) };
+        // The server gives half of them up to it, with it, and half after it.
+        let (has_more, has_newer) = (at + 1 >= PAGE / 2, rows.len() - at > PAGE / 2);
+        Ok(Some((Page { messages: self.open_rows(rows).await?, has_more }, has_newer)))
+    }
+
+    /// Those after a message, and whether there may be newer ones.
+    pub async fn page_after(&self, message: i64) -> Result<(Vec<Message>, bool)> {
+        let rows = self.some(Which::After(message), PAGE).await?;
+        let has_newer = rows.len() >= PAGE;
+        Ok((self.open_rows(rows).await?, has_newer))
+    }
+
     /// The same of what this device kept, at once, to be read only. None if it's nothing.
     pub async fn kept_page(&self, before: Option<i64>) -> Result<Option<Page>> {
         let name = self.id();
         self.chats.heavy(move |inner| inner.offline.page(&name, before, PAGE)).await
     }
 
-    /// Keeps it for when the server can't be reached. None with a bot: there's no copy of what's said there.
+    /// Keeps it for when the server can't be reached. None with a bot or in a guild: there's no copy of what's said there.
     pub fn follow(&self) -> Option<Following> {
         let follow = || Following::new(self.chats.0.offline.clone(), self.clone());
-        (!self.is_with_bot()).then(follow)
+        (!self.is_plain()).then(follow)
     }
 
     /// How it's shown until it's stored. `nonce`: the same every time it's tried, so that it's stored once.
@@ -233,6 +299,7 @@ impl Chat {
                     by_name: Some(message.by_name.clone()),
                     body: Some(message.body.clone()),
                     system: None,
+                    webhook: message.plain.as_ref().and_then(|plain| plain.webhook.clone()),
                 })
             }),
             is_edited: false,
@@ -240,7 +307,7 @@ impl Chat {
             pin: None,
             reactions: Vec::new(),
             embeds: Vec::new(),
-            plain: self.is_with_bot().then(Arc::default),
+            plain: self.is_plain().then(Arc::default),
             is_misplaced: false,
             is_unsigned: false,
             sent_id: None,
@@ -263,6 +330,10 @@ impl Chat {
             }
             With::Bot { .. } => {
                 let body = json!({ "content": &*text, "nonce": nonce });
+                self.chats.0.server.post(self.messages(), &body).send().await?
+            }
+            With::Channel { .. } => {
+                let body = json!({ "content": &*text, "replyTo": reply_to, "nonce": nonce });
                 self.chats.0.server.post(self.messages(), &body).send().await?
             }
             With::Group { id } => {
@@ -405,11 +476,12 @@ impl Chat {
         })
     }
 
-    /// `Err` with a bot: there's nothing of that.
-    fn path(&self, direct: &str, group: &str, id: i64, rest: &str) -> Result<String> {
+    /// `starts`: how it starts for somebody, in a group and in a channel. `Err` with a bot: there's nothing of that.
+    fn path(&self, starts: [&str; 3], id: i64, rest: &str) -> Result<String> {
         let start = match self.with {
-            With::Person { .. } => direct,
-            With::Group { .. } => group,
+            With::Person { .. } => starts[0],
+            With::Group { .. } => starts[1],
+            With::Channel { .. } => starts[2],
             With::Bot { .. } => return Err(Trouble::Refused),
         };
         Ok(format!("{start}/{id}{rest}"))
@@ -424,6 +496,11 @@ impl Chat {
             let request = self.chats.0.server.ask(Method::PUT, path);
             let row = request.with(&json!({ "content": text })).send().await?;
             return Ok(Change::Replaced(Box::new(self.open_row(row).await?)));
+        }
+        if let With::Channel { .. } = &self.with {
+            let request = self.chats.0.server.ask(Method::PUT, format!("guild-messages/{id}"));
+            request.with(&json!({ "content": text })).done().await?;
+            return Ok(edited(id, text, text.into()));
         }
         // It still answers what it did.
         let links = Links { reply_to: of.reply_to, edit_of: Some(id) };
@@ -440,24 +517,21 @@ impl Chat {
             }
         });
         let content = content.await?;
-        let path = self.path("update-message", "group-dm-messages", id, "")?;
+        let start = if let With::Group { .. } = &self.with {
+            "group-dm-messages"
+        } else {
+            "update-message"
+        };
+        let path = format!("{start}/{id}");
         let body = json!({ "content": content, "uploads": uploads_in(text) });
         self.chats.0.server.ask(Method::PUT, path).with(&body).done().await?;
-        Ok(Change::Edited(Box::new(Edit {
-            message: id,
-            body: Body::Text(text.into()),
-            at: now(),
-            is_misplaced: false,
-            is_unsigned: false,
-            sent_id: None,
-            content: content.into(),
-        })))
+        Ok(edited(id, text, content.into()))
     }
 
     pub async fn delete(&self, message: i64) -> Result<Change> {
         let path = match self.with {
             With::Bot { .. } => format!("{}/{message}", self.messages()),
-            _ => self.path("messages", "group-dm-messages", message, "")?,
+            _ => self.path(["messages", "group-dm-messages", "guild-messages"], message, "")?,
         };
         self.chats.0.server.ask(Method::DELETE, path).done().await?;
         Ok(Change::Deleted(message))
@@ -466,6 +540,13 @@ impl Chat {
     pub async fn react(&self, message: &Message, emoji: &str) -> Result<Change> {
         let of = Self::sealed(message)?;
         let (id, by, epoch) = (of.id, of.by, of.epoch);
+        if let With::Channel { .. } = &self.with {
+            let path = format!("guild-messages/{id}/reactions");
+            let row = self.chats.0.server.post(path, &json!({ "emoji": emoji })).send().await?;
+            let ReactionRow { id: reaction, timestamp: at, .. } = row;
+            let reaction = Reaction { id: reaction, by: self.me(), emoji: emoji.into(), at };
+            return Ok(Change::Reacted { message: id, reaction });
+        }
         let reader = self.reader([epoch]).await?;
         let given: Arc<str> = emoji.into();
         let emoji = given.clone();
@@ -485,7 +566,7 @@ impl Chat {
             With::Person { .. } => {
                 server.post("dm-reactions", &json!({ "messageId": id, "content": content }))
             }
-            With::Bot { .. } => return Err(Trouble::Refused),
+            With::Bot { .. } | With::Channel { .. } => return Err(Trouble::Refused),
             With::Group { .. } => server
                 .post(format!("group-dm-messages/{id}/reactions"), &json!({ "content": content })),
         };
@@ -495,21 +576,70 @@ impl Chat {
     }
 
     pub async fn unreact(&self, message: i64, reaction: i64) -> Result<Change> {
-        let path = self.path("dm-reactions", "group-dm-reactions", reaction, "")?;
+        let path =
+            self.path(["dm-reactions", "group-dm-reactions", "guild-reactions"], reaction, "")?;
         self.chats.0.server.ask(Method::DELETE, path).done().await?;
         Ok(Change::Unreacted { message, reaction })
     }
 
     /// The poll that this is closes after so many seconds: the server says so then, and learns no more of it.
     pub async fn time_poll(&self, message: i64, lasts: i64) -> Result<()> {
-        let path = self.path("polls/dm", "polls/group", message, "/timer")?;
+        let path = self.path(["polls/dm", "polls/group", "polls/guild"], message, "/timer")?;
         Ok(self.chats.0.server.post(path, &json!({ "duration": lasts })).done().await?)
     }
 
     /// The same, once its text says that it's closed.
     pub async fn end_poll(&self, message: i64) -> Result<()> {
-        let path = self.path("polls/dm", "polls/group", message, "/end")?;
+        let path = self.path(["polls/dm", "polls/group", "polls/guild"], message, "/end")?;
         Ok(self.chats.0.server.post(path, &json!({})).done().await?)
+    }
+
+    /// Who chose what in a poll that didn't say so until it closed. Its `hidden_voters` stay if the server says it goes on.
+    pub async fn votes(&self, message: i64) -> Result<Change> {
+        #[derive(Deserialize)]
+        struct Answer {
+            reactions: Vec<ReactionRow>,
+            hidden_voters: Option<usize>,
+        }
+        let With::Channel { .. } = &self.with else { return Err(Trouble::Refused) };
+        let path = format!("guild-messages/{message}/reactions");
+        let Answer { reactions, hidden_voters } = self.chats.0.server.get(path).send().await?;
+        let of = Sealed {
+            content: "",
+            id: message,
+            by: 0,
+            epoch: None,
+            reply_to: None,
+            is_edited: false,
+        };
+        let reactions = Reader::Plain.reactions(&of, &reactions);
+        Ok(Change::Votes { message, reactions, hidden_voters })
+    }
+
+    /// Takes an answer that anybody added out of a channel's poll, with its votes.
+    pub async fn remove_answer(&self, message: i64, answer: &str) -> Result<Vec<Change>> {
+        #[derive(Deserialize)]
+        struct Answer {
+            removed: Vec<i64>,
+        }
+        let With::Channel { .. } = &self.with else { return Err(Trouble::Refused) };
+        let path = format!("guild-messages/{message}/poll-answers/{answer}");
+        let Answer { removed } = self.chats.0.server.ask(Method::DELETE, path).send().await?;
+        let gone = |reaction| Change::Unreacted { message, reaction };
+        Ok(removed.into_iter().map(gone).collect())
+    }
+
+    /// Whether nothing's shown for the links in a channel's message, for everybody.
+    pub async fn hide_previews(&self, message: i64, hides: bool) -> Result<Change> {
+        #[derive(Deserialize)]
+        struct Answer {
+            flags: i64,
+        }
+        let With::Channel { .. } = &self.with else { return Err(Trouble::Refused) };
+        let path = format!("guild-messages/{message}/suppress-embeds");
+        let request = self.chats.0.server.ask(Method::PUT, path);
+        let Answer { flags } = request.with(&json!({ "suppress": hides })).send().await?;
+        Ok(Change::Updated { message, what: Box::new(Update::flags(flags)) })
     }
 
     /// The last pinned first.
@@ -517,6 +647,7 @@ impl Chat {
         let path = match &self.with {
             With::Person { id, .. } => format!("dm-pins/{id}"),
             With::Group { id } => format!("group-dms/{id}/pins"),
+            With::Channel { id } => format!("channels/{id}/pins"),
             With::Bot { .. } => return Err(Trouble::Refused),
         };
         let rows = self.chats.0.server.get(path).send().await?;
@@ -525,7 +656,8 @@ impl Chat {
 
     pub async fn set_pinned(&self, message: i64, is_pinned: bool) -> Result<Change> {
         let method = if is_pinned { Method::PUT } else { Method::DELETE };
-        let path = self.path("dm-messages", "group-dm-messages", message, "/pin")?;
+        let path =
+            self.path(["dm-messages", "group-dm-messages", "guild-messages"], message, "/pin")?;
         let pin: PinRow = self.chats.0.server.ask(method, path).send().await?;
         Ok(Change::Pinned { message, pin: pin.pin() })
     }
@@ -544,7 +676,8 @@ impl Chat {
             edited: i64,
         }
         let of = Self::sealed(message)?;
-        let path = self.path("dm-messages", "group-dm-messages", of.id, "/edits")?;
+        let path =
+            self.path(["dm-messages", "group-dm-messages", "guild-messages"], of.id, "/edits")?;
         let Answer { versions } = self.chats.0.server.get(path).send().await?;
         let reader = self.reader([of.epoch]).await?;
         let open = |row: Row| {
@@ -578,15 +711,18 @@ impl Chat {
             With::Bot { id } => {
                 server.post(format!("bot-dms/{id}/read"), &json!({ "messageId": newest }))
             }
+            With::Channel { id } => {
+                server.post(format!("channels/{id}/read"), &json!({ "messageId": newest }))
+            }
         };
         let Answer { first_unread_id } = request.send().await?;
         Ok(first_unread_id)
     }
 
     /// Looks at the pages that the links in one of our own lead to, and gives everybody previews of them. None if there's nothing
-    /// to show, as with a bot. Those pages' sites learn that somebody looks: not to be done if Settings → Privacy says so.
+    /// to show, or if the server does that itself. Those pages' sites learn that somebody looks: not to be done if Settings → Privacy says so.
     pub async fn preview(&self, message: &Message) -> Result<Option<Change>> {
-        if self.is_with_bot() {
+        if self.is_plain() {
             return Ok(None);
         }
         let server = &self.chats.0.server;
@@ -619,11 +755,25 @@ impl Chat {
             (sealed, as_read(&embeds, &stored, text.as_deref().unwrap_or_default()))
         });
         let (Some(previews), embeds) = sealed.await else { return Ok(None) };
-        let path = self.path("dm-messages", "group-dm-messages", id, "/link-previews")?;
+        let path = self.path(["dm-messages", "group-dm-messages", ""], id, "/link-previews")?;
         let body = json!({ "previews": previews });
         self.chats.0.server.ask(Method::PUT, path).with(&body).done().await?;
         Ok(Some(Change::Embeds { message: id, content, embeds }))
     }
+}
+
+fn edited(message: i64, text: &str, content: Arc<str>) -> Change {
+    Change::Edited(Box::new(Edit {
+        message,
+        body: Body::Text(text.into()),
+        at: now(),
+        is_misplaced: false,
+        is_unsigned: false,
+        sent_id: None,
+        content,
+        // The server tells of it by itself.
+        update: None,
+    }))
 }
 
 #[derive(Deserialize)]

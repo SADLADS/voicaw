@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::conversation::Page;
 use super::message::{Body, Id, Message, Pin, Reaction};
+use super::plain::Update;
 use crate::encryption::{Embed, copies};
 
 /// Something that happened to a chat's messages.
@@ -27,6 +29,17 @@ pub enum Change {
         message: i64,
         pin: Option<Pin>,
     },
+    /// Besides its text, where the server reads along.
+    Updated {
+        message: i64,
+        what: Box<Update>,
+    },
+    /// All of them: a poll that didn't say who chose what until it was over.
+    Votes {
+        message: i64,
+        reactions: Vec<Reaction>,
+        hidden_voters: Option<usize>,
+    },
     /// Of the text that was stored as this.
     Embeds {
         message: i64,
@@ -44,22 +57,36 @@ pub struct Edit {
     pub is_unsigned: bool,
     pub sent_id: Option<Arc<str>>,
     pub(super) content: Arc<str>,
+    /// Besides its text, where the server reads along.
+    pub(super) update: Option<Box<Update>>,
 }
 
 impl Message {
     /// As it is after that.
     pub fn with(&self, edit: &Edit) -> Self {
-        Self {
+        let mut message = Self {
             is_edited: true,
             edited_at: Some(edit.at),
-            // They're made again for the new text.
-            embeds: Vec::new(),
+            // They're made again for the new text. A server that reads along says so if there are others.
+            embeds: if self.plain.is_some() { self.embeds.clone() } else { Vec::new() },
             body: edit.body.clone(),
             content: edit.content.clone(),
             is_misplaced: edit.is_misplaced,
             is_unsigned: edit.is_unsigned,
             sent_id: edit.sent_id.clone(),
             ..self.clone()
+        };
+        if let Some(update) = &edit.update {
+            message.update(update);
+        }
+        message
+    }
+
+    fn update(&mut self, what: &Update) {
+        let Some(plain) = &self.plain else { return };
+        self.plain = Some(plain.with(what).into());
+        if let Some(previews) = &what.previews {
+            self.embeds.clone_from(previews);
         }
     }
 }
@@ -72,9 +99,26 @@ pub struct Timeline {
     copies: HashSet<i64>,
     /// Whether there are older ones on the server.
     pub has_more: bool,
+    /// Whether there are newer ones, after somebody was brought to one from long ago: what's written meanwhile comes with them.
+    has_newer: bool,
+    is_by_time: bool,
 }
 
 impl Timeline {
+    /// Of a channel: what was brought in from elsewhere has old times, but new ids (`utils/messageOrder.js`).
+    pub fn by_time() -> Self {
+        Self { is_by_time: true, ..Self::default() }
+    }
+
+    /// Where a stored one goes among the others.
+    fn place(&self, message: &Message) -> Option<(i64, i64)> {
+        Some((if self.is_by_time { message.at } else { 0 }, message.id.stored()?))
+    }
+
+    pub fn has_newer(&self) -> bool {
+        self.has_newer
+    }
+
     /// The oldest first. What's on its way is at the end.
     pub fn messages(&self) -> &[Arc<Message>] {
         &self.messages
@@ -88,6 +132,16 @@ impl Timeline {
     /// The oldest that's stored: older ones are asked for from here.
     pub fn oldest(&self) -> Option<i64> {
         self.messages.iter().find_map(|message| message.id.stored())
+    }
+
+    /// The newest that's stored: newer ones are asked for from here.
+    pub fn latest(&self) -> Option<i64> {
+        self.messages.iter().rev().find_map(|message| message.id.stored())
+    }
+
+    /// The highest number of any: everything here's read up to that.
+    pub fn highest(&self) -> Option<i64> {
+        self.messages.iter().filter_map(|message| message.id.stored()).max()
     }
 
     /// Whether the server delivered a message a second time, or says something of it that its sender doesn't.
@@ -111,20 +165,40 @@ impl Timeline {
         self.look_for_copies();
     }
 
+    /// The page around a message, in place of all that's here but what's on its way.
+    pub fn around(&mut self, page: Page, has_newer: bool) {
+        self.messages.retain(|message| message.id.stored().is_none());
+        self.has_newer = has_newer;
+        self.older(page.messages, page.has_more);
+    }
+
+    /// The page after the latest one here.
+    pub fn newer(&mut self, page: Vec<Message>, has_newer: bool) {
+        for message in page {
+            if self.find_id(&message.id).is_none() {
+                self.arrived(message);
+            }
+        }
+        self.has_newer = has_newer;
+    }
+
     /// The newest page again, for whatever was missed. From its oldest message on, it's as the server has it now;
     /// if it doesn't reach back to what's here, more was missed than a page, and older ones are asked for again.
     /// Gives those that weren't here. It's asked for and merged in the same row as events are (`Chat::hear`), so
     /// that whatever happens meanwhile comes after it.
     pub fn newest(&mut self, page: Vec<Message>, is_full: bool) -> Vec<Arc<Message>> {
-        let Some(first) = page.first().and_then(|message| message.id.stored()) else {
+        let Some(first) = page.first().and_then(|message| self.place(message)) else {
             return Vec::new();
         };
+        if self.has_newer {
+            return Vec::new();
+        }
         let old = std::mem::take(&mut self.messages);
         let (stored, mut sending): (Vec<_>, Vec<_>) =
             old.into_iter().partition(|message| message.id.stored().is_some());
-        let last = stored.last().and_then(|message| message.id.stored());
+        let last = stored.last().and_then(|message| self.place(message));
         let is_gap = is_full && last.is_some_and(|last| first > last);
-        let before = stored.partition_point(|message| message.id.stored() < Some(first));
+        let before = stored.partition_point(|message| self.place(message) < Some(first));
 
         let mut added = Vec::new();
         let mut merged = if is_gap { Vec::new() } else { stored[..before].to_vec() };
@@ -151,9 +225,15 @@ impl Timeline {
     /// The newest page from the server, where only what this device kept was. Nothing older stays: it may have been
     /// deleted since.
     pub fn replace(&mut self, page: Vec<Message>, has_more: bool) {
-        let first = page.first().and_then(|message| message.id.stored()).unwrap_or(i64::MAX);
+        let first = page.first().and_then(|message| self.place(message));
+        self.has_newer = false;
         self.newest(page, false);
-        self.messages.retain(|message| message.id.stored().is_none_or(|id| id >= first));
+        let mut messages = std::mem::take(&mut self.messages);
+        messages.retain(|message| {
+            let place = self.place(message);
+            place.is_none() || first.is_some() && place >= first
+        });
+        self.messages = messages;
         self.has_more = has_more;
         self.look_for_copies();
     }
@@ -198,7 +278,7 @@ impl Timeline {
             None => take_sending(&mut sending, &message),
         };
         // Usually the newest, but answers and events may overtake each other.
-        let at = self.messages.partition_point(|one| one.id.stored() < message.id.stored());
+        let at = self.messages.partition_point(|one| self.place(one) < self.place(&message));
         self.messages.insert(at, Arc::new(message));
         self.messages.append(&mut sending);
         self.look_for_copies();
@@ -208,7 +288,7 @@ impl Timeline {
     pub fn apply(&mut self, change: Change) -> bool {
         let id = match &change {
             Change::New(message) => {
-                let is_new = self.find_id(&message.id).is_none();
+                let is_new = !self.has_newer && self.find_id(&message.id).is_none();
                 if is_new {
                     self.arrived(Message::clone(message));
                 }
@@ -228,6 +308,8 @@ impl Timeline {
             Change::Reacted { message, .. }
             | Change::Unreacted { message, .. }
             | Change::Pinned { message, .. }
+            | Change::Updated { message, .. }
+            | Change::Votes { message, .. }
             | Change::Embeds { message, .. } => *message,
         };
         let Some(at) = self.find_id(&Id::Stored(id)) else { return false };
@@ -244,6 +326,11 @@ impl Timeline {
                 message.reactions.retain(|one| one.id != reaction)
             }
             Change::Pinned { pin, .. } => message.pin = pin,
+            Change::Updated { what, .. } => message.update(&what),
+            Change::Votes { reactions, hidden_voters, .. } => {
+                message.reactions = reactions;
+                message.update(&Update::voters(hidden_voters));
+            }
             Change::Embeds { content, embeds, .. } if message.content == content => {
                 message.embeds = embeds
             }

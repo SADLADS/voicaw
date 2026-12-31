@@ -44,7 +44,7 @@ pub use group::{GroupRow, Opened as Group, Problem};
 pub use kept::{Following, Found, HAS, Hits, Offline, Search, Wanted};
 pub use links::{Preview, file_name, site};
 pub use message::{Body, Id, Message, Parent, Pin, Reaction};
-pub use plain::{Byline, Field, File, Panel, Picture, Plain};
+pub use plain::{Byline, Calls, Field, File, Panel, Picture, Plain, Update, Webhook};
 pub use poll::{Added, Choice, LONGEST_OPTION, LONGEST_QUESTION, MOST_OPTIONS, Poll, Tally};
 pub use polling::{Answer, DURATIONS, Votes, new_id};
 pub use reactions::{Reacted, reacted};

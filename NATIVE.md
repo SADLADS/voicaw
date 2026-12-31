@@ -400,7 +400,12 @@ only processes you started, by PID.
       - [x] They're in the app (`Home` asks and hears) and on the rail: pictures, pills, mentions, the speaker, folders opened and closed, the title bar.
       - [x] The rail's menus and dialogs: a guild's and a folder's, + to make or join one, inviting, dragging.
       - [x] The list of channels: categories, threads, who's in voice, what's unread; its menus, muting and notification levels.
-      - [ ] A text channel: its messages (`useChannel.js`), writing, reacting, pinning, mentions of people, roles and channels, guilds' emoji.
+      - A text channel (`useChannel.js`), in pieces:
+        - [x] Without a window (`With::Channel` in `client/src/chat`): its messages in order of time, going to one from long ago, writing, changing,
+              reacting, pinning, polls that hide their votes, webhooks' names, the server's previews.
+        - [ ] Its page: reading and writing (`GuildView.jsx`, `ChatPane.jsx`), its header, webhooks' and bots' names, names in their roles' colours,
+              previews of GIF sites (`gifv`), what one may do there, coming back to the newest.
+        - [ ] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
       - [ ] The list of members and their cards' roles; bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
@@ -1416,3 +1421,10 @@ only processes you started, by PID.
   Real games, full screen ones above all, and those that guard against cheating have to be tried by somebody on a Windows PC.
   `only_those_with_the_key_hear_and_see` (`call/tests`) failed once in the full run, one colour of the first picture 5 off where 4 is allowed, and then passed
   five times in a row: nothing of it was changed. To be looked into if it comes back.
+- 2026-12-31: E3, fifth piece: a text channel without a window. It's one more kind of chat (`With::Channel`), so that the page, its box and its list are those of
+  other chats. Its `Timeline` is in order of time and then of number, as what's brought in from elsewhere is old but has new numbers (`Chat::timeline` gives the right one).
+  Somebody brought to a message from long ago gets the page around it, and until they're back at the newest nothing new is added, as today.
+  What the server says besides a text (`Plain`) is kept as it said it, so that previews can be hidden and shown again without asking. Previews of links are the
+  server's there, checked as those of others in encrypted chats are. Not there yet: threads, bots' buttons and answers only we see, and whose words an archive's are, each with its own piece.
+  `only_those_with_the_key_hear_and_see` failed again beside the check for Windows: with a busy processor any of the call's tests may, another one each time,
+  as they hear and see what's sent as it happens. The tests are as they were; they're to run by themselves (`cargo test -p voicaw-call`), after what compiles.

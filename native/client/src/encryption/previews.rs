@@ -130,6 +130,12 @@ pub(super) fn read(json: &str, content: &str, shown: &str) -> Vec<Embed> {
     embeds
 }
 
+/// Those that a server made itself, where it reads along.
+pub(crate) fn from_server(all: &[serde_json::Value]) -> Vec<Embed> {
+    let read = |embed: &serde_json::Value| Embed::checked(&parse(&embed.to_string())?);
+    all.iter().take(MOST_LINKS).filter_map(read).collect()
+}
+
 fn web_address(value: Option<&Value>) -> Option<String> {
     let url = Url::parse(value?.as_str()?).ok()?;
     matches!(url.scheme(), "http" | "https").then(|| url.into())

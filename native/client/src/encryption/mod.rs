@@ -32,8 +32,8 @@ pub use header::{Links, Row, Sent, copies};
 pub use hybrid::{PostQuantumPublic, PostQuantumSecrets, Wrapping, epoch_context, kem_key_hash};
 pub use key::Key;
 pub use own::{EmojiUsage, OwnKeys, OwnPurpose};
-pub(crate) use previews::as_read;
 pub use previews::{Embed, Kind, Media, links_in};
+pub(crate) use previews::{as_read, from_server};
 pub use recovery::RecoveryCode;
 
 use std::borrow::Cow;

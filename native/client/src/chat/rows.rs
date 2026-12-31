@@ -250,7 +250,8 @@ mod tests {
         assert!(goes_on(first(), message(2, at(30, 12, 6))));
         assert!(!goes_on(first(), message(2, at(30, 12, 7))));
         assert!(!goes_on(first(), Message { by: 2, ..first() }));
-        let parent = Parent { id: 5, by: None, by_name: None, body: None, system: None };
+        let parent =
+            Parent { id: 5, by: None, by_name: None, body: None, system: None, webhook: None };
         assert!(!goes_on(first(), Message { parent: Some(parent), ..first() }));
         assert!(!goes_on(Message { body: Body::Pinned, ..first() }, first()));
         assert!(!goes_on(message(1, at(29, 23, 58)), message(2, at(30, 0, 1))));

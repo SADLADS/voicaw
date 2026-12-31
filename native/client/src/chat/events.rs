@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::conversation::{Chat, PinRow, With};
 use super::message::{Message, ReactionRow, Row};
+use super::plain::Update;
 use super::reader::Sealed;
 use super::timeline::{Change, Edit, Timeline};
 use super::{Result, now, read};
@@ -19,6 +20,8 @@ enum What {
     Edited {
         message: Arc<Message>,
         content: String,
+        /// Besides its text.
+        update: Option<Box<Update>>,
     },
     Reacted {
         message: Arc<Message>,
@@ -70,6 +73,20 @@ impl Chat {
                     _ => kind.strip_prefix("message_").unwrap_or(kind),
                 }
             }
+            With::Channel { id: channel } => {
+                let kind = kind.strip_prefix("guild_")?;
+                let of = id("channelId").or_else(|| body["message"]["channel_id"].as_i64());
+                if of != Some(*channel) {
+                    return None;
+                }
+                match kind {
+                    "message_new" => {
+                        return Some(Heard(What::New(Box::new(read(&body["message"])?))));
+                    }
+                    "message_embeds" | "poll_voters" => "update",
+                    _ => kind.strip_prefix("message_").unwrap_or(kind),
+                }
+            }
             With::Bot { id: dm } => {
                 let kind = kind.strip_prefix("bot_dm_message_");
                 let kind = kind.filter(|_| id("dmId") == Some(*dm))?;
@@ -83,8 +100,14 @@ impl Chat {
             }
         };
         let what = match kind {
+            "update" => What::Done(Change::Updated {
+                message: id("messageId")?,
+                what: Box::new(Update::heard(body)),
+            }),
             "edit" => {
-                What::Edited { message: found()?, content: body["content"].as_str()?.to_owned() }
+                let message = found()?;
+                let update = message.plain.is_some().then(|| Box::new(Update::heard(body)));
+                What::Edited { message, content: body["content"].as_str()?.to_owned(), update }
             }
             "delete" => What::Done(Change::Deleted(id("messageId")?)),
             "pin" => {
@@ -108,6 +131,12 @@ impl Chat {
         Some(Heard(what))
     }
 
+    /// Whether an event says that what was here is something else now, as when an archive's brought in: it's to be asked for again.
+    pub fn is_other(&self, kind: &str, body: &Value) -> bool {
+        let With::Channel { id } = self.with else { return false };
+        kind == "guild_history_changed" && body["channelId"].as_i64() == Some(id)
+    }
+
     /// None if there's nothing to see of it.
     pub async fn open(&self, heard: Heard) -> Result<Option<Change>> {
         let change = match heard.0 {
@@ -127,7 +156,7 @@ impl Chat {
                 let message = self.open_rows(vec![*row]).await?.pop();
                 message.map(|message| Change::Replaced(Box::new(message)))
             }
-            What::Edited { message, content } => {
+            What::Edited { message, content, update } => {
                 let reader = self.reader([message.epoch]).await?;
                 let open = move || {
                     let of = Self::sealed(&message).ok()?;
@@ -141,6 +170,7 @@ impl Chat {
                         sent_id: text.sent_id(),
                         body: text.body,
                         content: content.as_str().into(),
+                        update,
                     })))
                 };
                 crate::server::heavy(open).await
