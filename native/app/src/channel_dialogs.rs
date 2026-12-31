@@ -4,6 +4,7 @@
 mod overrides;
 mod private;
 mod voice;
+mod webhooks;
 
 use gpui::{
     AnyElement, App, Context, DismissEvent, Div, Entity, FocusHandle, Focusable, FontWeight,
@@ -33,7 +34,6 @@ use crate::pages::go;
 use crate::presence::sign_in_line;
 use crate::tabs::tabs;
 use crate::ui::{colour, text};
-use overrides::Page;
 use private::Private;
 use voice::Voice;
 
@@ -110,55 +110,139 @@ fn make_and_open<F: Future<Output = Result<i64, voicaw_client::server::Failure>>
 
 const WIDE: f32 = 640.;
 
-/// Which page of its dialog a channel or a category is on.
+/// A page of the dialog of a channel or a category.
+enum Shown {
+    /// What's filled in, with Save.
+    Own,
+    Permissions(Entity<overrides::Page>),
+    Webhooks(Entity<webhooks::Page>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Overview,
+    Permissions,
+    Webhooks,
+}
+
+impl Tab {
+    fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Overview => ("tab-overview", "guildAdmin.channelDialog.tabs.overview"),
+            Self::Permissions => ("tab-permissions", "guildAdmin.channelDialog.tabs.permissions"),
+            Self::Webhooks => ("tab-webhooks", "guildAdmin.channelDialog.tabs.webhooks"),
+        }
+    }
+}
+
+/// Which of them is seen.
 struct Pages {
     guild: i64,
     /// None: it's a new one, which has only the one that's filled in.
     whose: Option<Whose>,
-    /// None: it's that one.
-    permissions: Option<Entity<Page>>,
+    shown: Shown,
 }
 
 impl Pages {
-    fn new(guild: i64, whose: Option<Whose>) -> Self {
-        Self { guild, whose, permissions: None }
+    fn new(guild: i64, whose: Option<Whose>, window: &Window, cx: &mut App) -> Self {
+        let mut this = Self { guild, whose, shown: Shown::Own };
+        if let Some(first) = this.there(cx).first() {
+            this.show(*first, window, cx);
+        }
+        this
     }
 
-    /// `it`: where the form has this. None: there's only one.
+    /// Those that whoever's looking may see.
+    fn there(&self, cx: &App) -> Vec<Tab> {
+        let (Some(whose), Some(may)) = (self.whose, may_make(self.guild, cx)) else {
+            return Vec::new();
+        };
+        let may_change_webhooks = match whose {
+            Whose::Category(_) => false,
+            Whose::Channel(id) => Home::of(cx).is_some_and(|home| {
+                let there = home.read(cx).guilds();
+                let channel = there.layout(self.guild).and_then(|layout| layout.channel(id));
+                channel.is_some_and(Channel::may_change_webhooks)
+            }),
+        };
+        let all = [
+            (may.channels, Tab::Overview),
+            (may.private, Tab::Permissions),
+            (may_change_webhooks, Tab::Webhooks),
+        ];
+        all.into_iter().filter(|(may, _)| *may).map(|(_, tab)| tab).collect()
+    }
+
+    fn now(&self) -> Tab {
+        match self.shown {
+            Shown::Own => Tab::Overview,
+            Shown::Permissions(_) => Tab::Permissions,
+            Shown::Webhooks(_) => Tab::Webhooks,
+        }
+    }
+
+    fn show(&mut self, tab: Tab, window: &Window, cx: &mut App) {
+        let (guild, Some(whose)) = (self.guild, self.whose) else { return };
+        if tab == self.now() {
+            return;
+        }
+        self.shown = match (tab, whose) {
+            (Tab::Permissions, _) => {
+                Shown::Permissions(cx.new(|cx| overrides::Page::new(guild, whose, cx)))
+            }
+            (Tab::Webhooks, Whose::Channel(id)) => {
+                let name = Home::of(cx).and_then(|home| {
+                    let there = home.read(cx).guilds();
+                    Some(there.layout(guild)?.channel(id)?.name.clone())
+                });
+                let name = name.unwrap_or_default();
+                Shown::Webhooks(cx.new(|cx| webhooks::Page::new(id, name, window, cx)))
+            }
+            (Tab::Overview | Tab::Webhooks, _) => Shown::Own,
+        };
+    }
+
+    /// `it`: where the form has this. None: there's only one page.
     fn tabs<F: Form>(
         &self,
         it: fn(&mut F) -> &mut Self,
         window: &mut Window,
         cx: &mut Context<FormDialog<F>>,
     ) -> Option<Div> {
-        let (guild, whose) = (self.guild, self.whose?);
-        if !may_make(guild, cx)?.private {
+        let all = self.there(cx);
+        if all.len() < 2 {
             return None;
         }
-        let all = vec![
-            ("tab-overview", cx.t("guildAdmin.channelDialog.tabs.overview")),
-            ("tab-permissions", cx.t("guildAdmin.channelDialog.tabs.permissions")),
-        ];
+        let names = all.iter().map(|tab| tab.names()).map(|(id, key)| (id, cx.t(key))).collect();
+        let open = all.iter().position(|tab| *tab == self.now()).unwrap_or(all.len());
         let dialog = cx.weak_entity();
-        let choose = move |at: usize, _: &mut Window, cx: &mut App| {
+        let choose = move |at: usize, window: &mut Window, cx: &mut App| {
             let _ = dialog.update(cx, |this, cx| {
-                let pages = it(&mut this.form);
-                if pages.permissions.is_some() != (at == 1) {
-                    pages.permissions = (at == 1).then(|| cx.new(|cx| Page::new(guild, whose, cx)));
-                }
+                it(&mut this.form).show(all[at], window, cx);
                 cx.notify();
             });
         };
-        Some(tabs(all, usize::from(self.permissions.is_some()), choose, window, cx))
+        Some(tabs(names, open, choose, window, cx))
+    }
+
+    /// Another page than the one that's filled in.
+    fn other(&self) -> Option<AnyElement> {
+        match &self.shown {
+            Shown::Own => None,
+            Shown::Permissions(page) => Some(page.clone().into_any_element()),
+            Shown::Webhooks(page) => Some(page.clone().into_any_element()),
+        }
     }
 
     fn width(&self) -> f32 {
-        if self.permissions.is_some() { WIDE } else { WIDTH }
+        if self.now() == Tab::Overview { WIDTH } else { WIDE }
     }
 
     /// The only button of the others, which have nothing to save.
     fn done<F: Form>(&self, cx: &mut Context<FormDialog<F>>) -> Option<AnyElement> {
-        self.permissions.as_ref()?;
+        if self.now() == Tab::Overview {
+            return None;
+        }
         let done = Button::new("done", cx.t("common.done")).kind(Kind::Secondary);
         let done = done.size(Size::Small).called("done");
         Some(done.on_press(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))).into_any_element())
@@ -226,7 +310,7 @@ fn open_channel(
         let settings = before.as_ref().map_or_else(VoiceSettings::default, VoiceSettings::of);
         let mut form = ChannelForm {
             guild,
-            pages: Pages::new(guild, id.map(Whose::Channel)),
+            pages: Pages::new(guild, id.map(Whose::Channel), window, cx),
             kind,
             name,
             topic,
@@ -350,8 +434,8 @@ impl Form for ChannelForm {
 
     fn parts(&self, _: bool, window: &mut Window, cx: &mut Context<Dialog>) -> Vec<AnyElement> {
         let tabs = self.pages.tabs(|form: &mut Self| &mut form.pages, window, cx);
-        if let Some(page) = &self.pages.permissions {
-            return vec![div().children(tabs).child(page.clone()).into_any_element()];
+        if let Some(page) = self.pages.other() {
+            return vec![div().children(tabs).child(page).into_any_element()];
         }
         let is_new = self.before.is_none();
         let kinds = is_new.then(|| self.kinds(cx));
@@ -487,7 +571,13 @@ pub fn category_settings(
         let name = category.map_or("", |it| &it.name);
         let name = field_of(LONGEST_CHANNEL_NAME, named, name, window, cx);
         let private = (id.is_none() && may.private).then(|| Private::new(guild, cx));
-        CategoryForm { guild, pages: Pages::new(guild, id.map(Whose::Category)), id, name, private }
+        CategoryForm {
+            guild,
+            pages: Pages::new(guild, id.map(Whose::Category), window, cx),
+            id,
+            name,
+            private,
+        }
     };
     fill_in(title, make, window, cx);
 }
@@ -515,8 +605,8 @@ impl Form for CategoryForm {
         cx: &mut Context<FormDialog<Self>>,
     ) -> Vec<AnyElement> {
         let tabs = self.pages.tabs(|form: &mut Self| &mut form.pages, window, cx);
-        if let Some(page) = &self.pages.permissions {
-            return vec![div().children(tabs).child(page.clone()).into_any_element()];
+        if let Some(page) = self.pages.other() {
+            return vec![div().children(tabs).child(page).into_any_element()];
         }
         let name = framed_on_dialog(&self.name, window, cx).named("category-name");
         let about = self.id.map(|_| hint(cx.t("guildAdmin.categoryDialog.deleteHint"), cx));

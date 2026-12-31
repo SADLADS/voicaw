@@ -64,6 +64,14 @@ impl Crop {
 /// The middle of the frame.
 pub const MIDDLE: (f32, f32) = (0.5, 0.5);
 
+impl Crop {
+    /// The same in parts of the picture: from where, and how wide and high.
+    pub fn part(&self) -> [f32; 4] {
+        let [left, top, width, height] = self.place();
+        [(-left / width).max(0.), (-top / height).max(0.), 1. / width, 1. / height]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,6 +86,7 @@ mod tests {
         let crop = Crop::new(400., 200.);
         is_near(&crop.place(), &[-0.5, 0., 2., 1.]);
         is_near(&crop.cut(200.), &[100., 0., 200.]);
+        is_near(&crop.part(), &[0.25, 0., 0.5, 1.]);
         is_near(&Crop::new(100., 300.).place(), &[0., -1., 1., 3.]);
     }
 

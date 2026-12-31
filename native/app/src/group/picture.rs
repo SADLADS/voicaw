@@ -46,6 +46,7 @@ impl Picturing {
 fn pick(this: &WeakEntity<FormDialog<Picturing>>, window: &Window, cx: &mut App) {
     let (saying, cutting) = (this.clone(), this.clone());
     pick_picture(
+        ["settings.profile.onlyImages", "settings.profile.tooLarge"],
         move |why, cx| {
             // Fails when the dialog's been closed.
             let _ = saying.update(cx, |this, cx| {

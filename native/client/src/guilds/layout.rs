@@ -162,6 +162,14 @@ pub struct Layout {
     pub levels: Levels,
 }
 
+impl Channel {
+    /// Whether they may change what other programs can write there with.
+    pub fn may_change_webhooks(&self) -> bool {
+        matches!(self.kind, ChannelType::Text | ChannelType::Voice)
+            && self.my_permissions.has(Permissions::MANAGE_WEBHOOKS)
+    }
+}
+
 /// Channels that are shown together. Those of no category come first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group<'a> {

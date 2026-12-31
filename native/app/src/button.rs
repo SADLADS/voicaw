@@ -4,9 +4,9 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, Div, ElementId, FocusHandle, Hsla, Role, SharedString, Stateful, Window, div,
-    prelude::*, px, transparent_black,
+    prelude::*, px, rgb, transparent_black,
 };
-use voicaw_client::theme::{Colours, RADIUS_MD, TEXT_MD, TEXT_SM};
+use voicaw_client::theme::{Colours, RADIUS_MD, TEXT_MD, TEXT_SM, Theme};
 
 use crate::assets::icon as icon_of;
 use crate::look::Looks;
@@ -36,6 +36,8 @@ pub enum Kind {
     Underlined,
     /// To a page on the web.
     UnderlinedLink,
+    /// The same as a button, in a blue of its own (`.btn-link`).
+    BlueLink,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,6 +70,10 @@ struct Shades {
 }
 
 impl Kind {
+    fn is_underlined(self) -> bool {
+        matches!(self, Self::Underlined | Self::UnderlinedLink | Self::BlueLink)
+    }
+
     fn shades(self, colours: &Colours, is_disabled: bool) -> Shades {
         let none = transparent_black();
         let full = |front, behind, under, pressed| Shades {
@@ -123,7 +129,9 @@ impl Kind {
             },
             Self::Raised => raised(colours.fg),
             Self::Quiet => bare(colours.fg_muted, colour(colours.bg_hover), colours.fg),
-            Self::Link | Self::UnderlinedLink => bare(colours.link, none, colours.link),
+            Self::Link | Self::UnderlinedLink | Self::BlueLink => {
+                bare(colours.link, none, colours.link)
+            }
             Self::Underlined => bare(colours.fg_muted, none, colours.fg),
         }
     }
@@ -271,7 +279,15 @@ impl RenderOnce for Button {
             None => own_focus(self.id.clone(), window, cx),
         }
         .tab_stop(!self.is_disabled);
-        let shades = self.kind.shades(cx.colours(), self.is_disabled);
+        let mut shades = self.kind.shades(cx.colours(), self.is_disabled);
+        if self.kind == Kind::BlueLink {
+            // Bootstrap's own, by whether the theme is a light one.
+            let (front, under) = match cx.theme() {
+                Theme::Light | Theme::Slack => (0x0d_6efd, 0x0a_58ca),
+                _ => (0x6e_a8fe, 0x8b_b9fe),
+            };
+            (shades.front, shades.front_under) = (rgb(front).into(), rgb(under).into());
+        }
         use gpui::FontWeight;
         // The border's part of it.
         let (across, down, size, weight) = match self.size {
@@ -312,7 +328,7 @@ impl RenderOnce for Button {
             .when_some(size, |it, size| it.text_size(px(size)))
             .when_some(weight, |it, weight| it.font_weight(weight))
             .whitespace_nowrap()
-            .when(matches!(self.kind, Kind::Underlined | Kind::UnderlinedLink), |it| it.underline())
+            .when(self.kind.is_underlined(), |it| it.underline())
             .when(self.is_disabled, |it| it.opacity(0.65))
             .when_some(self.press.filter(|_| !self.is_disabled), |it, press| {
                 it.cursor_pointer()

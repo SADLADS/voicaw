@@ -50,6 +50,11 @@ impl Place {
         self.page(&format!("guild/{guild}/{channel}"))
     }
 
+    /// Where a webhook's messages are sent to.
+    pub fn webhook_link(&self, id: &str, token: &str) -> String {
+        format!("{}/webhooks/{id}/{token}", self.api().as_str().trim_end_matches('/'))
+    }
+
     /// The guild and the channel in a link to one.
     pub fn own_channel<'a>(&self, link: &'a str) -> Option<(&'a str, &'a str)> {
         let (_, [origin, guild, channel]) = CHANNEL.captures(link)?.extract();

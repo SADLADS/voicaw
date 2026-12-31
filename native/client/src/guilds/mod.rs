@@ -13,6 +13,7 @@ pub mod rail;
 mod requests;
 #[cfg(test)]
 mod tests;
+mod webhooks;
 
 use std::collections::{HashMap, HashSet};
 
@@ -34,6 +35,10 @@ pub use requests::{
     create_thread, delete_category, delete_channel, delete_thread, do_deed, follow_thread,
     leave_guild, mark_read, rename_thread, save_rail, set_channel_level, set_guild_level, set_mute,
     set_roles, vanity_code,
+};
+pub use webhooks::{
+    LONGEST_WEBHOOK_NAME, Maker, Webhook, WebhookChange, WebhookPicture, ask_webhooks,
+    change_webhook, create_webhook, delete_webhook,
 };
 
 use crate::permissions::{ChannelType, Permissions, roles_of, yes};

@@ -301,10 +301,14 @@ pub fn show_channel_menu(
     let link = Item::new(cx.t("guildAdmin.guildMenu.copyLink")).icon(icon::LINK);
     let link = link.on_pick(move |_, cx| copy_link(|place| place.channel_link(guild, id), cx));
     all.extend([link.into(), copy_id("common.copyId.channel", id, cx).into()]);
-    if may_manage(&home, guild, cx) {
+    let may_manage = may_manage(&home, guild, cx);
+    if may_manage || channel.may_change_webhooks() {
         let (edit, of) = (Item::new(cx.t("guildAdmin.channelMenu.edit")), channel.clone());
         let edit = edit.icon(icon::GEAR);
         let edit = edit.on_pick(move |window, cx| edit_channel(guild, &of, window, cx));
+        all.extend([Entry::Line, edit.into()]);
+    }
+    if may_manage {
         let (copy, of) = (Item::new(cx.t("guildAdmin.cloneChannel.submit")), channel.clone());
         let copy = copy.icon(icon::CLONE);
         let copy = copy.on_pick(move |window, cx| copy_of(guild, &of, window, cx));
@@ -332,7 +336,7 @@ pub fn show_channel_menu(
             };
             ask(question.ready(), delete, window, cx);
         });
-        all.extend([Entry::Line, edit.into(), copy.into(), delete.into()]);
+        all.extend([copy.into(), delete.into()]);
     }
     let label = format!("#{}", channel.name);
     show(label, at, all, move |home| channel_there(home, guild, id), window, cx);

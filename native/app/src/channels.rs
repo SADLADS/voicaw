@@ -129,7 +129,7 @@ struct Row {
     /// By itself or with its category.
     is_muted: bool,
     has_own_mute: bool,
-    /// They may change it.
+    /// They may change it, or its webhooks.
     may_change: bool,
     threads: Vec<(Thread, Signs)>,
 }
@@ -143,7 +143,8 @@ impl Row {
             signs: now.channel(channel),
             is_muted: now.is_muted(what),
             has_own_mute: now.guilds.has_own_mute(what, now.at),
-            may_change: layout.my_permissions.has(Permissions::MANAGE_CHANNELS),
+            may_change: layout.my_permissions.has(Permissions::MANAGE_CHANNELS)
+                || channel.may_change_webhooks(),
             threads: threads.map(|thread| (thread.clone(), now.thread(thread))).collect(),
         }
     }

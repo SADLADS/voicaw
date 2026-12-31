@@ -418,7 +418,7 @@ only processes you started, by PID.
       - Making and changing channels and categories, in pieces:
         - [x] Making, changing, copying and deleting them, from the guild's menu, their own and the gear beside a channel.
         - [x] Who may do what in one: its permissions, and a category's.
-        - [ ] A channel's webhooks.
+        - [x] A channel's webhooks.
         - [ ] Dragging them to another place or category.
       - [ ] Voice channels: joining, the page, moving people, their text chat.
       - [ ] The soundboard and Watch Together.
@@ -1529,3 +1529,8 @@ only processes you started, by PID.
   The row of tabs is a part of its own (`app/src/tabs.rs`), which the screen picker's uses too. A dialog can become wider while it's open.
   `node native/compare/channel-permissions.mjs` puts it beside today's app, as somebody who isn't the owner, and tries it. The vectors for "in step" said "user"
   where the server says "member"; corrected.
+- 2026-12-31 (E3, seventeenth piece): a channel's webhooks, on a third page of its dialog (`app/src/channel_dialogs/webhooks.rs`, `client/src/guilds/webhooks.rs`):
+  made, renamed, given a picture, their address copied, deleted. Whoever may change only those has the gear and Edit too, and sees nothing but them. The
+  cropper gives a GIF whole with the part that was cut out, as the server then cuts it itself and it goes on moving; everything else is cut here. A webhook's
+  token isn't in anything that's logged. "Remove picture" is in Bootstrap's blue, as today (`Kind::BlueLink`), not the theme's link colour.
+  `node native/compare/webhooks.mjs` puts it beside today's app and tries it, also sending something to a copied address.

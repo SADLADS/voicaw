@@ -100,8 +100,6 @@ try {
     await page.evaluate((name) => { localStorage.setItem('seasonalThemesOff', '1'); localStorage.setItem('notificationPromptDismissed', 'can-enable'); localStorage.setItem('theme', name); }, theme);
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await row('films').waitFor();
-    // What comes with later pieces.
-    await page.addStyleTag({ content: '.settings-tab:nth-child(3) { display: none !important; }' });
     await rest(600);
     for (const [what, open] of Object.entries(theirs)) {
       await open();

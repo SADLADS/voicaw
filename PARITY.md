@@ -222,10 +222,10 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/guilds/:guildId/emojis/:emojiId` | `deleteGuildEmoji` | `services/guildService.js`:368 | missing | server `guildEmojis.test.js` |
 | `PUT` | `/guilds-order` | `saveGuildOrder` | `services/guildService.js`:374 | missing | `components/Layout.test.jsx`, server `guildEmojis.test.js` |
 | `GET` | `/guild-folders` | `fetchGuildFolders` | `services/guildService.js`:379 | missing | `components/Layout.test.jsx`, server `guildEmojis.test.js` |
-| `GET` | `/channels/:channelId/webhooks` | `fetchChannelWebhooks` | `services/guildService.js`:386 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
-| `POST` | `/channels/:channelId/webhooks` | `createWebhook` | `services/guildService.js`:391 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
-| `PATCH` | `/webhooks/:webhookId` | `updateWebhook` | `services/guildService.js`:396 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
-| `DELETE` | `/webhooks/:webhookId` | `deleteWebhook` | `services/guildService.js`:400 | missing | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
+| `GET` | `/channels/:channelId/webhooks` | `fetchChannelWebhooks` | `services/guildService.js`:386 | done | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
+| `POST` | `/channels/:channelId/webhooks` | `createWebhook` | `services/guildService.js`:391 | done | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
+| `PATCH` | `/webhooks/:webhookId` | `updateWebhook` | `services/guildService.js`:396 | done | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
+| `DELETE` | `/webhooks/:webhookId` | `deleteWebhook` | `services/guildService.js`:400 | done | `components/guild/ChannelWebhooks.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/messages/search` | `searchGuildMessages` | `services/guildService.js`:409 | done | server `guildLimits.test.js` |
 | `POST` | `/guilds/:guildId/audit-log/clear` | `clearAuditLog` | `services/guildService.js`:417 | missing | server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/audit-log` | `fetchAuditLog` | `services/guildService.js`:422 | missing | server `auditLog.test.js` |
@@ -1386,9 +1386,11 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 ### `utils/webhookUrl.js`
 
-**missing** · 9 lines · A webhook's URL, as people paste it into other apps: the app's API address (the same one this app uses, e.g. https://voicaw.com/api/) + webhooks/&lt;id>/&lt;token>, like Discord's.
+**done** · 9 lines · A webhook's URL, as people paste it into other apps: the app's API address (the same one this app uses, e.g. https://voicaw.com/api/) + webhooks/&lt;id>/&lt;token>, like Discord's.
 
 Needs: `utils/server.js`
+
+Native: `client/src/server/own_links.rs`. `node native/compare/webhooks.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/guild/ChannelWebhooks.test.jsx`; on screen through `node e2e/webhooks.mjs`, `node e2e/webviewposter.mjs`
 
@@ -4751,15 +4753,15 @@ Verify: `npx vitest run src/components/ErrorState.test.jsx`; `node e2e/errors.mj
 
 **partial** · 60 lines · Pictures sent as data: URIs (Discord's way, for webhooks and bots), shrunk in the browser first so the request stays small (nginx takes 1 MB; the server makes them 256×256 anyway).
 
-Native: `app/src/cropper.rs` (`Cut`). `node native/compare/groups.mjs`. Pictures sent as data come with webhooks and bots (E).
+Native: `app/src/cropper.rs` (`Cut`). `node native/compare/groups.mjs`. A webhook's: `node native/compare/webhooks.mjs <folder> all`. Those of bots, which aren't cut out, come with bots (E).
 
 Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`, `src/components/guild/ChannelWebhooks.test.jsx`; on screen through `node e2e/login.mjs`, `node e2e/avatarcrop.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| What the server takes before shrinking (avatarImage.js). | missing | line 4 |
+| What the server takes before shrinking (avatarImage.js). | done | line 4 |
 | What 'crop' of the picture looks like, as a blob URL at most 256 px across (a preview before saving; the server makes the real one, animated if the picture is). | done | line 36 |
-| The crop drawn on a canvas at most 'max' px across (never enlarged), as a data: URI. | missing | line 49 |
+| The crop drawn on a canvas at most 'max' px across (never enlarged), as a data: URI. | done | line 49 |
 
 ### `components/guild/ChannelIcon.jsx`
 
@@ -11506,34 +11508,36 @@ Verify: `npx vitest run src/components/guild/CategoryPermissions.test.jsx`; `nod
 
 ### `components/guild/ChannelWebhooks.jsx`
 
-**missing** · 233 lines · The server shrinks the picture (like a profile picture), so the original can be big.
+**done** · 233 lines · The server shrinks the picture (like a profile picture), so the original can be big.
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `components/ImageCropper.jsx`, `utils/webhookUrl.js`, `utils/pictureData.js`
+
+Native: `app/src/channel_dialogs/webhooks.rs`, `client/src/guilds/webhooks.rs`. `node native/compare/webhooks.mjs <folder> all`.
 
 Verify: `npx vitest run src/components/guild/ChannelWebhooks.test.jsx`; `node e2e/webhooks.mjs`, `node e2e/webviewposter.mjs`, `node e2e/avatarcrop.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Created {{date}} by {{name}} / Created {{date}}” | 98 | missing | by hand |
-| click | button “Change picture” | 113 | missing | by hand |
-| change | file “Webhook picture” | 117 | missing | unit |
-| change, keydown | input “Webhook name” | 127 | missing | unit |
-| click | button “Undo picture change / Remove picture” | 138 | missing | by hand |
-| click | button “Copied! / Copy Webhook URL” | 144 | missing | unit |
-| click | button “Cancel” | 150 | missing | by hand |
-| click | button “Delete” | 151 | missing | unit |
-| click | button “Delete Webhook” | 161 | missing | unit |
-| click | button “Save Changes” | 164 | missing | unit |
-| click | button “New Webhook” | 209 | missing | unit |
-| key | `Enter` |  | missing | by hand |
+| click | button “Created {{date}} by {{name}} / Created {{date}}” | 98 | done | by hand |
+| click | button “Change picture” | 113 | done | by hand |
+| change | file “Webhook picture” | 117 | done | unit |
+| change, keydown | input “Webhook name” | 127 | done | unit |
+| click | button “Undo picture change / Remove picture” | 138 | done | by hand |
+| click | button “Copied! / Copy Webhook URL” | 144 | done | unit |
+| click | button “Cancel” | 150 | done | by hand |
+| click | button “Delete” | 151 | done | unit |
+| click | button “Delete Webhook” | 161 | done | unit |
+| click | button “Save Changes” | 164 | done | unit |
+| click | button “New Webhook” | 209 | done | unit |
+| key | `Enter` |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ChannelWebhooks > lists the channel's webhooks and makes a new one, opened | missing | unit |
-| ChannelWebhooks > copies its URL, renames it and deletes it (after asking) | missing | unit |
-| ChannelWebhooks > crops a picked picture like a profile picture, previews it, and sends the crop on save | missing | unit |
-| A picture picked and cropped but not saved ({ data, crop, preview }: croppedPictureData's data URI and crop, and a blob URL showing the crop), or null to remove it. | missing | line 21 |
-| can't draw it here: the whole picture stands in | missing | line 66 |
+| ChannelWebhooks > lists the channel's webhooks and makes a new one, opened | done | unit |
+| ChannelWebhooks > copies its URL, renames it and deletes it (after asking) | done | unit |
+| ChannelWebhooks > crops a picked picture like a profile picture, previews it, and sends the crop on save | done | unit |
+| A picture picked and cropped but not saved ({ data, crop, preview }: croppedPictureData's data URI and crop, and a blob URL showing the crop), or null to remove it. | done | line 21 |
+| can't draw it here: the whole picture stands in | n/a (browser) | line 66 |
 
 ### `components/guild/PrivateChoice.jsx`
 
@@ -11552,11 +11556,11 @@ Verify: `node e2e/roles.mjs`, `node e2e/categorypermissions.mjs`; no test of its
 
 ### `components/guild/ChannelDialog.jsx`
 
-**partial** · 239 lines · Creating a channel (no 'channel'; in 'categoryId' if given), optionally private to some roles, or editing one: Overview (name, topic, category, NSFW, a voice channel's bitrate, user limit and region (VoiceChannelSettings), delete), with Manage Roles Permissions (ChannelPermissions) and, for a text channel with Manage Webhooks, Webhooks (ChannelWebhooks).
+**done** · 239 lines · Creating a channel (no 'channel'; in 'categoryId' if given), optionally private to some roles, or editing one: Overview (name, topic, category, NSFW, a voice channel's bitrate, user limit and region (VoiceChannelSettings), delete), with Manage Roles Permissions (ChannelPermissions) and, for a text channel with Manage Webhooks, Webhooks (ChannelWebhooks).
 
 Needs: `i18n/index.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `components/guild/Modal.jsx`, `services/guildService.js`, `utils/permissions.js`, `components/guild/ChannelPermissions.jsx`, `components/guild/ChannelWebhooks.jsx`, `components/guild/VoiceChannelSettings.jsx`, `components/guild/PrivateChoice.jsx`
 
-Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its permissions: `node native/compare/channel-permissions.mjs <folder> all`. Its webhooks come with E3.
+Native: `app/src/channel_dialogs.rs`, `client/src/guilds/making.rs`. `node native/compare/channel-dialogs.mjs <folder> all`. Its permissions: `node native/compare/channel-permissions.mjs <folder> all`. Its webhooks: `node native/compare/webhooks.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 
@@ -11580,7 +11584,7 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| With only Manage Webhooks, a channel's settings are just its webhooks. | missing | line 23 |
+| With only Manage Webhooks, a channel's settings are just its webhooks. | done | line 23 |
 | A voice channel's settings, only those changed. | done | line 63 |
 
 ### `components/guild/CategoryDialog.jsx`
@@ -11619,11 +11623,11 @@ Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`
 
 ### `components/guild/ChannelMenu.jsx`
 
-**partial** · 133 lines · A channel's menu in the channel list (right-click, or touch and hold on a phone), like Discord's: Mark As Read, Mute Channel (for how long) or Unmute, its Notification Settings (your own level for it, or the guild's), Copy Link, Copy Channel ID; with Manage Channels also Edit, Duplicate (a copy with the same permissions: 'onClone') and Delete.
+**done** · 133 lines · A channel's menu in the channel list (right-click, or touch and hold on a phone), like Discord's: Mark As Read, Mute Channel (for how long) or Unmute, its Notification Settings (your own level for it, or the guild's), Copy Link, Copy Channel ID; with Manage Channels also Edit, Duplicate (a copy with the same permissions: 'onClone') and Delete.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/copyId.js`, `utils/channelMutes.js`, `utils/permissions.js`, `components/ContextMenu.jsx`, `components/guild/ChannelIcon.jsx`
 
-Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Edit for those who may only change its webhooks comes with those (E3).
+Native: `app/src/guild_menus.rs`. `node native/compare/channels.mjs`, `node native/compare/channel-dialogs.mjs <folder> all`. Edit for those who may only change its webhooks: `node native/compare/webhooks.mjs <folder> all`.
 
 Verify: no test of its own; through `src/components/guild/GuildSidebar.test.jsx`; on screen through `node e2e/voicemove.mjs`, `node e2e/guilds.mjs`
 

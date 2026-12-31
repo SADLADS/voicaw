@@ -44,6 +44,8 @@ pub struct Cut {
     /// As a WebP file.
     pub file: Vec<u8>,
     pub picture: Arc<RenderImage>,
+    /// All of it if it's a GIF, which may move, and which part was cut out.
+    pub gif: Option<(Arc<Vec<u8>>, [f32; 4])>,
 }
 
 impl EventEmitter<Cut> for Cropper {}
@@ -52,6 +54,8 @@ impl EventEmitter<DismissEvent> for Cropper {}
 pub struct Cropper {
     state: State,
     crop: Crop,
+    /// The file, if it's one.
+    gif: Option<Arc<Vec<u8>>>,
     /// Where the pointer was last, while the picture's dragged.
     held: Option<Point<Pixels>>,
     /// Where the frame is.
@@ -77,8 +81,12 @@ impl Focusable for Cropper {
     }
 }
 
+/// What's said of a file that isn't a picture, and of one that's too large.
+pub type Wrong = [&'static str; 2];
+
 /// Asks for a picture, says what's wrong with it if it can't be used, and otherwise has it cut out.
 pub fn pick_picture(
+    wrong: Wrong,
     said: impl Fn(Option<SharedString>, &mut App) + 'static,
     cut: impl Fn(&Cut, &mut App) + 'static,
     window: &Window,
@@ -97,7 +105,7 @@ pub fn pick_picture(
                 }
             };
             let Some(path) = paths.into_iter().next() else { return };
-            let read = cx.background_spawn(async move { read(path) }).await;
+            let read = cx.background_spawn(async move { read(path, wrong) }).await;
             // Fails when the window's closed.
             let _ = cx.update(|window, cx| match read {
                 Ok(file) => {
@@ -110,14 +118,14 @@ pub fn pick_picture(
         .detach();
 }
 
-fn read(path: PathBuf) -> Result<Vec<u8>, &'static str> {
+fn read(path: PathBuf, [no_picture, too_large]: Wrong) -> Result<Vec<u8>, &'static str> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     if !kind_of(&name).starts_with("image/") {
-        return Err("settings.profile.onlyImages");
+        return Err(no_picture);
     }
     let unread = |_| "media.cropper.loadFailed";
     if std::fs::metadata(&path).map_err(unread)?.len() > LARGEST {
-        return Err("settings.profile.tooLarge");
+        return Err(too_large);
     }
     std::fs::read(&path).map_err(unread)
 }
@@ -165,11 +173,13 @@ fn cut_out(picture: &RgbaImage, crop: &Crop) -> Option<Cut> {
     let to = side.min(CUT);
     let cut = if to < side { smaller_with_holes(cut, (to, to)) } else { cut };
     let file = webp::Encoder::from_rgba(&cut, to, to).encode_simple(false, 90.).ok()?.to_vec();
-    Some(Cut { file, picture: image(turned(cut).into_raw(), to, to)? })
+    Some(Cut { file, picture: image(turned(cut).into_raw(), to, to)?, gif: None })
 }
 
 impl Cropper {
     fn new(file: Vec<u8>, density: f32, cx: &mut Context<Self>) -> Self {
+        let file = Arc::new(file);
+        let gif = file.starts_with(b"GIF8").then(|| file.clone());
         let opening = cx.background_spawn(async move {
             let picture = still(&file)?;
             let drawn = sizes(&picture, density);
@@ -200,6 +210,7 @@ impl Cropper {
         Self {
             state: State::Opening,
             crop: Crop::new(1., 1.),
+            gif,
             held: None,
             frame: Rc::default(),
             working: Some(working),
@@ -218,6 +229,7 @@ impl Cropper {
             return;
         }
         let (picture, crop) = (picture.clone(), self.crop);
+        let gif = self.gif.clone().map(|gif| (gif, crop.part()));
         let cutting = cx.background_spawn(async move { cut_out(&picture, &crop) });
         self.working = Some(cx.spawn(async move |this, cx| {
             let cut = cutting.await;
@@ -225,7 +237,7 @@ impl Cropper {
                 this.working = None;
                 match cut {
                     Some(cut) => {
-                        cx.emit(cut);
+                        cx.emit(Cut { gif, ..cut });
                         cx.emit(DismissEvent);
                     }
                     None => this.state = State::Failed,

@@ -766,3 +766,31 @@ fn who_may_do_what_is_changed_on_the_server() {
     set(category, &Override::none(everyone));
     assert!(ask(category).are_as(&Overrides::default()));
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn webhooks_are_made_and_changed_on_the_server() {
+    use crate::server::wait_for;
+    use crate::throwaway::Throwaway;
+
+    const PASSWORD: &str = "correct horse";
+    let throwaway = Throwaway::start();
+    throwaway.register("ann", PASSWORD);
+    let (ann, _) = throwaway.log_in("ann", PASSWORD).unwrap();
+    let guild = wait_for(create_guild(&ann, "Club")).unwrap()["id"].as_i64().unwrap();
+    let layout = Layout::read(&wait_for(ask_guild(&ann, guild)).unwrap()).unwrap();
+    let channel = &layout.channels[0];
+    assert!(channel.may_change_webhooks());
+    let made = wait_for(create_webhook(&ann, channel.id, "Films")).unwrap();
+    assert!(made.user.is_some_and(|maker| maker.username == "ann") && !made.token.is_empty());
+    let link = ann.place().webhook_link(&made.id, &made.token);
+    assert!(link.starts_with(ann.place().api().as_str().trim_end_matches('/')));
+    assert!(link.ends_with(&format!("/webhooks/{}/{}", made.id, made.token)));
+    let change = WebhookChange { name: Some("Books".into()), picture: Some(None) };
+    let changed = wait_for(change_webhook(&ann, &made.id, &change)).unwrap();
+    assert!(changed.name == "Books" && changed.avatar_url.is_none());
+    let all = || wait_for(ask_webhooks(&ann, channel.id)).unwrap();
+    assert!(all().iter().map(|it| it.name.as_str()).eq(["Books"]));
+    wait_for(delete_webhook(&ann, &made.id)).unwrap();
+    assert!(all().is_empty());
+}

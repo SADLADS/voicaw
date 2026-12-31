@@ -26,7 +26,11 @@ const REGIONS = [{ id: 1, name: 'Amsterdam', flag: '🇳🇱', default: true }, 
 let isLimited = false;
 const change = (path, said) => {
   if (path.endsWith('/voice/regions')) said.splice(0, said.length, ...REGIONS);
-  if (isLimited && said?.my_permissions != null && /\/guilds\/\d+$/.test(path)) said.my_permissions &= ~((1 << 4) | (1 << 10));
+  if (isLimited && said?.my_permissions != null && /\/guilds\/\d+$/.test(path)) {
+    said.my_permissions &= ~((1 << 4) | (1 << 10));
+    // Nor their webhooks (webhooks.mjs has those who may only do that).
+    for (const channel of said.channels) channel.my_permissions &= ~(1 << 16);
+  }
 };
 const today = await startToday();
 const { signUp } = await import('../../e2e/helpers.mjs');
@@ -131,7 +135,7 @@ try {
     await page.goto(`${WEB}/guild/${guild}/${general.id}`);
     await row('film-club').waitFor();
     // What comes with later pieces.
-    await page.addStyleTag({ content: '.settings-tab:nth-child(3), .guild-events-button, .guild-channel-chat-button { display: none !important; }' });
+    await page.addStyleTag({ content: '.guild-events-button, .guild-channel-chat-button { display: none !important; }' });
     await rest(600);
     for (const [what, open] of Object.entries(theirs)) {
       await open();
