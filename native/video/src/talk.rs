@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{About, Size};
+use crate::{About, Pieces, Size};
 
 /// The first thing said, with how many bytes the file has. Answered with an [`Answer::Opened`] or
 /// [`Answer::Drawing`], or an [`Answer::Unreadable`].
@@ -15,6 +15,8 @@ use crate::{About, Size};
 pub enum Open {
     /// Or a sound.
     Video { size: u64, graphics_card: bool },
+    /// One in pieces, of MPEG-TS, starting with the one that has this time.
+    Pieces { pieces: Pieces, from: Duration, graphics_card: bool },
     /// An AVIF picture. It's asked for each [`Request::Picture`], and begins again after the [`Answer::End`].
     Drawing { size: u64 },
 }
@@ -64,7 +66,7 @@ pub enum Answer {
 /// What an [`Answer::Need`] gets.
 #[derive(Serialize, Deserialize)]
 pub enum Bytes {
-    /// As many as asked for, fewer only at the end of the file.
+    /// As many as asked for, fewer only at the end of the file or the piece.
     Here,
     /// Reading it failed.
     Missing,

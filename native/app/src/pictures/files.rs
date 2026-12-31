@@ -2,14 +2,13 @@
 //! Never on the disk: what was looked at in an encrypted chat would be told by it.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use futures::FutureExt;
 use futures::future::{Shared, WeakShared};
 use gpui::{App, AsyncApp, Global, Task};
 use voicaw_client::attachment::{Address, Shown, Store, Stored, shown_here};
 use voicaw_client::chat::Attached;
-use voicaw_client::outside::Outside;
 
 /// Of all that are kept.
 const MOST_BYTES: usize = 64 * 1024 * 1024;
@@ -56,12 +55,8 @@ impl Source {
     }
 
     async fn fetch(self) -> File {
-        // Made here, as they read the system's certificates.
-        static OUTSIDE: OnceLock<Option<Outside>> = OnceLock::new();
         let file = match self {
-            Self::Site(from) | Self::Gif(from) => {
-                OUTSIDE.get_or_init(Outside::new).as_ref()?.picture(&from).await?
-            }
+            Self::Site(from) | Self::Gif(from) => crate::outside::outside()?.picture(&from).await?,
             Self::Stored(stored) => Store::get()?.whole(stored).await.ok()?,
         };
         Some(Arc::new(file))

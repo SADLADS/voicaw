@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [features]
 # For compare/drive.mjs: says where each named part of the window is.
-drive = []
+drive = ["voicaw-client/drive"]
 
 [[example]]
 name = "driven"

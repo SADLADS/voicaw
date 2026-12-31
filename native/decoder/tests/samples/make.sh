@@ -24,6 +24,10 @@ make "${small[@]}" -c:v libx264 -bf 0 -movflags +frag_keyframe+empty_moov+delay_
 make -display_rotation 90 -i h264.mp4 -c copy left.mov
 make -display_rotation -90 -i h264.mp4 -c copy right.mov
 make "${small[@]}" -c:v libx264 -aspect 4:3 -c:a aac narrow.mp4
+# In pieces of 18, 9 and 3 pictures (it's cut at whole ones), as a media server gives one it has converted: its clock begins at
+# 1.48 s. The last again, begun anew.
+make -i h264.mp4 -c copy -f segment -segment_time 0.4 -segment_format mpegts piece%d.ts
+make -i piece2.ts -c copy -copyts -output_ts_offset 100 -f mpegts again.ts
 # Big enough for the graphics card.
 big=(-f lavfi -i "$(pictures 1280 720)" -vf "$hd" -g 10 -an)
 make "${big[@]}" -c:v libx264 -bf 2 big-h264.mp4

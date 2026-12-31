@@ -430,7 +430,7 @@ only processes you started, by PID.
         - [x] Watch Together: the party on a voice channel's page, its player and its button, in step with the others.
         - [x] What's added to it: links, YouTube's search, the queue and what happened.
         - [x] The guild's media server: searching it, its shows' episodes and its links.
-        - [ ] Playing the media server's videos in step.
+        - [x] Playing the media server's videos in step.
         - [ ] It in the corner and in a window of its own.
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
@@ -1621,3 +1621,12 @@ only processes you started, by PID.
   to the decoder one after the other, starting again at the right one after a jump, so FFmpeg only needs its reader for MPEG-TS, and still no network.
   `node native/compare/watch-media.mjs` puts it beside today's app in all six themes and tries it with a stand-in for Jellyfin (`compare/jellyfin.mjs`). The stand-in's own
   posters can't be shown (it's on this computer, which the app doesn't ask), so both apps get one of YouTube's pictures. No real media server was asked yet.
+- 2026-12-31 (E3, twenty-seventh piece): the media server's videos play in Watch Together, in step with the others (`app/src/watch_party/screening.rs`, told what to do by the
+  same `Follower` as YouTube's player). One it gives as it is plays as a message's video does. One it has to convert comes as HLS: `client/src/attachment/reel.rs` reads the list
+  and fetches the pieces, up to 30 seconds ahead and one at a time, as the server converts them in that order; the decoder takes them one after the other (`Pieces`,
+  `Files`, `Open::Pieces`) and opens again at the right one after a jump, so nothing before it is converted. When a piece is comes from the list and its first picture, not
+  from its own clock, which begins anew when the server does. FFmpeg gained its reader for MPEG-TS and nothing else. Lists that are still growing, encrypted or of MP4 pieces
+  aren't played; none of the servers gives those for what ours asks. The addresses have the server's token in them: they're in no error and no `Debug`.
+  `node native/compare/watch-film.mjs` has both apps play a film that gets brighter each second and reads from their windows which second is on, in all six themes, with the stand-in;
+  with `--real` it did the same with Jellyfin 10.10.7, Jellyfin 12.2 and Emby 4.8.11 (`e2e/mediacontainers.mjs`), as they are and converted. For that a program built with
+  `drive` may ask this computer if `VOICAW_DRIVE_OUTSIDE` is set; no other has that in it. On Windows it's built and the decoder's tests run, but no film was watched there.

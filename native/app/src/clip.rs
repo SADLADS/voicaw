@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
@@ -13,7 +13,6 @@ use gpui::{
 use voicaw_client::attachment::{Address, Store, Stored};
 use voicaw_client::chat::file_name;
 use voicaw_client::encryption::Media;
-use voicaw_client::outside::Outside;
 use voicaw_client::theme::{Colour, DURATION_BASE};
 use voicaw_video::Error;
 
@@ -24,6 +23,7 @@ use crate::film::{Away, Film, Going, Origin, PopOut, Spot, Where, answer, blank,
 use crate::known::Known;
 use crate::look::Looks;
 use crate::named::Named;
+use crate::outside::outside;
 use crate::pictures::{Picture, PictureView, Shape, Source, cover};
 use crate::ui::{Moves, colour, falls, icon, moving, text};
 use crate::video::{self, Opens};
@@ -69,8 +69,6 @@ pub struct Clip {
 }
 
 fn opens(place: &Place) -> Opens {
-    // As they read the system's certificates.
-    static OUTSIDE: OnceLock<Option<Outside>> = OnceLock::new();
     let place = place.clone();
     let gone = || Error::File(std::io::ErrorKind::NotConnected.into());
     Arc::new(move |graphics_card, want| {
@@ -79,8 +77,7 @@ fn opens(place: &Place) -> Opens {
                 Store::get().and_then(|store| store.stream(of, want).ok()).ok_or_else(gone)?
             }
             Place::Site(address) => {
-                let outside = OUTSIDE.get_or_init(Outside::new).as_ref().ok_or_else(gone)?;
-                outside.stream(address, want).map_err(Error::File)?
+                outside().ok_or_else(gone)?.stream(address, want).map_err(Error::File)?
             }
         };
         video::open(file, graphics_card)

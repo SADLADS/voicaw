@@ -84,6 +84,8 @@ pub struct VideoView {
     corners: Corners<Pixels>,
     /// From 0 to 1.
     loud: f32,
+    /// Its loudness, if it isn't the one of messages' videos. Then it doesn't stop those either, nor they it.
+    own: Option<f32>,
     /// Where it was when it was drawn.
     drawn: Duration,
 }
@@ -116,7 +118,30 @@ impl VideoView {
             looking: None,
             corners: Corners::default(),
             loud: cx.settings().video_loudness.heard(),
+            own: None,
             drawn: Duration::ZERO,
+        }
+    }
+
+    /// One that somebody else steers, as loud as they say. It's opened at once, there.
+    pub fn steered(opens: Opens, from: Duration, loud: f32, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::new(opens, cx);
+        (this.loud, this.own, this.last.at) = (loud, Some(loud), from);
+        this.wake(cx);
+        this
+    }
+
+    pub fn set_own_loudness(&mut self, loud: f32) {
+        self.own = Some(loud);
+        self.hear(loud);
+    }
+
+    fn hear(&mut self, loud: f32) {
+        if self.loud != loud
+            && let Some((player, _)) = &self.player
+        {
+            self.loud = loud;
+            player.set_volume(loud);
         }
     }
 
@@ -177,6 +202,10 @@ impl VideoView {
     /// Opened, and the only one.
     fn claim(&mut self, cx: &mut Context<Self>) {
         self.is_peeking = false;
+        if self.own.is_some() {
+            self.wake(cx);
+            return;
+        }
         let this = cx.weak_entity();
         if let Some(Plays(before)) = cx.try_global::<Plays>()
             && *before != this
@@ -205,6 +234,7 @@ impl VideoView {
             self.last.failed = Some(Failed::Stopped);
             return;
         };
+        self.loud = self.own.unwrap_or_else(|| cx.settings().video_loudness.heard());
         player.set_volume(self.loud);
         if !self.last.at.is_zero() && !self.last.ended {
             player.seek(self.last.at);
@@ -239,12 +269,8 @@ impl VideoView {
     /// Takes the picture that's due, if there's a new one. While it plays it looks again at every frame, and
     /// the window's only drawn when there was one.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let loud = cx.settings().video_loudness.heard();
-        let has_changed = std::mem::replace(&mut self.loud, loud) != loud;
+        self.hear(self.own.unwrap_or_else(|| cx.settings().video_loudness.heard()));
         let Some((player, _)) = &self.player else { return };
-        if has_changed {
-            player.set_volume(loud);
-        }
         if let Some(picture) = player.picture(Instant::now()) {
             let (at, size) = (picture.at, picture.size);
             if let Some(image) = ui::image(picture.pixels, size.width, size.height) {

@@ -49,7 +49,12 @@ fn main() -> ExitCode {
 fn run() -> io::Result<()> {
     let app = Arc::new(App::new(TIME)?);
     match app.hear()? {
-        Open::Video { size, graphics_card } => video(&app, size, graphics_card),
+        Open::Video { size, graphics_card } => {
+            video(&app, app.timed(|| Source::open(&app, size, graphics_card)))
+        }
+        Open::Pieces { pieces, from, graphics_card } => {
+            video(&app, app.timed(|| Source::open_pieces(&app, pieces, from, graphics_card)))
+        }
         Open::Drawing { size } => drawing(&app, size),
     }
 }
@@ -91,8 +96,7 @@ fn drawing(app: &App, size: u64) -> io::Result<()> {
     Ok(())
 }
 
-fn video(app: &Arc<App>, size: u64, graphics_card: bool) -> io::Result<()> {
-    let opened = app.timed(|| Source::open(app, size, graphics_card));
+fn video(app: &App, opened: Option<Source>) -> io::Result<()> {
     let Some(mut source) = opened else { return app.say(&Answer::Unreadable, &[]) };
     let About { picture, sound, length } = source.about();
     app.say(&Answer::Opened(About { picture, sound, length }), &[])?;

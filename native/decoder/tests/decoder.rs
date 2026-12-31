@@ -2,13 +2,14 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use voicaw_video::{Error, Picture, Size, Sound, Video};
+use voicaw_video::{Error, Files, Picture, Pieces, Size, Sound, Video};
 
 const DECODER: &str = env!("CARGO_BIN_EXE_voicaw-decoder");
 
@@ -150,6 +151,58 @@ fn goes_to_any_time() {
         }
         video.seek(Duration::from_millis(610)).unwrap();
         assert_eq!(rest(&mut video).0[0].number(), 15, "{name}");
+    }
+}
+
+/// And which of them were asked for.
+fn open_pieces(names: [&str; 3], from: u64) -> (Video<impl Read + Seek>, Rc<RefCell<Vec<usize>>>) {
+    let asked = Rc::<RefCell<Vec<usize>>>::default();
+    let (all, asks) = (names.map(|name| Arc::new(sample(name))), Rc::clone(&asked));
+    let files = Files::new(move |piece: usize| {
+        asks.borrow_mut().push(piece);
+        Ok(Arc::clone(&all[piece]))
+    });
+    let ms = Duration::from_millis;
+    let pieces = Pieces { starts: [0, 720, 1080].map(ms).into(), length: ms(1200) };
+    let video = Video::open_pieces(Path::new(DECODER), files, pieces, ms(from), false).unwrap();
+    (video, asked)
+}
+
+const PIECES: [&str; 3] = ["piece0.ts", "piece1.ts", "piece2.ts"];
+
+#[test]
+fn plays_one_in_pieces() {
+    let (mut video, _) = open_pieces(PIECES, 0);
+    assert_eq!(video.about().picture, Some(Size { width: 320, height: 180 }));
+    assert_eq!(
+        (video.about().sound, video.about().length),
+        (true, Some(Duration::from_millis(1200)))
+    );
+    let (pictures, start, sound) = rest(&mut video);
+    assert_eq!(numbers(&pictures), (0..30).collect::<Vec<_>>());
+    for (i, picture) in pictures.iter().enumerate() {
+        let late = picture.0.at.as_secs_f64() - i as f64 / 25.;
+        assert!(late.abs() < 0.004, "picture {i}: {late}");
+    }
+    let tone = tone(start, &sound);
+    assert!((tone - 0.5).abs() < 0.03, "the tone at {tone}");
+}
+
+#[test]
+fn goes_to_any_time_in_pieces() {
+    // The last piece's clock is another one, once it's opened by itself.
+    for names in [PIECES, ["piece0.ts", "piece1.ts", "again.ts"]] {
+        // Only what's from there on is fetched.
+        let (mut video, asked) = open_pieces(names, 1130);
+        assert_eq!(rest(&mut video).0[0].number(), 28);
+        assert_eq!(*asked.borrow(), [2]);
+        for (to, first) in [(610, 15), (190, 4), (0, 0), (1190, 29), (830, 20), (720, 18)] {
+            video.seek(Duration::from_millis(to)).unwrap();
+            let picture = Shown(video.picture(Duration::ZERO).unwrap().unwrap());
+            assert_eq!(picture.number(), first, "{to} ms");
+            let late = picture.0.at.as_secs_f64() - picture.number() as f64 / 25.;
+            assert!(late.abs() < 0.004, "{to} ms: {late}");
+        }
     }
 }
 

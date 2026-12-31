@@ -4,6 +4,7 @@
 mod panel;
 mod player;
 mod queue;
+mod screening;
 mod search;
 mod side;
 

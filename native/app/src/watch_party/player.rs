@@ -1,5 +1,5 @@
-//! The player of a voice channel's party (`WatchPartyPlayer.jsx`): YouTube's own, kept where the others are, with our controls.
-//! YouTube's can't be pressed, or it would leave them.
+//! The player of a voice channel's party (`WatchPartyPlayer.jsx`): YouTube's own, or ours for the guild's media server, kept
+//! where the others are, with our controls. YouTube's can't be pressed, or it would leave them.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -13,10 +13,11 @@ use gpui::{
 use voicaw_client::permissions::Permissions;
 use voicaw_client::settings::Loudness;
 use voicaw_client::watch_party::{
-    Do, EVERY, Follower, Party, Place, clock, play, skip, tell_duration, youtube,
+    Do, EVERY, Follower, Party, Place, Seen, clock, play, skip, tell_duration, youtube,
 };
 
 use super::WatchParty;
+use super::screening::Screening;
 use crate::assets::icon;
 use crate::button::{Button, Size, own_focus, ring};
 use crate::full::{self, Fills, Leave};
@@ -42,6 +43,8 @@ pub struct Player {
     home: Entity<Home>,
     at: Place,
     web: Option<Entity<WebPlayer>>,
+    /// While what's on is the guild's own server's.
+    screening: Option<Entity<Screening>>,
     /// There's no web view on this computer.
     is_unavailable: bool,
     follower: Follower,
@@ -98,6 +101,7 @@ impl Player {
             home,
             at,
             web: None,
+            screening: None,
             is_unavailable: false,
             follower: Follower::default(),
             party: None,
@@ -144,14 +148,24 @@ impl Player {
         cx.notify();
     }
 
-    /// Opens YouTube's player, on what's on.
+    /// Opens the player for what's on. YouTube's begins with it by itself.
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((party, position)) = self.now(cx) else { return };
-        let Some(video) = party.current.video_id.as_deref() else {
-            // Of the guild's own server: YouTube's has nothing to do.
+        if party.current.is_media() {
             self.web = None;
+            if self.screening.is_none() {
+                let loud = Self::loudness(cx);
+                let screening = cx.new(|_| Screening::new(self.at, loud));
+                cx.observe(&screening, |_, _, cx| cx.notify()).detach();
+                self.screening = Some(screening);
+                // It's told what to load.
+                self.follower = Follower::default();
+                self.look(cx);
+            }
             return;
-        };
+        }
+        self.screening = None;
+        let Some(video) = party.current.video_id.as_deref() else { return };
         if self.web.is_some() || self.is_unavailable || !self.is_allowed(cx) {
             return;
         }
@@ -164,7 +178,11 @@ impl Player {
                 return;
             }
             match told {
-                Told::Answer(answer) => this.follow(answer, cx),
+                Told::Answer(answer) => {
+                    if let Some(seen) = youtube::seen(answer) {
+                        this.follow(seen, cx);
+                    }
+                }
                 // Nothing in it can be pressed.
                 Told::Link(_) => {}
                 Told::Unavailable => {
@@ -186,16 +204,22 @@ impl Player {
         if let Some(web) = &self.web {
             web.read(cx).ask_page(youtube::LOOK);
         }
+        if let Some(screening) = &self.screening {
+            let seen = screening.read(cx).seen(cx);
+            self.follow(seen, cx);
+        }
         // The time goes on.
         if self.party.as_ref().is_some_and(|party| party.playing) {
             cx.notify();
         }
     }
 
-    fn follow(&mut self, answer: &str, cx: &mut Context<Self>) {
-        let (Some(seen), Some((party, position))) = (youtube::seen(answer), self.now(cx)) else {
+    fn follow(&mut self, seen: Seen, cx: &mut Context<Self>) {
+        let Some((party, position)) = self.now(cx) else { return };
+        // The other player's, which is about to go.
+        if party.current.is_media() != self.screening.is_some() {
             return;
-        };
+        }
         self.is_ready = true;
         self.tell_loudness(cx);
         let item = &party.current;
@@ -216,16 +240,26 @@ impl Player {
         }
     }
 
-    fn tell(&self, what: Do, party: &Party, cx: &App) {
+    fn tell(&self, what: Do, party: &Party, cx: &mut App) {
+        if let Some(screening) = &self.screening {
+            screening.update(cx, |screening, cx| screening.tell(what, party.current.id, cx));
+        }
         if let (Some(web), Some(video)) = (&self.web, &party.current.video_id) {
             web.read(cx).run(youtube::told(what, video));
         }
     }
 
-    fn tell_loudness(&mut self, cx: &App) {
+    /// From 0 to 1.
+    fn loudness(cx: &App) -> f32 {
         let settings = cx.settings();
-        let heard =
-            if settings.muting.is_deafened() { 0. } else { settings.party_loudness.heard() };
+        if settings.muting.is_deafened() { 0. } else { settings.party_loudness.heard() }
+    }
+
+    fn tell_loudness(&mut self, cx: &mut App) {
+        let heard = Self::loudness(cx);
+        if let Some(screening) = &self.screening {
+            screening.update(cx, |screening, cx| screening.set_loudness(heard, cx));
+        }
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -290,11 +324,19 @@ impl Player {
     }
 
     fn stage(&self, party: &Party, cx: &mut Context<Self>) -> Stateful<Div> {
-        let over = if party.current.video_id.is_none() {
-            let words = div().text_color(gpui::white());
-            let words = words.child(text(cx.t("voice.watchParty.media.cantPlay")));
-            let middle = div().absolute().inset_0().flex().items_center().justify_center();
-            Some(middle.child(words))
+        let trouble = self.screening.as_ref().and_then(|it| it.read(cx).trouble().cloned());
+        let over = if let Some(trouble) = trouble {
+            let press = cx.listener(|this, _: &ClickEvent, _, cx| {
+                if let Some((party, from)) = this.now(cx) {
+                    this.follower = Follower::of(party.current.id);
+                    this.tell(Do::Load { from, plays: party.playing }, &party, cx);
+                }
+            });
+            let button = Button::new("party-again", cx.t("voice.watchParty.media.tryAgain"));
+            let button = button.called("party-again").on_press(press);
+            Some(Self::asks(Some(trouble), button))
+        } else if self.screening.is_some() {
+            None
         } else if self.is_unavailable {
             let address = party.current.video_id.as_deref().unwrap_or_default();
             let address = format!("https://www.youtube.com/watch?v={address}");
@@ -342,6 +384,7 @@ impl Player {
                 }),
             )
             .children(self.web.clone())
+            .children(self.screening.clone())
             .children(over)
     }
 

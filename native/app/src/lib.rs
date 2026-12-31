@@ -59,6 +59,7 @@ pub mod message_text;
 pub mod messages;
 pub mod named;
 pub mod notices;
+mod outside;
 pub mod overlay;
 pub mod own_window;
 pub mod pages;

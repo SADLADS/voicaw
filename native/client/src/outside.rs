@@ -12,7 +12,7 @@ use reqwest::{Client, ClientBuilder, redirect};
 use tokio::sync::Semaphore;
 use url::{Host, Url};
 
-use crate::attachment::{Remote, Stream, Want};
+use crate::attachment::{Reel, Remote, Stream, Want};
 use crate::server::{Stops, network};
 
 const CONNECT: Duration = Duration::from_secs(10);
@@ -126,7 +126,7 @@ pub(crate) fn client(
 pub struct Outside {
     client: Client,
     places: Arc<Semaphore>,
-    /// Only a test may ask this computer.
+    /// Only a test may ask this computer, or a program that's driven by one.
     is_open: bool,
 }
 
@@ -136,7 +136,13 @@ impl Outside {
         Self::made(false)
     }
 
-    fn made(is_open: bool) -> Option<Self> {
+    /// To see how a site on this computer is played, without the internet.
+    #[cfg(feature = "drive")]
+    pub fn open_to_this_computer() -> Option<Self> {
+        Self::made(true)
+    }
+
+    pub(crate) fn made(is_open: bool) -> Option<Self> {
         let may = move |url: &Url| is_open || may_be_asked(url);
         let client = client(is_open, NAME, may).https_only(!is_open).read_timeout(SILENCE);
         let places = Arc::new(Semaphore::new(AT_ONCE));
@@ -149,8 +155,17 @@ impl Outside {
         Remote::new(self.client.clone(), url, want).open()
     }
 
+    /// A video there that comes in pieces. It waits too.
+    pub fn reel(&self, address: &str, want: &Want) -> io::Result<Reel> {
+        Reel::open(self, address, want)
+    }
+
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
     /// Where it may be asked for.
-    fn url(&self, address: &str) -> Option<Url> {
+    pub(crate) fn url(&self, address: &str) -> Option<Url> {
         let mut url = Url::parse(address).ok()?;
         // As a browser does with a picture on an encrypted page.
         if url.scheme() == "http" && !self.is_open {

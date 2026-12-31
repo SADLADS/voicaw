@@ -10,6 +10,7 @@ pub mod talk;
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub use drawing::{Drawing, Frame};
@@ -55,6 +56,70 @@ pub struct About {
     pub sound: bool,
     /// Not every file says.
     pub length: Option<Duration>,
+}
+
+/// A video that comes as many files, one after the other (HLS). Each begins with a whole picture.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pieces {
+    /// When each begins, the first at 0.
+    pub starts: Vec<Duration>,
+    pub length: Duration,
+}
+
+impl Pieces {
+    /// What a place in all of them has above its place in one: which one.
+    const WHICH: u32 = 40;
+
+    pub fn place(piece: usize, at: u64) -> u64 {
+        (piece as u64) << Self::WHICH | at
+    }
+
+    /// Which piece a place is in, and where.
+    pub fn piece(place: u64) -> (usize, u64) {
+        ((place >> Self::WHICH) as usize, place & ((1 << Self::WHICH) - 1))
+    }
+
+    /// The one that has this time.
+    pub fn at(&self, time: Duration) -> usize {
+        self.starts.partition_point(|start| *start <= time).saturating_sub(1)
+    }
+}
+
+/// The files of [`Pieces`], each fetched whole, as [`Video::open_pieces`] reads them.
+pub struct Files<Fetch> {
+    fetch: Fetch,
+    /// The one that's read.
+    held: Option<(usize, Arc<Vec<u8>>)>,
+    place: u64,
+}
+
+impl<Fetch: FnMut(usize) -> io::Result<Arc<Vec<u8>>>> Files<Fetch> {
+    pub fn new(fetch: Fetch) -> Self {
+        Self { fetch, held: None, place: 0 }
+    }
+}
+
+impl<Fetch: FnMut(usize) -> io::Result<Arc<Vec<u8>>>> Read for Files<Fetch> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let (piece, at) = Pieces::piece(self.place);
+        let file = match self.held.take() {
+            Some((held, file)) if held == piece => file,
+            _ => (self.fetch)(piece)?,
+        };
+        let from = usize::try_from(at).unwrap_or(usize::MAX).min(file.len());
+        let read = (&file[from..]).read(into)?;
+        self.held = Some((piece, file));
+        self.place += read as u64;
+        Ok(read)
+    }
+}
+
+impl<Fetch> Seek for Files<Fetch> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let SeekFrom::Start(to) = to else { return Err(io::ErrorKind::Unsupported.into()) };
+        self.place = to;
+        Ok(to)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -106,8 +171,24 @@ impl<File: Read + Seek> Video<File> {
     /// `decoder`: where `voicaw-decoder` is.
     pub fn open(decoder: &Path, mut file: File, graphics_card: bool) -> Result<Self, Error> {
         let size = file.seek(SeekFrom::End(0)).map_err(Error::File)?;
+        Self::ask_for(decoder, file, &Open::Video { size, graphics_card })
+    }
+
+    /// `file` is read at the places that [`Pieces::place`] gives, and has nothing more at the end of each piece. Nothing
+    /// from before the piece that has the time `from` is asked for until somebody goes there.
+    pub fn open_pieces(
+        decoder: &Path,
+        file: File,
+        pieces: Pieces,
+        from: Duration,
+        graphics_card: bool,
+    ) -> Result<Self, Error> {
+        Self::ask_for(decoder, file, &Open::Pieces { pieces, from, graphics_card })
+    }
+
+    fn ask_for(decoder: &Path, mut file: File, open: &Open) -> Result<Self, Error> {
         let mut helper = Helper::start(decoder.as_os_str(), &[]).map_err(Error::Stopped)?;
-        helper.say(&Open::Video { size, graphics_card }, &[]).map_err(Error::Stopped)?;
+        helper.say(open, &[]).map_err(Error::Stopped)?;
         match answer(&mut helper, &mut file)? {
             (Answer::Opened(about), _) => Ok(Self { helper, file, about }),
             (Answer::Unreadable, _) => Err(Error::Unreadable),
@@ -203,6 +284,16 @@ fn answer(helper: &mut Helper, file: &mut (impl Read + Seek)) -> Result<(Answer,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_time_is_in_a_piece() {
+        let second = Duration::from_secs;
+        let pieces = Pieces { starts: vec![second(0), second(6), second(12)], length: second(15) };
+        let found = [0, 5, 6, 11, 14, 99].map(|time| pieces.at(second(time)));
+        assert_eq!(found, [0, 0, 1, 1, 2, 2]);
+        assert_eq!(Pieces::piece(Pieces::place(7, 12_345)), (7, 12_345));
+        assert_eq!(Pieces { starts: Vec::new(), length: second(0) }.at(second(1)), 0);
+    }
 
     #[test]
     fn fits_without_changing_shape() {

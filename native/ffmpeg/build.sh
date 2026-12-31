@@ -53,12 +53,13 @@ meson setup dav1d "dav1d-$DAV1D" --prefix=/tmp/dav1d --libdir=lib --buildtype=re
 ninja -C dav1d install > /dev/null
 
 # What Chromium plays, so today's app: https://www.chromium.org/audio-video
+# (MPEG-TS is what media servers convert videos to: the app fetches its pieces.)
 sound=aac,mp3,opus,vorbis,flac
 cd "ffmpeg-$FFMPEG"
 PKG_CONFIG_PATH=/tmp/dav1d/lib/pkgconfig ./configure --prefix=/out --shlibdir=/out/lib --enable-shared --disable-static \
   --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-debug \
   --enable-libdav1d --pkg-config-flags=--static \
-  --enable-demuxer=mov,matroska,ogg,mp3,flac,wav,aac \
+  --enable-demuxer=mov,matroska,ogg,mp3,flac,wav,aac,mpegts \
   --enable-decoder="h264,hevc,vp8,vp9,av1,libdav1d,$sound,pcm_u8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_mulaw,pcm_alaw" \
   --enable-parser="h264,hevc,vp8,vp9,av1,aac,mpegaudio,opus,vorbis,flac" \
   "${configure_for[@]}" > /tmp/configure.txt || { tail -20 /tmp/configure.txt ffbuild/config.log; exit 1; }

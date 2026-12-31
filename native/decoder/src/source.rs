@@ -9,7 +9,7 @@ use std::time::Duration;
 use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avformat::{AVFormatContextInput, AVIOContextContainer};
 use rsmpeg::ffi;
-use voicaw_video::{About, Picture, Size};
+use voicaw_video::{About, Picture, Pieces, Size};
 
 use crate::file::App;
 use crate::picture::{NoGraphicsCard, Pictures};
@@ -40,6 +40,8 @@ enum Kind {
 
 pub struct Source {
     file: AVFormatContextInput,
+    /// If it comes in pieces, instead of as one file.
+    pieces: Option<(Arc<App>, Pieces)>,
     /// When it says it starts, which needn't be 0.
     start: Time,
     /// If it says.
@@ -70,6 +72,28 @@ impl Source {
     pub fn open(app: &Arc<App>, size: u64, graphics_card: bool) -> Option<Self> {
         let file = open(app.file(size))?;
         let (start, length) = (start(&file), length(&file));
+        Self::of(file, None, (start, length), graphics_card)
+    }
+
+    pub fn open_pieces(
+        app: &Arc<App>,
+        pieces: Pieces,
+        from: Duration,
+        graphics_card: bool,
+    ) -> Option<Self> {
+        let (file, start) = open_piece(app, &pieces, from)?;
+        let length = Some(pieces.length.as_micros().try_into().ok()?);
+        let mut this = Self::of(file, Some((app.clone(), pieces)), (start, length), graphics_card)?;
+        this.wanted = Some(from);
+        Some(this)
+    }
+
+    fn of(
+        file: AVFormatContextInput,
+        pieces: Option<(Arc<App>, Pieces)>,
+        (start, length): (Time, Option<Time>),
+        graphics_card: bool,
+    ) -> Option<Self> {
         let find = |kind| file.find_best_stream(kind).ok()?.map(|(index, _)| index);
         let stream = |index: usize| file.streams().get(index);
         // A song's cover isn't a video.
@@ -87,6 +111,7 @@ impl Source {
         }
         Some(Self {
             file,
+            pieces,
             start,
             length,
             pictures,
@@ -269,6 +294,12 @@ impl Source {
 
     /// To the last place at or before this time that can be decoded from.
     fn go(&mut self, to: Time) -> io::Result<()> {
+        if let Some((app, pieces)) = &self.pieces {
+            let opened = open_piece(app, pieces, duration(to));
+            (self.file, self.start) = opened.ok_or(io::ErrorKind::InvalidData)?;
+            self.begin();
+            return Ok(());
+        }
         // The pictures decide where that is.
         let index = match (&self.pictures, &self.sound) {
             (Some(pictures), _) => pictures.index,
@@ -287,12 +318,35 @@ impl Source {
             // Nothing that early: from the start.
             .or_else(|_| self.file.seek(index as i32, 0, back))
             .map_err(io::Error::other)?;
+        self.begin();
+        Ok(())
+    }
+
+    /// Nothing's been read yet of what comes now.
+    fn begin(&mut self) {
         self.waiting = Waiting::default();
         self.ended = false;
         self.pictures_done = false;
         self.sound_done = false;
-        Ok(())
     }
+}
+
+/// From the piece that has this time on, and what its clock says at 0. Whoever makes the pieces may have begun anew with any of
+/// them, with another clock; it's the list of them that says when each is.
+fn open_piece(
+    app: &Arc<App>,
+    all: &Pieces,
+    from: Duration,
+) -> Option<(AVFormatContextInput, Time)> {
+    let piece = all.at(from);
+    let file = open(app.pieces(piece, all.starts.len()))?;
+    let begins: Time = all.starts.get(piece)?.as_micros().try_into().ok()?;
+    // They're cut at whole pictures. The sound of one begins somewhat earlier.
+    let pictures = file.find_best_stream(ffi::AVMEDIA_TYPE_VIDEO).ok().flatten();
+    let pictures = pictures.and_then(|(index, _)| file.streams().get(index));
+    let first = pictures.and_then(|stream| time(stream.start_time, stream.time_base));
+    let start = first.unwrap_or_else(|| start(&file)) - begins;
+    Some((file, start))
 }
 
 /// MP4 and WebM say all we need at their start. With others FFmpeg has to look for it, and with these it

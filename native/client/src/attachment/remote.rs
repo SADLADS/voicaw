@@ -181,7 +181,7 @@ fn place(answer: &Response) -> Option<(u64, u64)> {
     Some((range.split_once('-')?.0.parse().ok()?, size.parse().ok().filter(|size| *size > 0)?))
 }
 
-async fn body(mut answer: Response, most: u64) -> Part {
+pub(super) async fn body(mut answer: Response, most: u64) -> Part {
     let mut body = Vec::with_capacity(answer.content_length().unwrap_or(0).min(most) as usize);
     while let Some(bytes) = answer.chunk().await.map_err(io::Error::other)? {
         if (body.len() + bytes.len()) as u64 > most {

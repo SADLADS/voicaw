@@ -10,6 +10,7 @@ use rsmpeg::ffi;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use voicaw_helper::{Watch, hear, say};
+use voicaw_video::Pieces;
 use voicaw_video::talk::{Answer, Bytes};
 
 /// Asked for at once: a piece of an encrypted file.
@@ -66,6 +67,29 @@ impl App {
             at += self.read(at as u64, &mut all[at..end]).ok().filter(|read| *read > 0)?;
         }
         Some(all)
+    }
+
+    /// The pieces from this one on, as FFmpeg reads them: one after the other, never back.
+    pub fn pieces(self: &Arc<Self>, first: usize, count: usize) -> AVIOContextContainer {
+        let (app, mut piece, mut at) = (self.clone(), first, 0_u64);
+        let read = move |_: &mut Vec<u8>, into: &mut [u8]| {
+            let length = into.len().min(PART);
+            while piece < count {
+                match app.read(Pieces::place(piece, at), &mut into[..length]) {
+                    Ok(0) => (piece, at) = (piece + 1, 0),
+                    Ok(read) => {
+                        at += read as u64;
+                        return read as i32;
+                    }
+                    Err(_) => return ffi::AVERROR_EXTERNAL,
+                }
+            }
+            ffi::AVERROR_EOF
+        };
+        let read = Some(Box::new(read) as _);
+        let buffer = AVMem::new(PART);
+        let custom = AVIOContextCustom::alloc_context(buffer, false, Vec::new(), read, None, None);
+        AVIOContextContainer::Custom(custom)
     }
 
     /// The file, as FFmpeg reads it.

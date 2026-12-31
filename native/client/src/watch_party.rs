@@ -41,6 +41,11 @@ pub struct Item {
 }
 
 impl Item {
+    /// It's of the guild's own server.
+    pub fn is_media(&self) -> bool {
+        self.source == "media"
+    }
+
     /// Who made it, or what it's an episode of.
     pub fn about(&self, language: Language) -> Option<String> {
         match &self.media {
@@ -629,6 +634,30 @@ pub async fn tell_duration(
     server.ask(Method::PUT, path(place, "/duration")).with(&body).done().await
 }
 
+/// Where one of the guild's own server plays from: straight from there. The addresses have its token in them, so they're never
+/// written down.
+#[derive(Clone, Deserialize)]
+#[serde(tag = "type", content = "url", rename_all = "lowercase")]
+pub enum Source {
+    File(String),
+    /// As a list of files, converted while it's watched.
+    Hls(String),
+}
+
+/// It's made ready there, at what `item` is.
+pub async fn source(server: &Server, place: Place, item: i64) -> Result<Source, Failure> {
+    server.get(path(place, &format!("/stream/{item}"))).send().await
+}
+
+/// How often it's asked for, and how long after the last time.
+pub const SOURCE_TRIES: u32 = 4;
+pub const SOURCE_AGAIN: Duration = Duration::from_millis(1500);
+
+/// Who has only just joined may not be known to be there yet, and a media server may take long.
+pub fn may_source_come(failure: &Failure) -> bool {
+    matches!(failure.status, None | Some(403 | 502))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -833,5 +862,29 @@ mod tests {
     fn times_read_like_a_players() {
         let read = [7.9, 205., 3729., -1.].map(clock);
         assert_eq!(read, ["0:07", "3:25", "1:02:09", "0:00"]);
+    }
+
+    #[test]
+    fn a_source_is_read() {
+        let read = |text| serde_json::from_str::<Source>(text);
+        assert!(
+            matches!(read(r#"{"type":"file","url":"a"}"#), Ok(Source::File(url)) if url == "a")
+        );
+        assert!(matches!(read(r#"{"type":"hls","url":"b"}"#), Ok(Source::Hls(url)) if url == "b"));
+        assert!(read(r#"{"type":"other","url":"c"}"#).is_err());
+    }
+
+    #[test]
+    fn only_what_may_come_yet_is_asked_for_again() {
+        let failed = |status| Failure { status, ..Failure::odd() };
+        for (status, may) in [
+            (None, true),
+            (Some(403), true),
+            (Some(502), true),
+            (Some(400), false),
+            (Some(409), false),
+        ] {
+            assert_eq!(may_source_come(&failed(status)), may, "{status:?}");
+        }
     }
 }

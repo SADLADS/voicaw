@@ -9396,11 +9396,11 @@ Verify: `npx vitest run src/voice/watchParty.test.js`
 
 ### `hooks/useWatchPartySync.js`
 
-**partial** · 107 lines · Keeps 'embed' (a YouTubeEmbed, or a MediaElementPlayer for a media server's video) on the party's video, at the point the server's clock says, playing or paused as the party is: twice a second it compares and, if it has to, loads, plays, pauses or seeks.
+**done** · 107 lines · Keeps 'embed' (a YouTubeEmbed, or a MediaElementPlayer for a media server's video) on the party's video, at the point the server's clock says, playing or paused as the party is: twice a second it compares and, if it has to, loads, plays, pauses or seeks.
 
 Needs: `voice/youtubeEmbed.js`, `voice/watchParty.js`
 
-Native: `client/src/watch_party.rs` (`Follower`), `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos come with the next piece.
+Native: `client/src/watch_party.rs` (`Follower`), `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`, `watch-film.mjs`.
 
 Verify: `npx vitest run src/hooks/useWatchPartySync.test.jsx`
 
@@ -9412,36 +9412,38 @@ Verify: `npx vitest run src/hooks/useWatchPartySync.test.jsx`
 | useWatchPartySync > moves a playing video back into step once it drifts | done | unit |
 | useWatchPartySync > pauses with the party, at its point | done | unit |
 | useWatchPartySync > loads the next video when the party moves on, and reports lengths it learns | done | unit |
-| useWatchPartySync > leaves a video of the other kind to its own player | missing | unit |
-| useWatchPartySync > loads the video again on a click after it failed | missing | unit |
+| useWatchPartySync > leaves a video of the other kind to its own player | done | unit |
+| useWatchPartySync > loads the video again on a click after it failed | done | unit |
 | seconds off before a playing video is moved back into step | done | line 6 |
 | play commands ignored in a row: the browser won't autoplay | done | line 9 |
 | The frame opens on its first video by itself (its address): not loaded a second time. | done | line 25 |
 | Seeking a cued YouTube video starts it: cue it again at the new point instead. | done | line 70 |
 | A change from the server is acted on at once, not at the next check. | done | line 81 |
-| It couldn't be loaded (a media server's video): try again. | missing | line 96 |
+| It couldn't be loaded (a media server's video): try again. | done | line 96 |
 
 ### `voice/mediaElementPlayer.js`
 
-**missing** · 156 lines · A guild media server's video (Jellyfin or Emby, server/mediaServers.js) in a &lt;video>, for Watch Together (components/voice/WatchPartyPlayer.jsx).
+**done** · 156 lines · A guild media server's video (Jellyfin or Emby, server/mediaServers.js) in a &lt;video>, for Watch Together (components/voice/WatchPartyPlayer.jsx).
 
 Needs: `voice/youtubeEmbed.js`
+
+Native: `app/src/watch_party/screening.rs`, `client/src/attachment/reel.rs` (HLS), `decoder/src/source.rs`. `node native/compare/watch-film.mjs`.
 
 Verify: `npx vitest run src/voice/mediaElementPlayer.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| MediaElementPlayer > plays only media server videos | missing | unit |
-| MediaElementPlayer > loads a file from where the server says, at the party's point | missing | unit |
-| MediaElementPlayer > plays HLS through hls.js, starting where the party is | missing | unit |
-| MediaElementPlayer > asks again while the server doesn't know yet that you joined | missing | unit |
-| MediaElementPlayer > says why when the server won't give the address | missing | unit |
-| MediaElementPlayer > keeps only the latest of two loads | missing | unit |
-| which load() is current (a later one wins) | missing | line 31 |
-| Only videos from a media server: a YouTube one has its own player. | missing | line 51 |
-| Just joined, the server may not know yet that you're in the channel (LiveKit tells it a moment later), and the media server may be slow to answer: asked again a few times. | missing | line 85 |
-| A playing video moved on while its address was being asked for. | missing | line 98 |
-| Refused (autoplay) or interrupted by a new load: the sync tries again, and asks for a click after a few refusals. | missing | line 130 |
+| MediaElementPlayer > plays only media server videos | done | unit |
+| MediaElementPlayer > loads a file from where the server says, at the party's point | done | unit |
+| MediaElementPlayer > plays HLS through hls.js, starting where the party is | done | unit |
+| MediaElementPlayer > asks again while the server doesn't know yet that you joined | done | unit |
+| MediaElementPlayer > says why when the server won't give the address | done | unit |
+| MediaElementPlayer > keeps only the latest of two loads | done | unit |
+| which load() is current (a later one wins) | done | line 31 |
+| Only videos from a media server: a YouTube one has its own player. | done | line 51 |
+| Just joined, the server may not know yet that you're in the channel (LiveKit tells it a moment later), and the media server may be slow to answer: asked again a few times. | done | line 85 |
+| A playing video moved on while its address was being asked for. | done | line 98 |
+| Refused (autoplay) or interrupted by a new load: the sync tries again, and asks for a click after a few refusals. | done | line 130 |
 
 ### `voice/watchPartyWindow.js`
 
@@ -9461,7 +9463,7 @@ Verify: no test of its own; through `src/components/voice/WatchPartyPanel.test.j
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/privacy.js`, `services/cornerSlot.js`, `components/Icon.jsx`, `utils/permissions.js`, `hooks/useVoice.js`, `voice/youtubeEmbed.js`, `voice/watchParty.js`, `hooks/useWatchPartySync.js`, `voice/mediaElementPlayer.js`, `voice/watchPartyWindow.js`
 
-Native: `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos, the corner and a window of its own come with the next pieces; until then it plays on unseen away from its page.
+Native: `app/src/watch_party/player.rs`. `node native/compare/watch-party.mjs`. The media server's videos: `screening.rs`. The corner and a window of its own come with the next piece; until then it plays on unseen away from its page.
 
 Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/mediaservers.mjs`, `node e2e/camerafocus.mjs` (and 5 more scripts that touch it); no test of its own; through `src/components/Layout.test.jsx`
 
@@ -9471,7 +9473,7 @@ Verify: `node e2e/streamcorner.mjs`, `node e2e/watchparty.mjs`, `node e2e/medias
 | click | button “Pop out” | 247 | missing | streamcorner.mjs |
 | click | button “Stop watching here” | 251 | missing | by hand |
 | doubleclick | div `.watch-party-shield` | 263 | done | streamcorner.mjs |
-| click | button “Try again” | 268 | missing | by hand |
+| click | button “Try again” | 268 | done | by hand |
 | click | button “Click to watch” | 271 | done | by hand |
 | click | button “Watch” | 279 | done | streamcorner.mjs |
 | click | button “Pause / Play” | 294 | done | streamcorner.mjs |
