@@ -56,6 +56,8 @@ struct Set {
     number: u32,
     size: (u32, u32),
     textures: Vec<ID3D11Texture2D>,
+    /// The hook tells of its texture before the game's first picture is in it, so the first copy of it may be black.
+    is_drawn: bool,
 }
 
 /// One of the game's pictures. The helper may use its texture again once this is dropped.
@@ -163,22 +165,28 @@ impl Game {
                 let opened = open(device, &handles).ok().filter(|_| width > 0 && height > 0);
                 // Most likely the game draws on another graphics card.
                 let textures = opened.ok_or(Over(Some(Unhooked::Unsupported)))?;
-                let new = Set { number: set, size: (width, height), textures };
+                let new = Set { number: set, size: (width, height), textures, is_drawn: false };
                 if let Some(old) = self.set.replace(new) {
                     say(&self.helper.words, &format!("retire {}", old.number));
                 }
             }
             Told::Frame { set, slot } => {
-                let now = self.set.as_ref().filter(|now| now.number == set);
-                let Some((now, texture)) = now.and_then(|now| Some((now, now.textures.get(slot)?)))
-                else {
+                let found = match &mut self.set {
+                    Some(now) if now.number == set => {
+                        let was_drawn = std::mem::replace(&mut now.is_drawn, true);
+                        let texture = now.textures.get(slot).cloned();
+                        texture.filter(|_| was_drawn).map(|texture| (texture, now.size))
+                    }
+                    _ => None,
+                };
+                let Some((texture, size)) = found else {
                     say(&self.helper.words, &format!("free {set} {slot}"));
                     return Ok(None);
                 };
                 self.is_seen = true;
                 return Ok(Some(Frame {
-                    texture: texture.clone(),
-                    size: now.size,
+                    texture,
+                    size,
                     place: (set, slot),
                     words: self.helper.words.clone(),
                 }));
