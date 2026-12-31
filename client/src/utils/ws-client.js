@@ -10,6 +10,8 @@ import { noteDeletionEvent } from '../services/floatingVideo';
 import { playMessageSound } from '../sounds/sounds';
 import { catchUp } from './catchUp';
 import { websocketUrl } from './server';
+import { getSystemIdle, isDesktopApp } from './desktop';
+import { isInFront, onInFrontChange } from './inFront';
 import { noteSocketState, resetConnection } from './connection';
 
 let ws;
@@ -72,23 +74,44 @@ export function onConnectionState(callback) {
 // here for IDLE_AFTER_MS; on a phone, also as soon as the app is hidden).
 const PRESENCE_REFRESH_MS = 15000;
 const IDLE_AFTER_MS = 10 * 60 * 1000;
+// What `awayMs` says about a locked computer, whatever was last typed on it.
+const LOCKED_AWAY_MS = 24 * 60 * 60 * 1000;
 const mobileDevice = isMobileDevice();
 let activeChatId = null;
 let sideChatId = null;
 let presenceInterval = null;
 let lastActivity = Date.now();
+// The whole computer's, as the desktop app says (null in a browser): see checkSystemIdle.
+let systemIdle = null;
 
 function idleIn() {
   if (mobileDevice && typeof document !== 'undefined' && document.visibilityState !== 'visible') return 0;
   return Math.max(0, lastActivity + IDLE_AFTER_MS - Date.now());
 }
 
+// How long since you last used this device: input here, or in the desktop app anywhere on the
+// computer. Your phones stay quiet while that's recent (server/phonePushes.js). The online
+// status keeps to input here (idleIn).
+function awayMs() {
+  if (systemIdle?.locked) return LOCKED_AWAY_MS;
+  return Math.max(0, Date.now() - Math.max(lastActivity, systemIdle?.lastInput ?? 0));
+}
+
+// Asks the desktop app how long the computer has been idle (it can't say on every system).
+async function checkSystemIdle() {
+  const idle = await getSystemIdle();
+  systemIdle = idle && { locked: idle.locked, lastInput: Date.now() - idle.seconds * 1000 };
+}
+
+function sendCurrentPresence() {
+  if (!isDesktopApp()) sendPresence();
+  else checkSystemIdle().catch(() => { systemIdle = null; }).then(sendPresence);
+}
+
 function sendPresence() {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  const visible = typeof document === 'undefined' ||
-    (document.visibilityState === 'visible' && document.hasFocus());
   ws.send(JSON.stringify({
-    type: 'presence', visible, chatId: activeChatId, sideChatId, mobile: mobileDevice, idleIn: idleIn(),
+    type: 'presence', visible: isInFront(), chatId: activeChatId, sideChatId, mobile: mobileDevice, idleIn: idleIn(), awayMs: awayMs(),
     // The desktop app gets its notifications here instead of by web push (see onNotification).
     desktopNotifications: desktopNotificationsOn(),
     // It drops reactions it shouldn't show (services/pushNotifications.js), so the server sends
@@ -107,10 +130,16 @@ function noteActivity() {
 
 // A chat on screen also takes its notifications on this device down (what the server's
 // `notification_clear` can't reach: a browser that wasn't open when the chat was read
-// elsewhere). Chat ids are notification tags, but a DM's, which is the other person's id.
+// elsewhere), once the app is in front. Chat ids are notification tags, but a DM's, which is the other person's id.
 function closeChatNotifications(chatId) {
-  if (chatId != null) closeNotifications(/^\d+$/.test(chatId) ? `dm-${chatId}` : chatId);
+  if (chatId != null && isInFront()) closeNotifications(/^\d+$/.test(chatId) ? `dm-${chatId}` : chatId);
 }
+
+onInFrontChange((inFront) => {
+  if (!inFront) return;
+  closeChatNotifications(activeChatId);
+  closeChatNotifications(sideChatId);
+});
 
 export function setActiveChat(chatId) {
   activeChatId = chatId != null ? String(chatId) : null;
@@ -256,7 +285,7 @@ export function connectWebSocket() {
     // Whether this server answers checkConnection's pings.
     ws.send(JSON.stringify({ type: 'ping' }));
     clearInterval(presenceInterval);
-    presenceInterval = setInterval(sendPresence, PRESENCE_REFRESH_MS);
+    presenceInterval = setInterval(sendCurrentPresence, PRESENCE_REFRESH_MS);
   };
 
   ws.onmessage = (event) => {

@@ -15,8 +15,10 @@ import { presenceOf } from './presence';
 import { closeNotifications } from '../services/pushService';
 
 vi.mock('../services/pushService', async (importOriginal) => ({ ...(await importOriginal()), closeNotifications: vi.fn() }));
+vi.mock('./desktop', async (importOriginal) => ({ ...(await importOriginal()), isDesktopApp: vi.fn(() => false), getSystemIdle: vi.fn(async () => null) }));
 vi.mock('./api', () => ({ default: { post: vi.fn(), get: vi.fn() } }));
 import api from './api';
+import { getSystemIdle, isDesktopApp } from './desktop';
 
 class MockWebSocket {
   constructor(url) {
@@ -86,7 +88,7 @@ describe('connectWebSocket', () => {
     socket._open();
 
     // Its presence first (no chat open yet, active, not a phone), then identify.
-    expect(JSON.parse(socket.sent[0])).toEqual({ type: 'presence', visible: true, chatId: null, sideChatId: null, mobile: false, desktopNotifications: false, reactionPushes: true, idleIn: expect.any(Number) });
+    expect(JSON.parse(socket.sent[0])).toEqual({ type: 'presence', visible: true, chatId: null, sideChatId: null, mobile: false, desktopNotifications: false, reactionPushes: true, idleIn: expect.any(Number), awayMs: expect.any(Number) });
     expect(JSON.parse(socket.sent[0]).idleIn).toBeGreaterThan(9 * 60 * 1000);
     expect(JSON.parse(socket.sent[1])).toEqual({ type: 'identify', token: 'jwt-abc' });
   });
@@ -458,6 +460,29 @@ describe('presence', () => {
 
     expect(presences(socket).length).toBe(before + 2);
     expect(presences(socket).at(-1).chatId).toBe('7');
+  });
+
+  it('says how long ago there was input: here, or in the desktop app anywhere on the computer', async () => {
+    vi.useFakeTimers();
+    globalThis.localStorage.setItem('token', 'jwt-abc');
+    connectWebSocket();
+    const socket = MockWebSocket.instances[0];
+    socket._open();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(presences(socket).at(-1).awayMs).toBeGreaterThanOrEqual(60000);
+
+    isDesktopApp.mockReturnValue(true);
+    getSystemIdle.mockResolvedValue({ seconds: 2, locked: false });
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(presences(socket).at(-1).awayMs).toBe(2000);
+    // Only for the phones: the online status keeps to input here.
+    expect(presences(socket).at(-1).idleIn).toBeLessThanOrEqual(10 * 60000 - 75000);
+
+    getSystemIdle.mockResolvedValue({ seconds: 2, locked: true });
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(presences(socket).at(-1).awayMs).toBeGreaterThan(60 * 60000);
+    isDesktopApp.mockReturnValue(false);
+    getSystemIdle.mockResolvedValue(null);
   });
 
   it('reports going idle after ten minutes without input', () => {

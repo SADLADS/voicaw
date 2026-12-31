@@ -6,6 +6,7 @@ import {
 } from '../services/botDmService';
 import { useCatchUp } from './useCatchUp';
 import { mergeNewestPage } from '../utils/catchUp';
+import { useReadInFront } from './useInFront';
 
 export const BOT_DM_PAGE_SIZE = 50;
 
@@ -34,15 +35,21 @@ export function useBotDm({ dmId, user, onRead }) {
   };
 
   // `opening`: the read on opening the conversation, which says where its unread messages started.
-  const markRead = async (messageId, { opening = false } = {}) => {
-    if (!dmId || !Number.isInteger(messageId)) return;
+  const readInFront = useReadInFront(dmId);
+  const markRead = (messageId, options) => {
+    if (Number.isInteger(messageId)) readInFront((read) => sendRead(messageId, read), options);
+  };
+  const sendRead = async (messageId, { opening }) => {
+    if (!dmId) return true;
     try {
       const requestedFor = dmId;
       const first = await markBotDmRead(dmId, messageId);
       if (opening && first != null && activeDm.current === requestedFor) setFirstUnread({ id: first });
       onReadRef.current?.();
+      return true;
     } catch (err) {
       console.warn('Failed to mark the conversation as read', err);
+      return false;
     }
   };
 

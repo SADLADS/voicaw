@@ -178,6 +178,7 @@ function refreshActivities(userId) {
 // Catches people going idle (their activeUntil passing), and saves last_online now and then.
 function sweepStatuses() {
   for (const userId of clients.keys()) refreshStatus(userId);
+  require('./phonePushes').releaseHeld(); // those who have left their computer
   const now = Date.now();
   if (now - lastOnlineSavedAt >= LAST_ONLINE_SAVE_MS) {
     lastOnlineSavedAt = now;
@@ -299,6 +300,9 @@ function attachWebSocketServer(server, { identifyWithinMs = IDENTIFY_WITHIN_MS }
             desktopNotifications: data.desktopNotifications === true,
             reactionPushes: data.reactionPushes === true,
             activeUntil: now + idleIn,
+            // When this device last had input (`awayMs` ago), for phonePushes.js; null from an app
+            // that doesn't say.
+            lastInput: Number.isFinite(data.awayMs) && data.awayMs >= 0 ? now - data.awayMs : null,
             at: now,
           };
           if (ws.userId) {

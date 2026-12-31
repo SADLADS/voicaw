@@ -86,6 +86,10 @@
         "title": "Notifications",
         "keywords": "push alerts previews phone browser desktop test turn on off"
       },
+      "phoneNotifications": {
+        "title": "Phone notifications",
+        "keywords": "phone mobile computer desktop away idle minutes inactive notify notification"
+      },
       "reactionNotifications": {
         "title": "Reactions",
         "keywords": "reactions reacted emoji told notify notification"
@@ -608,6 +612,13 @@
       "tryAgain": "Try again",
       "turnOff": "Turn off",
       "sendTest": "Send test notification"
+    },
+    "phoneNotifications": {
+      "title": "Notifications on your phone",
+      "label": "Time away from your computer before your phone is notified",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hint": "While you're using your computer, messages notify you there and your phone stays quiet. Once you've been away for this long, or lock it, your phone gets what you haven't read. The desktop app notices you using any program; a browser only notices you using Voicaw. If notifications are off on your computer, your phone gets them straight away. Calls always ring on both."
     },
     "reactionNotifications": {
       "title": "Reactions to your messages",

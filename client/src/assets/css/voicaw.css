@@ -2490,6 +2490,14 @@ pre code {
   color: var(--vc-fg-muted);
 }
 
+.phone-notification-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
 .date-time-settings {
   display: grid;
   grid-template-columns: max-content minmax(0, 320px);

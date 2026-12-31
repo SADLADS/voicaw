@@ -14,6 +14,9 @@ const db = require('./db');
 // - `reactionNotifications`: notifications when someone reacts to your message, as Discord's:
 //   'all' (the default), 'dms' (DMs and group DMs only) or 'off' (reactionPushes.js).
 
+// - `phonePushMinutes`: how long after you last used your computer your phone gets
+//   notifications again, 1 to 10 (phonePushes.js).
+
 // - `showActivity`, `showMutualFriends`, `showMutualGuilds`: what your profile shows others
 //   (GET /users/:id/profile, routes/userProfiles.js), all on by default. `showActivity` off
 //   also stops recording the games you play and deletes those kept (activityHistory.js).
@@ -23,7 +26,7 @@ const db = require('./db');
 
 const REACTION_NOTIFICATIONS = ['all', 'dms', 'off'];
 const DEFAULTS = {
-  blurNsfw: true, adultConfirmed: false, botDms: true, reactionNotifications: 'all',
+  blurNsfw: true, adultConfirmed: false, botDms: true, reactionNotifications: 'all', phonePushMinutes: 5,
   showActivity: true, showMutualFriends: true, showMutualGuilds: true, importOptOut: false,
 };
 const isValid = {
@@ -34,6 +37,7 @@ const isValid = {
   blurNsfw: (v) => typeof v === 'boolean',
   adultConfirmed: (v) => typeof v === 'boolean',
   botDms: (v) => typeof v === 'boolean',
+  phonePushMinutes: (v) => Number.isInteger(v) && v >= 1 && v <= 10,
   reactionNotifications: (v) => REACTION_NOTIFICATIONS.includes(v),
 };
 

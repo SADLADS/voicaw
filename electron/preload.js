@@ -13,6 +13,8 @@ function listen(channel) {
 contextBridge.exposeInMainWorld('voicawDesktop', {
     platform: process.platform,
     getInfo: () => ipcRenderer.invoke('desktop:info'),
+    // How long the computer has been without input: { seconds, locked }, or null (idle.js).
+    getIdle: () => ipcRenderer.invoke('desktop:idle'),
     // The saved login, kept in the app's own file (loginStore.js) by the main process, which adds
     // it to the API's requests itself (apiLogin.js): get() is { known, login } (who and which
     // session, never the token); set(null) logs out, set(token) takes over a token an older

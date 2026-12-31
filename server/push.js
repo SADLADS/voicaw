@@ -4,6 +4,7 @@ const db = require('./db');
 const { vapid } = require('./config');
 const { sendFcm } = require('./fcm');
 const { publicLookup } = require('./safeFetch');
+const { isPhone, holdForPhones, dropHeld } = require('./phonePushes');
 
 webpush.setVapidDetails(vapid.email, vapid.publicKey, vapid.privateKey);
 
@@ -104,7 +105,8 @@ const PUSH_TIMEOUT_MS = 10 * 1000;
 const pushAgent = new https.Agent({ keepAlive: true, lookup: publicLookup });
 
 // Sends a web push to every device the user has subscribed (forgetting devices whose
-// subscription is gone), and the same payload to their desktop apps over the websocket.
+// subscription is gone), and the same payload to their desktop apps over the websocket. While
+// they're using a computer that can notify them, their phones are left out (phonePushes.js).
 // Resolves to { devices, delivered } (desktop apps count as both).
 // `appsOnly`: only to desktop and Android apps that said they can drop it unshown (see
 // sendToReactionApps), never a browser.
@@ -115,35 +117,43 @@ async function sendPushToUser(userId, payload, options = {}, { appsOnly = false 
   if (MESSAGE_PUSHES.has(payload.type)) sockets.sendToUserSockets(userId, { type: 'message_sound' });
   let rows;
   try {
-    rows = await db.all('SELECT id, subscription FROM push_subscriptions WHERE user_id = ?', [userId]);
+    rows = await subscriptionsOf(userId);
   } catch {
     return { devices: desktop, delivered: desktop };
   }
-  const body = JSON.stringify(payload);
-  const results = await Promise.all(rows.map(async (row) => {
-    const subscription = JSON.parse(row.subscription);
-    if (appsOnly && !subscription.fcm?.reactionPushes) return false;
-    try {
-      if (subscription.fcm) {
-        // The Android app (fcm.js).
-        const sent = await sendFcm(subscription.fcm, payload, options);
-        if (sent === 'gone') db.run('DELETE FROM push_subscriptions WHERE id = ?', [row.id]).catch(() => {});
-        return sent === true;
-      }
-      // With a timeout: a push service that never answers would otherwise hold the request (and
-      // anything awaiting this person's pushes) for good.
-      await webpush.sendNotification(subscription, body, { TTL: 24 * 60 * 60, timeout: PUSH_TIMEOUT_MS, agent: pushAgent, ...options });
-      return true;
-    } catch (error) {
-      if (error.statusCode === 404 || error.statusCode === 410) {
-        db.run('DELETE FROM push_subscriptions WHERE id = ?', [row.id]).catch(() => {});
-      } else {
-        console.error('Push notification failed:', error.statusCode || error.message, error.body || '');
-      }
-      return false;
-    }
-  }));
+  // Someone using their computer gets it there; their phones get it later if it's still unread.
+  const holding = await holdForPhones(userId, rows, { payload, options, appsOnly });
+  const targets = holding ? rows.filter((row) => !isPhone(row.subscription)) : rows;
+  const results = await Promise.all(targets.map((row) => deliver(row, payload, options, appsOnly)));
   return { devices: rows.length + desktop, delivered: results.filter(Boolean).length + desktop };
+}
+
+// The user's push subscriptions: [{ id, sessionId, subscription }].
+async function subscriptionsOf(userId) {
+  const rows = await db.all('SELECT id, subscription, session_id FROM push_subscriptions WHERE user_id = ?', [userId]);
+  return rows.map((row) => ({ id: row.id, sessionId: row.session_id, subscription: JSON.parse(row.subscription) }));
+}
+
+// Sends one push to one subscription (forgetting it if it's gone); resolves to whether it went.
+async function deliver({ id, subscription }, payload, options = {}, appsOnly = false) {
+  if (appsOnly && !subscription.fcm?.reactionPushes) return false;
+  const forget = () => db.run('DELETE FROM push_subscriptions WHERE id = ?', [id]).catch(() => {});
+  try {
+    if (subscription.fcm) {
+      // The Android app (fcm.js).
+      const sent = await sendFcm(subscription.fcm, payload, options);
+      if (sent === 'gone') forget();
+      return sent === true;
+    }
+    // With a timeout: a push service that never answers would otherwise hold the request (and
+    // anything awaiting this person's pushes) for good.
+    await webpush.sendNotification(subscription, JSON.stringify(payload), { TTL: 24 * 60 * 60, timeout: PUSH_TIMEOUT_MS, agent: pushAgent, ...options });
+    return true;
+  } catch (error) {
+    if (error.statusCode === 404 || error.statusCode === 410) forget();
+    else console.error('Push notification failed:', error.statusCode || error.message, error.body || '');
+    return false;
+  }
 }
 
 // A reaction in an encrypted chat. The server can't tell a poll vote from an emoji there (on
@@ -205,6 +215,7 @@ function noteReactionShown(userId, chatId, tag) {
 // apps and open pages (which close their browser's own; a closed browser can't be reached: web
 // push must show something).
 function sendClear(userId, tags) {
+  dropHeld(userId, tags);
   require('./sockets').sendToUserSockets(userId, { type: 'notification_clear', tags });
   // Normal priority: nothing to show, so no need to wake a dozing phone (it's done when it
   // next wakes, within the day).
@@ -214,6 +225,7 @@ function sendClear(userId, tags) {
 // `userId` has read everything in the chat whose notifications are tagged `tag`: its
 // notification goes from their devices.
 async function clearNotifications(userId, tag) {
+  dropHeld(userId, [tag]);
   try {
     const { changes } = await db.run('DELETE FROM push_shown_tags WHERE user_id = ? AND tag = ?', [userId, tag]);
     if (changes) sendClear(userId, [tag]);
@@ -239,4 +251,4 @@ async function getUserImageUrl(userId) {
   return require('./avatars').avatarUrl(userId, user?.avatar) ?? '/default.png';
 }
 
-module.exports = { MAX_PUSH_CIPHERTEXT_LENGTH, buildDmPushPayload, senderKeysFor, buildGroupPushPayload, groupNameForPush, sendPushToUser, sendToReactionApps, sendToAndroidApps, noteShown, noteReactionShown, clearNotifications, clearChatReactions, getUserImageUrl };
+module.exports = { MAX_PUSH_CIPHERTEXT_LENGTH, buildDmPushPayload, senderKeysFor, buildGroupPushPayload, groupNameForPush, sendPushToUser, subscriptionsOf, deliver, sendToReactionApps, sendToAndroidApps, noteShown, noteReactionShown, clearNotifications, clearChatReactions, getUserImageUrl };

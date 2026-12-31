@@ -572,7 +572,18 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   files had no player. They chose a player for every format browsers play, webhooks' files
   included, with a plain seek bar; converting the others (WMA, AIFF) isn't done. They also asked
   that file boxes always be on a line of their own rather than inline with the text.
+- **Phone or computer, and when a chat is read** (2026-12-31, see When a chat is read and Phones
+  while you're at a computer in `docs/realtime.md`): after the read syncing above, the user got
+  notifications only on their phone when on both, and chats looked read on the desktop without
+  being opened. A chat left open on an unfocused computer was being marked read as messages came,
+  and that now cleared it everywhere. They chose to do it as Discord does: a chat is read only
+  while its window is in front, and phones stay quiet while you're using your computer, for 1 to
+  10 minutes after your last input (default 5). In the desktop app that's input anywhere on the
+  computer. Beyond Discord, as far as we could find out: what's still unread when you leave is then
+  sent to the phone. Calls ring on both.
 - **Known issues:**
+  - On Linux with Wayland the desktop app can't tell how long the whole computer has been idle, so
+    there only input in Voicaw keeps your phone quiet.
   - Keycap emoji (1️⃣) and Unicode 15.1+ emoji (🙂‍↔️) show in the system font while typing
     (digits are kept out of the Twemoji font; 15.1 isn't in Twemoji 15).
   - The Playwright WebKit build crashes opening the emoji picker (see `e2e/README.md`); real
