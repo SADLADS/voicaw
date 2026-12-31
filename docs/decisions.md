@@ -279,6 +279,8 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   has to reach other people's apps), the only activity data that is. Each tab can be hidden (Settings → Privacy, shown by default);
   hiding Activity stops recording it and deletes it. Your own profile is edited in place, and
   replaced Settings' Edit Profile page (Settings, the user menu and `/settings/profile` open it).
+  A Message button on others' profiles (2026-12-31, the user asked: it was only in the
+  right-click menu).
 - **Other servers** (built 2026-10-17, see Other servers in `docs/client.md`): the login screen
   can point the app at another Voicaw server (checked through its `/api/config`), the first step
   towards federation. No server-to-server traffic yet: people only reach others on their own

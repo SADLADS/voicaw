@@ -3410,6 +3410,20 @@ body.mobile-mode .dm-user-list-container .dm-user {
   --status-phone-height: 30px;
 }
 
+/* Message, at the right of the picture's row (the picture keeps its left 148 px). */
+.user-profile-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 14px 0 0 148px;
+}
+
+.user-profile-message .error-msg {
+  margin: 2px 0 0;
+  font-size: 12px;
+  text-align: right;
+}
+
 .user-profile-avatar img {
   width: 100%;
   height: 100%;

@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from './Icon';
-import { faCamera, faImage, faTrash, faVolumeHigh, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCamera, faImage, faMessage, faTrash, faVolumeHigh, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { ImageViewerContext, InteractionContext } from '../contexts';
 import Avatar from './Avatar';
 import StatusIcon from './StatusIcon';
@@ -14,8 +14,9 @@ import ImageCropper from './ImageCropper';
 import GuildIcon from './guild/GuildIcon';
 import { usePresence } from '../hooks/usePresence';
 import { useSheetDismiss } from '../hooks/useSheetDismiss';
-import { avatarUrl, getProfile, mergeProfiles, nameOf, PROFILE_LIMITS, useProfiles } from '../utils/profiles';
+import { avatarUrl, getProfile, isDeleted, mergeProfiles, nameOf, PROFILE_LIMITS, useProfiles } from '../utils/profiles';
 import { lastSeenText, statusLabel } from '../utils/presence';
+import { messagePerson } from '../utils/personMenu';
 import { colorToHex } from '../utils/permissions';
 import { formatDate, formatRelative } from '../utils/dateFormat';
 import { galleryItemFromUrl } from '../utils/imageGallery';
@@ -43,7 +44,8 @@ function playTime(seconds) {
 // games they played in the last 30 days, server/activityHistory.js), Mutual friends and Mutual
 // guilds. A tab they hide (Settings → Privacy) isn't there. Opened from a profile card's
 // picture or names (utils/userProfile.js); a mutual friend opens theirs in its place
-// (`onOpenProfile`), a mutual guild goes there.
+// (`onOpenProfile`), a mutual guild goes there. Message, beside the picture, opens your
+// conversation (not on yours or a deleted account's).
 // Yours (`me`) is edited in place, each part saved at once: picture and banner picture (through
 // the cropper), banner colour, and display name, custom status (its emoji button and text, as in
 // the user menu) and about me, each edited by clicking it (InlineText) (what Settings' Edit
@@ -127,6 +129,7 @@ export default function UserProfile({ userId, me, onClose, onOpenProfile }) {
           </span>
           {/* Beside the picture, not in it: everything in a .status-avatar but its icon is masked. */}
           {own && <OwnPictureButtons userId={userId} />}
+          {!own && !isDeleted(profile) && <MessageButton key={userId} userId={userId} onClose={onClose} />}
         </div>
         <div className="user-profile-names">
           {own ? <OwnName userId={userId} /> : <h4 className="user-profile-name">{name}</h4>}
@@ -200,6 +203,32 @@ export default function UserProfile({ userId, me, onClose, onOpenProfile }) {
       </div>
     </div>,
     document.body
+  );
+}
+
+// Opens your conversation with them, as their menu's Message does, and closes the profile once
+// it's open (a bot's is started on the server first, which can fail: the error's shown here).
+function MessageButton({ userId, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const open = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await messagePerson(userId);
+      onClose();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="user-profile-message">
+      <button type="button" className="btn btn-sm vc-button" disabled={busy} onClick={open}>
+        <Icon icon={faMessage} /> {t('app.personMenu.message')}
+      </button>
+      {error && <p className="error-msg" role="alert">{error}</p>}
+    </div>
   );
 }
 

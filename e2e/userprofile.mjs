@@ -5,6 +5,7 @@
 // (opens the image viewer), tabs About me / Activity (Hades, playing now) / Mutual friends
 // (Carol, who opens in its place) / Mutual guilds (the guild, which goes there); hiding mutual
 // friends in Settings → Privacy takes that tab away. Phone (Carol): the profile fits.
+// Message (not on her own) opens the DM and closes the profile, on both; every theme pictured.
 //   node e2e/serve.mjs &   then   node e2e/userprofile.mjs [screenshot dir]
 import { mkdirSync } from 'fs';
 import sharp from 'sharp';
@@ -119,6 +120,7 @@ try {
   await a.keyboard.press('Escape');
   check(await own.locator('input[aria-label="Custom status"]').inputValue() === 'Testing profiles' && await own.count() === 1, 'Escape in a field puts it back, and leaves the profile open');
   await shot(a, 'own-profile');
+  check(await own.locator('.user-profile-message').count() === 0, 'no Message on her own profile');
   await a.keyboard.press('Escape');
   await own.waitFor({ state: 'detached' });
   // Her card (Escape closed it too) shows the banner.
@@ -147,6 +149,11 @@ try {
   const box = await profile.boundingBox();
   check(Math.round(box.width) === 600, `600 px wide (${Math.round(box.width)})`);
   await shot(a, 'bob-profile');
+  const message = profile.locator('.user-profile-message button');
+  for (const theme of ['light', 'familiar', 'halloween', 'christmas', 'slack', 'dark']) {
+    await a.evaluate((name) => { document.documentElement.dataset.theme = name; }, theme);
+    await shot(a, `bob-profile-${theme}`);
+  }
 
   await profile.locator('[role="tab"]:has-text("Activity")').click();
   await profile.locator('.user-profile-game:has-text("Hades")').waitFor();
@@ -212,6 +219,15 @@ try {
   check(!(await tabs()).some((tab) => tab.startsWith('Mutual friends')), `hidden: ${(await tabs()).join(', ')}`);
   await a.keyboard.press('Escape');
 
+  // Message goes to the DM, leaving neither the profile nor the card behind.
+  await a.locator(`.member-row:has-text("${bob.name}")`).click();
+  await a.locator('.member-card .profile-card-avatar').click();
+  await message.click();
+  await a.waitForURL(/\/dm\/\d+$/);
+  await a.locator('.chat-recipient-title').waitFor();
+  check(await profile.count() === 0 && await a.locator('.member-card').count() === 0, 'Message opens the DM with him and closes the profile and card');
+  await shot(a, 'message-dm');
+
   // Phone: a tap on Alice in the member list opens her profile straight away, the whole screen
   // (as the emoji panel pulled up); a short swipe down springs back, a long one closes it.
   await c.goto(`${BASE}/guild/${guild.id}/${general.id}`);
@@ -239,6 +255,13 @@ try {
   check(await phone.count() === 1 && Math.round((await phone.boundingBox()).y) === 0, 'a short slow swipe down springs back');
   await swipe(400);
   check(await phone.count() === 0, 'a long swipe down closes it');
+  await c.locator(`.member-row:has-text("${alice.name}")`).tap();
+  await phone.locator('.user-profile-message button').tap();
+  await c.waitForURL(/\/dm\/\d+$/);
+  await c.waitForTimeout(500);
+  const title = await c.locator('.chat-recipient-title').boundingBox();
+  check(await phone.count() === 0 && title && title.x >= 0 && title.x < viewport.width, 'phone: Message opens the DM, on screen');
+  await shot(c, 'phone-message-dm');
 
   await b.evaluate(() => window.gameSocket.close());
   console.log('userprofile: all good');
