@@ -14,6 +14,7 @@ use super::picture::change_picture;
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{own_focus, ring};
+use crate::card::{Opened, Place};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
@@ -23,7 +24,7 @@ use crate::presence::{
 };
 use crate::scroll::{Bar, scrolls};
 use crate::session::Sessions;
-use crate::ui::{TEXT, colour, text, tip};
+use crate::ui::{TEXT, colour, placed, text, tip};
 
 const WIDTH: f32 = 240.;
 const PICTURE: f32 = 32.;
@@ -33,6 +34,8 @@ pub struct MemberList {
     home: Entity<Home>,
     group: Arc<Group>,
     scroll: ScrollHandle,
+    opened: Opened,
+    at: Place,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -46,7 +49,13 @@ enum Action {
 impl MemberList {
     pub fn new(home: Entity<Home>, group: Arc<Group>, cx: &mut Context<Self>) -> Self {
         cx.observe(&home, |_, _, cx| cx.notify()).detach();
-        Self { home, group, scroll: ScrollHandle::new() }
+        Self {
+            home,
+            group,
+            scroll: ScrollHandle::new(),
+            opened: Opened::default(),
+            at: Place::default(),
+        }
     }
 
     pub fn set(&mut self, group: Arc<Group>, cx: &mut Context<Self>) {
@@ -108,25 +117,50 @@ impl MemberList {
         let can_remove = self.group.owner() == Some(me) && person != me;
         let remove = can_remove.then(|| self.remove(person, name.clone(), window, cx));
         let home = self.home.clone();
+        let is_open = self.opened.is(person);
+        let place = if is_open { self.opened.at().clone() } else { Place::default() };
+        let at = placed(&place);
+        let focus = own_focus(format!("card of {person}").into(), window, cx).tab_stop(true);
+        let opens = div()
+            .id("opens")
+            .role(Role::Button)
+            .aria_label(called.clone())
+            .aria_expanded(is_open)
+            .track_focus(&focus)
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let left = this.at.get().left();
+                this.opened.press((person, None), place.get(), left, window, cx);
+            }))
+            .child(at)
+            .child(face)
+            .child(div().flex_1().min_w_0().truncate().child(text(called.clone())))
+            .children(crown)
+            .children(ring(&focus, 4., 0., window, cx));
         div()
             .id(group.clone())
             .named_as(|| format!("member {name}"))
             .group(group)
             .role(Role::ListItem)
-            .aria_label(called.clone())
+            .aria_label(called)
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(4.))
             .py(px(5.))
             .rounded(px(4.))
+            .when(is_open, |it| it.bg(under))
             .hover(move |it| it.bg(under))
             .on_mouse_down(MouseButton::Right, move |press, window, cx| {
                 show_menu(&home, person, None, press.position, window, cx);
             })
-            .child(face)
-            .child(div().flex_1().min_w_0().truncate().child(text(called)))
-            .children(crown)
+            .child(opens)
             .children(remove)
     }
 
@@ -263,6 +297,8 @@ impl Render for MemberList {
             .border_l_1()
             .border_color(line)
             .bg(colour(colours.bg_base))
+            .relative()
+            .child(placed(&self.at))
             .child(all.size_full().named("group-members"))
     }
 }

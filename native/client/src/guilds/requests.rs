@@ -157,3 +157,51 @@ pub async fn vanity_code(server: &Server, guild: i64) -> Result<Option<String>, 
     let answer: Value = server.get(format!("guilds/{guild}/vanity-url")).send().await?;
     Ok(answer["code"].as_str().map(str::to_owned))
 }
+
+/// What somebody earned, and how many have more.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub struct Earned {
+    pub xp: u64,
+    /// None: nothing yet.
+    pub rank: Option<u64>,
+}
+
+pub async fn ask_earned(server: &Server, guild: i64, person: i64) -> Result<Earned, Failure> {
+    server.get(format!("guilds/{guild}/levels/members/{person}")).send().await
+}
+
+/// How what somebody earned is changed: in levels or not, and by adding to it or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub adds: bool,
+    pub in_levels: bool,
+    /// Below 0 only to take some away.
+    pub amount: i64,
+}
+
+pub async fn change_earned(
+    server: &Server,
+    guild: i64,
+    person: i64,
+    change: Change,
+) -> Result<(), Failure> {
+    let what = match (change.adds, change.in_levels) {
+        (false, true) => "level",
+        (false, false) => "xp",
+        (true, true) => "addLevels",
+        (true, false) => "addXp",
+    };
+    let path = format!("guilds/{guild}/levels/members/{person}");
+    server.ask(Method::PATCH, path).with(&json!({ what: change.amount })).done().await
+}
+
+/// All that they have from now on.
+pub async fn set_roles(
+    server: &Server,
+    guild: i64,
+    person: i64,
+    roles: &[i64],
+) -> Result<(), Failure> {
+    let path = format!("guilds/{guild}/members/{person}/roles");
+    server.ask(Method::PUT, path).with(&json!({ "roleIds": roles })).done().await
+}

@@ -7,7 +7,7 @@ mod panel;
 mod pins;
 mod search;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -22,6 +22,7 @@ use voicaw_client::pages::Route;
 use voicaw_client::server::{Config, News};
 use voicaw_client::theme::RADIUS_MD;
 
+use crate::card::{self, Side, Who};
 use crate::channels::sign_of;
 use crate::chat_pane::ChatPane;
 use crate::epub;
@@ -35,8 +36,10 @@ use crate::messages::Told;
 use crate::named::Named;
 use crate::pages::{Pages, Wanted, go};
 use crate::pdf;
+use crate::person_menu::show_menu;
 use crate::picture_menu;
 use crate::report_dialog::{self, Writer, show_report_dialog};
+use crate::safety::webhook_menu;
 use crate::session::Sessions;
 use crate::ui::{colour, text};
 use crate::viewer;
@@ -233,8 +236,40 @@ impl Does {
             Told::Pressed(_, Target::Document(of, name)) => {
                 epub::reader::open(of, name.clone(), window, cx);
             }
-            // Cards of people aren't there yet; the chat has done the rest.
+            Told::Pressed(message, Target::Card(at)) => {
+                let place = Rc::new(Cell::new(*at));
+                card::open(self.author(message), &place, Side::Right, window, cx);
+            }
+            Told::Pressed(message, Target::PersonMenu(whom, at)) => {
+                let webhook = message.plain.as_ref().and_then(|plain| plain.webhook.as_ref());
+                match webhook.filter(|_| whom.is_none()) {
+                    Some(webhook) => webhook_menu(webhook.id, &message.by_name, *at, window, cx),
+                    None => {
+                        let whom = whom.unwrap_or(message.by);
+                        show_menu(&self.home, whom, self.guild(), *at, window, cx);
+                    }
+                }
+            }
+            // The chat has done the rest.
             _ => {}
+        }
+    }
+
+    fn guild(&self) -> Option<i64> {
+        match self.of {
+            Route::Guild { guild, .. } => Some(guild),
+            _ => None,
+        }
+    }
+
+    fn author(&self, message: &Message) -> Who {
+        let webhook = message.plain.as_ref().and_then(|plain| plain.webhook.as_ref());
+        match webhook {
+            Some(webhook) => Who::Webhook {
+                name: message.by_name.to_string().into(),
+                picture: webhook.picture.clone(),
+            },
+            None => Who::Person { id: message.by, guild: self.guild() },
         }
     }
 

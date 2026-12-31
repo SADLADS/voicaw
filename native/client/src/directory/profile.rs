@@ -93,11 +93,61 @@ pub struct Activity {
     pub party_max: Option<i64>,
     pub image: Option<String>,
     pub image_text: Option<String>,
+    /// `playing` or `paused`, of a player: on the picture's corner. And what's said of it.
+    pub small_icon: Option<String>,
+    pub small_text: Option<String>,
     /// Which of `name`, `details` and `state` says it all in one line.
     pub status_shows: Option<String>,
 }
 
+/// "1:02:03", or "4:05".
+fn clock(milliseconds: i64) -> String {
+    let all = milliseconds.max(0) / 1000;
+    match (all / 3600, all % 3600 / 60, all % 60) {
+        (0, minutes, seconds) => format!("{minutes}:{seconds:02}"),
+        (hours, minutes, seconds) => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
 impl Activity {
+    /// Over it on a card. None for a bot's own words, which are all there is of it.
+    pub fn heading(&self) -> Option<&'static str> {
+        match self.kind {
+            1 => Some("activities.headingStreaming"),
+            2 => Some("activities.headingListening"),
+            3 => Some("activities.headingWatching"),
+            4 => None,
+            5 => Some("activities.headingCompeting"),
+            _ => Some("activities.headingPlaying"),
+        }
+    }
+
+    /// "12:34 elapsed" or "3:00 left". `now`: in milliseconds.
+    pub fn time(&self, now: i64, language: Language) -> Option<String> {
+        let (key, time) = match (self.end, self.start) {
+            (Some(end), _) if end > now => ("activities.left", end - now),
+            (_, Some(start)) if start != 0 && start <= now => ("activities.elapsed", now - start),
+            _ => return None,
+        };
+        Some(language.text(key, &[("time", &clock(time))]))
+    }
+
+    /// "In a match (2 of 4)".
+    pub fn state_and_party(&self, language: Language) -> Option<String> {
+        let party = self.party_max.filter(|max| *max != 0).map(|max| {
+            let size = self.party_size.unwrap_or_default();
+            language.text("activities.party", &[("size", &size), ("max", &max)])
+        });
+        let state = self.state.clone().filter(|state| !state.is_empty());
+        let all: Vec<_> = state.into_iter().chain(party).collect();
+        (!all.is_empty()).then(|| all.join(" "))
+    }
+
+    pub fn called(&self, language: Language) -> &str {
+        let unnamed = || language.plain("activities.unknownGame").unwrap_or_default();
+        self.name.as_deref().filter(|name| !name.is_empty()).unwrap_or_else(unnamed)
+    }
+
     /// "Playing <b>Hades</b>", or what they chose to say instead.
     pub fn line(&self, language: Language) -> Vec<Piece> {
         let bold = |text: &str| vec![Piece { tag: Some("b"), text: text.to_owned() }];
@@ -121,8 +171,6 @@ impl Activity {
             5 => "activities.competing",
             _ => "activities.playing",
         };
-        let unnamed = || language.plain("activities.unknownGame").unwrap_or_default();
-        let name = self.name.as_deref().filter(|name| !name.is_empty()).unwrap_or_else(unnamed);
-        language.pieces(key, None, &[("name", &name)])
+        language.pieces(key, None, &[("name", &self.called(language))])
     }
 }

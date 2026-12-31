@@ -27,6 +27,8 @@ pub enum Mark {
     Large,
     /// The same, in their menu.
     Menu,
+    /// On somebody's card.
+    Card,
 }
 
 impl Mark {
@@ -37,6 +39,7 @@ impl Mark {
             Self::Small => (5., 12., 18.),
             Self::Large => (5.5, 13., 19.),
             Self::Menu => (8., 16., 26.),
+            Self::Card => (10., 20., 31.),
         }
     }
 
@@ -45,7 +48,7 @@ impl Mark {
             Self::Tiny => (icon::STATUS_TINY, icon::STATUS_TINY_HOLE),
             Self::Small => (icon::STATUS_SMALL, icon::STATUS_SMALL_HOLE),
             Self::Large => (icon::STATUS_LARGE, icon::STATUS_LARGE_HOLE),
-            Self::Menu => (icon::STATUS_MENU, icon::STATUS_MENU_HOLE),
+            Self::Menu | Self::Card => (icon::STATUS_MENU, icon::STATUS_MENU_HOLE),
         }
     }
 
@@ -55,6 +58,7 @@ impl Mark {
             Self::Tiny => (8., 11., 2.),
             Self::Small | Self::Large => (10., 14., 2.),
             Self::Menu => (13., 17., 3.),
+            Self::Card => (15., 20., 4.),
         }
     }
 }
@@ -179,8 +183,13 @@ pub fn changing_sign_in_line(path: &'static str, size: f32, looks: impl FnOnce(S
 }
 
 /// What they're doing, "Playing **Hades**": the latest of it. `shade`: of its sign.
-pub fn doing(activity: &Activity, size: f32, shade: Hsla, cx: &App) -> Div {
-    let sign = match activity.kind {
+fn doing(activity: &Activity, size: f32, shade: Hsla, cx: &App) -> Div {
+    line(sign_of_doing(activity.kind), &activity.line(cx.language()), size, shade)
+}
+
+/// `kind`: of an [`Activity`].
+pub fn sign_of_doing(kind: i64) -> Option<&'static str> {
+    match kind {
         1 => Some(icon::TOWER_BROADCAST),
         2 => Some(icon::MUSIC),
         3 => Some(icon::TV),
@@ -188,8 +197,7 @@ pub fn doing(activity: &Activity, size: f32, shade: Hsla, cx: &App) -> Div {
         4 => None,
         5 => Some(icon::TROPHY),
         _ => Some(icon::GAMEPAD),
-    };
-    line(sign, &activity.line(cx.language()), size, shade)
+    }
 }
 
 fn line(sign: Option<&'static str>, words: &[Piece], size: f32, shade: Hsla) -> Div {

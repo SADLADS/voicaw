@@ -392,7 +392,7 @@ impl Dates {
     }
 
     /// 1,234, where it's written so.
-    fn grouped(&self, count: u64) -> String {
+    pub fn grouped(&self, count: u64) -> String {
         let digits = count.to_string();
         if digits.len() < 4 {
             return digits;

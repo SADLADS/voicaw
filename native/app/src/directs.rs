@@ -419,6 +419,10 @@ pub fn badge(count: impl Into<SharedString>, size: f32, is_gold: bool, cx: &App)
 
 /// After a bot's name.
 pub fn bot_tag(colours: &Colours, cx: &App) -> Div {
+    tag(cx.t("chat.message.botTag"), colours)
+}
+
+pub fn tag(words: SharedString, colours: &Colours) -> Div {
     div()
         .px(px(4.))
         .rounded(px(3.))
@@ -427,7 +431,7 @@ pub fn bot_tag(colours: &Colours, cx: &App) -> Div {
         .text_size(px(10.))
         .line_height(px(15.))
         .font_weight(FontWeight::BOLD)
-        .child(text(cx.t("chat.message.botTag")))
+        .child(text(words))
 }
 
 impl Render for Directs {

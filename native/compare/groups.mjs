@@ -307,12 +307,25 @@ try {
     await app.click('Report Message');
     await app.click('spam');
     await app.click('share');
-    await app.click('send');
+    await app.click('send-report');
     await app.click('done');
     await app.gone('dialog');
     const all = JSON.stringify(await asked(page, 'GET', 'admin/reports'));
     if (!all.includes('"Buy this"') || !all.includes(swimmers)) throw new Error(`Not so: reported, and in which group: ${all}`);
     ok('a message of a group is reported');
+
+    await app.click(member(cat));
+    await app.place('card');
+    await rest(700);
+    await app.picture(join(out, 'card.png'));
+    await app.key('Escape');
+    await app.gone('card');
+    await app.click(member(cat));
+    await app.place('card');
+    await rest(300);
+    await app.click(member(cat));
+    await app.gone('card');
+    ok("a member's card is opened, and closed again");
 
     await app.click(`remove ${cat.name}`);
     await app.place('dialog');

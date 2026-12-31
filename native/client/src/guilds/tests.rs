@@ -634,6 +634,51 @@ fn lists_who_is_in_a_guild() {
 }
 
 #[test]
+fn a_card_has_somebodys_roles() {
+    let mut guilds = guilds();
+    let role = |id: i64, position: i64, bot: Option<i64>| json!({ "id": id, "name": format!("r{id}"), "position": position, "color": null, "bot_id": bot, "is_everyone": u8::from(id == 6) });
+    let mut said = alpha(&[channel(61, "text", None, &json!({}))], &[]);
+    said["roles"] =
+        json!([role(9, 4, None), role(8, 3, Some(77)), role(7, 2, None), role(6, 0, None)]);
+    said["my_permissions"] =
+        json!(Permissions::of(&[Permissions::MANAGE_ROLES, Permissions::MANAGE_LEVELS]));
+    guilds.put(&said);
+    let member = |id: i64, roles: &[i64]| json!({ "id": id, "role_ids": roles, "joined_at": 5 });
+    guilds.take_members(5, &json!([member(ME, &[9]), member(2, &[7, 8]), member(3, &[9])]));
+    let card = |guilds: &Guilds, who: i64| {
+        let Roles { has, may_change, to_give } = guilds.roles_on_card(5, who);
+        let has: Vec<_> = has.into_iter().map(|(role, is_ours)| (role.id, is_ours)).collect();
+        (has, may_change, to_give.into_iter().map(|role| role.id).collect::<Vec<_>>())
+    };
+    // It's ours. A bot's own role is neither given nor taken.
+    assert_eq!(card(&guilds, 2), (vec![(8, false), (7, true)], true, vec![9]));
+    assert!(guilds.may_change_levels(5));
+    assert_eq!(guilds.member(5, 2).and_then(|it| it.joined_at), Some(5));
+
+    // Somebody else's: only roles below ours, for those below us and ourselves.
+    said["owner"] = json!(4);
+    guilds.put(&said);
+    assert_eq!(card(&guilds, 2), (vec![(8, false), (7, true)], true, vec![]));
+    assert_eq!(card(&guilds, 3), (vec![(9, false)], false, vec![]));
+    assert_eq!(card(&guilds, ME), (vec![(9, false)], true, vec![7]));
+    said["my_permissions"] = json!(Permissions::of(&[Permissions::KICK_MEMBERS]));
+    guilds.put(&said);
+    assert_eq!(card(&guilds, 2), (vec![(8, false), (7, false)], false, vec![]));
+    assert!(!guilds.may_change_levels(5));
+}
+
+#[test]
+fn levels_go_on() {
+    let levels = |each: u64| Levels { xp_per_level: each, ..Levels::default() };
+    assert_eq!((levels(100).level_of(250), levels(100).into_level(250)), (2, 50));
+    assert!(levels(100).shows_xp() && !levels(1).shows_xp());
+    assert_eq!(
+        (levels(1).level_of(7), levels(1).into_level(7), levels(0).into_level(7)),
+        (7, 0, 0)
+    );
+}
+
+#[test]
 fn long_numbers_are_short() {
     let all = [0, 999, 1000, 1250, 9999, 12_900, 100_000, 1_000_000, 2_540_000_000];
     let short = ["0", "999", "1k", "1.2k", "9.9k", "12k", "100k", "1m", "2.5b"];

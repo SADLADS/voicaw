@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use crate::assets::FONT;
+use crate::card::Card;
 use crate::connection::Connection;
 use crate::home::Home;
 use crate::look::{self, Looks};
@@ -71,6 +72,7 @@ pub struct Frame {
     toasts: Entity<Toasts>,
     saved: Entity<SavedFiles>,
     menu: Option<OpenMenu>,
+    card: Option<OpenCard>,
     /// The last one's on top.
     over: Vec<OpenOver>,
     /// Where the pointer was as the last of them opened.
@@ -82,6 +84,14 @@ struct OpenOver {
     focus: FocusHandle,
     is_page: bool,
     is_all: bool,
+    /// Who has the keyboard again afterwards.
+    before: Option<FocusHandle>,
+    _closed: Subscription,
+}
+
+/// Somebody's card. It steps aside while something's over the page.
+struct OpenCard {
+    card: Entity<Card>,
     /// Who has the keyboard again afterwards.
     before: Option<FocusHandle>,
     _closed: Subscription,
@@ -140,6 +150,7 @@ impl Frame {
             toasts: Toasts::of(cx),
             saved: SavedFiles::of(cx),
             menu: None,
+            card: None,
             over: Vec::new(),
             covered_at: Point::default(),
         }
@@ -170,6 +181,30 @@ impl Frame {
             }
         });
         self.menu = Some(OpenMenu { menu, before, _closed: closed });
+        cx.notify();
+    }
+
+    pub fn show_card(&mut self, card: Entity<Card>, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_card(window, cx);
+        let before = window.focused(cx);
+        window.focus(&card.focus_handle(cx), cx);
+        let closed = cx.subscribe_in(&card, window, |frame, card, _: &DismissEvent, window, cx| {
+            if frame.card.as_ref().is_some_and(|open| &open.card == card) {
+                frame.close_card(window, cx);
+            }
+        });
+        self.card = Some(OpenCard { card, before, _closed: closed });
+        cx.notify();
+    }
+
+    fn close_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(OpenCard { card, before, .. }) = self.card.take() else { return };
+        // Unless something else has it by now.
+        if card.focus_handle(cx).contains_focused(window, cx)
+            && let Some(before) = before
+        {
+            window.focus(&before, cx);
+        }
         cx.notify();
     }
 
@@ -405,6 +440,9 @@ impl Render for Frame {
                         (!self.saved.read(cx).is_empty()).then(|| deferred(self.saved.clone())),
                     )
                     .children(self.over.iter().map(|open| deferred(open.view.clone()))),
+            )
+            .children(
+                self.card.as_ref().filter(|_| self.over.is_empty()).map(|open| open.card.clone()),
             )
             .children(self.menu.as_ref().map(|open| open.menu.clone()))
             .when(!self.toasts.read(cx).is_empty(), |it| {

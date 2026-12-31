@@ -19,11 +19,12 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use layout::{Category, Channel, Group, Guild, InVoice, Layout, Level, Thread, Watched};
-pub use people::{Deed, Levels, Listed, Together, compact};
+pub use people::{Deed, Levels, Listed, Roles, Together, compact};
 pub use requests::{
-    Invite, accept_invite, ask_guild, ask_members, ask_viewers, create_guild, create_invite,
-    delete_category, delete_channel, do_deed, leave_guild, mark_read, save_rail, set_channel_level,
-    set_guild_level, set_mute, vanity_code,
+    Change, Earned, Invite, accept_invite, ask_earned, ask_guild, ask_members, ask_viewers,
+    change_earned, create_guild, create_invite, delete_category, delete_channel, do_deed,
+    leave_guild, mark_read, save_rail, set_channel_level, set_guild_level, set_mute, set_roles,
+    vanity_code,
 };
 
 use crate::permissions::{ChannelType, Permissions, roles_of, yes};
@@ -134,6 +135,9 @@ pub struct Member {
     /// What they earned there.
     #[serde(default)]
     pub xp: u64,
+    /// In seconds.
+    #[serde(default)]
+    pub joined_at: Option<i64>,
 }
 
 /// Who's in a guild's voice channels.

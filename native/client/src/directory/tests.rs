@@ -426,6 +426,31 @@ fn says_what_somebody_is_doing_in_a_line() {
 }
 
 #[test]
+fn a_card_says_what_they_do() {
+    use crate::i18n::Language::English;
+
+    let read = |said: Value| serde_json::from_value::<Activity>(said).unwrap();
+    let time = |said: Value| read(said).time(100_000_000, English);
+    assert_eq!(time(json!({ "start": 99_990_000 })).as_deref(), Some("0:10 elapsed"));
+    assert_eq!(time(json!({ "start": 96_278_000 })).as_deref(), Some("1:02:02 elapsed"));
+    let song = json!({ "start": 99_000_000, "end": 100_245_000 });
+    assert_eq!(time(song).as_deref(), Some("4:05 left"));
+    // Over, or not begun.
+    let over = json!({ "start": 99_000_000, "end": 99_500_000 });
+    assert_eq!(time(over).as_deref(), Some("16:40 elapsed"));
+    assert_eq!((time(json!({ "start": 100_000_001 })), time(json!({}))), (None, None));
+
+    let state = |said: Value| read(said).state_and_party(English);
+    let match_of = json!({ "state": "In a match", "partySize": 2, "partyMax": 4 });
+    assert_eq!(state(match_of).as_deref(), Some("In a match (2 of 4)"));
+    assert_eq!(state(json!({ "partyMax": 4 })).as_deref(), Some("(0 of 4)"));
+    assert_eq!((state(json!({ "state": "", "partyMax": 0 })), state(json!({}))), (None, None));
+    assert_eq!(read(json!({ "type": 4 })).heading(), None);
+    assert_eq!(read(json!({ "type": 99 })).heading(), Some("activities.headingPlaying"));
+    assert_eq!(read(json!({ "name": "" })).called(English), "a game");
+}
+
+#[test]
 fn friends_are_listed_by_who_they_are() {
     let mut directory = directory();
     let lists = json!({

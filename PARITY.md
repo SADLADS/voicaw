@@ -208,7 +208,7 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `PATCH` | `/guilds/:guildId/roles/:roleId` | `updateRole` | `services/guildService.js`:303 | missing | server `auditLog.test.js` |
 | `DELETE` | `/guilds/:guildId/roles/:roleId` | `deleteRole` | `services/guildService.js`:307 | missing | server `auditLog.test.js` |
 | `PUT` | `/guilds/:guildId/roles/order` | `reorderRoles` | `services/guildService.js`:312 | missing | server `bots.test.js` |
-| `PUT` | `/guilds/:guildId/members/:userId/roles` | `setMemberRoles` | `services/guildService.js`:316 | missing | `components/ProfilePopover.test.jsx`, server `auditLog.test.js` |
+| `PUT` | `/guilds/:guildId/members/:userId/roles` | `setMemberRoles` | `services/guildService.js`:316 | done | `components/ProfilePopover.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/channels/:channelId/overrides` | `fetchChannelOverrides` | `services/guildService.js`:321 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
 | `PUT` | `/guilds/:guildId/channels/:channelId/overrides/:targetType/:targetId` | `setChannelOverride` | `services/guildService.js`:326 | missing | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/categories/:categoryId/overrides` | `fetchCategoryOverrides` | `services/guildService.js`:331 | missing | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
@@ -279,8 +279,8 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `DELETE` | `/guilds/:guildId/media-server` | `disconnectMediaServer` | `services/guildService.js`:672 | missing | server `mediaServers.test.js` |
 | `PATCH` | `/guilds/:guildId/levels` | `updateLevelSettings` | `services/guildService.js`:676 | missing | server `guildLevels.test.js` |
 | `GET` | `/guilds/:guildId/levels/members` | `fetchLeaderboard` | `services/guildService.js`:681 | missing | server `guildLevels.test.js` |
-| `GET` | `/guilds/:guildId/levels/members/:userId` | `fetchMemberLevel` | `services/guildService.js`:686 | missing | `components/ProfilePopover.test.jsx`, server `guildLevels.test.js` |
-| `PATCH` | `/guilds/:guildId/levels/members/:userId` | `changeMemberXp` | `services/guildService.js`:691 | missing | `components/ProfilePopover.test.jsx`, server `guildLevels.test.js` |
+| `GET` | `/guilds/:guildId/levels/members/:userId` | `fetchMemberLevel` | `services/guildService.js`:686 | done | `components/ProfilePopover.test.jsx`, server `guildLevels.test.js` |
+| `PATCH` | `/guilds/:guildId/levels/members/:userId` | `changeMemberXp` | `services/guildService.js`:691 | done | `components/ProfilePopover.test.jsx`, server `guildLevels.test.js` |
 | `GET` | `/guilds/:guildId/imports` | `listImports` | `services/historyImport/importService.js`:7 | missing | server `guildImports.test.js` |
 | `GET` | `/guilds/:guildId/imports/:importId` | `getImport` | `services/historyImport/importService.js`:8 | missing | server `guildImports.test.js` |
 | `POST` | `/guilds/:guildId/imports` | `createImport` | `services/historyImport/importService.js`:9 | missing | server `guildImports.test.js` |
@@ -4582,15 +4582,17 @@ Verify: `npx vitest run src/components/MessageReactions.test.jsx`; `node e2e/doc
 
 ### `components/ProfileBanner.jsx`
 
-**missing** · 25 lines · The banner across the top of someone's profile card and profile: their banner picture (server/avatars.js), else their banner colour, else the app's soft accent.
+**done** · 25 lines · The banner across the top of someone's profile card and profile: their banner picture (server/avatars.js), else their banner colour, else the app's soft accent.
 
 Needs: `utils/profiles.js`, `utils/permissions.js`
+
+Native: `banner` in `app/src/card/mod.rs`. `node native/compare/card.mjs`. On profiles with E5.
 
 Verify: no test of its own; through `src/components/UserProfile.test.jsx`; on screen through `node e2e/history-import.mjs`, `node e2e/userprofile.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| error | img | 20 | missing | by hand |
+| error | img | 20 | done | by hand |
 
 ### `components/ImportedMessage.jsx`
 
@@ -4633,7 +4635,7 @@ Verify: no test of its own; through `src/components/DmMenu.test.jsx`, `src/compo
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/copyId.js`, `utils/permissions.js`, `utils/blocks.js`, `utils/safetyDialogs.js`, `utils/friends.js`, `utils/adminUsers.js`
 
-Native: `app/src/person_menu.rs`, on the Friends page and in a guild's list of members. `node native/compare/friends.mjs`, `node native/compare/members.mjs`. On people in messages with their profile cards, admins' items with E5.
+Native: `app/src/person_menu.rs`: on the Friends page, in lists of members, and on people in messages. `node native/compare/friends.mjs`, `node native/compare/members.mjs`, `node native/compare/card.mjs`. Admins' items with E5.
 
 Verify: `npx vitest run src/utils/personMenu.test.js`
 
@@ -4785,7 +4787,7 @@ Verify: no test of its own; through `src/components/call/CallPanel.test.jsx`, `s
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/activities.js`, `components/Icon.jsx`, `hooks/useActivities.js`, `hooks/useVoiceStreams.js`
 
-Native: `doing_now` in `app/src/presence.rs`: the line in lists. `node native/compare/members.mjs`. The card's section comes with it.
+Native: `app/src/card/doing.rs`; the line in lists is `doing_now` in `app/src/presence.rs`. `node native/compare/card.mjs`. What this computer itself does comes with the rest of Rich Presence.
 
 Verify: `npx vitest run src/components/Activities.test.jsx`; `node e2e/richpresence.mjs`, `node e2e/voicestream.mjs`
 
@@ -4794,90 +4796,100 @@ Verify: `npx vitest run src/components/Activities.test.jsx`; `node e2e/richprese
 | activities (utils/activities.js) > keeps a snapshot, then changes | missing | unit |
 | activities (utils/activities.js) > words each kind, with a time and party size | missing | unit |
 | showing activities > draws one line for lists, and nothing without an activity | done | unit |
-| showing activities > draws the profile card's section, with its kind's icon without a picture | missing | unit |
-| showing activities > puts a music player's playing / paused on the picture's corner | missing | unit |
+| showing activities > draws the profile card's section, with its kind's icon without a picture | done | unit |
+| showing activities > puts a music player's playing / paused on the picture's corner | done | unit |
 | streaming in guild voice (utils/voiceStreams.js) > follows the guild list, layouts and voice events | done | unit |
-| streaming in guild voice (utils/voiceStreams.js) > comes first in the line and on the card, linking to the channel | partial | unit |
+| streaming in guild voice (utils/voiceStreams.js) > comes first in the line and on the card, linking to the channel | done | unit |
 
 ### `components/ProfileCard.jsx`
 
-**missing** · 65 lines · The top of someone's profile: their banner (ProfileBanner), picture (with online status), display name (in 'color', e.g. a guild role's), @username, their status or last seen, custom status (with its emoji), what they're playing (Activities) and bio.
+**partial** · 65 lines · The top of someone's profile: their banner (ProfileBanner), picture (with online status), display name (in 'color', e.g. a guild role's), @username, their status or last seen, custom status (with its emoji), what they're playing (Activities) and bio.
 
 Needs: `i18n/index.js`, `utils/presence.js`, `utils/profiles.js`, `components/Avatar.jsx`, `components/ProfileBanner.jsx`, `hooks/usePresence.js`, `components/StatusIcon.jsx`, `components/CustomStatus.jsx`, `utils/userProfile.js`, `components/Activities.jsx`
+
+Native: `app/src/card/mod.rs`. `node native/compare/card.mjs`. Its picture and names open the full profile once that is there (E5).
 
 Verify: `node e2e/presence.mjs`, `node e2e/statusemoji.mjs`; no test of its own; through `src/components/ProfilePopover.test.jsx`, `src/components/group/GroupMembers.test.jsx`
 
 ### `components/guild/MemberLevel.jsx`
 
-**missing** · 100 lines · The member card's level (guild with levels on): their level and rank, how far into it they are (unless the guild counts levels only), and with Manage Levels a form to set or add to their level or XP.
+**done** · 100 lines · The member card's level (guild with levels on): their level and rank, how far into it they are (unless the guild counts levels only), and with Manage Levels a form to set or add to their level or XP.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/levels.js`
+
+Native: `app/src/card/member.rs`. `node native/compare/card.mjs`.
 
 Verify: `node e2e/levels.mjs`; no test of its own; through `src/components/ProfilePopover.test.jsx`, `src/components/guild/MemberList.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Change” | 61 | missing | levels.mjs |
-| submit | form “Change {{name}}'s {{what}}” | 73 | missing | by hand |
-| change | select “Change” | 74 | missing | levels.mjs |
-| change | input “Amount” | 78 | missing | levels.mjs |
-| change | select “Amount” | 87 | missing | levels.mjs |
-| click | button “Cancel” | 93 | missing | by hand |
+| click | button “Change” | 61 | done | levels.mjs |
+| submit | form “Change {{name}}'s {{what}}” | 73 | done | by hand |
+| change | select “Change” | 74 | done | levels.mjs |
+| change | input “Amount” | 78 | done | levels.mjs |
+| change | select “Amount” | 87 | done | levels.mjs |
+| click | button “Cancel” | 93 | done | by hand |
 
 ### `components/guild/MemberCard.jsx`
 
-**missing** · 159 lines · A guild member's card, inside a floating box (the member list's, or ProfilePopover's from a name or picture in a guild's chat): their profile, when they joined, their level (levels on), their roles (added and removed by people who manage roles, for roles below their own; + opens the roles to add with a search box, focused, Enter adding the first) and the channel's bots' user commands as Apps ('userApps', run with…
+**partial** · 159 lines · A guild member's card, inside a floating box (the member list's, or ProfilePopover's from a name or picture in a guild's chat): their profile, when they joined, their level (levels on), their roles (added and removed by people who manage roles, for roles below their own; + opens the roles to add with a search box, focused, Enter adding the first) and the channel's bots' user commands as Apps ('userApps', run with…
 
 Needs: `i18n/index.js`, `utils/dateFormat.js`, `utils/profiles.js`, `utils/commandOptions.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`, `utils/levels.js`, `components/ProfileCard.jsx`, `components/guild/MemberLevel.jsx`
+
+Native: `app/src/card/member.rs`. `node native/compare/card.mjs`. The bots' commands come with those.
 
 Verify: `node e2e/membermenu.mjs`, `node e2e/groupcard.mjs`, `node e2e/roles.mjs`; no test of its own; through `src/components/ProfilePopover.test.jsx`, `src/components/guild/MemberList.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Remove {{name}}” | 61 | missing | by hand |
-| click | button “Add role” | 74 | missing | membermenu.mjs |
-| change, keydown | search “Search roles” | 91 | missing | by hand |
-| click | button | 113 | missing | by hand |
+| click | button “Remove {{name}}” | 61 | done | by hand |
+| click | button “Add role” | 74 | done | membermenu.mjs |
+| change, keydown | search “Search roles” | 91 | done | by hand |
+| click | button | 113 | done | by hand |
 | click | button `.btn` | 136 | missing | by hand |
-| key | `Enter` |  | missing | by hand |
-| key | `Escape` |  | missing | by hand |
+| key | `Enter` |  | done | by hand |
+| key | `Escape` |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| A bot's own role (server/bots.js) stays with its bot: never given or taken here. | missing | line 42 |
+| A bot's own role (server/bots.js) stays with its bot: never given or taken here. | done | line 42 |
 
 ### `components/WebhookCard.jsx`
 
-**missing** · 38 lines · A webhook's card (ProfilePopover, from a webhook message's name or picture): the picture and name that message was sent with, its APP tag and what a webhook is.
+**done** · 38 lines · A webhook's card (ProfilePopover, from a webhook message's name or picture): the picture and name that message was sent with, its APP tag and what a webhook is.
 
 Needs: `i18n/index.js`, `components/ProfileBanner.jsx`
+
+Native: `Card::webhook` in `app/src/card/mod.rs`. `node native/compare/card.mjs`.
 
 Verify: `node e2e/userprofile.mjs`, `node e2e/groupcard.mjs`, `node e2e/profilecards.mjs`; no test of its own; through `src/components/ProfilePopover.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| error | img | 18 | missing | by hand |
+| error | img | 18 | done | by hand |
 
 ### `components/ProfilePopover.jsx`
 
-**missing** · 71 lines · Someone's card floating by what was clicked (a name or avatar in chat), kept on screen (and placed again as it grows); closes on a click elsewhere or Escape.
+**partial** · 71 lines · Someone's card floating by what was clicked (a name or avatar in chat), kept on screen (and placed again as it grows); closes on a click elsewhere or Escape.
 
 Needs: `contexts.js`, `i18n/index.js`, `components/ImportedMessage.jsx`, `components/ProfileCard.jsx`, `components/guild/MemberCard.jsx`, `components/WebhookCard.jsx`
+
+Native: `app/src/card/mod.rs`, hosted by `app/src/frame.rs`. `node native/compare/card.mjs`. An archive's author comes with importing history.
 
 Verify: `npx vitest run src/components/ProfilePopover.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `touchstart` on document |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `touchstart` on document |  | n/a (phone) | by hand |
+| listens | `keydown` on window |  | done | by hand |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| ProfilePopover > shows a guild member the member list's card: roles, and + for those you outrank | missing | unit |
-| ProfilePopover > shows only the profile outside guilds, and for someone not in the guild | missing | unit |
-| Beside what was clicked (below it if there's no room), within the window. | missing | line 26 |
+| ProfilePopover > shows a guild member the member list's card: roles, and + for those you outrank | done | unit |
+| ProfilePopover > shows only the profile outside guilds, and for someone not in the guild | done | unit |
+| Beside what was clicked (below it if there's no room), within the window. | done | line 26 |
 
 ### `hooks/useAttachmentSrc.js`
 
@@ -5447,16 +5459,18 @@ Verify: `npx vitest run src/components/ReportDialog.test.jsx`
 
 ### `hooks/useFloatingCard.js`
 
-**missing** · 59 lines · A person's card opened from a side list (the guild member list, a group DM's members): it floats over the chat, left of the list at the row's height; without room there (phones, where the list fills the screen) centred below the row.
+**done** · 59 lines · A person's card opened from a side list (the guild member list, a group DM's members): it floats over the chat, left of the list at the row's height; without room there (phones, where the list fills the screen) centred below the row.
+
+Native: `place` and `Opened` in `app/src/card/mod.rs`. `node native/compare/card.mjs`.
 
 Verify: no test of its own; through `src/components/group/GroupMembers.test.jsx`, `src/components/guild/MemberList.test.jsx`; on screen through `node e2e/groupcard.mjs`, `node e2e/grouppictures.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| key | `Escape` |  | missing | by hand |
-| listens | `mousedown` on document |  | missing | by hand |
-| listens | `keydown` on window |  | missing | by hand |
-| listens | `resize` on window |  | missing | by hand |
+| key | `Escape` |  | done | by hand |
+| listens | `mousedown` on document |  | done | by hand |
+| listens | `keydown` on window |  | done | by hand |
+| listens | `resize` on window |  | done | by hand |
 
 ### `hooks/useSwipeToClose.js`
 
@@ -5646,9 +5660,9 @@ Verify: `npx vitest run src/components/PageMenus.test.jsx`
 | our right-click menus > offers Cut and Copy only with something selected, and neither in a password | done | unit |
 | our right-click menus > on another site's link: Copy Link and Open Link | missing | unit |
 | our right-click menus > leaves Shift+right-click, and phones, to the browser | missing | unit |
-| our right-click menus > on a person (a message's author, a mention...): Copy User ID | missing | unit |
+| our right-click menus > on a person (a message's author, a mention...): Copy User ID | done | unit |
 | our right-click menus > on someone else: Block (asking first) and Report, then Copy User ID; none of those on yourself | missing | unit |
-| our right-click menus > on a webhook's name: Block Webhook (asking first) and Copy Webhook ID | missing | unit |
+| our right-click menus > on a webhook's name: Block Webhook (asking first) and Copy Webhook ID | done | unit |
 | How long the menu waits for spelling suggestions before opening without them. | done | line 33 |
 | A person held on a phone: their menu as a sheet. | missing | line 91 |
 
@@ -7478,7 +7492,7 @@ Verify: `npx vitest run src/components/MessageList.test.jsx`; `node e2e/history-
 | MessageList > draws one line with the date and "New" where a new day starts at the first unread message | missing | unit |
 | MessageList > highlights the message being replied to until the reply is sent or cancelled | missing | unit |
 | MessageList > shows calls in the chat as notices, not messages | missing | unit |
-| MessageList > shows display names, and a name opens that person's profile card | missing | unit |
+| MessageList > shows display names, and a name opens that person's profile card | done | unit |
 | MessageList > groups someone's messages sent close together under one name | partial | unit |
 | MessageList > compact: no pictures, a short time on the first line, the name on every line | partial | unit |
 | MessageList > opens the edit history from "edited", except on bots' messages | missing | unit |
@@ -10117,7 +10131,7 @@ Verify: `npx vitest run src/components/group/GroupMembers.test.jsx`; `node e2e/g
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| GroupMembers > opens someone's profile card over the chat, closed by Escape | missing | unit |
+| GroupMembers > opens someone's profile card over the chat, closed by Escape | done | unit |
 | The picture dialog: a picked file in the cropper, then the cropped one ({ file, crop, preview (blob URL) }) or null to remove the picture, until saved. | done | line 47 |
 | A name from someone who has left that this device never saw isn't shown (groupKeys readName). | partial | line 59 |
 

@@ -409,7 +409,7 @@ only processes you started, by PID.
         - [x] Mentions of people, roles, channels and everyone, drawn and suggested; guilds' own emoji.
       - Members and bots, in pieces:
         - [x] The list of members, and making somebody the owner, kicking and banning (`app/src/members.rs`).
-        - [ ] A member's card: who they are, what they do, their level and roles; opened from messages too, with a webhook's.
+        - [x] A member's card: who they are, what they do, their level and roles; opened from messages too, with a webhook's.
         - [ ] Bots' commands, buttons and forms.
       - [ ] Threads, and searching a guild.
       - [ ] Making and changing channels and categories, their permissions, webhooks, dragging them.
@@ -436,6 +436,9 @@ only processes you started, by PID.
 
 ## Questions for the user
 
+- Found in today's app: on somebody's card, "Change" (their level) is the plain blue of a web page's links, and the lists to choose from beside
+  the amount are Bootstrap's own grey, in every theme: the card is outside of what the app's own look is for (`.vc-column` and the like). The
+  native app has them in the theme's colours. Fix today's?
 - Found in today's app: the list of a stream's qualities is meant to have a line over "Receiving…", but it has none: `voice.css` asks for
   `--vc-border`, which no theme has. The native app has none either until then. `--vc-border-light` in both?
 
@@ -1462,3 +1465,8 @@ only processes you started, by PID.
   and that was passed over. The test had it as a number; it has it as the server says it now (`person_in`).
   The scripts' second press right after a first was lost when the computer was very busy (Vote, Send): most likely the button wasn't drawn as ready yet. By itself
   each passes, so they're not to be run beside too much.
+- 2026-12-31: E3, tenth piece: somebody's card (`compare/card.mjs`, beside today's in all six themes), from the lists of a guild's and a group's members and from
+  names and pictures in messages, a webhook's too. It's one view (`app/src/card`), shown by the frame as menus are, which gives the keyboard back afterwards.
+  Names, pictures and mentions in messages have the menu of whoever they are, with Block Webhook in a webhook's. What the server says of somebody's level is
+  asked for as the card opens, and again when the list has something else for them. Not there yet: bots' commands on it (the next piece), an archive's author
+  (importing), who came and went in a channel (Guild Settings), and the full profile from its picture and names (E5), as cards from calls.

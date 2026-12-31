@@ -263,6 +263,9 @@ pub struct Role {
     /// Those who have it are listed by themselves.
     #[serde(default, deserialize_with = "yes")]
     pub hoist: bool,
+    /// The bot whose own it is: it stays with that.
+    #[serde(default)]
+    pub bot_id: Option<i64>,
 }
 
 /// Somebody's roles, of the guild's (the highest first).

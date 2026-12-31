@@ -93,6 +93,7 @@ pub struct Select {
     chosen: usize,
     focus: FocusHandle,
     is_disabled: bool,
+    is_small: bool,
     choose: Choose,
 }
 
@@ -106,7 +107,13 @@ impl Select {
         choose: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         let (id, focus, choose) = (id.into(), focus.clone(), Rc::new(choose));
-        Self { id, label, options, chosen, focus, is_disabled: false, choose }
+        Self { id, label, options, chosen, focus, is_disabled: false, is_small: false, choose }
+    }
+
+    /// As a smaller field.
+    pub fn small(mut self) -> Self {
+        self.is_small = true;
+        self
     }
 
     pub fn disabled(mut self, is_disabled: bool) -> Self {
@@ -166,14 +173,15 @@ impl RenderOnce for Select {
             .flex()
             .items_center()
             .justify_between()
-            .pl(px(12.))
+            .pl(px(if self.is_small { 8. } else { 12. }))
             .pr(px(14.))
-            .py(px(6.))
+            .py(px(if self.is_small { 5. } else { 6. }))
             .border_1()
             .border_color(colour(line))
             .rounded(px(RADIUS_MD))
             .bg(colour(colours.bg_base))
-            .line_height(px(24.))
+            .line_height(px(if self.is_small { 21. } else { 24. }))
+            .when(self.is_small, |it| it.text_size(px(14.)))
             .child(placed(&place))
             .child(div().min_w_0().truncate().child(text(shown)))
             .child(arrow.flex_none().w(px(12.)).h(px(12.)))

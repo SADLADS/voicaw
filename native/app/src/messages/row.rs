@@ -21,12 +21,14 @@ use super::reactions::Card;
 use super::snippet::{answered, snippet};
 use super::tools::{Allowed, has_versions};
 use crate::assets::icon;
-use crate::button::{Button, Kind, Size};
+use crate::button::{Button, Kind, Size, own_focus, ring};
+use crate::card::Place;
 use crate::known::{Author, Known, hides};
 use crate::look::Looks;
 use crate::message_text::{Act, Around, Doubt, Marks, MessageText, Name, Pressed, Spot, Target};
+use crate::named::Named;
 use crate::selecting::Selection;
-use crate::ui::{colour, icon, text, tip};
+use crate::ui::{colour, icon, placed, text, tip};
 
 const PICTURE: Pixels = px(44.);
 /// What the text is moved over for the picture, or for the time.
@@ -423,7 +425,7 @@ impl MessageRow {
                 words: author.name.unwrap_or_default(),
                 shade: author.shade,
                 tag: tag.map(|(tag, hint)| (cx.t(tag), cx.t(hint))),
-                is_pressed: !is_webhook,
+                is_pressed: true,
             }
         });
         let at = (!goes_on).then_some(message.at * 1000);
@@ -571,13 +573,32 @@ impl Render for MessageRow {
         });
         let picture = (!goes_on && !is_compact).then(|| {
             let author = Author::of(message, &*self.known);
-            let picture = div().id("picture").absolute().left(px(10.)).top(px(6.));
-            picture
-                .when(!author.is_webhook(), |it| {
-                    it.cursor_pointer()
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(Pressed(Target::Author))))
-                })
+            let focus = own_focus("picture".into(), window, cx).tab_stop(true);
+            let place = Place::default();
+            let (at, name) = (placed(&place), author.name.clone().unwrap_or_default());
+            div()
+                .id("picture")
+                .named_as(|| format!("picture {name}"))
+                .role(Role::Button)
+                .aria_label(name.clone())
+                .track_focus(&focus)
+                .absolute()
+                .left(px(10.))
+                .top(px(6.))
+                .cursor_pointer()
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(Pressed(Target::Card(place.get())));
+                }))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|_, event: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(Pressed(Target::PersonMenu(None, event.position)));
+                    }),
+                )
+                .child(at)
                 .child(author.face(PICTURE))
+                .children(ring(&focus, f32::from(PICTURE) / 2., 0., window, cx))
         });
         // Reactions have their own room under them.
         let is_followed = *is_followed || reactions.is_some();

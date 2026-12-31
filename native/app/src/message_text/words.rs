@@ -88,6 +88,12 @@ pub enum Act {
 pub enum Target {
     /// Whose message it is.
     Author,
+    /// The same, pressed: a name or a picture that's there.
+    Card(Bounds<Pixels>),
+    /// Somebody it speaks of, who only has a menu.
+    Person(i64),
+    /// What can be done with them, there. None: with whose message it is.
+    PersonMenu(Option<i64>, Point<Pixels>),
     /// What it said before it was edited.
     Versions,
     /// The message it answers, by its id.
@@ -429,6 +435,10 @@ fn thing(
     match what {
         What::Channel(id) if known.channel(id).is_some() => {
             row.targets.push((range.clone(), Target::Channel(id.clone())));
+        }
+        What::Person(id) => {
+            let whom = id.parse().ok().map(|id| (range.clone(), Target::Person(id)));
+            row.targets.extend(whom);
         }
         What::Time { unix, .. } => {
             let full = texts.dates.timestamp(*unix, Some('F'), 0).into();

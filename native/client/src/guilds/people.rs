@@ -25,6 +25,16 @@ impl Levels {
     pub fn level_of(&self, xp: u64) -> u64 {
         xp / self.xp_per_level.max(1)
     }
+
+    /// Not when one of what's earned is a level.
+    pub fn shows_xp(&self) -> bool {
+        self.xp_per_level > 1
+    }
+
+    /// How much of the next level they have, of [`Self::xp_per_level`].
+    pub fn into_level(&self, xp: u64) -> u64 {
+        xp % self.xp_per_level.max(1)
+    }
 }
 
 /// For small places: 999, 1.2k, 12k, 100k, 1m. Never more than it is.
@@ -54,6 +64,16 @@ pub struct Listed {
     pub why: Together,
     /// By their names.
     pub people: Vec<i64>,
+}
+
+/// Somebody's roles on their card, the highest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Roles {
+    /// Each with whether it can be taken away.
+    pub has: Vec<(Role, bool)>,
+    /// Whether whoever's logged in may change them at all, and what they can give.
+    pub may_change: bool,
+    pub to_give: Vec<Role>,
 }
 
 /// What can be done with a member.
@@ -115,6 +135,26 @@ impl Guilds {
     /// Whether whoever's logged in is above them.
     fn outranks(&self, guild: i64, person: i64) -> bool {
         self.rank(guild, self.me) > self.rank(guild, person)
+    }
+
+    pub fn roles_on_card(&self, guild: i64, person: i64) -> Roles {
+        let Some(layout) = self.layout(guild) else { return Roles::default() };
+        let mine = self.rank(guild, self.me);
+        let may_change = layout.my_permissions.has(Permissions::MANAGE_ROLES)
+            && (person == self.me || self.outranks(guild, person));
+        // A bot's own stays with it.
+        let is_ours = |role: &Role| may_change && role.position < mine && role.bot_id.is_none();
+        let has: Vec<_> =
+            self.roles_of(guild, person).map(|role| (role.clone(), is_ours(role))).collect();
+        let is_new = |role: &&Role| !has.iter().any(|(one, _)| one.id == role.id);
+        let all = layout.roles.iter().filter(|role| !role.is_everyone && is_ours(role));
+        let to_give = all.filter(is_new).cloned().collect();
+        Roles { has, may_change, to_give }
+    }
+
+    /// Whether whoever's logged in may change what others earned.
+    pub fn may_change_levels(&self, guild: i64) -> bool {
+        self.layout(guild).is_some_and(|it| it.my_permissions.has(Permissions::MANAGE_LEVELS))
     }
 
     /// What whoever's logged in may do with somebody there.

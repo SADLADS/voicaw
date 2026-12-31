@@ -12,8 +12,10 @@ use super::words::{Target, Words};
 use super::{MessageText, Path};
 use crate::button::{own_focus, ring};
 use crate::look::Looks;
+use crate::named::Named;
 use crate::rich_text::Over;
 use crate::selecting::Selection;
+use crate::ui::placed;
 
 fn is_same(one: &Target, other: &Target) -> bool {
     match (one, other) {
@@ -34,7 +36,7 @@ impl MessageText {
     ) -> Vec<(Range<usize>, Over)> {
         let mut stops: Vec<(Range<usize>, Target)> = Vec::new();
         for (range, target) in &words.targets {
-            if matches!(target, Target::Hint(_)) {
+            if matches!(target, Target::Hint(_) | Target::Person(_)) {
                 continue;
             }
             match stops.last_mut() {
@@ -68,6 +70,7 @@ impl MessageText {
             };
             let (this, selection) =
                 (cx.weak_entity(), self.selecting.as_ref().map(|(it, _)| it.clone()));
+            let author = (target == Target::Author).then(|| self.author.clone());
             let over: Over = Box::new(move |piece, window, cx| {
                 let focus = own_focus(id.clone().into(), window, cx).tab_stop(true);
                 if piece > 0 {
@@ -87,6 +90,8 @@ impl MessageText {
                     .aria_label(label.clone())
                     .relative()
                     .size_full()
+                    .children(author.as_ref().map(placed))
+                    .when(author.is_some(), |it| it.named_as(|| format!("author {label}")))
                     // Before it takes the keyboard for itself: selecting can start on it.
                     .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                         if let Some(selection) = &selection {

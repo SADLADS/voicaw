@@ -11,6 +11,7 @@ use voicaw_client::guilds::{Levels, Listed, Together, compact};
 use crate::assets::icon;
 use crate::avatar::avatar;
 use crate::button::{own_focus, ring};
+use crate::card::{Opened, Place};
 use crate::directs::bot_tag;
 use crate::home::Home;
 use crate::look::Looks;
@@ -21,7 +22,7 @@ use crate::presence::{
 };
 use crate::scroll::{Bar, scrolls};
 use crate::session::Sessions;
-use crate::ui::{colour, text, tip};
+use crate::ui::{colour, placed, text, tip};
 
 const WIDTH: f32 = 240.;
 const PICTURE: f32 = 32.;
@@ -65,12 +66,22 @@ pub struct MemberList {
     scroll: ScrollHandle,
     /// The one the pointer's on: whoever isn't here is faint until then.
     over: Option<i64>,
+    opened: Opened,
+    at: Place,
 }
 
 impl MemberList {
     pub fn new(home: Entity<Home>, guild: i64, channel: i64, cx: &mut Context<Self>) -> Self {
         cx.observe(&home, |_, _, cx| cx.notify()).detach();
-        Self { home, guild, channel, scroll: ScrollHandle::new(), over: None }
+        Self {
+            home,
+            guild,
+            channel,
+            scroll: ScrollHandle::new(),
+            over: None,
+            opened: Opened::default(),
+            at: Place::default(),
+        }
     }
 
     /// How high somebody's row is, whether it's drawn or not.
@@ -183,7 +194,10 @@ impl MemberList {
     ) -> Stateful<Div> {
         let id: SharedString = format!("member {person}").into();
         let focus = own_focus(id.clone().into(), window, cx).tab_stop(true);
-        let is_lit = self.over == Some(person);
+        let is_open = self.opened.is(person);
+        let is_lit = self.over == Some(person) || is_open;
+        let place = if is_open { self.opened.at().clone() } else { Place::default() };
+        let at = placed(&place);
         let name: SharedString = self.home.read(cx).directory().name(person).to_owned().into();
         let inside = is_seen.then(|| self.inside(person, is_lit, cx));
         let (home, guild) = (self.home.clone(), self.guild);
@@ -193,6 +207,7 @@ impl MemberList {
             .named_as(|| format!("member {name}"))
             .role(Role::Button)
             .aria_label(name.clone())
+            .aria_expanded(is_open)
             .track_focus(&focus)
             .relative()
             .flex()
@@ -214,6 +229,11 @@ impl MemberList {
             .on_mouse_down(MouseButton::Right, move |press, window, cx| {
                 show_menu(&home, person, Some(guild), press.position, window, cx);
             })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let (who, left) = ((person, Some(this.guild)), this.at.get().left());
+                this.opened.press(who, place.get(), left, window, cx);
+            }))
+            .child(at)
             .children(inside.into_iter().flatten())
             .children(ring(&focus, 6., 0., window, cx))
     }
@@ -286,6 +306,8 @@ impl Render for MemberList {
             .border_l_1()
             .border_color(line)
             .bg(behind)
+            .relative()
+            .child(placed(&self.at))
             .child(all.size_full().named("guild-members"))
     }
 }

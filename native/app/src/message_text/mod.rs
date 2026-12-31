@@ -20,8 +20,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
-    MouseMoveEvent, Pixels, Render, Role, SharedString, Stateful, Task, Window, div, prelude::*,
-    px,
+    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, SharedString, Stateful,
+    Task, Window, div, prelude::*, px,
 };
 use voicaw_client::chat::{self, File, Forward, Plain};
 use voicaw_client::dates::Dates;
@@ -29,6 +29,7 @@ use voicaw_client::emoji::is_only_emoji;
 use voicaw_client::formatted::{Block, What, read_on};
 use voicaw_client::theme::{Colour, Colours, RADIUS_LG, Theme};
 
+use crate::card::Place as Bounded;
 use crate::clip::{Clip, Of};
 use crate::clock::when_changed;
 use crate::known::Known;
@@ -202,6 +203,8 @@ pub struct MessageText {
     message: Rc<Cell<Option<i64>>>,
     codes: Vec<Code>,
     colouring: Option<Task<()>>,
+    /// Where its author's name is.
+    author: Bounded,
     /// What it can be selected in, and which it is there.
     selecting: Option<(Entity<Selection>, u64)>,
     selected: Option<(Place, Place)>,
@@ -284,6 +287,7 @@ impl MessageText {
             message: Rc::default(),
             codes: Vec::new(),
             colouring,
+            author: Bounded::default(),
             selecting,
             selected,
             counting: Vec::new(),
@@ -499,7 +503,8 @@ impl MessageText {
     /// `is_outside`: a link is wanted in the browser, whatever it's to.
     fn press(&mut self, target: Target, is_outside: bool, cx: &mut Context<Self>) {
         match target {
-            Target::Hint(_) => {}
+            Target::Hint(_) | Target::Person(_) => {}
+            Target::Author => cx.emit(Pressed(Target::Card(self.author.get()))),
             Target::Spoiler(spoiler) => {
                 self.texts.shown.insert(spoiler);
                 self.changed(cx);
@@ -691,7 +696,8 @@ impl MessageText {
         let line = path.line;
         path.line += 1;
         let over = self.texts.over.clone();
-        let is_pressed = over.as_ref().is_some_and(|over| !matches!(over, Target::Hint(_)));
+        let is_pressed =
+            over.as_ref().is_some_and(|over| !matches!(over, Target::Hint(_) | Target::Person(_)));
         let number = path.number.take();
         let spoken = window.is_a11y_active().then(|| path.lines_of.get(line)).flatten().map(|it| {
             let text = it.spoken(0..it.length(), &cx.t("chat.message.spoiler"));
@@ -720,7 +726,7 @@ impl MessageText {
             targets.iter().find(|(range, _)| range.contains(&at)).map(|(_, target)| target.clone())
         };
         let moved = Rc::new(under);
-        let (clicked, elsewhere) = (moved.clone(), moved.clone());
+        let (clicked, elsewhere, asked) = (moved.clone(), moved.clone(), moved.clone());
         told.when(is_pressed, |it| it.cursor_pointer())
             .when_some(hint, |it, hint| it.tooltip(tip(hint)))
             .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
@@ -739,6 +745,19 @@ impl MessageText {
                     this.press(target, held(event), cx);
                 }
             }))
+            // They have a menu of their own.
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                    let whom = match asked(event.position) {
+                        Some(Target::Author) => None,
+                        Some(Target::Person(id)) => Some(id),
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    cx.emit(Pressed(Target::PersonMenu(whom, event.position)));
+                }),
+            )
             // The middle button opens a link outside.
             .on_aux_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if let Some(link @ Target::Link(_)) =
