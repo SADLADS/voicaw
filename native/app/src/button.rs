@@ -214,6 +214,12 @@ impl Button {
         self
     }
 
+    /// As wide as where it is.
+    pub fn filling(mut self) -> Self {
+        self.is_wide = true;
+        self
+    }
+
     /// As wide as the form, too.
     pub fn wide(mut self) -> Self {
         self.is_wide = true;

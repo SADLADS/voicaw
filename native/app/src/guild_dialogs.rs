@@ -3,8 +3,8 @@
 
 use gpui::{
     AnyElement, App, ClipboardItem, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, KeyDownEvent, Render, Role, ScrollHandle, SharedString, Stateful, Task,
-    Toggled, Window, div, prelude::*, px, relative, rgb,
+    Focusable, FontWeight, KeyDownEvent, Render, Role, ScrollHandle, SharedString, Task, Toggled,
+    Window, div, prelude::*, px, relative,
 };
 use serde_json::Value;
 use voicaw_client::dates::Moment;
@@ -14,13 +14,12 @@ use voicaw_client::guilds::{
     Guild, Invite, Level, accept_invite, ask_vanity, create_guild, create_invite,
 };
 use voicaw_client::pages::Route;
-use voicaw_client::permissions::SWATCHES;
 use voicaw_client::server::{Failure, Server, invite_code};
 use voicaw_client::theme::TEXT_SM;
 
-use crate::button::{Button, Kind, Size, own_focus, ring};
+use crate::button::{Button, Kind, Size};
 use crate::choices::Select;
-use crate::colour_picker::{Chosen, ColourPicker, written};
+use crate::colour_row::{self, ColourRow, Names};
 use crate::dialog::{self, Dialog, actions, body};
 use crate::form::{dot, framed_on_dialog};
 use crate::form_dialog::{Form, FormDialog, fill_in, hint, small};
@@ -32,7 +31,7 @@ use crate::message_box::{BoxEvent, MessageBox};
 use crate::named::Named;
 use crate::pages::go;
 use crate::session::Sessions;
-use crate::ui::{TEXT, colour, text, tip, trouble};
+use crate::ui::{TEXT, colour, text, trouble};
 
 /// Of a guild's name and a folder's.
 const MOST: usize = 100;
@@ -479,114 +478,14 @@ struct FolderLook {
     folder: Folder,
     name: Entity<MessageBox>,
     colour: Option<u32>,
-    /// While any other colour is chosen.
-    picker: Option<Entity<ColourPicker>>,
+    colours: Entity<ColourRow>,
 }
 
-/// One of the colours to pick from. `name`: to find it by, and its id.
-fn swatch(
-    name: SharedString,
-    label: SharedString,
-    is_chosen: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> Stateful<Div> {
-    let colours = cx.colours();
-    let focus = own_focus(name.clone().into(), window, cx).tab_stop(true);
-    let called = name.clone();
-    div()
-        .id(name)
-        .named_as(|| called.to_string())
-        .role(Role::RadioButton)
-        .aria_label(label.clone())
-        .aria_selected(is_chosen)
-        .tooltip(tip(label))
-        .track_focus(&focus)
-        .relative()
-        .size(px(28.))
-        .rounded(px(4.))
-        .border_2()
-        .border_color(gpui::transparent_black())
-        .cursor_pointer()
-        .when(is_chosen, |it| {
-            let inner = div().absolute().inset_0().rounded(px(2.)).border_2();
-            it.border_color(colour(colours.fg))
-                .child(inner.border_color(colour(colours.bg_elevated)))
-        })
-        .children(ring(&focus, 4., 2., window, cx))
-}
-
-/// Today's own, until there's one.
-const FIRST_OWN: u32 = 0x99_aa_b5;
-
-impl FolderLook {
-    fn choose(&mut self, to: Option<u32>, window: &Window, cx: &mut Context<FormDialog<Self>>) {
-        self.colour = to;
-        if let (Some(picker), Some(to)) = (&self.picker, to) {
-            picker.update(cx, |picker, cx| picker.show(to, window, cx));
-        }
-        cx.notify();
-    }
-
-    fn swatches(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<FormDialog<Self>>,
-    ) -> impl IntoElement + use<> {
-        let colours = cx.colours();
-        let usual = cx.t("app.sidebar.folder.defaultColour");
-        let usual = swatch("colour default".into(), usual, self.colour.is_none(), window, cx)
-            .w(px(62.))
-            .bg(colour(colours.fg_muted))
-            .on_click(cx.listener(|this, _, window, cx| this.form.choose(None, window, cx)));
-        let all: Vec<_> = SWATCHES
-            .into_iter()
-            .map(|one| {
-                let code = written(one);
-                let name = format!("colour {code}").into();
-                swatch(name, code.into(), self.colour == Some(one), window, cx)
-                    .bg(rgb(one))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.form.choose(Some(one), window, cx);
-                    }))
-            })
-            .collect();
-        let own = self.colour.filter(|own| !SWATCHES.contains(own));
-        let label = cx.t("app.sidebar.folder.customColour");
-        let own = swatch("colour custom".into(), label, own.is_some(), window, cx)
-            .bg(rgb(self.colour.unwrap_or(FIRST_OWN)))
-            .border_dashed()
-            .border_color(colour(colours.border_light))
-            .on_click(cx.listener(|this, _, window, cx| this.form.open_picker(window, cx)));
-        div()
-            .id("folder-colours")
-            .role(Role::RadioGroup)
-            .aria_label(cx.t("app.sidebar.folder.colour"))
-            .max_w(px(360.))
-            .flex()
-            .flex_wrap()
-            .gap(px(6.))
-            .child(usual)
-            .children(all)
-            .child(own)
-    }
-
-    fn open_picker(&mut self, window: &mut Window, cx: &mut Context<FormDialog<Self>>) {
-        cx.notify();
-        if self.picker.take().is_some() {
-            return;
-        }
-        let first = self.colour.unwrap_or(FIRST_OWN);
-        let label = cx.t("app.sidebar.folder.customColour");
-        let picker = cx.new(|cx| ColourPicker::new(label, first, window, cx));
-        cx.subscribe(&picker, |this, _, Chosen(chosen), cx| {
-            this.form.colour = Some(*chosen);
-            cx.notify();
-        })
-        .detach();
-        self.picker = Some(picker);
-    }
-}
+const COLOURS: Names = Names {
+    all: "app.sidebar.folder.colour",
+    usual: "app.sidebar.folder.defaultColour",
+    custom: "app.sidebar.folder.customColour",
+};
 
 impl Form for FolderLook {
     fn button(&self, _: bool, cx: &App) -> SharedString {
@@ -608,7 +507,6 @@ impl Form for FolderLook {
         cx: &mut Context<FormDialog<Self>>,
     ) -> Vec<AnyElement> {
         let name = framed_on_dialog(&self.name, window, cx).named("folder-name");
-        let swatches = self.swatches(window, cx);
         let all = div()
             .flex()
             .flex_col()
@@ -617,8 +515,7 @@ impl Form for FolderLook {
             .child(label(cx.t("app.sidebar.folder.name"), cx))
             .child(name)
             .child(text(cx.t("app.sidebar.folder.colour")))
-            .child(swatches)
-            .children(self.picker.clone().map(|picker| div().mt(px(6.)).child(picker)));
+            .child(self.colours.clone());
         vec![all.into_any_element()]
     }
 
@@ -670,7 +567,13 @@ pub fn folder_settings(folder: &Folder, window: &mut Window, cx: &mut App) {
             }
         })
         .detach();
-        FolderLook { colour: folder.color, folder, name, picker: None }
+        let colours = cx.new(|_| ColourRow::new(COLOURS, folder.color, false));
+        cx.subscribe(&colours, |this, _, picked: &colour_row::Picked, cx| {
+            this.form.colour = picked.0;
+            cx.notify();
+        })
+        .detach();
+        FolderLook { colour: folder.color, folder, name, colours }
     };
     fill_in(title, make, window, cx);
 }

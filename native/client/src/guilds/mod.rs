@@ -12,6 +12,7 @@ mod overrides;
 mod people;
 pub mod rail;
 mod requests;
+mod roles;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,9 @@ pub use requests::{
     create_thread, delete_category, delete_channel, delete_thread, do_deed, follow_thread,
     leave_guild, mark_read, move_person, rename_thread, save_rail, set_channel_level,
     set_guild_level, set_mute, set_roles,
+};
+pub use roles::{
+    LONGEST_ROLE_NAME, RoleDraft, change_role, create_role, delete_role, order_roles, with_role_at,
 };
 pub use settings::{
     ActiveInvite, Banned, GuildChange, GuildIcon, JoinLog, LONGEST_GUILD_NAME, LONGEST_VANITY_CODE,

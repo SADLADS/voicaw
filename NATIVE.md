@@ -437,7 +437,7 @@ only processes you started, by PID.
         - [x] A chat is read only while the app is in front; how long the computer has had no input, so that phones stay quiet (its setting: E5).
       - Guild Settings (members have no page of their own: what's done with them is in the member list and on their cards, which are ported):
         - [x] The dialog and its list; overview (name, icon, join log), invites with the guild's own link, bans, deleting the guild.
-        - [ ] Roles.
+        - [x] Roles.
         - [ ] Emoji and soundboard.
         - [ ] Levels with their leaderboard, and media servers (the page "Watch Together").
         - [ ] The audit log.
@@ -484,6 +484,9 @@ only processes you started, by PID.
   hardly be seen: `imageViewer.css` takes `--vc-fg` for what's always over black. The native app looks the same until then. White in both?
 - Found in today's app: in Guild Settings → Bans the button "Unban" is as wide as half of the page: what's meant for the second thing in a line of
   the invites' list is meant for this one too (`.guild-settings-list li > :nth-child(2)` in `guilds.css`). In the native app it's as wide as its words. Fix today's?
+- Found in today's app: in Guild Settings → Roles, "Reset" also unticks "Allow anyone to @mention this role", and "Save changes" stays on: the draft
+  it makes has no `mentionable` (`RolesSettings.jsx`). Saving then takes it away. And what's said under that one stands 5 px further in than under all the others. The
+  native app puts back what was saved, and has them in line. Fix today's?
 - Found in today's app: in a book, a drawing (SVG) that only says its shape (`viewBox`), not how wide it is, isn't seen at all: its box is
   0 px wide (`.epub-svg-image` is an `inline-block`, `EpubReader.jsx`). Covers are often made so. The native app shows it as wide as the
   page. Fix today's?
@@ -1667,3 +1670,6 @@ only processes you started, by PID.
   with the next pieces doesn't see it yet. The list follows what somebody may do while it's open. The app crashed when an icon was sent, as that didn't run where the network
   does; the client's tests, which all wait there, couldn't see it, so its own test waits outside of it. `node native/compare/guild-settings.mjs` puts the pages beside today's in all
   six themes and tries them, also as somebody who isn't the owner.
+- 2027-01-01 (E3, thirty-second piece): a guild's roles (`app/src/guild_settings/roles.rs`, `client/src/guilds/roles.rs`): the list, by the arrows or dragged, and what there is to
+  change about one. Its buttons stay at the page's end. The colours to pick from are a part of their own now (`app/src/colour_row.rs`), as a folder of guilds has them too.
+  `node native/compare/guild-roles.mjs` puts them beside today's in all six themes, as somebody who isn't the owner, and tries them.

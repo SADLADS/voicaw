@@ -94,6 +94,11 @@ impl Permissions {
         self.0 & wanted.0 == wanted.0
     }
 
+    /// These and `other`, or these without it.
+    pub const fn with(self, other: Self, is_on: bool) -> Self {
+        Self(if is_on { self.0 | other.0 } else { self.0 & !other.0 })
+    }
+
     pub fn name(self) -> Option<&'static str> {
         Self::NAMED.iter().find(|(_, one)| *one == self).map(|(name, _)| *name)
     }
@@ -295,6 +300,8 @@ pub struct Role {
     pub position: i64,
     /// 0xRRGGBB. None for the usual one.
     pub color: Option<u32>,
+    #[serde(default)]
+    pub permissions: Permissions,
     #[serde(default, deserialize_with = "yes")]
     pub is_everyone: bool,
     /// By anybody.

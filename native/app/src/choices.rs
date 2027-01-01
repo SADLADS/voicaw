@@ -28,6 +28,7 @@ pub struct Toggle {
     hint: SharedString,
     focus: FocusHandle,
     is_disabled: bool,
+    is_large: bool,
     change: Change,
 }
 
@@ -40,11 +41,17 @@ impl Toggle {
         change: impl Fn(bool, &mut Window, &mut App) + 'static,
     ) -> Self {
         let (id, focus, change) = (id.into(), focus.clone(), Rc::new(change));
-        Self { id, is_on, title, hint, focus, is_disabled: false, change }
+        Self { id, is_on, title, hint, focus, is_disabled: false, is_large: false, change }
     }
 
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
+        self
+    }
+
+    /// In a page's own size, not a form's.
+    pub fn large(mut self) -> Self {
+        self.is_large = true;
         self
     }
 }
@@ -55,7 +62,8 @@ impl RenderOnce for Toggle {
         let focus = self.focus.tab_stop(!self.is_disabled);
         let tick = div().flex_none().mt(px(4.)).when(self.is_disabled, |it| it.opacity(0.5));
         let tick = tick.child(self::tick(self.is_on, 16., &focus, window, cx));
-        let title = div().text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::BOLD);
+        let (size, high) = if self.is_large { (16., 24.) } else { (15., 22.) };
+        let title = div().text_size(px(size)).line_height(px(high)).font_weight(FontWeight::BOLD);
         let hint = div()
             .mt(px(2.))
             // Half a pixel would be left out of each line.
@@ -66,13 +74,13 @@ impl RenderOnce for Toggle {
             .flex_1()
             .min_w_0()
             .child(title.child(text(self.title.clone())))
-            .child(hint.child(text(self.hint.clone())));
+            .children((!self.hint.is_empty()).then(|| hint.child(text(self.hint.clone()))));
         let (is_on, change) = (self.is_on, self.change);
         div()
             .id(self.id)
             .role(Role::CheckBox)
             .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
-            .aria_label(format!("{} {}", self.title, self.hint))
+            .aria_label(format!("{} {}", self.title, self.hint).trim_end())
             .track_focus(&focus)
             .flex()
             .items_start()

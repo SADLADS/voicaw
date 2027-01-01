@@ -204,10 +204,10 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/channel-notifications` | `fetchChannelNotifications` | `services/guildService.js`:281 | missing | `hooks/useGuildList.test.js`, server `channelMutes.test.js` |
 | `PUT` | `/channels/:channelId/notifications` | `setChannelNotifications` | `services/guildService.js`:286 | missing | `components/guild/GuildSidebar.test.jsx`, server `channelMutes.test.js` |
 | `GET` | `/guild-unread` | `fetchGuildUnread` | `services/guildService.js`:292 | missing | `components/Layout.test.jsx`, server `channelMutes.test.js` |
-| `POST` | `/guilds/:guildId/roles` | `createRole` | `services/guildService.js`:299 | missing | server `auditLog.test.js` |
-| `PATCH` | `/guilds/:guildId/roles/:roleId` | `updateRole` | `services/guildService.js`:303 | missing | server `auditLog.test.js` |
-| `DELETE` | `/guilds/:guildId/roles/:roleId` | `deleteRole` | `services/guildService.js`:307 | missing | server `auditLog.test.js` |
-| `PUT` | `/guilds/:guildId/roles/order` | `reorderRoles` | `services/guildService.js`:312 | missing | server `bots.test.js` |
+| `POST` | `/guilds/:guildId/roles` | `createRole` | `services/guildService.js`:299 | done | server `auditLog.test.js` |
+| `PATCH` | `/guilds/:guildId/roles/:roleId` | `updateRole` | `services/guildService.js`:303 | done | server `auditLog.test.js` |
+| `DELETE` | `/guilds/:guildId/roles/:roleId` | `deleteRole` | `services/guildService.js`:307 | done | server `auditLog.test.js` |
+| `PUT` | `/guilds/:guildId/roles/order` | `reorderRoles` | `services/guildService.js`:312 | done | server `bots.test.js` |
 | `PUT` | `/guilds/:guildId/members/:userId/roles` | `setMemberRoles` | `services/guildService.js`:316 | done | `components/ProfilePopover.test.jsx`, server `auditLog.test.js` |
 | `GET` | `/guilds/:guildId/channels/:channelId/overrides` | `fetchChannelOverrides` | `services/guildService.js`:321 | done | `components/guild/CategoryPermissions.test.jsx`, server `categoryPermissions.test.js` |
 | `PUT` | `/guilds/:guildId/channels/:channelId/overrides/:targetType/:targetId` | `setChannelOverride` | `services/guildService.js`:326 | done | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
@@ -11316,33 +11316,35 @@ Verify: no test of its own; through `src/components/Sidebar.test.jsx`; on screen
 
 ### `components/guild/RolesSettings.jsx`
 
-**missing** · 265 lines · Guild Settings → Roles: the roles top to bottom (drag, or the arrows, to reorder; @everyone always last), "Create Role", and an editor for the selected one: name, colour, "display separately", permissions.
+**done** · 265 lines · Guild Settings → Roles: the roles top to bottom (drag, or the arrows, to reorder; @everyone always last), "Create Role", and an editor for the selected one: name, colour, "display separately", permissions.
 
 Needs: `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `services/guildService.js`, `utils/permissions.js`
+
+Native: `app/src/guild_settings/roles.rs`, `app/src/colour_row.rs`, `client/src/guilds/roles.rs`. `node native/compare/guild-roles.mjs`.
 
 Verify: `node e2e/roles.mjs`, `node e2e/guildsettings.mjs`; no test of its own; through `src/components/guild/GuildSettingsDialog.test.jsx`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Create Role” | 83 | missing | roles.mjs |
-| dragstart, dragend, dragover, drop | li `.roles-list-item` | 93 | missing | roles.mjs |
-| click | button `.roles-list-select` | 111 | missing | roles.mjs |
-| click | button “Move {{name}} up” | 119 | missing | by hand |
-| click | button “Move {{name}} down” | 122 | missing | by hand |
-| change | input `.form-control` | 144 | missing | by hand |
-| click | button “Default colour” | 155 | missing | by hand |
-| click | button `.role-color` | 165 | missing | by hand |
-| change | color “Custom colour” | 178 | missing | by hand |
-| change | checkbox | 189 | missing | by hand |
-| change | checkbox | 196 | missing | by hand |
-| change | checkbox | 216 | missing | by hand |
-| click | button “Delete role” | 237 | missing | by hand |
-| click | button “Reset” | 252 | missing | by hand |
-| click | button “Save changes” | 255 | missing | roles.mjs |
+| click | button “Create Role” | 83 | done | roles.mjs |
+| dragstart, dragend, dragover, drop | li `.roles-list-item` | 93 | done | roles.mjs |
+| click | button `.roles-list-select` | 111 | done | roles.mjs |
+| click | button “Move {{name}} up” | 119 | done | by hand |
+| click | button “Move {{name}} down” | 122 | done | by hand |
+| change | input `.form-control` | 144 | done | by hand |
+| click | button “Default colour” | 155 | done | by hand |
+| click | button `.role-color` | 165 | done | by hand |
+| change | color “Custom colour” | 178 | done | by hand |
+| change | checkbox | 189 | done | by hand |
+| change | checkbox | 196 | done | by hand |
+| change | checkbox | 216 | done | by hand |
+| click | button “Delete role” | 237 | done | by hand |
+| click | button “Reset” | 252 | done | by hand |
+| click | button “Save changes” | 255 | done | roles.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| You can switch off anything on a role below you, but only switch on what you have. | missing | line 212 |
+| You can switch off anything on a role below you, but only switch on what you have. | done | line 212 |
 
 ### `components/guild/EmojiSettings.jsx`
 
@@ -11563,7 +11565,7 @@ Verify: `npx vitest run src/components/guild/GuildSettingsDialog.test.jsx`; `nod
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| GuildSettingsDialog > lists every page, grouped, for the owner | partial (Overview, Invites, Bans and Delete guild) | unit |
+| GuildSettingsDialog > lists every page, grouped, for the owner | partial (Overview, Roles, Invites, Bans and Delete guild) | unit |
 | GuildSettingsDialog > opens a page from the list and marks it current | done | unit |
 | GuildSettingsDialog > keeps Delete guild for the owner, on its own page | done | unit |
 | GuildSettingsDialog > hides groups with nothing left and starts on the first page there is | done | unit |

@@ -806,6 +806,7 @@ fn webhooks_are_made_and_changed_on_the_server() {
 #[cfg(target_os = "linux")]
 #[test]
 fn settings_are_kept_by_the_real_server() {
+    use crate::permissions::Role;
     use crate::server::wait_for;
     use crate::throwaway::Throwaway;
 
@@ -833,6 +834,29 @@ fn settings_are_kept_by_the_real_server() {
     change(GuildChange::JoinsIn(None));
     assert_eq!(Layout::read(&now()).unwrap().join_log, JoinLog { channel_id: None, leaves: true });
     change(GuildChange::NoIcon);
+
+    let roles = || Layout::read(&now()).unwrap().roles;
+    let make = |name: &str| wait_for(create_role(&ann, guild, name)).unwrap();
+    let (mods, cooks) = (make("Mods"), make("Cooks"));
+    let order = |all: &[Role]| all.iter().map(|role| role.id).collect::<Vec<_>>();
+    let everyone = roles()[2].clone();
+    assert_eq!(order(&roles()), [mods, cooks, everyone.id]);
+    wait_for(order_roles(&ann, guild, &[cooks, mods])).unwrap();
+    assert_eq!(order(&roles()), [cooks, mods, everyone.id]);
+    let draft = RoleDraft {
+        name: "Chefs".into(),
+        color: Some(0xe6_7e22),
+        hoist: true,
+        mentionable: true,
+        permissions: Permissions::KICK_MEMBERS,
+    };
+    wait_for(change_role(&ann, guild, &roles()[0], &draft)).unwrap();
+    assert_eq!(RoleDraft::of(&roles()[0]), draft);
+    let less = RoleDraft { permissions: Permissions::VIEW_CHANNEL, ..RoleDraft::of(&everyone) };
+    wait_for(change_role(&ann, guild, &everyone, &less)).unwrap();
+    assert_eq!(roles()[2].permissions, Permissions::VIEW_CHANNEL);
+    wait_for(delete_role(&ann, guild, mods)).unwrap();
+    assert_eq!(order(&roles()), [cooks, everyone.id]);
 
     let vanity = wait_for(set_vanity(&ann, guild, Some("film-club"))).unwrap();
     assert_eq!(vanity, Vanity { code: Some("film-club".into()), uses: 0 });

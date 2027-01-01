@@ -19,7 +19,7 @@ use crate::ui::{colour, ease};
 pub const LINE: Pixels = if cfg!(windows) { px(100. / 3.) } else { px(40.) };
 
 /// How wide the bar is, its handle in the middle of it, and the arrows at its ends.
-const BAR: f32 = 10.;
+pub const BAR: f32 = 10.;
 const THUMB: f32 = 6.;
 const ARROW: f32 = 12.;
 const SHORTEST: f32 = 11.;

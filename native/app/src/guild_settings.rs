@@ -1,15 +1,16 @@
 //! What there is to change about a guild, a page each, with a list of them beside it (`guild/GuildSettingsDialog.jsx`).
 
 use gpui::{
-    AnyElement, AnyView, App, Context, DismissEvent, Div, EventEmitter, FocusHandle, Focusable,
-    FontWeight, Render, Role, ScrollHandle, SharedString, Stateful, Window, div, prelude::*, px,
-    relative,
+    AnyElement, AnyView, App, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle,
+    Focusable, FontWeight, Render, Role, ScrollHandle, SharedString, Stateful, Window, div,
+    prelude::*, px, relative,
 };
 use voicaw_client::guilds::{Guild, Layout};
 use voicaw_client::permissions::Permissions;
 use voicaw_client::server::{Failure, Server};
 use voicaw_client::theme::{RADIUS_MD, TEXT_MD, TEXT_SM};
 
+use self::roles::Roles;
 use crate::button::{own_focus, ring};
 use crate::dialog::{self, Dialog};
 use crate::form_dialog::hint;
@@ -18,7 +19,7 @@ use crate::guild_icon::{Look, guild_icon};
 use crate::home::Home;
 use crate::look::Looks;
 use crate::named::Named;
-use crate::scroll::{Bar, scrolls};
+use crate::scroll::{self, Bar, scrolls};
 use crate::session::Sessions;
 use crate::ui::{colour, text, tip, trouble};
 
@@ -27,6 +28,7 @@ mod deleting;
 mod invites;
 mod joins;
 mod overview;
+mod roles;
 mod vanity;
 
 /// How large it is at the most, and its list.
@@ -36,6 +38,7 @@ const LIST: f32 = 200.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Overview,
+    Roles,
     Invites,
     Bans,
     Delete,
@@ -48,6 +51,7 @@ impl Page {
     fn name(self) -> &'static str {
         match self {
             Self::Overview => "guildAdmin.channelDialog.tabs.overview",
+            Self::Roles => "guildAdmin.guildSettings.tabs.roles",
             Self::Invites => "guildAdmin.guildSettings.tabs.invites",
             Self::Bans => "guildAdmin.guildSettings.tabs.bans",
             Self::Delete => "guildAdmin.guildSettings.delete",
@@ -60,6 +64,7 @@ fn groups(mine: Permissions, is_owner: bool) -> Vec<Group> {
     let may = |what, page| mine.has(what).then_some(page);
     let guild = [
         may(Permissions::MANAGE_GUILD, Page::Overview),
+        may(Permissions::MANAGE_ROLES, Page::Roles),
         may(Permissions::MANAGE_GUILD, Page::Invites),
     ];
     let moderation = [may(Permissions::BAN_MEMBERS, Page::Bans)];
@@ -82,6 +87,8 @@ struct GuildSettings {
     guild: i64,
     /// None: they may change nothing.
     open: Option<(Page, AnyView)>,
+    /// The same, if it's that one: its buttons stay where they are.
+    roles: Option<Entity<Roles>>,
     scrolls: [ScrollHandle; 2],
     focus: FocusHandle,
 }
@@ -106,7 +113,8 @@ pub fn open(guild: i64, window: &mut Window, cx: &mut App) {
         })
         .detach();
         let scrolls = [ScrollHandle::new(), ScrollHandle::new()];
-        let mut this = GuildSettings { guild, open: None, scrolls, focus: cx.focus_handle() };
+        let mut this =
+            GuildSettings { guild, open: None, roles: None, scrolls, focus: cx.focus_handle() };
         this.check(window, cx);
         this
     });
@@ -137,8 +145,16 @@ impl GuildSettings {
 
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         let guild = self.guild;
+        self.roles = (page == Page::Roles).then(|| cx.new(|cx| Roles::new(guild, window, cx)));
+        if let Some(roles) = &self.roles {
+            cx.observe(roles, |_, _, cx| cx.notify()).detach();
+        }
         let view: AnyView = match page {
             Page::Overview => cx.new(|cx| overview::Overview::new(guild, window, cx)).into(),
+            Page::Roles => match &self.roles {
+                Some(roles) => roles.clone().into(),
+                None => return,
+            },
             Page::Invites => cx.new(|cx| invites::Invites::new(guild, window, cx)).into(),
             Page::Bans => cx.new(|cx| bans::Bans::new(guild, cx)).into(),
             Page::Delete => cx.new(|cx| deleting::Deleting::new(guild, window, cx)).into(),
@@ -253,7 +269,21 @@ impl GuildSettings {
             .child(text(cx.t(page.name())));
         let inside = div().id("page").pt(px(20.)).px(px(24.)).pb(px(24.)).child(title).child(view);
         let inside = scrolls("settings-page", &self.scrolls[1], Bar::Page, inside, window, cx);
-        div().named("settings-page").flex_1().min_w_0().child(inside.size_full())
+        let bar = self
+            .roles
+            .clone()
+            .and_then(|roles| roles.update(cx, |roles, cx| roles.bar(window, cx)));
+        // At its very end there's the page's own room under it.
+        let scroll = &self.scrolls[1];
+        let left = scroll.max_offset().y + scroll.offset().y;
+        let under = (px(24.) - left).clamp(px(0.), px(24.));
+        let beside = if scroll.max_offset().y > px(0.) { scroll::BAR } else { 0. };
+        let bar = bar.map(|bar| {
+            let at = div().absolute().bottom(under).left(px(24.)).right(px(24. + beside));
+            at.child(bar)
+        });
+        let page = div().named("settings-page").relative().flex_1().min_w_0();
+        page.child(inside.size_full()).children(bar)
     }
 }
 
@@ -379,10 +409,14 @@ mod tests {
 
     #[test]
     fn has_the_pages_they_may_open() {
-        let all = [Page::Overview, Page::Invites, Page::Bans, Page::Delete];
-        let owners = Permissions::of(&[Permissions::MANAGE_GUILD, Permissions::BAN_MEMBERS]);
+        let all = [Page::Overview, Page::Roles, Page::Invites, Page::Bans, Page::Delete];
+        let owners = Permissions::of(&[
+            Permissions::MANAGE_GUILD,
+            Permissions::MANAGE_ROLES,
+            Permissions::BAN_MEMBERS,
+        ]);
         assert_eq!(pages(owners, true), all);
-        assert_eq!(pages(Permissions::MANAGE_GUILD, false), all[..2]);
+        assert_eq!(pages(Permissions::MANAGE_GUILD, false), [Page::Overview, Page::Invites]);
         assert_eq!(groups(Permissions::BAN_MEMBERS, false).len(), 1);
         assert_eq!(pages(Permissions::SEND_MESSAGES, false), []);
         assert!(may_open(Permissions::BAN_MEMBERS) && !may_open(Permissions::EVERYONE));
