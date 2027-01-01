@@ -341,7 +341,7 @@
   rows on phones have `touch-action: manipulation` (no double-tap zoom). Only ordinary message
   rows (not "poll ended" or other notices), and only once the message is sent.
 - **Themes** (`utils/theme.js`, Settings → Appearance, `ThemeSettings.jsx`): Dark (default),
-  Light, Ol' Familiar, Halloween, Christmas, Slack or Match system (follows `prefers-color-scheme` live, light or dark),
+  Light, Ol' Familiar, Halloween, Christmas, Slack, Galaxy or Match system (follows `prefers-color-scheme` live, light or dark),
   **per device only**
   (`localStorage theme`; never sent to the server). **Seasonal themes** (2026-10-28, Settings →
   Appearance, on by default, per device, `localStorage seasonalThemesOff`): the first time the
@@ -496,6 +496,12 @@
     `color` itself, since text that only inherits would keep body's dark colour. So it's the one
     theme with tokens set below `:root`; menus opened from the side (the guild menu) are
     aubergine, menus placed on `body` (right-click menus) white, as in Slack.
+  - **Galaxy** (2027-01-01) is the user's own desktop colour scheme, Galaxy Purple (KDE's
+    `GalaxyPurple.colors`, Waybar, Kitty), copied by hand: it doesn't follow the desktop. Indigo
+    surfaces, violet accent, periwinkle links (so links aren't the accent's colour here), pastel
+    mint, orange and rose for status text and indicators; the red and green fills are darker
+    than the scheme's so white text reads on them. Attention is the bird yellow. Colours only,
+    no decorations.
   - **Appearance's pictures** (`ThemeSettings.jsx` ThemeScene, 2026-10-22) are drawn from each
     theme's real tokens: every theme block's selector also matches
     `[data-theme-preview="<name>"]`, so a picture gets its theme's colours whatever the current

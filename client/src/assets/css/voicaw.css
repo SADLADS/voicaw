@@ -447,6 +447,78 @@
   color-scheme: dark;
 }
 
+/* Galaxy (added 2027-01-01): the user's own desktop colour scheme, Galaxy Purple (KDE, Waybar,
+   Kitty): indigo night neutrals, violet for what you can do, periwinkle links, mint online, rose
+   errors. Attention stays the bird yellow. The red and green fills are darkened from the
+   scheme's pastels so white text reads on them; the pastels are the text and indicators. */
+:root[data-theme="galaxy"],
+[data-theme-preview="galaxy"] {
+  /* White on the violet is 5.5:1. */
+  --vc-accent: #6d4fe0;
+  --vc-accent-hover: #5d40cb;
+  --vc-accent-strong: #4e34b0;
+  --vc-accent-text: #a58cff;
+  --vc-accent-soft: rgba(109, 79, 224, 0.24);
+  --vc-on-accent: #ffffff;
+
+  --vc-action: #d8b930;
+  --vc-action-hover: #bfa22a;
+  --vc-action-text: #d8b930;
+  --vc-action-soft: rgba(216, 185, 48, 0.12);
+  --vc-on-action: #0d0d1c;
+  --vc-logo: #d8b930;
+
+  /* Rail, sidebar, chat: three steps of the indigo (the terminal, a window, a step above). */
+  --vc-bg-rail: #0d0d1c;
+  --vc-bg-base: #131328;
+  --vc-bg-subtle: #18182f;
+  --vc-bg-elevated: #1e1e3c;
+  --vc-bg-elevated-hover: #2a2a50;
+  /* Cards inside messages (invites, polls, events, bot embeds): a step off the chat. */
+  --vc-bg-card: #1f1f3b;
+  --vc-bg-hover: #242446;
+  --vc-border-dark: #262647;
+  --vc-border-light: #3e3e6b;
+
+  --vc-fg: #dcddf2;
+  --vc-fg-muted: #9a9bc2;
+  --vc-placeholder: #8a8bb0;
+
+  --vc-popup: #0d0d1c;
+  --vc-spoiler: #0e0e1e;
+  --vc-spoiler-hover: #0a0a16;
+  --vc-shadow: rgba(0, 0, 0, 0.3);
+  --vc-popup-shadow: rgba(0, 0, 0, 0.5);
+
+  --vc-online: #7fdcae;
+  --vc-success: #1f7d55;
+  --vc-success-hover: #196746;
+  --vc-idle: #d8b930;
+  --vc-warning: #f2b06a;
+  --vc-warning-hover: #d99a57;
+  --vc-on-warning: #0d0d1c;
+  --vc-danger: #c93a62;
+  --vc-danger-hover: #ad3054;
+  --vc-danger-text: #ff7a9c;
+  /* Tinted backgrounds behind errors and the connection strip (Errors, docs/client.md). */
+  --vc-danger-soft: rgba(201, 58, 98, 0.18);
+  --vc-warning-soft: rgba(242, 176, 106, 0.16);
+
+  --vc-link: #7aa2ff;
+  --vc-unread: #d8b930;
+  --vc-mention-badge: #d8b930;
+  --vc-on-mention-badge: #0d0d1c;
+
+  --vc-collab-1: #ff7a9c;
+  --vc-collab-2: #f2b06a;
+  --vc-collab-3: #7fdcae;
+  --vc-collab-4: #7aa2ff;
+  --vc-collab-5: #c4a3ff;
+  --vc-collab-6: #6fd3e8;
+
+  color-scheme: dark;
+}
+
 /* Slack (added 2026-10-25): Slack's colours, light underneath like Light: a white chat in
    Slack's neutral greys (no purple tint), its green for what you can do, blue links, red counts
    and errors, its yellow for mentions. The left side (rail, sidebar, user card) is its

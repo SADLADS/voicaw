@@ -480,6 +480,11 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   reactions. The same day the user decided the bird never changes colour: `--vc-logo` is the
   bird yellow in every theme (Halloween's pumpkin and Slack's yellow bird went); themes
   decorate it instead.
+- **Galaxy theme** (2027-01-01, see Galaxy under Themes in `docs/client.md`): the user asked for a
+  theme matching their Fedora desktop, which is their own Galaxy Purple scheme rather than
+  Fedora's. Agreed: named "Galaxy", offered to everyone, Dark stays the default; colours only
+  (no wallpaper, stars, transparency or font change); a fixed copy that doesn't follow the
+  desktop.
 - **Call ringing on phones** (2026-12-04, see Ringtone in `docs/desktop-and-site.md` and Call
   notifications in browsers in `docs/realtime.md`): the user asked for calls to ring with
   Voicaw's own tone rather than the phone's default, and to behave close to Discord's. The

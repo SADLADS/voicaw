@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { setAndroidSystemBars } from './android';
 
 // The theme, per device (localStorage `theme`: 'light', 'familiar' (Ol' Familiar, Discord's Ash
-// colours), 'halloween', 'christmas', 'slack' (Slack's colours), 'system', or nothing for dark, the default). Never sent to the server, so each
+// colours), 'halloween', 'christmas', 'slack' (Slack's colours), 'galaxy' (Galaxy Purple, a desktop colour scheme), 'system', or nothing for dark, the default). Never sent to the server, so each
 // browser (and the desktop app) keeps its own. 'system' follows the system's light or dark
 // setting live (prefers-color-scheme).
 //
@@ -28,8 +28,8 @@ import { setAndroidSystemBars } from './android';
 // on, the one before comes back. Each season switches once a year, so choosing another theme
 // in December isn't undone later that month.
 
-export const THEMES = ['dark', 'light', 'familiar', 'halloween', 'christmas', 'slack', 'system'];
-const BASES = { dark: 'dark', light: 'light', familiar: 'dark', halloween: 'dark', christmas: 'dark', slack: 'light' };
+export const THEMES = ['dark', 'light', 'familiar', 'halloween', 'christmas', 'slack', 'galaxy', 'system'];
+const BASES = { dark: 'dark', light: 'light', familiar: 'dark', halloween: 'dark', christmas: 'dark', slack: 'light', galaxy: 'dark' };
 const STORAGE_KEY = 'theme';
 const SEASONAL_KEY = 'seasonalTheme';
 const SEASONAL_OFF_KEY = 'seasonalThemesOff';
@@ -52,7 +52,7 @@ const systemQuery = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-color-scheme: light)')
   : null;
 
-// 'dark', 'light', 'familiar', 'halloween', 'christmas' or 'slack': what the page actually shows.
+// 'dark', 'light', 'familiar', 'halloween', 'christmas', 'slack' or 'galaxy': what the page actually shows.
 export function resolveTheme(value = choice) {
   if (value === 'system') return systemQuery?.matches ? 'light' : 'dark';
   return BASES[value] ? value : 'dark';

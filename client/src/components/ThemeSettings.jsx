@@ -9,6 +9,7 @@ const OPTIONS = [
   { value: 'halloween', labelKey: 'settings.theme.halloween' },
   { value: 'christmas', labelKey: 'settings.theme.christmas' },
   { value: 'slack', labelKey: 'settings.theme.slack' },
+  { value: 'galaxy', labelKey: 'settings.theme.galaxy' },
   { value: 'system', labelKey: 'settings.theme.system' },
 ];
 
