@@ -5,6 +5,7 @@
 pub mod awake;
 pub mod files;
 pub mod games;
+pub mod idle;
 pub mod keyboard;
 pub mod keys;
 pub mod motion;

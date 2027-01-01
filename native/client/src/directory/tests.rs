@@ -469,3 +469,30 @@ fn friends_are_listed_by_who_they_are() {
     assert!(directory.is_called(3, "ca") && !directory.is_called(3, "ben"));
     assert!(!directory.is_called(77, ""));
 }
+
+#[test]
+fn what_is_open_is_only_read_while_the_app_is_in_front() {
+    let mut directory = directory();
+    let group = news(
+        "group_dm_message_new",
+        json!({ "groupId": "g", "message": { "sender_id": 3, "timestamp": 200, "system": null, "content": "v1.x" } }),
+    );
+    let bot = news(
+        "bot_dm_message_new",
+        json!({ "dmId": 7, "message": { "sender_id": 9, "timestamp": 300 } }),
+    );
+    let line = |directory: &Directory, route: &Route| {
+        let found = directory.conversations(NOW).into_iter().find(|line| line.route == *route);
+        found.map(|line| (line.is_open, line.unread, line.has_dot()))
+    };
+    for (route, message) in [(a_group("g"), &group), (Route::Bot(7), &bot)] {
+        directory.open(Some(route.clone()));
+        directory.hear(message);
+        assert_eq!(line(&directory, &route), Some((true, 0, false)));
+        directory.set_in_front(false);
+        directory.hear(message);
+        assert_eq!(line(&directory, &route), Some((true, 1, true)));
+        directory.set_in_front(true);
+        assert_eq!(line(&directory, &route), Some((true, 0, false)));
+    }
+}

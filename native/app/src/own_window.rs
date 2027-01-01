@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::assets::FONT;
-use crate::frame::edges;
+use crate::frame::{edges, hears_leaving};
 use crate::full::Fills;
 use crate::look::Looks;
 use crate::shell::ID;
@@ -116,6 +116,7 @@ impl<V: OwnWindow> Render for Own<V> {
             })
             .when(!is_full, |it| it.child(self.bar.clone()))
             .child(div().relative().flex_1().min_h_0().w_full().child(self.view.clone()))
+            .child(hears_leaving(window, cx))
             .children(edges.into_iter().map(|edge| deferred(edge).with_priority(3)))
     }
 }

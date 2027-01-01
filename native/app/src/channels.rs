@@ -99,8 +99,9 @@ impl Now<'_> {
         self.guilds.is_muted(what, self.at)
     }
 
-    /// `is_seen`: what's new there is.
+    /// `is_seen`: what's new there is, while the app's in front.
     fn signs(&self, id: i64, is_open: bool, is_seen: bool) -> Signs {
+        let is_seen = is_seen && self.guilds.is_in_front();
         let unread = self.guilds.unread().iter().find(|it| it.channel == id && !is_seen);
         Signs {
             is_open,

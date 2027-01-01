@@ -37,7 +37,7 @@ async function relay(change = () => {}) {
   const { port: to, hostname: host } = new URL(API);
   const sockets = new Set();
   const asked = [];
-  /** What it last said of where somebody is. */
+  /** What it last said of where somebody is, and when. */
   const told = {};
   let slow = 0;
   const server = http.createServer((request, response) => {
@@ -72,7 +72,7 @@ async function relay(change = () => {}) {
       on.write(`GET ${request.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`);
       on.write(head);
       on.pipe(socket).pipe(on);
-      socket.on('data', listens((said) => { if (said.type === 'presence') told.presence = said; }));
+      socket.on('data', listens((said) => { if (said.type === 'presence') Object.assign(told, { presence: said, at: Date.now() }); }));
     });
     for (const [one, other] of [[on, socket], [socket, on]]) { one.on('error', () => other.destroy()); one.on('close', () => other.destroy()); }
   });

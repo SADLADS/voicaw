@@ -24,7 +24,9 @@ use voicaw_client::server::News;
 
 use super::list::{Event, MessageList, ROOM};
 use super::new_line::NewLine;
+use super::reading::Reading;
 use crate::clock::now;
+use crate::connection::{Connection, InFront};
 use crate::failed::Failed;
 use crate::film::Away;
 use crate::known::Known;
@@ -129,8 +131,7 @@ pub struct OpenChat {
     /// What couldn't be sent, under all of it.
     unsent: Vec<Arc<Message>>,
     _unsent: Task<()>,
-    /// The newest one of somebody else's that was marked as read.
-    read_to: Option<i64>,
+    reading: Reading,
     again: Option<Task<()>>,
     /// Being added or taken back: which message's, and which.
     reacting: HashSet<(i64, Arc<str>)>,
@@ -163,6 +164,13 @@ impl OpenChat {
             show_kept(&this, cx).await;
             work(this, given, cx).await;
         });
+        let connection = Connection::of(cx);
+        cx.subscribe(&connection, |this, _, InFront(is_in_front), cx| {
+            if *is_in_front {
+                this.send_read(cx);
+            }
+        })
+        .detach();
         let mut changes = chat.unsent_changes();
         let unsent = cx.spawn(async move |this, cx| {
             // Fails when the chat's been left.
@@ -192,7 +200,7 @@ impl OpenChat {
             changes: (0, Vec::new()),
             unsent: Vec::new(),
             _unsent: unsent,
-            read_to: None,
+            reading: Reading::default(),
             again: None,
             reacting: HashSet::new(),
             polling: HashSet::new(),
@@ -664,8 +672,7 @@ impl OpenChat {
         // What's new comes after all that's here.
         if self.from == From::Server && !self.timeline.has_newer() {
             let messages = self.timeline.messages().iter().map(|message| &**message);
-            // None of the app's windows is.
-            let is_away = cx.active_window().is_none();
+            let is_away = !Connection::of(cx).read(cx).is_in_front();
             self.new_line.changed(messages, self.chat.me(), is_away);
             self.mark_read(cx);
         }
@@ -696,30 +703,42 @@ impl OpenChat {
         is_new
     }
 
-    /// Whatever's shown is read, whether somebody's looking or not.
+    /// Whatever's shown is read, once somebody's looking.
     fn mark_read(&mut self, cx: &mut Context<Self>) {
         let me = self.chat.me();
         let others = self.timeline.messages().iter().filter(|message| message.by != me);
         let newest = others.filter_map(|message| message.id.stored()).max();
         // Nothing in a channel may be all that's left of what was unread.
-        let is_first = self.chat.is_channel() && self.read_to.is_none();
+        let is_first = self.chat.is_channel() && self.reading.is_new();
         let nothing = is_first.then(|| self.timeline.highest().unwrap_or(0));
-        let Some(newest) = newest.or(nothing) else { return };
-        if self.read_to.is_some_and(|read_to| read_to >= newest) {
+        if newest.or(nothing).is_some_and(|newest| self.reading.wants(newest)) {
+            self.send_read(cx);
+        }
+    }
+
+    /// What's been read, if somebody's looking.
+    fn send_read(&mut self, cx: &mut Context<Self>) {
+        if !Connection::of(cx).read(cx).is_in_front() {
             return;
         }
-        let is_opening = self.read_to.replace(newest).is_none();
+        let Some(read) = self.reading.take() else { return };
         let chat = self.chat.clone();
         cx.spawn(async move |this, cx| {
-            // The next one marks this one too.
-            let Ok(first_unread) = chat.mark_read(newest).await else { return };
-            let _ = this.update(cx, |this, cx| {
+            let marked = chat.mark_read(read.to).await;
+            let again = this.update(cx, |this, cx| {
+                let Ok(first_unread) = marked else { return this.reading.failed(read) };
                 cx.emit(Told::Read);
-                if is_opening && first_unread.is_some() {
+                if read.is_opening && first_unread.is_some() {
                     this.new_line.opened(first_unread);
                     this.changed(cx);
                 }
+                false
             });
+            if matches!(again, Ok(true)) {
+                cx.background_executor().timer(AGAIN).await;
+                // Fails when the chat's been left.
+                let _ = this.update(cx, Self::send_read);
+            }
         })
         .detach();
     }

@@ -77,6 +77,21 @@ fn hears_what_happens_until_the_login_ends() {
 }
 
 #[test]
+fn says_for_how_long_the_computer_was_not_used() {
+    let used = Used::new();
+    let ago = |ms| now() - ms;
+    used.here.store(ago(60_000), Ordering::Relaxed);
+    assert!((60_000..61_000).contains(&used.away()));
+    // In another window since, or longer ago than here.
+    used.anywhere.store(ago(5_000), Ordering::Relaxed);
+    assert!((5_000..6_000).contains(&used.away()));
+    used.anywhere.store(ago(90_000), Ordering::Relaxed);
+    assert!((60_000..61_000).contains(&used.away()));
+    used.is_locked.store(true, Ordering::Relaxed);
+    assert_eq!(used.away(), LOCKED);
+}
+
+#[test]
 fn comes_back_by_itself() {
     let mut throwaway = Throwaway::start();
     let user = json!({ "username": "ann", "password": PASSWORD, "terms": throwaway.terms() });

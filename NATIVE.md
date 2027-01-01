@@ -434,7 +434,7 @@ only processes you started, by PID.
         - [x] It in the corner and in a window of its own.
       - What `master` gained on 2026-12-31, in chats that are ported already:
         - [x] Sounds sent as files: their player, and files on a line of their own.
-        - [ ] A chat is read only while the app is in front; how long the computer has had no input, so that phones stay quiet (its setting: E5).
+        - [x] A chat is read only while the app is in front; how long the computer has had no input, so that phones stay quiet (its setting: E5).
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
@@ -1647,3 +1647,11 @@ only processes you started, by PID.
   own, without the space or line break typed beside them. What they're called is still copied with the text. A sound's length goes along when it's sent; AIFF and WMA files, which had no type here, get theirs.
   `node native/compare/sounds-sent.mjs` puts them beside today's in all six themes and tries them in all seven formats, `voice.mjs` one that can't be had at first, and
   `attaching.mjs` compares types and lengths with Chrome's. None of it was listened to: the checks go by how far each is, without speakers.
+- 2027-01-01 (E3, thirtieth piece): a chat is read only while the app is in front (`app/src/messages/reading.rs`): what's shown meanwhile waits, only the latest of it, and is sent when
+  somebody's back, or never if the chat was left. Until then what's open has its dot and its badges like any other (`set_in_front` of `Directory` and `Guilds`). In front means
+  the app's own window: one with a film or a camera in it doesn't count, as today. Every 15 s the app asks for how long the computer wasn't used and whether it's locked
+  (`desktop/src/idle.rs`: X11's screen saver and the system's session, Windows' last input and which desktop has the keyboard; nothing on Wayland), and the server's told with
+  the presence (`awayMs`), up to 15 s late. Whether somebody's shown as idle still goes by the app alone. Taking a chat's notifications down once it's read comes with them (E6).
+  A hint stayed when the pointer left the window straight from what it belongs to, as GPUI only looks when the pointer moves inside: it's told now (`frame.rs`, `hears_leaving`).
+  `node native/compare/away-read.mjs` puts an open chat and channel behind another window beside today's in all six themes and tries it, with a second device of the same person.
+  On Windows it's only built: nobody locked one. On Linux it was tried with a screen and a bus of the test's own, not with a desktop's lock screen.

@@ -2,7 +2,7 @@
 //! (docs/realtime.md). What happens while it's gone isn't told again: what's on screen is asked for once it's back.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use data_encoding::BASE64;
@@ -35,6 +35,8 @@ const SILENCE: Duration = Duration::from_secs(45);
 const ANSWERS_WITHIN: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5000 });
 /// Without any input for this long, somebody's away.
 const IDLE_AFTER: u64 = 10 * 60 * 1000;
+/// How long somebody's said to be away who locked the computer, whatever was last typed on it.
+const LOCKED: u64 = 24 * 60 * 60 * 1000;
 
 /// Where somebody is, so that the server sends no notification of what they're looking at.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -93,10 +95,36 @@ enum Order {
     Now,
 }
 
+/// When this computer was last used.
+struct Used {
+    /// In the app.
+    here: AtomicU64,
+    /// Anywhere on it, as far as the system says.
+    anywhere: AtomicU64,
+    is_locked: AtomicBool,
+}
+
+impl Used {
+    fn new() -> Self {
+        let (here, anywhere) = (AtomicU64::new(now()), AtomicU64::new(0));
+        Self { here, anywhere, is_locked: AtomicBool::new(false) }
+    }
+
+    /// For how long it hasn't been: meanwhile their phones stay quiet. Whether they're shown as away only goes by the
+    /// app, as today.
+    fn away(&self) -> u64 {
+        if self.is_locked.load(Ordering::Relaxed) {
+            return LOCKED;
+        }
+        let last = self.here.load(Ordering::Relaxed).max(self.anywhere.load(Ordering::Relaxed));
+        now().saturating_sub(last)
+    }
+}
+
 /// Kept for as long as it's to stay connected.
 pub struct Live {
     orders: UnboundedSender<Order>,
-    last_input: Arc<AtomicU64>,
+    used: Arc<Used>,
 }
 
 /// By the clock on the wall: sleeping counts.
@@ -113,19 +141,19 @@ impl Live {
     pub fn start(server: &Server, presence: Presence) -> (Self, UnboundedReceiver<News>) {
         let (orders, given) = unbounded_channel();
         let (news, heard) = unbounded_channel();
-        let last_input = Arc::new(AtomicU64::new(now()));
+        let used = Arc::new(Used::new());
         if let Some(login) = server.login() {
             let running = Running {
                 server: server.clone(),
                 session: login.session,
                 presence,
-                last_input: last_input.clone(),
+                used: used.clone(),
                 orders: given,
                 news,
             };
             network().spawn(running.run());
         }
-        (Self { orders, last_input }, heard)
+        (Self { orders, used }, heard)
     }
 
     fn order(&self, order: Order) {
@@ -139,9 +167,18 @@ impl Live {
 
     /// A key, a click, the mouse moving. It costs nothing to call it for every one.
     pub fn input(&self) {
-        if idle_in(self.last_input.swap(now(), Ordering::Relaxed)) == 0 {
+        if idle_in(self.used.here.swap(now(), Ordering::Relaxed)) == 0 {
             self.order(Order::Active);
         }
+    }
+
+    /// For how long nothing was pressed or moved anywhere on the computer, and whether it's locked. None if the system
+    /// can't say. The server's told with what's next said of where they are.
+    pub fn set_computer(&self, idle: Option<(Duration, bool)>) {
+        let (since, is_locked) = idle.unwrap_or((Duration::MAX, false));
+        let since = u64::try_from(since.as_millis()).unwrap_or(u64::MAX);
+        self.used.anywhere.store(now().saturating_sub(since), Ordering::Relaxed);
+        self.used.is_locked.store(is_locked, Ordering::Relaxed);
     }
 
     /// Whether the connection's still there is worth asking: the window's come back, or the network has changed.
@@ -160,7 +197,7 @@ struct Running {
     /// Whose this is.
     session: String,
     presence: Presence,
-    last_input: Arc<AtomicU64>,
+    used: Arc<Used>,
     orders: UnboundedReceiver<Order>,
     news: UnboundedSender<News>,
 }
@@ -316,7 +353,8 @@ impl Running {
             "chatId": chat,
             "sideChatId": side_chat,
             "mobile": false,
-            "idleIn": idle_in(self.last_input.load(Ordering::Relaxed)),
+            "idleIn": idle_in(self.used.here.load(Ordering::Relaxed)),
+            "awayMs": self.used.away(),
             "desktopNotifications": wants_notifications,
             // We leave out ourselves those that aren't to be shown, so it can send us encrypted chats' too.
             "reactionPushes": true,

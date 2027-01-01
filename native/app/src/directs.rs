@@ -239,14 +239,13 @@ impl Directs {
             .child(words)
             .children(marks);
         let dot = of.has_dot().then(|| {
-            div()
-                .absolute()
-                .left(px(-15.))
-                .top_0()
-                .bottom_0()
-                .flex()
-                .items_center()
-                .child(div().size(px(8.)).rounded(px(4.)).bg(colour(colours.unread)))
+            div().absolute().left(px(-15.)).top_0().bottom_0().flex().items_center().child(
+                div()
+                    .named_as(|| format!("unread {name}"))
+                    .size(px(8.))
+                    .rounded(px(4.))
+                    .bg(colour(colours.unread)),
+            )
         });
         let (this, what) = (self.home.clone(), of.clone());
         let row = row(of.route.clone(), name.clone(), of.is_open, window, cx);

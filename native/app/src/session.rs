@@ -14,6 +14,7 @@ use voicaw_client::account::{self, Account, Session, Trouble};
 use voicaw_client::device::{self, Kept, Keyring};
 use voicaw_client::member::Member;
 use voicaw_client::server::{Config, Ended, Live, News, Place, Server};
+use voicaw_desktop::idle::idle;
 
 use crate::connection::Connection;
 use crate::home::Home;
@@ -27,6 +28,8 @@ const ASKS_AGAIN: Duration = Duration::from_secs(3);
 const PENDING_AGAIN: Duration = Duration::from_secs(60);
 /// The same for the server's config, twice as long each time up to the second.
 const CONFIG_AGAIN: (Duration, Duration) = (Duration::from_secs(2), Duration::from_secs(30));
+/// How long the computer hasn't been used: about as often as the server's told of it.
+const ASKS_COMPUTER: Duration = Duration::from_secs(15);
 /// How long the server has to end a login that's over here already.
 const LOGOUT: Duration = Duration::from_secs(5);
 
@@ -238,11 +241,21 @@ impl Sessions {
         self.state = State::LoggedIn(account);
         let connection = Connection::of(cx);
         let (live, mut news) = Live::start(&server, connection.read(cx).presence().clone());
-        connection.update(cx, |connection, _| connection.set_live(Some(Rc::new(live))));
+        let live = Rc::new(live);
+        let of_computer = Rc::downgrade(&live);
+        connection.update(cx, |connection, _| connection.set_live(Some(live)));
         self.open_pages(cx);
         let mut logins = server.logins();
         let asks = server.clone();
         self.of_login = vec![
+            cx.spawn(async move |_, cx| {
+                while let Some(live) = of_computer.upgrade() {
+                    let asked = cx.background_spawn(idle(&voicaw_desktop::Place::Desktop)).await;
+                    live.set_computer(asked.map(|it| (it.since, it.is_locked)));
+                    drop(live);
+                    cx.background_executor().timer(ASKS_COMPUTER).await;
+                }
+            }),
             cx.spawn(async move |this, cx| {
                 while let Some(news) = news.recv().await {
                     if this.update(cx, |this, cx| this.heard(news, cx)).is_err() {

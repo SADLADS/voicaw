@@ -56,7 +56,11 @@ impl Guilded {
 }
 
 impl Guilded {
-    /// What's read now: as `Guilds::open`.
+    pub(super) fn set_in_front(&self, is_in_front: bool) {
+        self.guilds.borrow_mut().set_in_front(is_in_front);
+    }
+
+    /// What's open now: as `Guilds::open`.
     pub(super) fn open(&self, channel: Option<i64>, thread: Option<i64>, is_full: bool) {
         self.guilds.borrow_mut().open(channel, thread, is_full);
     }

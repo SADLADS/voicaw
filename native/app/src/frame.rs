@@ -6,8 +6,8 @@ use gpui::{
     AnyElement, AnyView, App, Bounds, Context, CursorStyle, Decorations, DismissEvent,
     DispatchPhase, Entity, EntityId, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
-    Pixels, Point, Render, ResizeEdge, ScrollEvent, Subscription, Window, canvas, deferred, div,
-    prelude::*, px, relative,
+    Pixels, PlatformInput, Point, Render, ResizeEdge, ScrollEvent, Subscription, Window, canvas,
+    deferred, div, point, prelude::*, px, relative,
 };
 
 use crate::assets::FONT;
@@ -157,7 +157,7 @@ impl Frame {
     }
 
     fn is_in_front(is_in_front: bool, cx: &mut App) {
-        Connection::of(cx).update(cx, |connection, _| connection.set_in_front(is_in_front));
+        Connection::of(cx).update(cx, |connection, cx| connection.set_in_front(is_in_front, cx));
         if !is_in_front && let Some(home) = Home::of(cx) {
             home.read(cx).save_now();
         }
@@ -346,10 +346,58 @@ fn hears_input() -> impl IntoElement {
         }
     }
     let listen = |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
-        hears::<MouseMoveEvent>(window);
+        window.on_mouse_event(|event: &MouseMoveEvent, phase, _, cx| {
+            if event.position != OUTSIDE {
+                is_input(phase, cx);
+            }
+        });
         hears::<MouseDownEvent>(window);
         hears::<ScrollEvent>(window);
         window.on_key_event(|_: &KeyDownEvent, phase, _, cx| is_input(phase, cx));
+    };
+    canvas(|_, _, _| {}, listen).absolute()
+}
+
+/// Where the pointer's said to be once it has left the window.
+const OUTSIDE: Point<Pixels> = point(px(-1.), px(-1.));
+
+/// As [`hears_leaving`] last knew it.
+#[derive(Default)]
+struct Pointer {
+    was_here: bool,
+    /// One of its buttons is.
+    is_held: bool,
+}
+
+/// A hint only goes when the pointer moves somewhere else in the window. One that leaves the window is told to have:
+/// it's drawn again then. Not while a button's held, as what's dragged still follows it out there.
+pub fn hears_leaving(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    let pointer = window.use_keyed_state("pointer", cx, |_, _| Pointer::default());
+    let listen = move |_: Bounds<Pixels>, (), window: &mut Window, cx: &mut App| {
+        let is_here = window.is_window_hovered();
+        // Once: that it's back isn't always said, and it's only known by its moving then.
+        let has_left = pointer.update(cx, |it, _| {
+            let has_left = it.was_here && !is_here && !it.is_held;
+            it.was_here = is_here || it.was_here && it.is_held;
+            has_left
+        });
+        if has_left {
+            window.defer(cx, move |window, cx| {
+                let outside = MouseMoveEvent { position: OUTSIDE, ..MouseMoveEvent::default() };
+                window.dispatch_event(PlatformInput::MouseMove(outside), cx);
+            });
+        }
+        let pressed = pointer.clone();
+        window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+            if phase == DispatchPhase::Capture {
+                pressed.update(cx, |it, _| it.is_held = true);
+            }
+        });
+        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+            if phase == DispatchPhase::Capture {
+                pointer.update(cx, |it, _| it.is_held = false);
+            }
+        });
     };
     canvas(|_, _, _| {}, listen).absolute()
 }
@@ -416,6 +464,7 @@ impl Render for Frame {
             .line_height(relative(1.5))
             .child(side_buttons())
             .child(hears_input())
+            .child(hears_leaving(window, cx))
             // What has a use of its own for it doesn't let it get here.
             .on_key_down(|key, window, cx| {
                 if crate::selecting::key(key, window, cx) {

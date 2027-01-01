@@ -30,7 +30,7 @@ use voicaw_client::spelling::OwnWords;
 
 use crate::calling::Calling;
 use crate::clock::now;
-use crate::connection::Connection;
+use crate::connection::{Connection, InFront};
 use crate::film::Away;
 use crate::look::Looks;
 use crate::menu::Picked;
@@ -137,6 +137,18 @@ impl Home {
                 this.turned(pages.read(cx).now().cloned(), cx);
             })
             .detach();
+            let connection = Connection::of(cx);
+            cx.subscribe(&connection, |this, _, InFront(is_in_front), cx| {
+                this.directory.borrow_mut().set_in_front(*is_in_front);
+                this.guilds.set_in_front(*is_in_front);
+                this.changed(cx);
+            })
+            .detach();
+            let is_in_front = connection.read(cx).is_in_front();
+            let mut directory = Directory::new(account.id);
+            directory.set_in_front(is_in_front);
+            let guilds = Guilded::new(account.id);
+            guilds.set_in_front(is_in_front);
             cx.spawn(async move |this, cx| {
                 if let Ok(opened) = told.await {
                     let _ = this.update(cx, |this, cx| this.opened(opened, cx));
@@ -144,8 +156,8 @@ impl Home {
             })
             .detach();
             Self {
-                directory: Rc::new(RefCell::new(Directory::new(account.id))),
-                guilds: Guilded::new(account.id),
+                directory: Rc::new(RefCell::new(directory)),
+                guilds,
                 opened: None,
                 calling: None,
                 soundboard: None,
@@ -219,7 +231,7 @@ impl Home {
         cx.notify();
     }
 
-    /// Nobody's told of what's written in the chat that's open, where it's read at once.
+    /// Nobody's told of what's written in the chat that's open while they look.
     fn tell_open(&self, cx: &mut Context<Self>) {
         let now = Pages::of(cx).read(cx).now().cloned();
         let (mut chat, mut beside) = (now.as_ref().and_then(|route| self.chat_of(route)), None);

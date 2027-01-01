@@ -177,6 +177,8 @@ pub struct Guilds {
     me: i64,
     /// The channel that's looked at, and a thread beside it.
     open: Vec<i64>,
+    /// The app is: what's open is only read then (`hooks/useInFront.js`).
+    is_in_front: bool,
     /// In the rail's order. None until the server's said which there are.
     guilds: Option<Vec<Guild>>,
     /// None until they're known, or known not to come.
@@ -206,6 +208,7 @@ impl Guilds {
         Self {
             me,
             open: Vec::new(),
+            is_in_front: true,
             guilds: None,
             folders: None,
             layouts: HashMap::new(),
@@ -349,7 +352,7 @@ impl Guilds {
         self.streams.retain(|_, stream| stream.guild != guild);
     }
 
-    /// Somebody's somewhere else now. What comes there isn't unread; the chat itself tells the server. `is_full`: only the
+    /// Somebody's somewhere else now. What comes there isn't unread while they look; the chat itself tells the server. `is_full`: only the
     /// thread is seen, and not the channel it's in.
     pub fn open(&mut self, channel: Option<i64>, thread: Option<i64>, is_full: bool) {
         self.open = channel.filter(|_| !is_full).into_iter().chain(thread).collect();
@@ -357,8 +360,25 @@ impl Guilds {
         self.read_open();
     }
 
+    /// Whether the app is.
+    pub fn set_in_front(&mut self, is_in_front: bool) {
+        self.is_in_front = is_in_front;
+        self.read_open();
+    }
+
+    /// Whether whatever comes in the open channel is read at once.
+    pub fn is_in_front(&self) -> bool {
+        self.is_in_front
+    }
+
+    fn is_read(&self, channel: i64) -> bool {
+        self.is_in_front && self.open.contains(&channel)
+    }
+
     fn read_open(&mut self) {
-        self.unread.retain(|it| !self.open.contains(&it.channel));
+        if self.is_in_front {
+            self.unread.retain(|it| !self.open.contains(&it.channel));
+        }
     }
 
     /// It was marked as read.
@@ -420,7 +440,7 @@ impl Guilds {
             // It comes right after the message itself.
             "guild_mention" => {
                 if let (Some(guild), Some(channel)) = (id("guildId"), id("channelId"))
-                    && !self.open.contains(&channel)
+                    && !self.is_read(channel)
                 {
                     match self.unread.iter_mut().find(|it| it.channel == channel) {
                         Some(unread) => unread.mentions += 1,
@@ -569,7 +589,7 @@ impl Guilds {
         let layout = self.layouts.get(&guild);
         let thread = layout.and_then(|layout| layout.thread(channel));
         if message["sender_id"].as_i64() == Some(self.me)
-            || self.open.contains(&channel)
+            || self.is_read(channel)
             || thread.is_some_and(|thread| !thread.joined)
         {
             return Vec::new();

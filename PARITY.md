@@ -3702,7 +3702,9 @@ Verify: `npx vitest run src/utils/ws-client.test.js`
 
 ### `utils/inFront.js`
 
-**missing** · 30 lines · Whether the app is in front: its page visible and its window focused. In master since 2026-12-31.
+**partial** · 30 lines · Whether the app is in front: its page visible and its window focused. In master since 2026-12-31.
+
+Native: `app/src/connection.rs` (`is_in_front`, `InFront`). Notifications come with E6.
 
 Verify: through `useInFront.test.jsx`; `node e2e/awayread.mjs`
 
@@ -3712,29 +3714,33 @@ Verify: through `useInFront.test.jsx`; `node e2e/awayread.mjs`
 
 ### `hooks/useInFront.js`
 
-**missing** · 54 lines · A chat is read only while the app is in front (`docs/realtime.md`).
+**done** · 54 lines · A chat is read only while the app is in front (`docs/realtime.md`).
+
+Native: `app/src/messages/reading.rs`, `app/src/messages/open.rs` (`send_read`), `client/src/directory/mod.rs` and `client/src/guilds/mod.rs` (`set_in_front`); `node native/compare/away-read.mjs`
 
 Verify: `npx vitest run src/hooks/useInFront.test.jsx`; `node e2e/awayread.mjs`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Reads at once in front; otherwise only the latest, once back | missing | unit |
-| Reads on a focus even when no blur was reported | missing | unit |
-| Doesn't read a chat that was left meanwhile | missing | unit |
-| Tries a failed read again, every 5 s, six tries in all | missing | unit |
-| The open chat counts as unread like any other while the app isn't in front (its dot and badge) | missing | `components/Layout.jsx` |
+| Reads at once in front; otherwise only the latest, once back | done | unit |
+| Reads on a focus even when no blur was reported | done | unit |
+| Doesn't read a chat that was left meanwhile | done | unit |
+| Tries a failed read again, every 5 s, six tries in all | done | unit |
+| The open chat counts as unread like any other while the app isn't in front (its dot and badge) | done | `components/Layout.jsx` |
 
 ### `electron/idle.js`
 
-**missing** · 16 lines · How long the computer has had no input, or that it's locked: a presence says it (`awayMs`), and phones stay quiet meanwhile (`server/phonePushes.js`).
+**done** · 16 lines · How long the computer has had no input, or that it's locked: a presence says it (`awayMs`), and phones stay quiet meanwhile (`server/phonePushes.js`).
+
+Native: `desktop/src/idle.rs`, `client/src/server/live.rs` (`Used`), `app/src/session.rs`; `cargo test -p voicaw-desktop --test idle`
 
 Verify: `npx vitest run test/idle.test.js` in `electron/`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Says how long, and whether the computer is locked (a day then) | missing | unit |
-| Nothing where it cannot tell (Wayland): input in Voicaw counts | missing | unit |
-| `awayMs` in each presence, asked for every 15 s; the online status keeps to input here (`idleIn`) | missing | `utils/ws-client.test.js` |
+| Says how long, and whether the computer is locked (a day then) | done | unit |
+| Nothing where it cannot tell (Wayland): input in Voicaw counts | done | unit |
+| `awayMs` in each presence, asked for every 15 s; the online status keeps to input here (`idleIn`) | done | `utils/ws-client.test.js` |
 
 ### `utils/blocks.js`
 

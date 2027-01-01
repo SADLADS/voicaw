@@ -187,6 +187,14 @@ fn counts_what_is_new() {
     guilds.open(Some(60), None, false);
     guilds.take(List::Unread, &json!([row(60, 6, 2, 0)]));
     assert_eq!(count(&guilds), []);
+
+    // Behind another window it's like any other.
+    guilds.set_in_front(false);
+    guilds.hear(&message(6, 60, 2));
+    guilds.hear(&news("guild_mention", json!({ "guildId": 6, "channelId": 60 })));
+    assert_eq!(count(&guilds), [(60, 1, 1)]);
+    guilds.set_in_front(true);
+    assert_eq!(count(&guilds), []);
 }
 
 #[test]

@@ -5,8 +5,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, App, AppContext, Context, Entity, Global, Render, Role, SharedString,
-    Subscription, Task, Window, div, ease_in_out, prelude::*, px,
+    Animation, AnimationExt, App, AppContext, Context, Entity, EventEmitter, Global, Render, Role,
+    SharedString, Subscription, Task, Window, div, ease_in_out, prelude::*, px,
 };
 use voicaw_client::server::{Live, Presence, Reach, Server, Socket};
 use voicaw_client::theme::TEXT_MD;
@@ -30,6 +30,11 @@ pub struct Connection {
     presence: Presence,
     following: Option<Task<()>>,
 }
+
+/// Whether the app's window is in front. It may already have been, if that it wasn't went unsaid.
+pub struct InFront(pub bool);
+
+impl EventEmitter<InFront> for Connection {}
 
 struct Shared(Entity<Connection>);
 impl Global for Shared {}
@@ -100,14 +105,20 @@ impl Connection {
         self.change_presence(|presence| (presence.chat, presence.side_chat) = (chat, beside));
     }
 
+    /// Whether somebody's looking: only then what's open is read (`utils/inFront.js`).
+    pub fn is_in_front(&self) -> bool {
+        self.presence.is_visible
+    }
+
     /// Whether the window is.
-    pub fn set_in_front(&mut self, is_in_front: bool) {
+    pub fn set_in_front(&mut self, is_in_front: bool, cx: &mut Context<Self>) {
         if is_in_front && let Some(live) = &self.live {
             live.input();
             // The computer may have been asleep, or somewhere else.
             live.check();
         }
         self.change_presence(|presence| presence.is_visible = is_in_front);
+        cx.emit(InFront(is_in_front));
     }
 
     /// Something was pressed, or the mouse moved: somebody's there.

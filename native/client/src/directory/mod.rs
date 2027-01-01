@@ -131,12 +131,14 @@ pub struct Conversation {
     pub is_pinned: bool,
     pub is_muted: bool,
     pub is_open: bool,
+    /// It's open in front of them, so whatever comes is read at once.
+    pub is_read: bool,
 }
 
 impl Conversation {
     /// Whether there's something to look at.
     pub fn has_dot(&self) -> bool {
-        self.unread > 0 && !self.is_open && !self.is_muted
+        self.unread > 0 && !self.is_read && !self.is_muted
     }
 }
 
@@ -165,6 +167,7 @@ fn by_person<T>(from: &Value, read: impl Fn(&Value) -> Option<T>) -> HashMap<i64
 pub struct Directory {
     me: i64,
     open: Option<Route>,
+    is_in_front: bool,
     /// The latest conversation first, as the server has them.
     people: Vec<Person>,
     profiles: HashMap<i64, Profile>,
@@ -194,6 +197,7 @@ impl Directory {
         Self {
             me,
             open: None,
+            is_in_front: true,
             people: Vec::new(),
             profiles: HashMap::new(),
             listed: HashMap::new(),
@@ -302,21 +306,32 @@ impl Directory {
         }
     }
 
-    /// Somebody's somewhere else now, where everything's read.
+    /// Somebody's somewhere else now.
     pub fn open(&mut self, route: Option<Route>) {
         self.open = route;
         self.read_open();
     }
 
+    /// Whether the app is: what's open is only read then (`hooks/useInFront.js`).
+    pub fn set_in_front(&mut self, is_in_front: bool) {
+        self.is_in_front = is_in_front;
+        self.read_open();
+    }
+
+    /// Where whatever comes is read at once.
+    fn reads(&self) -> Option<&Route> {
+        self.open.as_ref().filter(|_| self.is_in_front)
+    }
+
     /// The chat itself tells the server.
     fn read_open(&mut self) {
-        match &self.open {
+        match self.reads().cloned() {
             Some(Route::Group(open)) => {
-                let open = self.groups.iter_mut().find(|group| group.id == *open);
+                let open = self.groups.iter_mut().find(|group| group.id == open);
                 open.into_iter().for_each(|group| group.unread = 0);
             }
             Some(Route::Bot(open)) => {
-                let open = self.bots.iter_mut().find(|bot| bot.id == *open);
+                let open = self.bots.iter_mut().find(|bot| bot.id == open);
                 open.into_iter().for_each(|bot| bot.unread = 0);
             }
             _ => {}
@@ -420,7 +435,7 @@ impl Directory {
 
     fn hear_group(&mut self, kind: &str, body: &Value) -> Vec<After> {
         let id = body["groupId"].as_str().unwrap_or_default();
-        let is_open = matches!(&self.open, Some(Route::Group(open)) if open == id);
+        let is_read = matches!(self.reads(), Some(Route::Group(open)) if open == id);
         match kind {
             "group_dm_add" | "group_dm_update" => self.put_group(&body["group"]),
             "group_dm_epoch" => return vec![After::OpenGroup(id.to_owned())],
@@ -439,7 +454,7 @@ impl Directory {
                 let call = message["system"].as_str().filter(|system| *system == "call");
                 let call = call.and_then(|_| CallLog::read(message["content"].as_str()?));
                 let was_there = call.is_some_and(|call| call.was_joined_by(self.me));
-                let is_unread = by != Some(self.me) && !is_open && !was_there;
+                let is_unread = by != Some(self.me) && !is_read && !was_there;
                 let Some(group) = self.groups.iter_mut().find(|group| group.id == id) else {
                     return vec![After::Ask(List::Groups)];
                 };
@@ -493,7 +508,7 @@ impl Directory {
 
     fn hear_bot(&mut self, kind: &str, body: &Value) -> Vec<After> {
         let Some(id) = body["dmId"].as_i64() else { return Vec::new() };
-        let is_open = self.open == Some(Route::Bot(id));
+        let is_read = self.reads() == Some(&Route::Bot(id));
         match kind {
             "bot_dm_message_new" => {
                 let message = &body["message"];
@@ -503,7 +518,7 @@ impl Directory {
                 };
                 bot.last_timestamp = message["timestamp"].as_i64();
                 let by = message["sender_id"].as_i64();
-                if by != Some(self.me) && !is_open {
+                if by != Some(self.me) && !is_read {
                     bot.unread += 1;
                     bot.last_unread_sender_id = by;
                     bot.last_unread_timestamp = bot.last_timestamp;
@@ -680,6 +695,7 @@ impl Directory {
         all.sort_by_key(|(setting, ..)| setting.pinned_at.unwrap_or(i64::MAX));
         let line = |(setting, route, unread): (Setting, Route, u64)| Conversation {
             is_open: self.open.as_ref() == Some(&route),
+            is_read: self.reads() == Some(&route),
             is_pinned: setting.pinned_at.is_some(),
             is_muted: setting.is_muted(now),
             route,
