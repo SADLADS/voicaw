@@ -22,6 +22,9 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   `voicaw://app`. Only the app's pages get permissions (microphone and camera; notifications;
   screen capture, only of what was picked).
   `backgroundThrottling` is off so ringing and voice work from the tray.
+  On Linux, middle-click scrolling (click, then move the mouse) is turned on with Chromium's
+  `MiddleClickAutoscroll`, which it leaves off there (2027-01-01). Whether a middle click also
+  pastes into a text box is the desktop's setting, not ours.
   The only other windows the page may open are popped out (`windowOpen.js`, by name): a
   screen share (a blank window named `voicaw-stream`; see Screen sharing in
   `docs/voice-and-calls.md`) and Watch Together's player (`voicaw-watch-together`, only on

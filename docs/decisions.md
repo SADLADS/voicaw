@@ -586,6 +586,9 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   10 minutes after your last input (default 5). In the desktop app that's input anywhere on the
   computer. Beyond Discord, as far as we could find out: what's still unread when you leave is then
   sent to the phone. Calls ring on both.
+- **Middle-click scrolling on Linux** (2027-01-01, see Window in `docs/desktop-and-site.md`): the
+  user wanted Windows' autoscroll in the desktop app. Chromium has it but leaves it off on Linux,
+  so the app switches it on; Windows is unchanged.
 - **Screen sharing on Wayland** (2027-01-01, see Screen sharing in `docs/desktop-and-site.md`): our
   picker refreshed its thumbnails every 4 s, and on Wayland each refresh opened the system's own
   picker, so nobody could share. The user chose to leave it to the system there: the browsers'

@@ -58,6 +58,8 @@ registerScheme(protocol);
 const gamingMode = inGamingMode();
 // gamescope shows X11 apps (through its Xwayland); Electron would otherwise pick Wayland there.
 if (gamingMode) app.commandLine.appendSwitch('ozone-platform', 'x11');
+// Middle-click scrolling (click, then move the mouse), as on Windows: Chromium leaves it off on Linux.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-blink-features', 'MiddleClickAutoscroll');
 
 // Wayland: the system asks what to share (screenShare.js).
 const systemPicker = usesSystemPicker({ ozonePlatform: app.commandLine.getSwitchValue('ozone-platform') });
