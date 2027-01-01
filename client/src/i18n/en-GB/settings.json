@@ -100,7 +100,7 @@
       },
       "theme": {
         "title": "Theme",
-        "keywords": "theme dark mode light mode night colours colors system keyboard"
+        "keywords": "theme dark mode light mode night colours colors system keyboard custom own import export json"
       },
       "seasonalThemes": {
         "title": "Seasonal themes",
@@ -781,7 +781,35 @@
       "system": "Match system",
       "hint": "Saved on this device only.",
       "hintSystemDark": "Your system is using dark mode now. Saved on this device only.",
-      "hintSystemLight": "Your system is using light mode now. Saved on this device only."
+      "hintSystemLight": "Your system is using light mode now. Saved on this device only.",
+      "custom": {
+        "import": "Import theme",
+        "export": "Export this theme",
+        "delete": "Delete this theme",
+        "file": "Theme file",
+        "hint": "Make your own theme: export one, change its colours in a text editor, then import the file.",
+        "guide": "How to make a theme",
+        "confirmReplace": "You already have a theme called “{{name}}”. Replace it?",
+        "confirmDelete": "Delete the theme “{{name}}” from this device?",
+        "added": "“{{name}}” is ready. Choose it above to use it.",
+        "updated": "“{{name}}” has been updated.",
+        "unreadable": "Some text may be hard to read. These colours are too close to each other: {{pairs}}.",
+        "unknown": "These colours aren’t ones Voicaw uses, so they were ignored: {{names}}.",
+        "failed": "Couldn’t change your themes",
+        "errors": {
+          "notJson": "This file isn’t valid JSON. Check it for a missing comma or quotation mark.",
+          "notTheme": "This isn’t a Voicaw theme file: “voicawTheme” is missing.",
+          "version": "This theme file is for a different version of Voicaw.",
+          "name": "The theme needs a “name” of up to {{max}} characters.",
+          "base": "The theme’s “base” must be “dark” or “light”.",
+          "noColours": "The theme has no “colors” that Voicaw uses.",
+          "colour": "“{{name}}” must be a hex colour, such as #6a52c9.",
+          "seeThrough": "“{{name}}” can’t be see-through. Use a colour with six digits, such as #6a52c9.",
+          "tooBig": "This file is too big to be a theme.",
+          "tooMany": "You can keep up to {{max}} themes of your own. Delete one first.",
+          "storage": "This device couldn’t save the change."
+        }
+      }
     },
     "seasonalThemes": {
       "title": "Seasonal themes",

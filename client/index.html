@@ -11,6 +11,14 @@
         var v = localStorage.getItem('theme');
         if (v === 'light' || v === 'familiar' || v === 'halloween' || v === 'christmas' || v === 'slack' || v === 'galaxy') t = v;
         else if (v === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches) t = 'light';
+        else if (v && v.indexOf('custom:') === 0) {
+          // An imported theme: its base, with its colours over it (checked when it was imported).
+          JSON.parse(localStorage.getItem('customThemes') || '[]').forEach(function (c) {
+            if (c.id !== v.slice(7)) return;
+            t = c.base === 'light' ? 'light' : 'dark';
+            for (var k in c.colors) document.documentElement.style.setProperty('--vc-' + k, c.colors[k]);
+          });
+        }
       } catch (e) { /* dark, then */ }
       document.documentElement.setAttribute('data-theme', t);
       document.documentElement.setAttribute('data-bs-theme', t === 'light' || t === 'slack' ? 'light' : 'dark');

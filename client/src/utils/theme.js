@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { setAndroidSystemBars } from './android';
+import {
+  COLOURS, MAX_THEMES, colourProperties, customChoice, findCustom, loadCustomThemes, saveCustomThemes,
+} from './customThemes';
+import { t } from '../i18n';
 
 // The theme, per device (localStorage `theme`: 'light', 'familiar' (Ol' Familiar, Discord's Ash
 // colours), 'halloween', 'christmas', 'slack' (Slack's colours), 'galaxy' (Galaxy Purple, a desktop colour scheme), 'system', or nothing for dark, the default). Never sent to the server, so each
@@ -18,6 +22,9 @@ import { setAndroidSystemBars } from './android';
 // native app can choose on iOS (UITextInputTraits.keyboardAppearance; in a Capacitor wrapper,
 // @capacitor/keyboard's setStyle); on Android not even that.
 //
+// A theme someone imported (customThemes.js) is stored as `custom:<id>`: the page is then its
+// base (dark or light) with its colours set over it in <html>'s style.
+//
 // index.html has a copy of `resolve` that runs before the CSS, so a light page never starts dark.
 //
 // Seasonal themes (on unless Settings → Appearance turns them off, localStorage
@@ -29,18 +36,23 @@ import { setAndroidSystemBars } from './android';
 // in December isn't undone later that month.
 
 export const THEMES = ['dark', 'light', 'familiar', 'halloween', 'christmas', 'slack', 'galaxy', 'system'];
-const BASES = { dark: 'dark', light: 'light', familiar: 'dark', halloween: 'dark', christmas: 'dark', slack: 'light', galaxy: 'dark' };
+export const BASES = { dark: 'dark', light: 'light', familiar: 'dark', halloween: 'dark', christmas: 'dark', slack: 'light', galaxy: 'dark' };
 const STORAGE_KEY = 'theme';
+const CUSTOM_KEY = 'customThemes';
 const SEASONAL_KEY = 'seasonalTheme';
 const SEASONAL_OFF_KEY = 'seasonalThemesOff';
 // Month (0-11) → its theme.
 const SEASONS = { 9: 'halloween', 11: 'christmas' };
 const listeners = new Set();
 
+let customThemes = loadCustomThemes();
+
+const isChoice = (value) => THEMES.includes(value) || Boolean(findCustom(customThemes, value));
+
 function load() {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
-    return THEMES.includes(value) ? value : 'dark';
+    return isChoice(value) ? value : 'dark';
   } catch {
     return 'dark';
   }
@@ -52,10 +64,11 @@ const systemQuery = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-color-scheme: light)')
   : null;
 
-// 'dark', 'light', 'familiar', 'halloween', 'christmas', 'slack' or 'galaxy': what the page actually shows.
+// 'dark', 'light', 'familiar', 'halloween', 'christmas', 'slack' or 'galaxy': what the page actually shows
+// (under its own colours, for a custom theme).
 export function resolveTheme(value = choice) {
   if (value === 'system') return systemQuery?.matches ? 'light' : 'dark';
-  return BASES[value] ? value : 'dark';
+  return BASES[value] ? value : findCustom(customThemes, value)?.base ?? 'dark';
 }
 
 export function getThemeChoice() {
@@ -69,12 +82,19 @@ export function applyTheme() {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.dataset.bsTheme = BASES[theme];
+  const custom = findCustom(customThemes, choice);
+  const properties = custom ? colourProperties(custom) : {};
+  for (const name of COLOURS) {
+    const property = `--vc-${name}`;
+    if (properties[property]) root.style.setProperty(property, properties[property]);
+    else root.style.removeProperty(property);
+  }
   // The Android app: its status and navigation bars' background and icons.
   setAndroidSystemBars(BASES[theme] === 'light');
 }
 
 function store(value) {
-  choice = THEMES.includes(value) ? value : 'dark';
+  choice = isChoice(value) ? value : 'dark';
   try {
     if (choice === 'dark') localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, choice);
@@ -108,6 +128,30 @@ export function setThemeChoice(value) {
   const record = loadSeasonal();
   if (record?.active) saveSeasonal({ ...record, active: false });
   store(value);
+}
+
+// Keeps an imported theme (customThemes.js parseThemeFile's `theme`) and returns its choice. One
+// with the same name is replaced, and changes at once if it's showing. Throws in words.
+export function addCustomTheme({ name, base, colors }) {
+  const current = loadCustomThemes(); // another tab's too
+  const old = current.find((theme) => theme.name === name);
+  if (!old && current.length >= MAX_THEMES) throw new Error(t('settings.theme.custom.errors.tooMany', { max: MAX_THEMES }));
+  const theme = { id: old?.id ?? crypto.randomUUID(), name, base, colors };
+  const next = old ? current.map((other) => (other === old ? theme : other)) : [...current, theme];
+  saveCustomThemes(next);
+  customThemes = next;
+  applyTheme();
+  listeners.forEach((listener) => listener());
+  return customChoice(theme.id);
+}
+
+// Deleting the one that's showing goes back to Dark.
+export function deleteCustomTheme(id) {
+  const next = loadCustomThemes().filter((theme) => theme.id !== id);
+  saveCustomThemes(next);
+  customThemes = next;
+  if (choice === customChoice(id)) setThemeChoice('dark');
+  else listeners.forEach((listener) => listener());
 }
 
 export function getSeasonalThemes() {
@@ -176,7 +220,8 @@ systemQuery?.addEventListener?.('change', () => {
 // Another tab of the app changed it: follow (that tab's choice is this device's too).
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== STORAGE_KEY && e.key !== SEASONAL_OFF_KEY && e.key !== null) return;
+    if (e.key !== STORAGE_KEY && e.key !== SEASONAL_OFF_KEY && e.key !== CUSTOM_KEY && e.key !== null) return;
+    customThemes = loadCustomThemes();
     choice = load();
     applyTheme();
     listeners.forEach((listener) => listener());
@@ -188,13 +233,13 @@ function subscribe(listener) {
   return () => listeners.delete(listener);
 }
 
-// { choice: one of THEMES, theme: what resolveTheme gives, seasonal: whether seasonal themes are on }
-let snapshot = { choice, theme: resolveTheme(), seasonal: getSeasonalThemes() };
+// { choice: one of THEMES or a custom theme's, custom: the custom themes, theme: what resolveTheme gives, seasonal: whether seasonal themes are on }
+let snapshot = { choice, custom: customThemes, theme: resolveTheme(), seasonal: getSeasonalThemes() };
 function getSnapshot() {
   const theme = resolveTheme();
   const seasonal = getSeasonalThemes();
-  if (snapshot.choice !== choice || snapshot.theme !== theme || snapshot.seasonal !== seasonal) {
-    snapshot = { choice, theme, seasonal };
+  if (snapshot.choice !== choice || snapshot.custom !== customThemes || snapshot.theme !== theme || snapshot.seasonal !== seasonal) {
+    snapshot = { choice, custom: customThemes, theme, seasonal };
   }
   return snapshot;
 }

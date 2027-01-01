@@ -598,6 +598,13 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   now and then; not checking whether the name is activatable or owned. Accepted: a service that
   hangs right after answering can still block. Dropped for now: sending notifications over D-Bus
   ourselves instead of through Electron, which would close that too.
+- **Custom themes** (2027-01-01, see Custom themes in `docs/client.md`): the user asked for themes
+  people make themselves, as JSON files. Chosen: kept per device like the theme choice, not
+  synced to the account (that would need server storage and a privacy policy change); JSON import and
+  export, with no colour-picker editor for now; colours only for now, without borrowing the Halloween
+  or Christmas decorations. Advised against: CSS in the file (it could load other sites'
+  pictures, or hide or fake parts of the app such as a "key changed" warning).
+  A guide for making one is on voicaw.com/themes/, linked from Settings.
 - **Known issues:**
   - On Linux with Wayland the desktop app can't tell how long the whole computer has been idle, so
     there only input in Voicaw keeps your phone quiet.

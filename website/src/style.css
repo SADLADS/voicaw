@@ -379,3 +379,19 @@ main.legal { max-width: 760px; margin: 0 auto; padding: 8px 16px 64px; }
 }
 .legal-links a { color: var(--muted); }
 .legal-links a[aria-current="page"] { color: var(--text); font-weight: 600; }
+
+/* ---- The theme guide (/themes/, website/src/themes) ---- */
+/* A colour beside its value, with an outline so it shows on a page of the same colour. */
+.swatch {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 6px;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--swatch);
+  vertical-align: -0.2em;
+}
+.docs-content table.colours td:not(:nth-child(2)) { white-space: nowrap; }
+.docs-content table.colours code { overflow-wrap: normal; }
+.docs-content table.colours td:nth-child(2) { min-width: 200px; }

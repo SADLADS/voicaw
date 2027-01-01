@@ -512,9 +512,7 @@
     block setting every colour token (copy the light one; all three surface tiers distinct)
     and its `color-scheme`, the name in `THEMES` and `BASES` (`utils/theme.js`) and in
     `index.html`'s copy, and an option in `ThemeSettings.jsx` (its picture follows by itself;
-    `e2e/colours.mjs` with `THEMES=<name>` shoots it). Since
-    nothing outside the token blocks has a theme colour of its own, a user-made scheme could
-    be applied by setting the tokens inline on `<html>`. Keep `manifest.json`'s and
+    `e2e/colours.mjs` with `THEMES=<name>` shoots it). Keep `manifest.json`'s and
     `index.html`'s `theme-color`, `electron/main.js`'s `backgroundColor`, the desktop splash
     (`electron/assets/splash.html`) and `website/` in step with the
     default scheme. Each theme sets CSS
@@ -525,6 +523,30 @@
   setting. Only a native app can choose, and only on iOS (`keyboardAppearance`; in a
   Capacitor wrapper, `@capacitor/keyboard` `setStyle`). Code highlighting is Atom One Dark plus
   `hljs-light.css` (Atom One Light under `[data-theme="light"]`).
+- **Custom themes** (`utils/customThemes.js`, 2027-01-01; Settings → Appearance → Theme): people
+  import JSON files of their own. Colours only, on this device only (`localStorage customThemes`, a
+  list of `{ id, name, base, colors }`, 20 at most; the choice is `theme` = `custom:<id>`): files
+  are read in the page and never sent to the server. Kept on logout, like the theme.
+  - **The file:** `{ "voicawTheme": 1, "name": "Ocean", "base": "dark", "colors": { "accent":
+    "#2277cc" } }`. `base` (`dark` or `light`) gives the colours left out, `color-scheme` and code
+    highlighting. `colors` are the colour tokens without `--vc-`, all but `--vc-logo` (the bird never
+    changes colour). Related colours aren't worked out: an accent alone leaves its hover as the
+    base's. Names Voicaw doesn't know are ignored and listed.
+  - **Hex only, checked on import and on every load:** files come from other people, and a token
+    goes into the CSS as it is, where `url(...)` would load another site's picture. Only the soft
+    tints and shadows may be see-through. Text under 4.5:1 on its background gets a warning,
+    drawn in the base's own colours (`data-theme-preview`) so it can be read whatever the theme.
+  - **On the page:** `data-theme` is the base and the colours go in `<html>`'s style over it
+    (`applyTheme`, and `index.html` before the CSS loads); pop-out windows copy the style. So a custom
+    theme can't be based on Slack (its side is a second block) or have decorations.
+  - Importing doesn't switch to the theme. One with a name you already have replaces it after
+    asking, at once if it's showing. Export saves the chosen theme, built-in ones too (read
+    from `voicaw.css`, so a file with every colour to start from). Deleting the one in use
+    goes back to Dark.
+  - **The guide** for people making one is voicaw.com/themes/ (`website/src/themes/index.html`), linked
+    from Settings. Keep it true when the format, limits or messages change.
+  - **A new colour token** also goes in `COLOURS` in `customThemes.js` and, with what it's for, in
+    `website/theme-colours.mjs` (tests fail otherwise).
 - **Sidebar width and headers** (computer): the column beside the rail (DM list, a guild's
   channel list, Settings' sections) is one width, `--vc-sidebar-width` (default 260px), which
   `Layout` sets on `.main-wrapper` from `utils/sidebarWidth.js` (per device, `localStorage

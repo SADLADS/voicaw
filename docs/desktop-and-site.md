@@ -837,6 +837,11 @@ fragment per page, listed in `build.mjs` `DOCS` and written as `developers/docs/
 (nginx: `try_files $uri $uri/index.html @app`). Keep it true to `server/routes/botApi.js` and
 `server/gateway.js` when they change.
 
+**The theme guide** (`/themes/`, 2027-01-01; Custom themes in `docs/client.md`): one page,
+`website/src/themes/index.html`. Its colour tables and the two starter files beside it
+(`dark.voicaw-theme.json`, `light.voicaw-theme.json`) are made by `website/theme-colours.mjs` from the
+app's `voicaw.css`, so the site is rebuilt after a change to Dark's or Light's colours.
+
 **Policies** (`/privacy/`, `/terms/`, `/delete-account/`; Google Play needs all three, and the
 privacy policy linked inside the app too: Settings → About): fragments in `website/src/legal/`
 in a shared `template.html`, listed in `build.mjs` `LEGAL` with the date each last changed,

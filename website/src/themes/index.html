@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make your own theme · Voicaw</title>
+<meta name="description" content="How to make a Voicaw theme: the file, every colour in it, and how to import and share it.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#6a52c9">
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css?v={{STYLE_VERSION}}">
+</head>
+<body class="docs-page">
+<nav class="top">
+  <a class="brand" href="/"><img src="/logo192.png" alt="" width="32" height="32"> Voicaw</a>
+  <div class="top-links">
+    <a class="button small" href="{{APP_URL}}/settings/appearance">Open Appearance settings</a>
+  </div>
+</nav>
+
+<main class="legal">
+  <article class="docs-content">
+    <h1>Make your own theme</h1>
+    <p class="lead-in">A theme is a small text file that lists colours. You can change as few or as many as you like.</p>
+
+    <h2 id="start">Start here</h2>
+    <ol>
+      <li>Download a starter file with every colour in it: <a href="/themes/dark.voicaw-theme.json" download>dark</a> or <a href="/themes/light.voicaw-theme.json" download>light</a>. To start from another theme, choose it in Settings → Appearance and press <strong>Export this theme</strong>.</li>
+      <li>Open the file in a text editor, such as Notepad or TextEdit. Change <code>name</code>, then any colours you like.</li>
+      <li>In Voicaw, go to Settings → Appearance, press <strong>Import theme</strong> and pick the file.</li>
+      <li>Your theme appears beside the others. Choose it to use it.</li>
+    </ol>
+    <p>To adjust it, edit the file and import it again with the same name. Voicaw asks before replacing the old one, and if you’re using the theme, the colours change straight away.</p>
+
+    <h2 id="file">The file</h2>
+    <p>This is a complete theme. It changes the backgrounds and the accent, and takes every other colour from Voicaw’s dark theme:</p>
+    <pre><code>{{EXAMPLE}}</code></pre>
+    <div class="table"><table>
+      <tr><th>Part</th><th>What goes in it</th></tr>
+      <tr><td><code>voicawTheme</code></td><td>Always <code>1</code>. It tells Voicaw this is a theme file.</td></tr>
+      <tr><td><code>name</code></td><td>The theme’s name, up to 32 characters.</td></tr>
+      <tr><td><code>base</code></td><td><code>"dark"</code> or <code>"light"</code>. Any colour you leave out comes from this theme. It also decides whether code blocks and your browser’s own controls are dark or light.</td></tr>
+      <tr><td><code>colors</code></td><td>The colours to change, by <a href="#colours">name</a>. At least one.</td></tr>
+    </table></div>
+
+    <h2 id="rules">Writing colours</h2>
+    <ul>
+      <li>Use hex colours, such as <code>#2277cc</code> or the short form <code>#27c</code>. Names like <code>red</code> and <code>rgb(…)</code> don’t work.</li>
+      <li>Tints and shadows can be see-through: add two more digits, from <code>00</code> (invisible) to <code>ff</code> (solid). <code>#2277cc40</code> is about a quarter solid. The tables below say which ones can.</li>
+      <li>Related colours aren’t worked out for you. If you change <code>accent</code>, change <code>accent-hover</code>, <code>accent-strong</code>, <code>accent-text</code> and <code>accent-soft</code> too, or they stay purple. <code>link</code> is separate as well.</li>
+      <li>Every name and colour goes in straight double quotes, with a comma after each line except the last.</li>
+    </ul>
+
+    <h2 id="colours">Every colour</h2>
+    <p>The last two columns are the values in Voicaw’s own dark and light themes.</p>
+    {{COLOUR_TABLES}}
+
+    <h2 id="readable">Keeping it readable</h2>
+    <p>When you import a theme, Voicaw checks the main text colours against what’s behind them and lists any pairs that are too close, such as <code>fg / bg-subtle</code>. You can still use the theme. To fix a pair, make one of the two lighter or darker.</p>
+
+    <h2 id="limits">What a theme can’t do</h2>
+    <ul>
+      <li>Themes change colours only: not fonts, sizes, pictures or layout, and not the Halloween and Christmas decorations.</li>
+      <li>The bird always stays yellow.</li>
+      <li>If you export Slack, its purple sidebar isn’t included.</li>
+    </ul>
+
+    <h2 id="sharing">Sharing and devices</h2>
+    <ul>
+      <li>To share a theme, send someone the file. It can only contain colours, so importing one from somebody else is safe.</li>
+      <li>Themes are kept on the device you import them on and are never sent to Voicaw’s server. Import the file again on your other devices.</li>
+      <li>Each device keeps up to 20 themes of your own.</li>
+      <li>If seasonal themes are on, Halloween and Christmas still take over in October and December. Yours comes back afterwards, or choose it again at any time.</li>
+      <li>To remove a theme, choose it and press <strong>Delete this theme</strong>.</li>
+    </ul>
+
+    <h2 id="problems">If it won’t import</h2>
+    <div class="table"><table>
+      <tr><th>Message</th><th>What to check</th></tr>
+      <tr><td>This file isn’t valid JSON</td><td>Usually a missing comma or quotation mark, an extra comma after the last colour, or curly quotes added by the editor.</td></tr>
+      <tr><td>“…” must be a hex colour</td><td>The colour needs a <code>#</code> and 3 or 6 digits, using 0–9 and a–f.</td></tr>
+      <tr><td>“…” can’t be see-through</td><td>Remove the last two digits. Only tints and shadows can be see-through.</td></tr>
+      <tr><td>These colours aren’t ones Voicaw uses</td><td>The theme was added, but those names were skipped. Check their spelling against the tables above.</td></tr>
+    </table></div>
+  </article>
+</main>
+
+<footer>
+  <a href="/">voicaw.com</a>
+  <a href="{{APP_URL}}">Open Voicaw</a>
+</footer>
+</body>
+</html>

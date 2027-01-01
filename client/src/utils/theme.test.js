@@ -117,6 +117,60 @@ describe('theme', () => {
   });
 });
 
+describe('custom themes', () => {
+  const ocean = { name: 'Ocean', base: 'light', colors: { accent: '#2277cc', 'bg-base': '#ddeeff' } };
+  const root = document.documentElement;
+  const accent = () => root.style.getPropertyValue('--vc-accent');
+
+  it('are added without switching, then shown over their base and kept', async () => {
+    const { addCustomTheme, setThemeChoice, getThemeChoice } = await loadTheme();
+    const choice = addCustomTheme(ocean);
+    expect(getThemeChoice()).toBe('dark');
+    setThemeChoice(choice);
+    expect([root.dataset.theme, root.dataset.bsTheme, accent()]).toEqual(['light', 'light', '#2277cc']);
+    const again = await loadTheme();
+    expect(again.getThemeChoice()).toBe(choice);
+    again.setThemeChoice('dark');
+    expect([root.dataset.theme, accent()]).toEqual(['dark', '']);
+  });
+
+  it('with the same name replace the old one, at once if it shows', async () => {
+    const { addCustomTheme, setThemeChoice } = await loadTheme();
+    const choice = addCustomTheme(ocean);
+    setThemeChoice(choice);
+    expect(addCustomTheme({ ...ocean, colors: { accent: '#115599' } })).toBe(choice);
+    expect(accent()).toBe('#115599');
+    expect(root.style.getPropertyValue('--vc-bg-base')).toBe('');
+    expect(JSON.parse(localStorage.getItem('customThemes'))).toHaveLength(1);
+  });
+
+  it('go back to Dark when the one in use is deleted', async () => {
+    const { addCustomTheme, setThemeChoice, deleteCustomTheme, getThemeChoice } = await loadTheme();
+    const choice = addCustomTheme(ocean);
+    setThemeChoice(choice);
+    deleteCustomTheme(choice.slice('custom:'.length));
+    expect([getThemeChoice(), root.dataset.theme, accent()]).toEqual(['dark', 'dark', '']);
+    expect(localStorage.getItem('customThemes')).toBeNull();
+  });
+
+  it('stop at 20', async () => {
+    const { addCustomTheme } = await loadTheme();
+    for (let i = 0; i < 20; i += 1) addCustomTheme({ ...ocean, name: `Ocean ${i}` });
+    expect(() => addCustomTheme(ocean)).toThrow(/20/);
+    expect(() => addCustomTheme({ ...ocean, name: 'Ocean 3' })).not.toThrow();
+  });
+
+  it('come back after a seasonal theme', async () => {
+    const { addCustomTheme, setThemeChoice, checkSeason, getThemeChoice } = await loadTheme();
+    const choice = addCustomTheme(ocean);
+    setThemeChoice(choice);
+    checkSeason(new Date(2026, 11, 1));
+    expect([getThemeChoice(), accent()]).toEqual(['christmas', '']);
+    checkSeason(new Date(2027, 0, 1));
+    expect([getThemeChoice(), accent()]).toEqual([choice, '#2277cc']);
+  });
+});
+
 describe('seasonal themes', () => {
   const day = (y, m, d) => new Date(y, m - 1, d, 12);
 

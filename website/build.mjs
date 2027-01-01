@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { colourTables, starterFile } from './theme-colours.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -241,6 +242,41 @@ export function renderLegal(values) {
   });
 }
 
+// ---- The theme guide (voicaw.com/themes/) ----
+// How to make a theme for Settings → Appearance (client/src/utils/customThemes.js): a page of its
+// own, src/themes/index.html, its tables and the two starter files made from the app's
+// stylesheet (theme-colours.mjs).
+export const EXAMPLE_THEME = {
+  voicawTheme: 1,
+  name: 'Ocean',
+  base: 'dark',
+  colors: {
+    'bg-rail': '#07131c',
+    'bg-base': '#0b1c29',
+    'bg-subtle': '#102636',
+    'bg-elevated': '#183448',
+    'bg-hover': '#1a394f',
+    accent: '#1f6fb5',
+    'accent-hover': '#1a5f9c',
+    'accent-strong': '#154e80',
+    'accent-text': '#8cc8ff',
+    'accent-soft': '#1f6fb540',
+    link: '#8cc8ff',
+  },
+};
+
+export function renderThemeGuide(values) {
+  const all = { ...values, EXAMPLE: escape(JSON.stringify(EXAMPLE_THEME, null, 2)), COLOUR_TABLES: colourTables() };
+  const html = fs.readFileSync(path.join(here, 'src/themes/index.html'), 'utf8').replace(/\{\{([A-Z_]+)\}\}/g, (match, key) => {
+    if (!(key in all)) throw new Error(`website/src/themes/index.html: unknown placeholder ${match}`);
+    return all[key];
+  });
+  return [
+    ...['dark', 'light'].map((base) => ({ file: `themes/${base}.voicaw-theme.json`, html: starterFile(base) })),
+    { file: 'themes/index.html', html },
+  ];
+}
+
 export async function buildSite({ siteDir = process.env.VOICAW_SITE_DIR || '/opt/voicaw-site', releases } = {}) {
   siteDir = path.resolve(siteDir);
   if (!fs.existsSync(siteDir)) {
@@ -258,7 +294,7 @@ export async function buildSite({ siteDir = process.env.VOICAW_SITE_DIR || '/opt
   for (const name of ['logo192.png', 'logo512.png', 'favicon.ico', 'apple-touch-icon.png']) {
     writeAtomic(path.join(siteDir, name), fs.readFileSync(path.join(root, 'client/public', name)));
   }
-  for (const page of [...renderDocs(pageValues()), ...renderLegal(pageValues())]) {
+  for (const page of [...renderDocs(pageValues()), ...renderLegal(pageValues()), ...renderThemeGuide(pageValues())]) {
     const to = path.join(siteDir, page.file);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     writeAtomic(to, page.html);

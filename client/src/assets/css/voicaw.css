@@ -1223,6 +1223,45 @@ pre code {
   color: var(--vc-fg);
 }
 
+/* A custom theme's name can be long: cut at the picture's width. */
+.theme-option-name {
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+
+/* What an import had to say: added, and anything to look at in the file. Its own background
+   and text, in the base theme's colours (data-theme-preview). */
+.theme-import-result {
+  padding: 10px 12px;
+  border: 1px solid var(--vc-border-light);
+  border-radius: var(--vc-radius-md);
+  background: var(--vc-bg-elevated);
+  color: var(--vc-fg);
+}
+
+.settings-card > [data-theme-preview] {
+  color: var(--vc-fg);
+}
+
+.theme-import-result p + p {
+  margin-top: 6px;
+}
+
+.theme-import-result p {
+  margin: 0;
+  font-size: var(--vc-text-md);
+  overflow-wrap: anywhere;
+}
+
 /* A theme's picture (ThemeSettings ThemeScene): drawn from its own tokens, which
    [data-theme-preview] gives it (the THEMES blocks above), so it can't drift from the theme.
    Rail, sidebar and chat are the three surface tiers; the open row is the selection tint; the
