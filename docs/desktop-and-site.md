@@ -162,8 +162,24 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   (in every PipeWire install), no native module; without them (plain PulseAudio, which can't
   play one program into two places) "Share sound" isn't offered. A Voicaw web app open on the
   same computer and in the same call is another program, so its sound is shared too.
-  macOS needs Screen Recording permission (the picker says where); Wayland goes through the
-  system's portal picker.
+  macOS needs Screen Recording permission (the picker says where).
+  **Wayland** (`systemPicker.js`, 2027-01-01): the system asks what to share
+  (xdg-desktop-portal), and every `desktopCapturer.getSources()` opens its picker and returns
+  only what was picked. So there (`desktop.systemPicker`) our picker is never shown: the share
+  button opens the browsers' small dialog (`voice/GoLiveDialog.jsx`) with "Share sound"
+  (`getScreenSound()`, which lists nothing), and the display media handler calls `getSources()`
+  itself, once per share: screens and windows in one call (apart, each opens a picker), no
+  thumbnail, refused unless exactly one source comes back. Cancelling refuses the request
+  (nothing shown, no second try), as does another request while the picker is open.
+  `systemPicker` needs the app itself on Wayland (Chromium's `ozone-platform`, known before
+  `main.js` runs) and the variables Chromium's capturer checks before using the portal. With
+  `--ozone-platform=x11` in a Wayland session it's off, though Chromium's capturer still uses the
+  portal there, so our picker would still reopen the system's (known, not handled).
+  The capture is a second portal session; Chromium passes it the first one's restore token, so a
+  portal that gives one doesn't ask twice. Hyprland's gives one only if its picker's "allow a
+  restore token" box is ticked: `allow_token_by_default = true` under `screencopy` in
+  `~/.config/hypr/xdph.conf` ticks it (from the sources; not yet tried on a real Hyprland).
+  `e2e/waylandshare.mjs` checks the page's side with a stand-in bridge.
 - **Game capture** (Windows; `gameCapture.js`, `game-capture/`, client `voice/gameCapture.js`;
   built 2026-11-10, as Discord's and OBS's game capture; the user chose OBS's hook): a game in
   exclusive full screen never reaches the desktop, and Chromium's capturers (Windows Graphics

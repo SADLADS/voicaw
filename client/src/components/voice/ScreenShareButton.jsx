@@ -3,7 +3,7 @@ import { Icon } from '../Icon';
 import { faDisplay } from '@fortawesome/free-solid-svg-icons';
 import { useVoice } from '../../hooks/useVoice';
 import { canShareScreen, stopScreenShare } from '../../voice/voiceClient';
-import { isDesktopApp } from '../../utils/desktop';
+import { desktop, isDesktopApp } from '../../utils/desktop';
 import ScreenPicker from './ScreenPicker';
 import GoLiveDialog from './GoLiveDialog';
 import { t } from '../../i18n';
@@ -11,7 +11,8 @@ import { t } from '../../i18n';
 // Share your screen / stop sharing, while you're in a voice channel with Video, or in a DM or
 // group call (always allowed there, end-to-end encrypted like the rest of the call). Not on phones
 // (their browsers can't share a screen). Both ask for the stream's quality first: in a browser
-// a small dialog (then the browser asks what to share), in the desktop app our picker.
+// a small dialog (then the browser asks what to share), in the desktop app our picker
+// (on Wayland the small dialog too: there the system asks, desktop.systemPicker).
 export default function ScreenShareButton({ className = 'user-panel-button' }) {
   const voice = useVoice();
   const [picking, setPicking] = useState(false);
@@ -34,7 +35,7 @@ export default function ScreenShareButton({ className = 'user-panel-button' }) {
       >
         <Icon icon={faDisplay} fixedWidth />
       </button>
-      {picking && available && (isDesktopApp()
+      {picking && available && (isDesktopApp() && !desktop.systemPicker
         ? <ScreenPicker onClose={() => setPicking(false)} />
         : <GoLiveDialog onClose={() => setPicking(false)} />)}
     </>

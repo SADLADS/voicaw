@@ -202,7 +202,7 @@ LiveKit carries the audio.
   become a row; pop out and the corner, below), and the share button (`voice/ScreenShareButton.jsx`) in the voice bar and the
   channel page. Not offered where the browser has no `getDisplayMedia` (phones, which can
   still watch). The desktop app shows our own picker first (`voice/ScreenPicker.jsx`, see
-  Desktop app).
+  Desktop app), except on Wayland, where the system asks.
   **Zoom** (on this device only, to read small text on a shared screen): the wheel zooms on
   the point under the pointer (never scrolling the page), two fingers pinch, a drag looks
   around a zoomed stream (never past the picture's edge; a side still shorter than the stage
@@ -251,7 +251,7 @@ LiveKit carries the audio.
 - **Stream quality** (like Discord's): the sharer picks a resolution (720p, 1080p, or Source,
   the screen's own size) and a frame rate (15, 30, 60 fps) before going live: in a browser a
   small dialog (`voice/GoLiveDialog.jsx`) whose Go Live click then opens the browser's picker,
-  in the desktop app beside its screens (`ScreenPicker`), and as the default in Settings →
+  in the desktop app beside its screens (`ScreenPicker`; on Wayland the same small dialog), and as the default in Settings →
   Voice & video (`StreamQualityPicker`, all three). Remembered per device
   (`voice/streamSettings.js`, `localStorage streamSettings`); 1080p at 15 fps (what LiveKit sent
   by default) until changed. `screenShareOptions` turns it into the capture (`getDisplayMedia`

@@ -2,6 +2,9 @@
 // wraps it). Only these calls, never Node or ipcRenderer itself.
 const { contextBridge, ipcRenderer, sharedTexture, webFrame } = require('electron');
 
+// systemPicker.js's SYSTEM_PICKER_ARG (a sandboxed preload can't require our files).
+const systemPicker = process.argv.includes('--voicaw-system-picker');
+
 function listen(channel) {
     return (callback) => {
         const listener = (_event, value) => callback(value);
@@ -39,6 +42,10 @@ contextBridge.exposeInMainWorld('voicawDesktop', {
     // chooseScreenSource(id, audio) before getDisplayMedia (electron/screenShare.js).
     getScreenSources: () => ipcRenderer.invoke('desktop:screen-sources'),
     chooseScreenSource: (id, audio) => ipcRenderer.invoke('desktop:choose-screen-source', id, audio),
+    // On Wayland (`systemPicker`) the system asks what to share, so neither is used: only
+    // getScreenSound(), { canShareSound, soundFrom }, then getDisplayMedia.
+    systemPicker,
+    getScreenSound: () => ipcRenderer.invoke('desktop:screen-sound'),
     // Linux (soundFrom 'device'): makes the microphone carrying the other programs' sound,
     // resolving to { label } (to find it among the devices) or null; stop when the share ends.
     startStreamSound: () => ipcRenderer.invoke('desktop:stream-sound-start'),

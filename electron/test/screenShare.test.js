@@ -144,3 +144,79 @@ describe('screen sharing (screenShare.js)', () => {
         expect(answer(share, request({ frame: { url: 'https://evil.example/' } }))).toEqual({});
     });
 });
+
+describe('screen sharing where the system asks (Wayland)', () => {
+    const PICKED = { id: 'window:1:0', name: '' };
+
+    // `getSources` stands in for the system's picker.
+    function setUpWayland(getSources = async () => [PICKED]) {
+        const asked = [];
+        const share = createScreenShare({
+            desktopCapturer: { getSources: (options) => { asked.push(options); return getSources(); } },
+            platform: 'linux', origin: ORIGIN, deviceSound: async () => true, systemPicker: true,
+        });
+        // Every answer given, so answering twice shows.
+        const ask = async (req = request()) => {
+            const answers = [];
+            share.handleRequest(req, (streams) => answers.push(streams));
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            return answers;
+        };
+        return { share, asked, ask };
+    }
+
+    it('opens the system\'s picker once per share, for screens and windows together', async () => {
+        const { asked, ask } = setUpWayland();
+        expect(await ask()).toEqual([{ video: PICKED }]);
+        expect(asked).toEqual([{ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } }]);
+        // The next share asks again.
+        expect(await ask()).toEqual([{ video: PICKED }]);
+        expect(asked).toHaveLength(2);
+    });
+
+    it('never opens it for the sound, or to list sources', async () => {
+        const { share, asked } = setUpWayland();
+        expect(await share.soundOptions()).toEqual({ canShareSound: true, soundFrom: 'device' });
+        expect(await share.listSources()).toEqual({ canShareSound: true, soundFrom: 'device', sources: [], games: [] });
+        expect(asked).toHaveLength(0);
+    });
+
+    it('ends the request once when cancelled, without asking again', async () => {
+        let cancel = true;
+        const { asked, ask } = setUpWayland(async () => {
+            if (cancel) throw 'Failed to get sources.'; // as Electron rejects: a string
+            return [PICKED];
+        });
+        expect(await ask()).toEqual([null]);
+        expect(asked).toHaveLength(1);
+        // And the next share still works.
+        cancel = false;
+        expect(await ask()).toEqual([{ video: PICKED }]);
+    });
+
+    it('shares nothing unless exactly one source was picked', async () => {
+        expect(await setUpWayland(async () => []).ask()).toEqual([null]);
+        // A plain list of everything: nobody was asked.
+        expect(await setUpWayland(async () => SOURCES).ask()).toEqual([null]);
+    });
+
+    it('refuses a second request while the picker is open', async () => {
+        let pick;
+        const { asked, ask } = setUpWayland(() => new Promise((resolve) => { pick = resolve; }));
+        const first = await ask();
+        expect(first).toEqual([]);
+        expect(await ask()).toEqual([null]);
+        expect(asked).toHaveLength(1);
+        pick([PICKED]);
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        expect(first).toEqual([{ video: PICKED }]);
+    });
+
+    it('refuses other pages, and requests without video, without asking', async () => {
+        const { asked, ask } = setUpWayland();
+        expect(await ask(request({ securityOrigin: 'https://evil.example', frame: { url: 'https://evil.example/' } }))).toEqual([null]);
+        expect(await ask(request({ frame: { url: 'https://evil.example/' } }))).toEqual([null]);
+        expect(await ask(request({ videoRequested: false }))).toEqual([null]);
+        expect(asked).toHaveLength(0);
+    });
+});

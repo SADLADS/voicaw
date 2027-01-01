@@ -25,6 +25,7 @@ const { createSplash } = require('./splash');
 const { setStartAtLogin, startedHidden } = require('./autoStart');
 const { createScreenShare } = require('./screenShare');
 const { createStreamSound } = require('./streamSound');
+const { usesSystemPicker, SYSTEM_PICKER_ARG } = require('./systemPicker');
 const { createProcessSound } = require('./processSound');
 const { windowOpenAction, popoutNavigationAllowed, streamWindowPermission } = require('./windowOpen');
 const { EMBED_URLS, withYouTubeReferer } = require('./youtube');
@@ -56,6 +57,9 @@ registerScheme(protocol);
 const gamingMode = inGamingMode();
 // gamescope shows X11 apps (through its Xwayland); Electron would otherwise pick Wayland there.
 if (gamingMode) app.commandLine.appendSwitch('ozone-platform', 'x11');
+
+// Wayland: the system asks what to share (screenShare.js).
+const systemPicker = usesSystemPicker({ ozonePlatform: app.commandLine.getSwitchValue('ozone-platform') });
 
 let win = null;
 let splash = null; // while the app starts
@@ -154,6 +158,7 @@ function createWindow(hidden, onShown = () => {}) {
         ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 10 } } : {}),
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
+            additionalArguments: systemPicker ? [SYSTEM_PICKER_ARG] : [],
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -525,6 +530,7 @@ function setUpIpc() {
     });
     ipcMain.on('desktop:unread', (event, unread) => { if (fromApp(event)) tray.setUnread(win, unread); });
     ipcMain.handle('desktop:screen-sources', (event) => (fromApp(event) ? screenShare.listSources() : null));
+    ipcMain.handle('desktop:screen-sound', (event) => (fromApp(event) ? screenShare.soundOptions() : null));
     ipcMain.handle('desktop:choose-screen-source', (event, id, audio) =>
         (fromApp(event) && typeof id === 'string' ? screenShare.choose(id, audio === true) : false));
     // Game capture (gameCapture.js): start resolves to { id, width, height } or { error: { code,
@@ -622,6 +628,7 @@ function start() {
         deviceSound: () => streamSound.available(),
         processSound: () => processSound.available(),
         listGames: () => gameCapture.listGames(),
+        systemPicker,
     });
     setUpPermissions();
     fileSaver = createFileSaver({

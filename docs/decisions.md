@@ -581,6 +581,11 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   10 minutes after your last input (default 5). In the desktop app that's input anywhere on the
   computer. Beyond Discord, as far as we could find out: what's still unread when you leave is then
   sent to the phone. Calls ring on both.
+- **Screen sharing on Wayland** (2027-01-01, see Screen sharing in `docs/desktop-and-site.md`): our
+  picker refreshed its thumbnails every 4 s, and on Wayland each refresh opened the system's own
+  picker, so nobody could share. The user chose to leave it to the system there: the browsers'
+  Go Live dialog with "Share sound", then one system prompt per share, one screen or window each
+  (Hyprland's portal ignores `multiple`). Windows, macOS and X11 (XWayland too) keep our picker.
 - **Known issues:**
   - On Linux with Wayland the desktop app can't tell how long the whole computer has been idle, so
     there only input in Voicaw keeps your phone quiet.
