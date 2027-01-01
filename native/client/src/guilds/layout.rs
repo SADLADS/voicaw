@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Levels, each};
+use super::{JoinLog, Levels, each};
 use crate::permissions::{ChannelType, Permissions, Role, yes};
 use crate::watch_party::MediaServer;
 
@@ -163,6 +163,7 @@ pub struct Layout {
     pub levels: Levels,
     /// For Watch Together, once somebody has connected one.
     pub media_server: Option<MediaServer>,
+    pub join_log: JoinLog,
 }
 
 impl Channel {
@@ -193,6 +194,7 @@ impl Layout {
             threads: each(&guild["threads"]),
             levels: Levels::deserialize(&guild["levels"]).unwrap_or_default(),
             media_server: MediaServer::deserialize(&guild["media_server"]).ok(),
+            join_log: JoinLog::deserialize(&guild["join_log"]).unwrap_or_default(),
         })
     }
 

@@ -435,7 +435,12 @@ only processes you started, by PID.
       - What `master` gained on 2026-12-31, in chats that are ported already:
         - [x] Sounds sent as files: their player, and files on a line of their own.
         - [x] A chat is read only while the app is in front; how long the computer has had no input, so that phones stay quiet (its setting: E5).
-      - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
+      - Guild Settings (members have no page of their own: what's done with them is in the member list and on their cards, which are ported):
+        - [x] The dialog and its list; overview (name, icon, join log), invites with the guild's own link, bans, deleting the guild.
+        - [ ] Roles.
+        - [ ] Emoji and soundboard.
+        - [ ] Levels with their leaderboard, and media servers (the page "Watch Together").
+        - [ ] The audit log.
       - [ ] Importing history, invites' page, NSFW channels.
 - [ ] E4 Guilds: events, lists, documents (phase 11).
 - [ ] E5 Settings, admin and developer pages (phase 13).
@@ -477,6 +482,8 @@ only processes you started, by PID.
   The native app looks the same until then. Fix both?
 - Found in today's app: in the light themes (Light, Slack) the picture viewer's name, buttons and arrows are dark on black, so they can
   hardly be seen: `imageViewer.css` takes `--vc-fg` for what's always over black. The native app looks the same until then. White in both?
+- Found in today's app: in Guild Settings → Bans the button "Unban" is as wide as half of the page: what's meant for the second thing in a line of
+  the invites' list is meant for this one too (`.guild-settings-list li > :nth-child(2)` in `guilds.css`). In the native app it's as wide as its words. Fix today's?
 - Found in today's app: in a book, a drawing (SVG) that only says its shape (`viewBox`), not how wide it is, isn't seen at all: its box is
   0 px wide (`.epub-svg-image` is an `inline-block`, `EpubReader.jsx`). Covers are often made so. The native app shows it as wide as the
   page. Fix today's?
@@ -1655,3 +1662,8 @@ only processes you started, by PID.
   A hint stayed when the pointer left the window straight from what it belongs to, as GPUI only looks when the pointer moves inside: it's told now (`frame.rs`, `hears_leaving`).
   `node native/compare/away-read.mjs` puts an open chat and channel behind another window beside today's in all six themes and tries it, with a second device of the same person.
   On Windows it's only built: nobody locked one. On Linux it was tried with a screen and a bus of the test's own, not with a desktop's lock screen.
+- 2027-01-01 (E3, thirty-first piece): Guild Settings opens from the guild's name and from its menu on the rail (`app/src/guild_settings.rs`, a file for each page in the
+  folder beside it, what's asked in `client/src/guilds/settings.rs`), with the pages that are there so far: overview, invites, bans and deleting the guild. Who may only change what comes
+  with the next pieces doesn't see it yet. The list follows what somebody may do while it's open. The app crashed when an icon was sent, as that didn't run where the network
+  does; the client's tests, which all wait there, couldn't see it, so its own test waits outside of it. `node native/compare/guild-settings.mjs` puts the pages beside today's in all
+  six themes and tries them, also as somebody who isn't the owner.

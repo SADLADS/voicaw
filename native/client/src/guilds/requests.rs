@@ -163,12 +163,6 @@ pub async fn create_invite(
     server.post(format!("guilds/{guild}/invites"), &body).send().await
 }
 
-/// The code its owner chose for it, if they did.
-pub async fn vanity_code(server: &Server, guild: i64) -> Result<Option<String>, Failure> {
-    let answer: Value = server.get(format!("guilds/{guild}/vanity-url")).send().await?;
-    Ok(answer["code"].as_str().map(str::to_owned))
-}
-
 /// What somebody earned, and how many have more.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub struct Earned {

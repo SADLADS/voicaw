@@ -6,8 +6,8 @@ use gpui::{
 };
 use voicaw_client::guilds::rail::{Folder, Item as Row};
 use voicaw_client::guilds::{
-    Category, Channel, Guild, Layout, Level, Muted, Unread, ask_guild, delete_category,
-    delete_channel, leave_guild, mark_read, set_channel_level, set_guild_level, set_mute,
+    Category, Channel, Guild, Level, Muted, Unread, ask_guild, delete_category, delete_channel,
+    leave_guild, mark_read, set_channel_level, set_guild_level, set_mute,
 };
 use voicaw_client::i18n::Values;
 use voicaw_client::permissions::{ChannelType, Permissions};
@@ -22,6 +22,7 @@ use crate::dialog::{Question, ask};
 use crate::guild_dialogs::{
     change_rail, closes_without, folder_settings, folder_there, invite_to, notification_settings,
 };
+use crate::guild_settings;
 use crate::home::Home;
 use crate::look::Looks;
 use crate::menu::{self, Entry, Item, Menu, Picked};
@@ -166,18 +167,17 @@ fn guild_menu(id: i64, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     let Some(home) = Home::of(cx) else { return };
     let known = {
         let there = home.read(cx).guilds();
-        let may_invite = |layout: &Layout| layout.my_permissions.has(Permissions::CREATE_INVITE);
-        let layout = there.layout(id).map(|layout| (may_invite(layout), layout.my_level));
+        let layout = there.layout(id).map(|layout| (layout.my_permissions, layout.my_level));
         there.guild(id).cloned().zip(layout)
     };
-    let Some((guild, (may_invite, level))) = known else { return };
+    let Some((guild, (mine, level))) = known else { return };
     let is_owner = guild.owner == home.read(cx).directory().me();
 
     let mut all: Vec<Entry> = Vec::new();
     if let Some(read) = read_item("guildAdmin.categoryMenu.markAsRead", |it| it.guild == id, cx) {
         all.extend([read.into(), Entry::Line]);
     }
-    if may_invite {
+    if mine.has(Permissions::CREATE_INVITE) {
         let (invite, guild) = (Item::new(cx.t("guildAdmin.guildMenu.invite")), guild.clone());
         let invite = invite.icon(icon::USER_PLUS);
         all.push(invite.on_pick(move |window, cx| invite_to(&guild, window, cx)).into());
@@ -191,6 +191,7 @@ fn guild_menu(id: i64, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     });
     let told = Item::new(cx.t("guildAdmin.guildMenu.notifications")).icon(icon::BELL);
     all.push(told.hint(hint).submenu(levels).into());
+    all.extend(settings_item("guildAdmin.guildMenu.settings", id, mine, cx));
     let link = Item::new(cx.t("guildAdmin.guildMenu.copyLink")).icon(icon::LINK);
     let link = link.on_pick(move |_, cx| copy_link(|place| place.guild_link(id), cx));
     all.extend([link.into(), copy_id("common.copyId.guild", id, cx).into()]);
@@ -446,6 +447,13 @@ fn invite_item(guild: &Guild, cx: &App) -> Item {
     invite.icon(icon::USER_PLUS).on_pick(move |window, cx| invite_to(&guild, window, cx))
 }
 
+/// Only if there's anything for them in it.
+fn settings_item(words: &'static str, guild: i64, mine: Permissions, cx: &App) -> Option<Entry> {
+    let settings = Item::new(cx.t(words)).icon(icon::GEAR);
+    let settings = settings.on_pick(move |window, cx| guild_settings::open(guild, window, cx));
+    guild_settings::may_open(mine).then(|| settings.into())
+}
+
 /// To make a channel, and a category.
 fn make_items(guild: i64, cx: &App) -> [Entry; 2] {
     let channel = Item::new(cx.t("guilds.sidebar.createChannel")).icon(icon::PLUS);
@@ -485,12 +493,12 @@ pub fn head_menu(
 ) -> Option<Entity<Menu>> {
     let home = Home::of(cx)?;
     let (id, name) = (guild.id, guild.name.clone());
-    let may_invite =
-        home.read(cx).guilds().layout(id)?.my_permissions.has(Permissions::CREATE_INVITE);
+    let mine = home.read(cx).guilds().layout(id)?.my_permissions;
     let mut all: Vec<Entry> = Vec::new();
-    if may_invite {
+    if mine.has(Permissions::CREATE_INVITE) {
         all.push(invite_item(guild, cx).accent().into());
     }
+    all.extend(settings_item("guilds.sidebar.guildSettings", id, mine, cx));
     if may_manage(&home, id, cx) {
         all.extend(make_items(id, cx));
     }

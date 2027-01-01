@@ -32,6 +32,8 @@ pub struct Dialog {
     title: SharedString,
     content: AnyView,
     width: Rc<dyn Fn(&App) -> f32>,
+    /// However much there's in it. None: as high as that is.
+    height: Option<f32>,
     /// Only its content, which has a title and a way to close it.
     is_plain: bool,
     /// Its own: it has the keyboard when nothing in it does.
@@ -72,6 +74,7 @@ impl Dialog {
             first: content.focus_handle(cx),
             content: content.into(),
             width: Rc::new(|_| WIDTH),
+            height: None,
             is_plain: false,
             focus: cx.focus_handle(),
             instead: None,
@@ -87,6 +90,12 @@ impl Dialog {
     /// One that isn't always the same.
     pub fn width_by(mut self, width: impl Fn(&App) -> f32 + 'static) -> Self {
         self.width = Rc::new(width);
+        self
+    }
+
+    /// Always as high, if the window is.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
         self
     }
 
@@ -181,6 +190,7 @@ impl Render for Dialog {
             .w_full()
             .max_w(px((self.width)(cx)))
             .max_h_full()
+            .when_some(self.height, |it, height| it.h(px(height)))
             .flex()
             .flex_col()
             .rounded(px(if self.is_plain { PLAIN_RADIUS } else { RADIUS }))

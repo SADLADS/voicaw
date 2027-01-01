@@ -153,21 +153,21 @@ In the order of the phases below. “Verify” names a client test that calls or
 | `GET` | `/guilds` | `fetchGuilds` | `services/guildService.js`:8 | missing | `components/Layout.test.jsx`, server `account.test.js` |
 | `GET` | `/guilds/:guildId` | `fetchGuild` | `services/guildService.js`:13 | missing | `components/Layout.test.jsx`, server `account.test.js` |
 | `POST` | `/guilds` | `createGuild` | `services/guildService.js`:17 | missing | `utils/api.test.js`, server `account.test.js` |
-| `PATCH` | `/guilds/:guildId` | `updateGuild` | `services/guildService.js`:21 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
-| `DELETE` | `/guilds/:guildId` | `deleteGuild` | `services/guildService.js`:25 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
+| `PATCH` | `/guilds/:guildId` | `updateGuild` | `services/guildService.js`:21 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
+| `DELETE` | `/guilds/:guildId` | `deleteGuild` | `services/guildService.js`:25 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
 | `POST` | `/guilds/:guildId/transfer` | `transferGuild` | `services/guildService.js`:29 | done | `components/guild/MemberList.test.jsx`, server `account.test.js` |
-| `GET` | `/upload_guild_icon` | `uploadGuildIcon` | `services/guildService.js`:35 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `guilds.test.js` |
+| `GET` | `/upload_guild_icon` | `uploadGuildIcon` | `services/guildService.js`:35 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `guilds.test.js` |
 | `GET` | `/guilds/:guildId/members` | `fetchMembers` | `services/guildService.js`:43 | done | `components/documents/DocChannelView.test.jsx`, server `account.test.js` |
 | `DELETE` | `/guilds/:guildId/members/me` | `leaveGuild` | `services/guildService.js`:47 | missing | `components/Sidebar.test.jsx`, server `blocks.test.js` |
 | `DELETE` | `/guilds/:guildId/members/:userId` | `kickMember` | `services/guildService.js`:51 | done | `components/guild/MemberList.test.jsx`, server `auditLog.test.js` |
 | `PUT` | `/guilds/:guildId/bans/:userId` | `banMember` | `services/guildService.js`:55 | done | `components/guild/MemberList.test.jsx`, server `auditLog.test.js` |
-| `DELETE` | `/guilds/:guildId/bans/:userId` | `unbanMember` | `services/guildService.js`:59 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `auditLog.test.js` |
-| `GET` | `/guilds/:guildId/bans` | `fetchBans` | `services/guildService.js`:63 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
-| `POST` | `/guilds/:guildId/invites` | `createInvite` | `services/guildService.js`:68 | missing | `components/Sidebar.test.jsx`, server `account.test.js` |
-| `GET` | `/guilds/:guildId/invites` | `fetchInvites` | `services/guildService.js`:72 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
-| `DELETE` | `/invites/:code` | `revokeInvite` | `services/guildService.js`:76 | missing | `services/guildService.test.js`, server `account.test.js` |
-| `GET` | `/guilds/:guildId/vanity-url` | `fetchVanityInvite` | `services/guildService.js`:81 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
-| `PUT` | `/guilds/:guildId/vanity-url` | `setVanityInvite` | `services/guildService.js`:86 | missing | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
+| `DELETE` | `/guilds/:guildId/bans/:userId` | `unbanMember` | `services/guildService.js`:59 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `auditLog.test.js` |
+| `GET` | `/guilds/:guildId/bans` | `fetchBans` | `services/guildService.js`:63 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
+| `POST` | `/guilds/:guildId/invites` | `createInvite` | `services/guildService.js`:68 | done | `components/Sidebar.test.jsx`, server `account.test.js` |
+| `GET` | `/guilds/:guildId/invites` | `fetchInvites` | `services/guildService.js`:72 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `account.test.js` |
+| `DELETE` | `/invites/:code` | `revokeInvite` | `services/guildService.js`:76 | done | `services/guildService.test.js`, server `account.test.js` |
+| `GET` | `/guilds/:guildId/vanity-url` | `fetchVanityInvite` | `services/guildService.js`:81 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
+| `PUT` | `/guilds/:guildId/vanity-url` | `setVanityInvite` | `services/guildService.js`:86 | done | `components/guild/GuildSettingsDialog.test.jsx`, server `bots.test.js` |
 | `GET` | `/invites/:code` | `fetchInvite` | `services/guildService.js`:101 | missing | `services/guildService.test.js`, server `account.test.js` |
 | `POST` | `/invites/:code` | `acceptInvite` | `services/guildService.js`:125 | missing | `services/guildService.test.js`, server `account.test.js` |
 | `POST` | `/guilds/:guildId/categories` | `createCategory` | `services/guildService.js`:130 | done | `components/guild/CategoryPermissions.test.jsx`, server `auditLog.test.js` |
@@ -11533,46 +11533,48 @@ Verify: `node e2e/history-import.mjs`; no test of its own; through `src/componen
 
 ### `components/guild/GuildSettingsDialog.jsx`
 
-**missing** · 466 lines · Deleting the guild: the owner's alone, typing its name to confirm.
+**partial** · 466 lines · Deleting the guild: the owner's alone, typing its name to confirm.
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/dateFormat.js`, `components/Icon.jsx`, `utils/guildDisplay.js`, `components/guild/GuildIcon.jsx`, `components/guild/Modal.jsx`, `services/guildService.js`, `utils/permissions.js`, `components/ImageCropper.jsx`, `components/guild/RolesSettings.jsx`, `components/guild/EmojiSettings.jsx` and 4 more
+
+Native: `app/src/guild_settings.rs`, `app/src/guild_settings`, `client/src/guilds/settings.rs`. `node native/compare/guild-settings.mjs`. Its other pages come with the next pieces of Guild Settings, Import with importing history (E3).
 
 Verify: `npx vitest run src/components/guild/GuildSettingsDialog.test.jsx`; `node e2e/guildsettings.mjs`, `node e2e/guilds.mjs`, `node e2e/vanity.mjs`, `node e2e/emojicopy.mjs` (and 20 more scripts that touch it)
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Change icon” | 68 | missing | by hand |
-| change | file | 72 | missing | by hand |
-| submit | form `.vc-form` | 73 | missing | by hand |
-| change | input `.form-control` | 76 | missing | by hand |
-| click | button “Remove icon” | 80 | missing | by hand |
-| change | input “Guild name to confirm” | 126 | missing | unit |
-| click | button “Delete guild” | 127 | missing | unit |
-| change | select “Join log channel” | 167 | missing | by hand |
-| change | checkbox | 180 | missing | by hand |
-| submit | form `.vc-form` | 244 | missing | by hand |
-| change | input “your-guild” | 253 | missing | by hand |
-| click | button “Copied / Copy” | 273 | missing | vanity.mjs |
-| click | button “Remove” | 275 | missing | vanity.mjs |
-| click | button “Revoke” | 321 | missing | by hand |
-| click | button “Unban” | 357 | missing | by hand |
-| click | button `.settings-nav-item` | 432 | missing | guildsettings.mjs |
-| click | button “Back” | 446 | missing | unit |
+| click | button “Change icon” | 68 | done | by hand |
+| change | file | 72 | done | by hand |
+| submit | form `.vc-form` | 73 | done | by hand |
+| change | input `.form-control` | 76 | done | by hand |
+| click | button “Remove icon” | 80 | done | by hand |
+| change | input “Guild name to confirm” | 126 | done | unit |
+| click | button “Delete guild” | 127 | done | unit |
+| change | select “Join log channel” | 167 | done | by hand |
+| change | checkbox | 180 | done | by hand |
+| submit | form `.vc-form` | 244 | done | by hand |
+| change | input “your-guild” | 253 | done | by hand |
+| click | button “Copied / Copy” | 273 | done | vanity.mjs |
+| click | button “Remove” | 275 | done | vanity.mjs |
+| click | button “Revoke” | 321 | done | by hand |
+| click | button “Unban” | 357 | done | by hand |
+| click | button `.settings-nav-item` | 432 | done | guildsettings.mjs |
+| click | button “Back” | 446 | n/a (phone) | unit |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| GuildSettingsDialog > lists every page, grouped, for the owner | missing | unit |
-| GuildSettingsDialog > opens a page from the list and marks it current | missing | unit |
-| GuildSettingsDialog > keeps Delete guild for the owner, on its own page | missing | unit |
-| GuildSettingsDialog > hides groups with nothing left and starts on the first page there is | missing | unit |
+| GuildSettingsDialog > lists every page, grouped, for the owner | partial (Overview, Invites, Bans and Delete guild) | unit |
+| GuildSettingsDialog > opens a page from the list and marks it current | done | unit |
+| GuildSettingsDialog > keeps Delete guild for the owner, on its own page | done | unit |
+| GuildSettingsDialog > hides groups with nothing left and starts on the first page there is | done | unit |
 | GuildSettingsDialog > leaves Import out when the server turns imports off | missing | unit |
-| GuildSettingsDialog > says so when there is nothing you may change | missing | unit |
-| The join log (server/joinLog.js): a text channel where "X joined the guild." appears, and leaves too if chosen. | missing | line 136 |
-| Shown at once, until the guild's new layout (or a failure) brings back what's saved. | missing | line 140 |
-| The guild's vanity invite: a permanent link with any number of uses, which only the owner sets (others who manage the guild see it). | missing | line 198 |
-| Guild settings: a grouped list down the left of the pages you have permission for (Overview, Invites, Levels and Watch Together: Manage Guild; Roles: Manage Roles; Emoji and… | missing | line 377 |
-| Below a line, without a heading: the rare and the irreversible, last. | missing | line 405 |
-| Phones only: a page showing over the list (computers always show both). | missing | line 413 |
+| GuildSettingsDialog > says so when there is nothing you may change | done | unit |
+| The join log (server/joinLog.js): a text channel where "X joined the guild." appears, and leaves too if chosen. | done | line 136 |
+| Shown at once, until the guild's new layout (or a failure) brings back what's saved. | done | line 140 |
+| The guild's vanity invite: a permanent link with any number of uses, which only the owner sets (others who manage the guild see it). | done | line 198 |
+| Guild settings: a grouped list down the left of the pages you have permission for (Overview, Invites, Levels and Watch Together: Manage Guild; Roles: Manage Roles; Emoji and… | partial (the pages that are there) | line 377 |
+| Below a line, without a heading: the rare and the irreversible, last. | partial (Import comes with importing history) | line 405 |
+| Phones only: a page showing over the list (computers always show both). | n/a (phone) | line 413 |
 
 ### `components/Sidebar.jsx`
 
@@ -11580,7 +11582,7 @@ Verify: `npx vitest run src/components/guild/GuildSettingsDialog.test.jsx`; `nod
 
 Needs: `contexts.js`, `utils/mobilePanes.js`, `utils/lastChat.js`, `i18n/index.js`, `utils/profiles.js`, `components/Icon.jsx`, `components/guild/GuildIcon.jsx`, `components/Avatar.jsx`, `components/group/GroupPicture.jsx`, `services/guildService.js`, `components/guild/AddGuildDialog.jsx`, `utils/permissions.js` and 12 more
 
-Native: `app/src/rail.rs`, `app/src/rail`. `node native/compare/rail.mjs`, `compare/guilds.mjs`, `compare/menu.mjs`. The green speaker comes with voice channels, a guild's settings with Guild Settings (E3).
+Native: `app/src/rail.rs`, `app/src/rail`. `node native/compare/rail.mjs`, `compare/guilds.mjs`, `compare/menu.mjs`. The green speaker comes with voice channels.
 
 Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`, `node e2e/guildfolders.mjs`, `node e2e/birdbutton.mjs`, `node e2e/christmas.mjs` (and 21 more scripts that touch it)
 
@@ -11601,7 +11603,7 @@ Verify: `npx vitest run src/components/Sidebar.test.jsx`; `node e2e/dmrail.mjs`,
 | clicking where you already are > stays in the open guild's channel, and still opens another guild | done | unit |
 | the guild rail voice speaker > is grey where others are in voice, green where you are, and none elsewhere | partial (green once voice channels can be joined) | unit |
 | the guild rail voice speaker > is green as soon as this device joins, and moves above a mention badge | partial (green once voice channels can be joined) | unit |
-| the guild rail menu > offers the owner's guild options (no Leave), and a member's (no settings) | partial (its settings come with Guild Settings) | unit |
+| the guild rail menu > offers the owner's guild options (no Leave), and a member's (no settings) | done | unit |
 | the guild rail menu > marks a guild read and sets its notification level | done | unit |
 | the guild rail menu > mutes a guild for a while, and unmutes a muted one | done | unit |
 | the guild rail menu > leaves a guild after asking, and loads a layout not opened yet | done | unit |

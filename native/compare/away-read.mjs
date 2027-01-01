@@ -50,7 +50,7 @@ try {
   const { code } = await anns('POST', `guilds/${guild}/invites`, {});
   await bens('POST', `invites/${code}`);
   const mentions = (content) => bens('POST', `channels/${channel.id}/messages`, { content: `<@${ann.id}> ${content}` });
-  const [row, dot, badge] = [`row ${ben.name}`, `unread ${ben.name}`, `mentions in ${channel.name}`];
+  const [row, dot, badge] = [`row ${ben.name}`, `dot of ${ben.name}`, `mentions in ${channel.name}`];
   const dotToday = `#dm-sidebar a[href="/dm/${ben.id}"] .userdot.active`;
   const badgeToday = '.guild-channel.active .mention-badge';
   const lit = (selector, is) => page.waitForSelector(selector, { state: is ? 'attached' : 'detached', timeout: 10000 });

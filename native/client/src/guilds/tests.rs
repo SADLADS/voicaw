@@ -388,7 +388,7 @@ fn a_server_tells_the_same() {
     let theirs = post(&ben, "guilds".into(), json!({ "name": "Club" }))["id"].as_i64().unwrap();
     let invite = wait_for(create_invite(&ben, theirs, 3600, 5)).unwrap();
     assert!(invite.expires_at.is_some() && invite.max_uses == Some(5));
-    assert_eq!(wait_for(vanity_code(&ben, theirs)).unwrap(), None);
+    assert_eq!(wait_for(ask_vanity(&ben, theirs)).unwrap(), Vanity { code: None, uses: 0 });
     let joined = wait_for(accept_invite(&ann, &invite.code)).unwrap();
     assert_eq!(joined["id"], theirs);
     let endless = wait_for(create_invite(&ben, theirs, 0, 0)).unwrap();
@@ -801,4 +801,66 @@ fn webhooks_are_made_and_changed_on_the_server() {
     assert!(all().iter().map(|it| it.name.as_str()).eq(["Books"]));
     wait_for(delete_webhook(&ann, &made.id)).unwrap();
     assert!(all().is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn settings_are_kept_by_the_real_server() {
+    use crate::server::wait_for;
+    use crate::throwaway::Throwaway;
+
+    const PASSWORD: &str = "correct horse";
+    let throwaway = Throwaway::start();
+    for username in ["ann", "ben"] {
+        let user =
+            json!({ "username": username, "password": PASSWORD, "terms": throwaway.terms() });
+        throwaway.today("register", user);
+    }
+    let (ann, _) = throwaway.log_in("ann", PASSWORD).unwrap();
+    let (ben, his) = throwaway.log_in("ben", PASSWORD).unwrap();
+    let guild = wait_for(create_guild(&ann, "Club")).unwrap()["id"].as_i64().unwrap();
+    let now = || wait_for(ask_guild(&ann, guild)).unwrap();
+    let change = |to: GuildChange| wait_for(change_guild(&ann, guild, &to)).unwrap();
+
+    let general = Layout::read(&now()).unwrap().channels[0].id;
+    change(GuildChange::Name("Film Club".into()));
+    change(GuildChange::JoinsIn(Some(general)));
+    change(GuildChange::SaysWhoLeft(true));
+    let said = now();
+    assert_eq!(said["name"], "Film Club");
+    let log = JoinLog { channel_id: Some(general), leaves: true };
+    assert_eq!(Layout::read(&said).unwrap().join_log, log);
+    change(GuildChange::JoinsIn(None));
+    assert_eq!(Layout::read(&now()).unwrap().join_log, JoinLog { channel_id: None, leaves: true });
+    change(GuildChange::NoIcon);
+
+    let vanity = wait_for(set_vanity(&ann, guild, Some("film-club"))).unwrap();
+    assert_eq!(vanity, Vanity { code: Some("film-club".into()), uses: 0 });
+    wait_for(accept_invite(&ben, "film-club")).unwrap();
+    assert_eq!(wait_for(ask_vanity(&ann, guild)).unwrap().uses, 1);
+    assert!(wait_for(set_vanity(&ben, guild, None)).is_err());
+    assert_eq!(wait_for(set_vanity(&ann, guild, None)).unwrap().code, None);
+
+    let made = wait_for(create_invite(&ann, guild, 3600, 5)).unwrap();
+    let all = wait_for(ask_invites(&ann, guild)).unwrap();
+    let invite = ActiveInvite {
+        code: made.code.clone(),
+        creator_username: "ann".into(),
+        expires_at: made.expires_at,
+        max_uses: Some(5),
+        uses: 0,
+    };
+    assert_eq!(all, [invite]);
+    wait_for(revoke_invite(&ann, &made.code)).unwrap();
+    assert_eq!(wait_for(ask_invites(&ann, guild)).unwrap(), []);
+
+    let him = his.account.id;
+    wait_for(do_deed(&ann, guild, him, Deed::Ban)).unwrap();
+    let bans = wait_for(ask_bans(&ann, guild)).unwrap();
+    assert_eq!(bans, [Banned { id: him, username: "ben".into() }]);
+    wait_for(unban(&ann, guild, him)).unwrap();
+    assert_eq!(wait_for(ask_bans(&ann, guild)).unwrap(), []);
+
+    wait_for(delete_guild(&ann, guild)).unwrap();
+    assert!(wait_for(ask_guild(&ann, guild)).is_err());
 }

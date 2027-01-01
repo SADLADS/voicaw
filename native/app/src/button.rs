@@ -19,6 +19,8 @@ pub enum Kind {
     Primary,
     /// Cancel, Back: nothing that wants attention.
     Secondary,
+    /// The same, with nothing behind it until the pointer's on it.
+    Outline,
     Danger,
     /// The same, but less of it: a line round its words.
     DangerLine,
@@ -127,6 +129,9 @@ impl Kind {
                 line_pressed: colour(colours.fg_muted),
                 ..raised(if is_disabled { colours.fg_muted } else { colours.fg })
             },
+            Self::Outline => {
+                Shades { behind: none, ..Self::Secondary.shades(colours, is_disabled) }
+            }
             Self::Raised => raised(colours.fg),
             Self::Quiet => bare(colours.fg_muted, colour(colours.bg_hover), colours.fg),
             Self::Link | Self::UnderlinedLink | Self::BlueLink => {

@@ -241,7 +241,7 @@ impl Directs {
         let dot = of.has_dot().then(|| {
             div().absolute().left(px(-15.)).top_0().bottom_0().flex().items_center().child(
                 div()
-                    .named_as(|| format!("unread {name}"))
+                    .named_as(|| format!("dot of {name}"))
                     .size(px(8.))
                     .rounded(px(4.))
                     .bg(colour(colours.unread)),

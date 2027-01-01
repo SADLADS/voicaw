@@ -46,6 +46,7 @@ mod group;
 mod guild_dialogs;
 mod guild_icon;
 mod guild_menus;
+mod guild_settings;
 mod header_button;
 pub mod home;
 pub mod known;

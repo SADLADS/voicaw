@@ -129,6 +129,17 @@ fn opened(address: &Address, stored: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn a_picture_goes_as_it_is() {
+    let (_, fake) = fake();
+    let url = format!("{}/src/5", fake.lock().unwrap().address);
+    block_on(put_picture(url.clone(), plain(1000), "image/webp")).unwrap();
+    assert_eq!(fake.lock().unwrap().puts["/src/5"], plain(1000));
+    fake.lock().unwrap().fails.insert("/src/5".into(), 1);
+    let refused = block_on(put_picture(url, plain(10), "image/webp"));
+    assert_eq!(refused, Err(NotSent::Store(Some(500))));
+}
+
+#[test]
 fn a_small_one_goes_in_one_request_after_its_picture() {
     let (server, fake) = fake();
     for size in [0, 1000, PIECE + 5] {

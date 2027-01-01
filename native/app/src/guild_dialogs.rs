@@ -11,7 +11,7 @@ use voicaw_client::dates::Moment;
 use voicaw_client::editor::Field;
 use voicaw_client::guilds::rail::{Folder, Item};
 use voicaw_client::guilds::{
-    Guild, Invite, Level, accept_invite, create_guild, create_invite, vanity_code,
+    Guild, Invite, Level, accept_invite, ask_vanity, create_guild, create_invite,
 };
 use voicaw_client::pages::Route;
 use voicaw_client::permissions::SWATCHES;
@@ -62,7 +62,7 @@ pub fn field(
 }
 
 /// A field with a button after it.
-fn row(
+pub fn row(
     field: &Entity<MessageBox>,
     name: &'static str,
     button: Button,
@@ -339,7 +339,8 @@ impl InviteTo {
         let Some(server) = Sessions::of(cx).read(cx).server().cloned() else { return };
         cx.spawn_in(window, async move |this, cx| {
             // Without it there's still the other link.
-            let Ok(Some(code)) = vanity_code(&server, guild).await else { return };
+            let Ok(vanity) = ask_vanity(&server, guild).await else { return };
+            let Some(code) = vanity.code else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 let link = Self::link_to(&code, cx);
                 let vanity = field(None, cx.t("guildAdmin.invite.vanityLabel"), "", window, cx);

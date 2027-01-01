@@ -12,6 +12,7 @@ mod overrides;
 mod people;
 pub mod rail;
 mod requests;
+mod settings;
 #[cfg(test)]
 mod tests;
 mod webhooks;
@@ -36,7 +37,12 @@ pub use requests::{
     ask_guild, ask_members, ask_threads, ask_viewers, change_earned, create_guild, create_invite,
     create_thread, delete_category, delete_channel, delete_thread, do_deed, follow_thread,
     leave_guild, mark_read, move_person, rename_thread, save_rail, set_channel_level,
-    set_guild_level, set_mute, set_roles, vanity_code,
+    set_guild_level, set_mute, set_roles,
+};
+pub use settings::{
+    ActiveInvite, Banned, GuildChange, GuildIcon, JoinLog, LONGEST_GUILD_NAME, LONGEST_VANITY_CODE,
+    Vanity, ask_bans, ask_invites, ask_vanity, change_guild, delete_guild, revoke_invite,
+    set_guild_icon, set_vanity, unban,
 };
 pub use webhooks::{
     LONGEST_WEBHOOK_NAME, Maker, Webhook, WebhookChange, WebhookPicture, ask_webhooks,

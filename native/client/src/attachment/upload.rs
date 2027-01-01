@@ -324,6 +324,18 @@ async fn put_part(
     }
 }
 
+/// One that isn't encrypted, to an address the server gave for it.
+pub(crate) async fn put_picture(
+    url: String,
+    file: Vec<u8>,
+    kind: &'static str,
+) -> Result<(), NotSent> {
+    let mut work = Stops(network().spawn(async move {
+        put(&url, file.into(), Some(kind), &Arc::new(Count::new(1, None)), 0).await
+    }));
+    (&mut work.0).await.unwrap_or(Err(NotSent::Store(None)))
+}
+
 async fn put(
     url: &str,
     sealed: Bytes,
