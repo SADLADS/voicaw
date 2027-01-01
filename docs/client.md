@@ -750,6 +750,10 @@ whose problem it is (so whether trying again can help), and offers the fix as a 
   { onRetry })` for what fails out of view: pinning, removing previews, reactions and poll
   votes (`useReactions`). Above the message box, centred, at most three, gone after 6 s (10 s
   with Try again). Not shown for an `offline` error while the connection strip is up.
+  Also the Linux desktop app's notifications when the system can't show them
+  (`showNotificationToast`, see Notifications in `docs/desktop-and-site.md`): picture, title and
+  text, a click opens the chat, one per tag, gone once the chat is read or you log out. With the
+  app not in front (`utils/inFront.js`) they stay until it is, then 6 s.
 - **Messages that couldn't be sent**: unchanged ("Not sent." with Retry and Delete, and the
   composer's bar), each with the triangle; the bar's reason comes from `errorText`.
 - **The connection strip** (`ConnectionStrip.jsx`, at the top of Layout's content;

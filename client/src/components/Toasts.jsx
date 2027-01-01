@@ -12,11 +12,27 @@ export default function Toasts() {
     <div className="toast-stack" role="status" aria-live="polite">
       {toasts.map((toast) => (
         <div key={toast.id} className="toast">
-          <span className="toast-icon" aria-hidden="true"><Icon icon={faTriangleExclamation} /></span>
-          <div className="toast-body">
-            <div className="toast-title">{toast.title}</div>
-            <div className="toast-text">{toast.text}</div>
-          </div>
+          {toast.notification ? (
+            <button
+              type="button"
+              className="toast-open"
+              onClick={() => { dismissToast(toast.id); toast.onOpen(); }}
+            >
+              {toast.icon && <img className="toast-picture" src={toast.icon} alt="" draggable={false} />}
+              <span className="toast-body">
+                <span className="toast-title">{toast.title}</span>
+                {toast.text && <span className="toast-text">{toast.text}</span>}
+              </span>
+            </button>
+          ) : (
+            <>
+              <span className="toast-icon" aria-hidden="true"><Icon icon={faTriangleExclamation} /></span>
+              <div className="toast-body">
+                <div className="toast-title">{toast.title}</div>
+                <div className="toast-text">{toast.text}</div>
+              </div>
+            </>
+          )}
           {toast.onRetry && (
             <button
               type="button"

@@ -72,7 +72,8 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   `suggestions`, webFrame in the preload) and keeps its custom dictionary to the account's words
   (`setSpellingWords` → `syncSpellingWords`). The menu's Paste is Electron's own (`paste`).
 - **Bridge** (`preload.js` → `window.voicawDesktop`, wrapped by `client/src/utils/desktop.js`
-  `desktop`, null in a browser): `notify`, `getIdle` (how long the computer has had no input, or
+  `desktop`, null in a browser): `notify`, `onInAppNotification` / `onInAppNotificationClose`
+  (notifications Linux couldn't show, below), `getIdle` (how long the computer has had no input, or
   that it's locked: `idle.js`; see Phones while you're at a computer in `docs/realtime.md`), `setUnread`, `getSettings` / `updateSettings`,
   `checkForUpdates` / `installUpdate`, `getScreenSources` / `chooseScreenSource`, `paste`,
   `spelling` / `setSpellingWords`, `fetchPage` (a linked page for an encrypted chat's link
@@ -116,6 +117,17 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   shows the window and navigates to its `url`. They're `silent`: the page plays the app's own
   sounds (see Sounds). On/off is Settings → Notifications
   (`pushService` treats the app as always permitted).
+  On Linux, Electron's `show()` and `close()` are synchronous D-Bus calls in the main process
+  (libnotify), and with no working notification service they freeze the whole app until they time
+  out (125 s and 25 s measured; `Notification.isSupported()` doesn't block, but says yes anyway).
+  So there (since 2027-01-01) every show and close first has `notificationService.js` ask the
+  service something (`GetServerInformation`, through `busctl`, `dbus-send` or `gdbus`, killed after
+  1 s): neither an activatable name nor a missing owner says whether it would answer. No answer:
+  the main process hands the notification back (`onInAppNotification`) and the page shows it as a
+  toast (`showNotificationToast`, see Toasts in `docs/client.md`), and the service is asked again
+  at most every 30 s, when something arrives. Never call Electron's `Notification` anywhere else.
+  Left: a service that hangs between answering and the call itself can still block it.
+  `e2e/notificationservice.mjs` runs the real app on a D-Bus whose service only sleeps.
 - **Screen sharing** (`screenShare.js`): Electron has no picker of its own for
   `getDisplayMedia`, so the share button opens ours (`voice/ScreenPicker.jsx`: Screens and
   Windows tabs with thumbnails from `desktopCapturer`, refreshed every 4 s, the app's own

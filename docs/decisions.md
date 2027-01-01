@@ -591,6 +591,13 @@ Guilds", "see Polls"...) are headings in the other `docs/` files.
   picker, so nobody could share. The user chose to leave it to the system there: the browsers'
   Go Live dialog with "Share sound", then one system prompt per share, one screen or window each
   (Hyprland's portal ignores `multiple`). Windows, macOS and X11 (XWayland too) keep our picker.
+- **Linux desktops with no notification service** (2027-01-01, see Notifications in
+  `docs/desktop-and-site.md`): the app froze (Fedora with Hyprland and no daemon, where KDE's
+  service file made the name activatable but never answer). The user chose asking the service with
+  a real call and a 1 s limit before each use, falling back to toasts in the app and asking again
+  now and then; not checking whether the name is activatable or owned. Accepted: a service that
+  hangs right after answering can still block. Dropped for now: sending notifications over D-Bus
+  ourselves instead of through Electron, which would close that too.
 - **Known issues:**
   - On Linux with Wayland the desktop app can't tell how long the whole computer has been idle, so
     there only input in Voicaw keeps your phone quiet.

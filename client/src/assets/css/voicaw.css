@@ -2178,6 +2178,48 @@ pre code {
   font-size: var(--vc-text-sm);
 }
 
+/* A notification (the desktop app, where the system can't show them): all of it opens its chat. */
+.toast-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+
+.toast-picture {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.toast-open .toast-body {
+  padding: 0;
+}
+
+.toast-open .toast-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast-open .toast-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
 .toast-retry {
   flex-shrink: 0;
   padding: 5px 10px;

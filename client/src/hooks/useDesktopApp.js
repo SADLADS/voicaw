@@ -6,11 +6,13 @@ import { getVoiceSnapshot, leaveVoice, onVoiceChange, setSelfDeaf, setSelfMute }
 import { getAudioSettings, onAudioSettingsChange } from '../voice/audioSettings';
 import { pushToTalkDown, pushToTalkUp, setOutsidePushToTalk } from '../voice/pushToTalk';
 import { hangUp } from '../voice/callClient';
+import { dismissNotificationToast, showNotificationToast } from '../services/toasts';
 
 // The desktop app's side of the logged-in page (from Layout); does nothing in a browser:
 // - notifications: the server sends it what would be a web push; the text is worked out
 //   exactly as the service worker does (DM previews decrypted here, on the device), and the
-//   app shows it. Clicking one opens its chat (`navigate`).
+//   app shows it. Clicking one opens its chat (`navigate`). On a Linux desktop with no working
+//   notification service it hands them back, to show as toasts.
 // - the unread count on the tray icon and taskbar/dock
 // - the global mute / deafen shortcuts, and the in-game overlay's mute, deafen and disconnect
 // - push to talk while another app has focus: the app's keyboard hook (electron/pushToTalk.js)
@@ -42,6 +44,9 @@ export function useDesktopApp({ navigate, unreadDms, groups, guildUnread }) {
         console.warn('Could not show a notification', err);
       }
     });
+    const stopInApp = desktop.onInAppNotification?.((notification) =>
+      showNotificationToast(notification, (url) => navigateRef.current(url)));
+    const stopInAppClose = desktop.onInAppNotificationClose?.(dismissNotificationToast);
     const stopNavigate = desktop.onNavigate((url) => navigateRef.current(url));
     const stopShortcut = desktop.onShortcut((action) => {
       const { selfMute, selfDeaf } = getVoiceSnapshot();
@@ -57,6 +62,9 @@ export function useDesktopApp({ navigate, unreadDms, groups, guildUnread }) {
     desktop.getActivities?.().then(setOwnActivities).catch(() => {});
     return () => {
       stopNotifications();
+      stopInApp?.();
+      stopInAppClose?.();
+      dismissNotificationToast(); // logged out: no one's messages left on screen
       stopNavigate();
       stopShortcut();
       stopActivities();

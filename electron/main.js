@@ -18,6 +18,7 @@ const { createSettingsStore } = require('./desktopSettings');
 const { createLoginStore } = require('./loginStore');
 const { createTray } = require('./tray');
 const { createNotifier, cleanNotification } = require('./notifications');
+const { createNotificationService } = require('./notificationService');
 const { applyShortcuts } = require('./shortcuts');
 const { createPushToTalk } = require('./pushToTalk');
 const { createUpdater } = require('./updater');
@@ -642,6 +643,10 @@ function start() {
             showWindow();
             win?.webContents.send('desktop:navigate', url);
         },
+        service: process.platform === 'linux'
+            ? createNotificationService({ execFile, log: (message) => console.log('Notifications:', message) }) : null,
+        showInApp: (notification) => { if (win && !win.isDestroyed()) win.webContents.send('desktop:in-app-notification', notification); },
+        closeInApp: (tag) => { if (win && !win.isDestroyed()) win.webContents.send('desktop:in-app-notification-close', tag); },
     });
     tray = createTray({ showWindow, quit });
     updater = createUpdater({

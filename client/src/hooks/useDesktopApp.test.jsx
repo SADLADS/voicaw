@@ -9,6 +9,8 @@ const desktopApp = vi.hoisted(() => ({
   getActivities: vi.fn(async () => [{ name: 'FTL', type: 0 }]),
   setUnread: vi.fn(),
   notify: vi.fn(),
+  onInAppNotification: vi.fn((listener) => { desktopApp.showInApp = listener; return () => {}; }),
+  onInAppNotificationClose: vi.fn((listener) => { desktopApp.closeInApp = listener; return () => {}; }),
 }));
 vi.mock('../utils/desktop', () => ({ desktop: desktopApp, unreadSummary: () => ({ count: 0, dot: false }) }));
 vi.mock('../utils/ws-client', () => ({ onNotification: vi.fn(() => () => {}), setOwnActivities: vi.fn() }));
@@ -18,6 +20,7 @@ vi.mock('../voice/callClient', () => ({ hangUp: vi.fn() }));
 
 const { setOwnActivities } = await import('../utils/ws-client');
 const { useDesktopApp } = await import('./useDesktopApp');
+const { getToasts } = await import('../services/toasts');
 
 describe('useDesktopApp', () => {
   it('keeps sharing activities across navigations (set up once), and opens links with the latest navigate', async () => {
@@ -38,5 +41,18 @@ describe('useDesktopApp', () => {
     // Logged out: none.
     unmount();
     expect(setOwnActivities).toHaveBeenLastCalledWith([]);
+  });
+
+  it("shows the notifications the system can't as toasts, until read or logged out", () => {
+    const navigate = vi.fn();
+    const { unmount } = renderHook(() => useDesktopApp({ navigate }));
+    desktopApp.showInApp({ title: 'Alice', body: 'hi', url: '/dm/2', icon: null, tag: 'dm-2' });
+    desktopApp.showInApp({ title: 'Bob', body: 'hi', url: '/dm/3', icon: null, tag: 'dm-3' });
+    desktopApp.closeInApp('dm-2');
+    expect(getToasts().map((toast) => toast.title)).toEqual(['Bob']);
+    getToasts()[0].onOpen();
+    expect(navigate).toHaveBeenCalledWith('/dm/3');
+    unmount();
+    expect(getToasts()).toHaveLength(0);
   });
 });

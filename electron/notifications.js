@@ -3,7 +3,10 @@
 // device, as the service worker does) and hands them here. One per `tag`: a newer one
 // replaces the last, and reading that chat anywhere takes it down (`close`). Clicking one opens the window on its chat. They're silent: the page
 // plays the app's own sounds (client sounds/), which the user can turn off there.
-const { Notification, nativeImage } = require('electron');
+//
+// On Linux the system's calls can freeze the app (notificationService.js), so there each one waits
+// for the service to have just answered; when it doesn't, the page shows the notification itself.
+const electron = require('electron');
 
 const MAX_TITLE = 200;
 const MAX_BODY = 500;
@@ -26,12 +29,18 @@ function cleanNotification(input) {
     };
 }
 
-function createNotifier({ onClick }) {
+// `service` (notificationService.js) is Linux's only; without it every call goes straight to the
+// system. `showInApp(notification)` and `closeInApp(tag)` are the page's toasts, used with it.
+// `Notification` and `nativeImage` are for tests (Electron's otherwise).
+function createNotifier({
+    onClick, service = null, showInApp = () => {}, closeInApp = () => {},
+    Notification = electron.Notification, nativeImage = electron.nativeImage,
+}) {
     const byTag = new Map();
+    // Linux: the newest notification of each tag still waiting for the service's answer.
+    const waiting = new Map();
 
-    function show(input) {
-        const n = cleanNotification(input);
-        if (!n || !Notification.isSupported()) return;
+    function showNative(n) {
         if (n.tag) byTag.get(n.tag)?.close();
         const notification = new Notification({
             title: n.title,
@@ -47,10 +56,43 @@ function createNotifier({ onClick }) {
         notification.show();
     }
 
+    async function showOnceAnswered(n) {
+        if (n.tag) waiting.set(n.tag, n);
+        const ok = await service.responds();
+        if (n.tag) {
+            // Replaced by a newer one, or its chat was read, meanwhile.
+            if (waiting.get(n.tag) !== n) return;
+            waiting.delete(n.tag);
+        }
+        if (ok && Notification.isSupported()) {
+            if (n.tag) closeInApp(n.tag);
+            showNative(n);
+        } else {
+            // (The last one went with its service.)
+            if (n.tag) byTag.delete(n.tag);
+            showInApp(n);
+        }
+    }
+
+    function show(input) {
+        const n = cleanNotification(input);
+        if (!n) return undefined;
+        if (service) return showOnceAnswered(n);
+        if (Notification.isSupported()) showNative(n);
+        return undefined;
+    }
+
     function close(tag) {
-        if (typeof tag !== 'string') return;
-        byTag.get(tag)?.close();
+        if (typeof tag !== 'string') return undefined;
+        const notification = byTag.get(tag);
         byTag.delete(tag);
+        if (!service) {
+            notification?.close();
+            return undefined;
+        }
+        waiting.delete(tag);
+        closeInApp(tag);
+        return notification && service.responds().then((ok) => { if (ok) notification.close(); });
     }
 
     return { show, close };

@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('voicawDesktop', {
     notify: (notification) => ipcRenderer.send('desktop:notify', notification),
     // Takes down the notification tagged `tag` (its chat was read).
     closeNotification: (tag) => ipcRenderer.send('desktop:close-notification', tag),
+    // Linux with no notification service answering (electron/notificationService.js): the page
+    // shows these itself ({ title, body, url, icon, tag }), and takes down the one tagged `tag`.
+    onInAppNotification: listen('desktop:in-app-notification'),
+    onInAppNotificationClose: listen('desktop:in-app-notification-close'),
     setUnread: (unread) => ipcRenderer.send('desktop:unread', unread),
     getSettings: () => ipcRenderer.invoke('desktop:settings'),
     // Resolves to { settings, failedShortcuts }.
