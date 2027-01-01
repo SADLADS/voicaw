@@ -43,6 +43,11 @@ const about = Buffer.from('45786966000049492a00080000000100120103000100000006000
 writeFileSync(join(given, 'upright.jpg'), Buffer.concat([photo.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, about.length + 2]), about, photo.subarray(2)]));
 writeFileSync(join(given, 'broken.png'), readFileSync(join(given, 'opaque.png')).subarray(0, 9000));
 writeFileSync(join(given, 'broken.pdf'), 'not a PDF');
+// Sounds of 7 seconds, one of each kind.
+for (const [name, ...codec] of [['wav'], ['mp3', 'libmp3lame'], ['ogg', 'libvorbis'], ['opus', 'libopus'], ['m4a', 'aac'], ['flac', 'flac'], ['weba', 'libopus', '-f', 'webm'], ['aiff']]) {
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=7:sample_rate=48000', ...(codec.length ? ['-c:a', ...codec] : []), join(given, `sound.${name}`)]);
+}
+writeFileSync(join(given, 'broken.wav'), Buffer.alloc(5000, 7));
 // Books: today's tests make them.
 const { epub, xhtml } = await load(['test/epubFixture']);
 const cover = (name) => readFileSync(join(given, name));
@@ -55,7 +60,7 @@ const films = readdirSync(samples).filter((name) => /^(h264|big-h264|left|vp9|av
 
 // Only their names say what these are.
 const names = `png jpg jpeg jfif pjpeg pjp gif webp avif bmp svg ico tif heic mp4 m4v mov qt webm mkv avi ogv ogm mpg mpeg 3gp mp3 m4a aac ogg oga
-  opus wav flac weba mid midi epub pdf zip gz tgz 7z tar rar txt text log csv json html js css xml exe docx`.split(/\s+/).map((ending) => `it.${ending}`);
+  opus wav aif aiff wma flac weba mid midi epub pdf zip gz tgz 7z tar rar txt text log csv json html js css xml exe docx`.split(/\s+/).map((ending) => `it.${ending}`);
 names.push('nothing', 'LOUD.PNG');
 
 const beside = at('../target/debug/examples/voicaw-decoder');
@@ -104,14 +109,21 @@ try {
   const kinds = await page.evaluate(async () => {
     const { safeAttachmentType } = await import('/src/services/attachmentCrypto.js');
     const { typeFromName } = await import('/src/utils/fileTypeFromName.js');
-    return [...document.querySelector('input').files].map((file) => [file.name, safeAttachmentType(file.type || typeFromName(file.name)), file.type]);
+    const { playableAudioType } = await import('/src/utils/audioFile.js');
+    return [...document.querySelector('input').files].map((file) => {
+      const kind = safeAttachmentType(file.type || typeFromName(file.name));
+      return [file.name, kind, file.type, playableAudioType(kind, file.name) !== null];
+    });
   });
 
   const ran = spawnSync(at('../target/debug/examples/attaching'), [ours, ...files, ...empty], { maxBuffer: 1e8 });
   if (ran.status !== 0) throw new Error(`the native one ended: ${ran.stderr}`);
   const found = new Map(ran.stdout.toString().trim().split('\n').map((line) => JSON.parse(line)).map((it) => [it.name, it]));
 
-  for (const [name, kind, whole] of kinds) check(found.get(name).kind === kind, `${name}: ${found.get(name).kind}, in Chrome ${kind} (${whole || 'none'})`);
+  for (const [name, kind, whole, isSound] of kinds) {
+    check(found.get(name).kind === kind, `${name}: ${found.get(name).kind}, in Chrome ${kind} (${whole || 'none'})`);
+    check(found.get(name).sound === isSound, `${name}: ${isSound ? 'not ' : ''}a sound, in Chrome ${isSound ? 'one' : 'none'}`);
+  }
   for (const theirs of said) {
     const { name } = theirs;
     const it = found.get(name);

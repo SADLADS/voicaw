@@ -68,7 +68,7 @@ pub struct Clip {
     is_over_play: bool,
 }
 
-fn opens(place: &Place) -> Opens {
+pub fn opens(place: &Place) -> Opens {
     let place = place.clone();
     let gone = || Error::File(std::io::ErrorKind::NotConnected.into());
     Arc::new(move |graphics_card, want| {

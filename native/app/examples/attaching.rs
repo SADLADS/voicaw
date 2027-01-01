@@ -11,7 +11,7 @@ use std::{env, fs};
 
 use serde_json::json;
 use voicaw_app::attaching::look;
-use voicaw_client::attachment::{Source, kind_of};
+use voicaw_client::attachment::{Source, is_sound, kind_of};
 
 fn main() -> ExitCode {
     let mut arguments = env::args().skip(1);
@@ -33,6 +33,7 @@ fn main() -> ExitCode {
             json!({
                 "name": name, "kind": kind, "shape": known.shape, "length": known.length, "pages": known.pages,
                 "small": known.small.map(|small| small.len()), "took": took,
+                "sound": is_sound(kind, &name),
             })
         );
     }

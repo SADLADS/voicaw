@@ -14,7 +14,7 @@ use image::{
     ImageReader, Rgb, RgbImage, RgbaImage,
 };
 use jpeg_encoder::{ChromaSubsamplingMethod, ColorType, SamplingFactor};
-use voicaw_client::attachment::{Known, Source, is_book, is_pdf};
+use voicaw_client::attachment::{Known, Source, is_book, is_pdf, is_sound};
 use voicaw_client::book::Book;
 use voicaw_pdf::{Document, Part};
 use voicaw_video::{Size, Video};
@@ -47,6 +47,8 @@ pub fn look(file: &Source, kind: &str, name: &str) -> Known {
         read(file).and_then(|file| picture(&file))
     } else if kind.starts_with("video/") {
         video(file)
+    } else if is_sound(kind, name) {
+        sound(file)
     } else {
         None
     };
@@ -213,6 +215,13 @@ fn video(file: &Source) -> Option<Known> {
         length: about.length.map(|length| length.as_secs_f64()).filter(|length| *length > 0.),
         ..Known::default()
     })
+}
+
+/// How long it is.
+fn sound(file: &Source) -> Option<Known> {
+    let sound = Video::open(&decoder().ok()?, file.open().ok()?, false).ok()?;
+    let length = sound.about().length.map(|length| length.as_secs_f64());
+    Some(Known { length: length.filter(|length| *length > 0.), ..Known::default() })
 }
 
 /// Nothing at all of one that needs a password.

@@ -46,7 +46,7 @@ pub fn toggle_mute(cx: &mut App) {
     cx.change_settings(|settings| settings.video_loudness = settings.video_loudness.toggled());
 }
 
-fn set_loud(to: f32, cx: &mut App) {
+pub fn set_loud(to: f32, cx: &mut App) {
     // As far as an arrow key goes, it stops there too.
     let to = ((to / LOUDER).round() * LOUDER).clamp(0., 1.);
     cx.change_settings(|settings| settings.video_loudness = Loudness::of(to));

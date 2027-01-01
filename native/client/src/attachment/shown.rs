@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use url::form_urlencoded;
 
-use super::{Address, is_book, is_pdf};
+use super::{Address, is_book, is_pdf, is_sound};
 use crate::encryption::Media;
 
 /// Larger pictures are files, unless there's a smaller one of it to show.
@@ -15,6 +15,8 @@ pub enum Shown {
     Picture(Arc<Address>),
     Video(Arc<Address>),
     Voice(Arc<Address>),
+    /// Sent as a file.
+    Sound(Arc<Address>),
     Book(Arc<Address>),
     Pdf(Arc<Address>),
     File(Arc<Address>),
@@ -77,6 +79,7 @@ fn of_kind(it: Arc<Address>, name: &str) -> Shown {
         kind if is_pdf(kind, name) => Shown::Pdf(it),
         kind if kind.starts_with("video/") => Shown::Video(it),
         kind if kind.starts_with("image/") && !is_large => Shown::Picture(it),
+        kind if is_sound(kind, name) => Shown::Sound(it),
         _ => Shown::File(it),
     }
 }
@@ -102,7 +105,9 @@ mod tests {
         assert!(matches!(of("t=image/png&s=52428801&p=small.bin", "a.png"), Shown::Picture(_)));
         assert!(matches!(of("t=image/svg%2Bxml", "a.svg"), Shown::File(_)));
         assert!(matches!(of("t=video/mp4", "a.mp4"), Shown::Video(_)));
-        assert!(matches!(of("t=audio/mpeg", "a.mp3"), Shown::File(_)));
+        assert!(matches!(of("t=audio/mpeg", "a.mp3"), Shown::Sound(_)));
+        assert!(matches!(of("t=audio/x-ms-wma", "a.wma"), Shown::File(_)));
+        assert!(matches!(of("", "a.flac"), Shown::Sound(_)));
         assert!(matches!(of("t=application/pdf", "it"), Shown::Pdf(_)));
         assert!(matches!(of("t=application/octet-stream", "A.PDF"), Shown::Pdf(_)));
         assert!(matches!(of("", "a book.epub"), Shown::Book(_)));

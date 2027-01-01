@@ -433,7 +433,7 @@ only processes you started, by PID.
         - [x] Playing the media server's videos in step.
         - [x] It in the corner and in a window of its own.
       - What `master` gained on 2026-12-31, in chats that are ported already:
-        - [ ] Sounds sent as files: their player, and files on a line of their own.
+        - [x] Sounds sent as files: their player, and files on a line of their own.
         - [ ] A chat is read only while the app is in front; how long the computer has had no input, so that phones stay quiet (its setting: E5).
       - [ ] Guild Settings: overview, roles, emoji, members, bans, invites, levels, the audit log, media servers.
       - [ ] Importing history, invites' page, NSFW channels.
@@ -1640,3 +1640,10 @@ only processes you started, by PID.
   `Context::on_next_frame` keeps whoever asks alive, and a film asks at every frame (`app/src/video.rs` holds itself weakly there now). The piece before this one had that too.
   `node native/compare/watch-away.mjs` puts it beside today's in all six themes and tries it, with a film whose brightness says which second is on, its sound, and a stand-in for
   YouTube. On Windows it's only built. The test of a film's pieces failed now and then on a busy computer: its site didn't bear a connection that was given up before it asked.
+- 2026-12-31 (E3, twenty-ninth piece): sounds sent as files have their player (`app/src/sound_player.rs`). What it has in common with voice messages, playing, seeking, the speed and
+  one at a time, moved out of `voice.rs` into `app/src/track.rs`; a voice message is still fetched whole, a file is streamed as videos are, and is as loud as they are. Another
+  one that starts takes this one's decoder away, but not where it was. Which types are sounds is what Chrome said of each (`client/src/attachment/kind.rs`), without playlists,
+  which it would take but not play. Webhooks' and bots' sounds have the same player instead of the voice messages'. File boxes, players and voice messages are on lines of their
+  own, without the space or line break typed beside them. What they're called is still copied with the text. A sound's length goes along when it's sent; AIFF and WMA files, which had no type here, get theirs.
+  `node native/compare/sounds-sent.mjs` puts them beside today's in all six themes and tries them in all seven formats, `voice.mjs` one that can't be had at first, and
+  `attaching.mjs` compares types and lengths with Chrome's. None of it was listened to: the checks go by how far each is, without speakers.

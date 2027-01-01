@@ -19,6 +19,43 @@ pub fn is_pdf(kind: &str, name: &str) -> bool {
     kind == PDF || ends(name, "pdf")
 }
 
+/// Whether it's a sound that's played in its message (`audioFile.js`): by its type, or its name when that says nothing.
+/// Those that today's app can't play in Chrome are files here too, so that both show the same.
+pub fn is_sound(kind: &str, name: &str) -> bool {
+    let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    if kind.is_empty() || kind == "application/octet-stream" {
+        let endings = ["mp3", "wav", "ogg", "oga", "opus", "m4a", "aac", "flac", "weba"];
+        return endings.iter().any(|ending| ends(name, ending));
+    }
+    // Not a playlist, which Chrome would take but then can't play.
+    kind.strip_prefix("audio/").is_some_and(|kind| {
+        matches!(
+            kind,
+            "mpeg"
+                | "mp3"
+                | "x-mp3"
+                | "x-mpeg"
+                | "mp4"
+                | "m4a"
+                | "x-m4a"
+                | "aac"
+                | "x-aac"
+                | "wav"
+                | "x-wav"
+                | "wave"
+                | "vnd.wave"
+                | "x-pn-wav"
+                | "ogg"
+                | "opus"
+                | "flac"
+                | "x-flac"
+                | "webm"
+                | "matroska"
+                | "x-matroska"
+        )
+    })
+}
+
 /// As Chrome names them (`compare/attaching.mjs`), of the types that whoever gets one keeps (`address.rs`). All others
 /// come as a file whatever is said, so they're said to be that.
 pub fn kind_of(name: &str) -> &'static str {
@@ -44,6 +81,8 @@ pub fn kind_of(name: &str) -> &'static str {
         "ogg" | "oga" | "opus" => "audio/ogg",
         "wav" => "audio/wav",
         "flac" => "audio/flac",
+        "aif" | "aiff" => "audio/x-aiff",
+        "wma" => "audio/x-ms-wma",
         "weba" => "audio/webm",
         "mid" | "midi" => "audio/midi",
         "epub" => BOOK,
@@ -54,5 +93,33 @@ pub fn kind_of(name: &str) -> &'static str {
         "tar" => "application/x-tar",
         "txt" | "text" => "text/plain",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sounds_are_told_by_their_types_or_else_their_names() {
+        for kind in ["audio/mpeg", "audio/x-wav", "AUDIO/MP4; codecs=mp4a", "audio/opus"] {
+            assert!(is_sound(kind, "it"), "{kind}");
+        }
+        for name in ["a.mp3", "a.b.OPUS", "a.flac", "a.weba"] {
+            assert!(is_sound("application/octet-stream", name) && is_sound("", name), "{name}");
+        }
+        for (kind, name) in [
+            ("audio/x-ms-wma", "a.wma"),
+            ("audio/aiff", "a.aiff"),
+            ("audio/midi", "a.mid"),
+            ("audio/x-ogg", "a.ogg"),
+            ("audio/mpegurl", "a.m3u8"),
+            ("video/mp4", "a.mp3"),
+            ("text/plain", "a.wav"),
+            ("", "mp3"),
+            ("", "a.zip"),
+        ] {
+            assert!(!is_sound(kind, name), "{kind} {name}");
+        }
     }
 }

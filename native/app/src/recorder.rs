@@ -203,7 +203,7 @@ impl Recorder {
             return cx.emit(Told::Send(file));
         }
         let of = Arc::new(file.address());
-        let player = cx.new(|_| Voice::new(of, NAME.into()).in_the_box());
+        let player = cx.new(|cx| Voice::new(of, NAME.into(), cx).in_the_box());
         self.state = State::Done { file, player };
         cx.notify();
     }

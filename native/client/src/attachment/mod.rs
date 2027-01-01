@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 
 pub(crate) use address::safe;
 pub use address::{Address, Here};
-pub use kind::{is_book, is_pdf, kind_of};
+pub use kind::{is_book, is_pdf, is_sound, kind_of};
 pub use older::Whole;
 pub use reader::{Fetch, Reader};
 pub use reel::Reel;

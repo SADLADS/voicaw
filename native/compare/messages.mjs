@@ -53,7 +53,9 @@ try {
         await app.picture(picture('native'));
         // On the first one's text.
         const lower = ['polls', 'votes'].includes(scene) ? [22, 41] : [0, 0];
-        await app.click(display === 'cozy' ? [100, 98 + lower[0] + (await top)] : [180, 71 + lower[1] + (await top)]);
+        // A voice message has none: on the last one's.
+        if (scene === 'voices') await app.click([100, size.height - 46]);
+        else await app.click(display === 'cozy' ? [100, 98 + lower[0] + (await top)] : [180, 71 + lower[1] + (await top)]);
         await app.key('ctrl+a');
         await app.key('ctrl+c');
         copied.ours = await until('something copied', () => { try { return clipboard(app.display); } catch { return null; } });

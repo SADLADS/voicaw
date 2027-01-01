@@ -32,6 +32,7 @@ use crate::ui::{colour, icon, placed, text, under_pointer};
 use crate::video::{Changed, Opens, VideoView};
 
 pub use away::{Away, Going, Origin};
+pub use controls::{set_loud, toggle_mute};
 pub use save::Where;
 
 /// How far an arrow key goes, in seconds.

@@ -38,7 +38,7 @@ use crate::pictures::{Gallery, PictureView, Shot};
 use crate::rich_text;
 use crate::selecting::{Place, Selection};
 use crate::ui::{colour, tip};
-use attached::Attached;
+use attached::{Attached, Sits};
 use code::Code;
 use enclosed::Enclosed;
 pub use head::{Around, Doubt, Marks, Name};
@@ -101,7 +101,7 @@ struct Texts {
     over: Option<Target>,
     here: Arc<[chat::Attached]>,
     /// The files in it by their addresses, and whether each has its row by itself.
-    attached: HashMap<String, (Entity<Attached>, bool)>,
+    attached: HashMap<String, (Entity<Attached>, Sits)>,
     /// The colour of code in a line.
     code: Colour,
 }
@@ -432,7 +432,7 @@ impl MessageText {
 
     /// Somebody's called something else.
     pub fn changed(&mut self, cx: &mut Context<Self>) {
-        let is_waiting = |it: &(Entity<Attached>, bool), cx: &App| it.0.read(cx).is_waiting();
+        let is_waiting = |it: &(Entity<Attached>, Sits), cx: &App| it.0.read(cx).is_waiting();
         if self.texts.attached.values().any(|it| is_waiting(it, cx))
             && self.texts.known.store().is_some()
         {
@@ -703,6 +703,8 @@ impl MessageText {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some((view, hidden)) = &words.alone {
+            // Its name is a line to what's copied.
+            path.line += usize::from(words.is_any());
             return self.alone(view, *hidden, cx);
         }
         let row = words.draw(&self.texts);

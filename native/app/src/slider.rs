@@ -33,6 +33,7 @@ pub struct Slider {
     let_go: Option<LetGo>,
     focus: Option<FocusHandle>,
     is_disabled: bool,
+    line: f32,
 }
 
 impl Slider {
@@ -54,6 +55,7 @@ impl Slider {
             let_go: None,
             focus: None,
             is_disabled: false,
+            line: LINE,
         }
     }
 
@@ -69,6 +71,12 @@ impl Slider {
         self
     }
 
+    /// Its line half as high.
+    pub fn thin(mut self) -> Self {
+        self.line = LINE / 2.;
+        self
+    }
+
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
         self
@@ -81,7 +89,8 @@ struct Held(Option<Pixels>);
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, label, range, step, value, change, let_go: ends, focus, is_disabled } = self;
+        let Self { id, label, range, step, value, change, let_go: ends, focus, is_disabled, line } =
+            self;
         let (least, most) = (*range.start(), *range.end());
         let at = ((value - least) / (most - least)).clamp(0., 1.);
         let focus = focus.unwrap_or_else(|| own_focus(id.clone(), window, cx));
@@ -147,21 +156,21 @@ impl RenderOnce for Slider {
             .absolute()
             .left_0()
             .right_0()
-            .top(px((THUMB - LINE) / 2.))
-            .h(px(LINE))
-            .rounded(px(LINE / 2.))
+            .top(px((THUMB - line) / 2.))
+            .h(px(line))
+            .rounded(px(line / 2.))
             .border_1()
             .border_color(gpui::rgb(0xb2_b2b2))
             .bg(gpui::rgb(0xef_efef))
             .when(is_disabled, |it| it.opacity(0.3));
         let thumb = div().absolute().top_0().right(px(-THUMB)).size(px(THUMB));
-        let done = div().absolute().left_0().right(px(-THUMB / 2.)).top(px((THUMB - LINE) / 2.));
+        let done = div().absolute().left_0().right(px(-THUMB / 2.)).top(px((THUMB - line) / 2.));
         // As wide as the thumb has been moved, out of the room it has.
         let moved = div()
             .relative()
             .w(gpui::relative(at))
             .h_full()
-            .child(done.h(px(LINE)).rounded_l(px(LINE / 2.)).bg(accent))
+            .child(done.h(px(line)).rounded_l(px(line / 2.)).bg(accent))
             .child(thumb.rounded_full().bg(accent));
         let moved = div().absolute().inset_0().pr(px(THUMB)).child(moved);
         div()

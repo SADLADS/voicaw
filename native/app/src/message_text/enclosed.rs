@@ -17,8 +17,8 @@ use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
+use crate::sound_player::SoundPlayer;
 use crate::ui::{colour, icon, text, under_pointer};
-use crate::voice::Voice;
 
 pub(super) struct Enclosed {
     of: File,
@@ -31,7 +31,7 @@ pub(super) struct Enclosed {
 enum Is {
     Picture(Entity<PictureView>),
     Video(Entity<Clip>),
-    Sound(Entity<Voice>),
+    Sound(Entity<SoundPlayer>),
     Book,
     Pdf,
     Other,
@@ -73,9 +73,7 @@ impl Enclosed {
             Shown::Video(it) => Is::Video(cx.new(|cx| Clip::stored(it, name.clone(), message, cx))),
             Shown::Book(_) => Is::Book,
             Shown::Pdf(_) => Is::Pdf,
-            _ if address.kind.starts_with("audio/") => {
-                Is::Sound(cx.new(|_| Voice::new(address.clone(), name.clone())))
-            }
+            Shown::Sound(it) => Is::Sound(SoundPlayer::made(it, name.clone(), cx)),
             _ => Is::Other,
         };
         cx.observe_global::<Downloads>(|this, cx| {
@@ -164,16 +162,14 @@ impl Render for Enclosed {
             // No wider than it is.
             Is::Picture(view) if !view.read(cx).has_failed() => div().w_full().child(view.clone()),
             Is::Video(view) => div().w_full().child(view.clone()),
-            Is::Sound(voice) => {
-                row.child(Self::framed(cx).child(self.called(cx)).child(voice.clone()))
-            }
+            Is::Sound(sound) if !sound.read(cx).cant_play(cx) => row.child(sound.clone()),
             Is::Book | Is::Pdf => {
                 let is_pdf = matches!(self.is, Is::Pdf);
                 let read = read_button(&self.of.address, &self.name, is_pdf, window, cx);
                 let saves = self.saves(window, cx);
                 row.flex_wrap().items_center().gap(px(8.)).child(saves).child(read)
             }
-            Is::Picture(_) | Is::Other => row.child(self.saves(window, cx)),
+            Is::Picture(_) | Is::Sound(_) | Is::Other => row.child(self.saves(window, cx)),
         }
     }
 }

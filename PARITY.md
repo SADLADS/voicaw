@@ -6352,64 +6352,72 @@ Verify: `npx vitest run src/components/Attachment.test.jsx`; `node e2e/largeuplo
 
 ### `components/AudioPlayer.jsx`
 
-**missing** · 133 lines · A sound sent as a file (`docs/uploads.md`, Audio files): name, size, play, a seek bar, the time, speed, volume and download. In master since 2026-12-31.
+**done** · 133 lines · A sound sent as a file (`docs/uploads.md`, Audio files): name, size, play, a seek bar, the time, speed, volume and download. In master since 2026-12-31.
+
+Native: `app/src/sound_player.rs`, `app/src/track.rs`; `node native/compare/sounds-sent.mjs`, `node native/compare/voice.mjs` (one that can't be had).
 
 Verify: `npx vitest run src/components/AudioPlayer.test.jsx`; `node e2e/audiofiles.mjs`
 
 | Interaction | On | Line | Status | Verify |
 |---|---|---|---|---|
-| click | button “Play / Pause” |  | missing | unit |
-| click | button “Download” |  | missing | audiofiles.mjs |
-| click, drag, ← → | slider “Position in …” |  | missing | audiofiles.mjs |
-| click | button “Playback speed” (1×, 1.5×, 2×) |  | missing | unit |
-| click | button “Mute / Unmute” |  | missing | audiofiles.mjs |
-| change | range “Volume” (the videos') |  | missing | audiofiles.mjs |
+| click | button “Play / Pause” |  | done | unit |
+| click | button “Download” |  | done | audiofiles.mjs |
+| click, drag, ← → | slider “Position in …” |  | done | audiofiles.mjs |
+| click | button “Playback speed” (1×, 1.5×, 2×) |  | done | unit |
+| click | button “Mute / Unmute” |  | done | audiofiles.mjs |
+| change | range “Volume” (the videos') |  | done | audiofiles.mjs |
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Nothing is loaded before Play; then its length and time are shown | missing | unit |
-| Downloads it whole where streaming is not available, or fails | missing | unit |
-| Is a file to download when it turns out not to play | missing | unit |
-| Never offers a player for a format that can't be played (WMA; AIFF) | missing | unit |
-| Says so and tries again when the download fails | missing | unit |
-| A webhook's or bot's sound (`MessageFiles.jsx`) has the same player | missing | unit |
-| One at a time with voice messages: either pauses the other | missing | unit |
-| Stops when its message goes | missing | `docs/uploads.md` |
+| Nothing is loaded before Play; then its length and time are shown | done | unit |
+| Downloads it whole where streaming is not available, or fails | n/a (it's always streamed) | unit |
+| Is a file to download when it turns out not to play | done | unit |
+| Never offers a player for a format that can't be played (WMA; AIFF) | done | unit |
+| Says so and tries again when the download fails | done | unit |
+| A webhook's or bot's sound (`MessageFiles.jsx`) has the same player | done | unit |
+| One at a time with voice messages: either pauses the other | done | unit |
+| Stops when its message goes | done | `docs/uploads.md` |
 
 ### `hooks/useAudioPlayer.js`
 
-**missing** · 236 lines · Playing a sound, shared by voice messages and audio files.
+**done** · 236 lines · Playing a sound, shared by voice messages and audio files.
+
+Native: `app/src/track.rs`; `node native/compare/voice.mjs`, `node native/compare/sounds-sent.mjs`.
 
 Verify: through `AudioPlayer.test.jsx` and `VoiceMessage.test.jsx`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Loading, streaming, starting again whole, the seek bar and the speed, for both kinds | missing | `hooks/useAudioPlayer.js` |
+| Loading, streaming, starting again whole, the seek bar and the speed, for both kinds | done | `hooks/useAudioPlayer.js` |
 
 ### `utils/audioFile.js`
 
-**missing** · 53 lines · Which files are sounds with a player.
+**done** · 53 lines · Which files are sounds with a player.
+
+Native: `client/src/attachment/kind.rs` (`is_sound`: the types Chrome says it plays, but not playlists), `app/src/attaching.rs`; `node native/compare/attaching.mjs`.
 
 Verify: `npx vitest run src/utils/audioFile.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| audioType > knows the formats by the names systems give them | missing | unit |
-| audioType > goes by the name when the type says nothing | missing | unit |
-| audioType > is null for anything else, whatever its name | missing | unit |
-| playableAudioType leaves out what can't be played | missing | unit |
-| An attached sound's length is read and sent as `d=`, like a video's | missing | `utils/mediaDimensions.js` |
+| audioType > knows the formats by the names systems give them | done | unit |
+| audioType > goes by the name when the type says nothing | done | unit |
+| audioType > is null for anything else, whatever its name | done | unit |
+| playableAudioType leaves out what can't be played | done | unit |
+| An attached sound's length is read and sent as `d=`, like a video's | done | `utils/mediaDimensions.js` |
 
 ### `utils/rehypeOwnLines.js`
 
-**missing** · 21 lines · File boxes, players and voice messages are on a line of their own.
+**done** · 21 lines · File boxes, players and voice messages are on a line of their own.
+
+Native: `app/src/message_text/words.rs` (`beside`), `attached.rs` (`is_alone`); `node native/compare/sounds-sent.mjs`.
 
 Verify: `npx vitest run src/utils/rehypeOwnLines.test.js`
 
 | Behaviour or edge case | Status | From |
 |---|---|---|
-| Drops the space or line break beside an attachment | missing | unit |
-| Keeps blank lines someone typed, and text without attachments | missing | unit |
+| Drops the space or line break beside an attachment | done | unit |
+| Keeps blank lines someone typed, and text without attachments | done | unit |
 
 ### `components/YouTubeViewer.jsx`
 
@@ -6524,7 +6532,7 @@ Verify: `npx vitest run src/components/MessageEmbeds.test.jsx`; `node e2e/linkpr
 
 Needs: `contexts.js`, `i18n/index.js`, `utils/saveFile.js`, `utils/pdf.js`, `services/attachmentCrypto.js`, `utils/epub.js`, `utils/mediaBox.js`, `components/Icon.jsx`, `utils/imageGallery.js`, `utils/readerPosition.js`, `hooks/useMediaCover.js`, `components/VideoPlayer.jsx` and 1 more
 
-Native: `app/src/message_text/enclosed.rs`; `compare/bots.mjs`. A sound has the player of voice messages, as there's no browser's
+Native: `app/src/message_text/enclosed.rs`; `compare/bots.mjs`. A sound has the player of sounds sent as files (`app/src/sound_player.rs`; `compare/sounds-sent.mjs`).
 
 Verify: `npx vitest run src/components/MessageFiles.test.jsx`; `node e2e/botimages.mjs`, `node e2e/webhooks.mjs`, `node e2e/webviewposter.mjs`
 

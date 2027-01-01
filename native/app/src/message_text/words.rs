@@ -14,7 +14,7 @@ use voicaw_client::editor::OBJECT;
 use voicaw_client::formatted::{Line, Link, Piece, Style, What};
 use voicaw_client::theme::Colours;
 
-use super::attached::{Attached, MIDDLE};
+use super::attached::{Attached, MIDDLE, Sits};
 use super::head::{Around, SMALL};
 use super::{Look as Whole, Texts};
 use crate::assets::icon;
@@ -29,7 +29,7 @@ pub struct Words {
     /// Each, and whether it's hidden.
     objects: Vec<(Inline, bool)>,
     pub targets: Vec<(Range<usize>, Target)>,
-    /// It's this instead, over the whole row, and whether it's hidden by a spoiler and by which.
+    /// It's this instead, over the whole row (what's called something has its name as text, only to be copied), and whether it's hidden by a spoiler and by which.
     pub alone: Option<(Entity<Attached>, Option<u16>)>,
 }
 
@@ -260,13 +260,27 @@ pub(super) fn rows(
             What::Attached { address, .. } => texts.attached.get(address),
             _ => None,
         };
-        if let Some((view, true)) = attached {
+        if let Some((view, sits)) = attached.filter(|it| it.1 != Sits::InLine) {
             if !row.is_empty() {
                 done(&mut row);
             }
-            let words = Row::default().done(plain, whole.line_height);
+            let mut named = Row::default();
+            if *sits == Sits::AloneNamed {
+                let range =
+                    thing(&mut named, what, look, texts, colours, (hidden.is_some(), false));
+                finish(&mut named, range, style, hidden, texts, colours);
+            }
+            let words = named.done(plain, whole.line_height);
             rows.push(Words { alone: Some((view.clone(), hidden)), ..words });
         } else if let What::Text(text) = what {
+            let is_alone = |piece: Option<&Piece>| match piece.map(|it| &it.what) {
+                Some(What::Attached { address, .. }) => {
+                    texts.attached.get(address).is_some_and(|it| it.1 != Sits::InLine)
+                }
+                _ => false,
+            };
+            let is_after = is_alone(index.checked_sub(1).and_then(|before| line.get(before)));
+            let text = beside(text, is_after, is_alone(line.get(index + 1)));
             let mut lines = text.split('\n').peekable();
             while let Some(line) = lines.next() {
                 let range = row.add(line, look);
@@ -289,6 +303,21 @@ pub(super) fn rows(
         rows.push(row.done(plain, whole.line_height));
     }
     rows
+}
+
+/// Without the space or line break beside what has its row by itself, which would draw an empty one (`rehypeOwnLines.js`).
+fn beside(text: &str, is_after: bool, is_before: bool) -> &str {
+    let is_space = |it: char| it == ' ' || it == '\t';
+    let mut text = text;
+    if is_after {
+        text = text.trim_start_matches(is_space);
+        text = text.strip_prefix('\n').unwrap_or(text).trim_start_matches(is_space);
+    }
+    if is_before {
+        text = text.trim_end_matches(is_space);
+        text = text.strip_suffix('\n').unwrap_or(text).trim_end_matches(is_space);
+    }
+    text
 }
 
 /// What's on a line besides its own text.
@@ -583,5 +612,19 @@ impl Inline {
                 middle: Some(px(MIDDLE)),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_space_or_line_break_beside_a_file_goes() {
+        assert_eq!(beside("above \n ", false, true), "above");
+        assert_eq!(beside(" \n below", true, false), "below");
+        assert_eq!(beside(" ", true, true), "");
+        assert_eq!(beside("\n\nbelow", true, false), "\nbelow");
+        assert_eq!(beside(" as it is ", false, false), " as it is ");
     }
 }

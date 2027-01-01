@@ -148,6 +148,31 @@ try {
   await app.picture(join(out, 'voice-failed.png'));
   check(store.asked.filter(({ url }) => url.includes('first')).length === 1, 'It is fetched again');
   ok('each is fetched once');
+
+  // One that was sent as a file, and can't be had at first: it's streamed, and tried again.
+  await app.close();
+  const late = await store.add('late', tone(20), { t: 'audio/wav', d: 20 });
+  const kept = store.files.get('/uploads/late.bin');
+  store.files.delete('/uploads/late.bin');
+  writeFileSync(list, JSON.stringify([{ by: 7, name: 'ann', at: 1766563200, text: `![late.wav](${late})` }]));
+  app = await startNative({ program: 'examples/messages', args: ['dark'], env: { MESSAGES: list, STORE: store.at }, size, display });
+  const asks = () => store.asked.filter(({ url }) => url.includes('late')).length;
+  await app.place('play late.wav');
+  await app.picture(join(out, 'sound.png'));
+  check(!asks(), 'It is fetched before anybody wants to hear it');
+  await app.click('play late.wav');
+  await until('it to be asked for', asks);
+  await wait(500);
+  await app.picture(join(out, 'sound-failed.png'));
+  const asked = asks();
+  store.files.set('/uploads/late.bin', kept);
+  await app.click('play late.wav');
+  await until('it to be asked for again', () => asks() > asked);
+  await app.move([500, 300]);
+  await wait(1500);
+  await app.picture(join(out, 'sound-again.png'), { moves: true });
+  check(app.has('sound late.wav'), 'it is still a player');
+  ok('a sound sent as a file that could not be had is tried again');
 } finally {
   await app?.close();
   if (isOurs) rmSync(beside);

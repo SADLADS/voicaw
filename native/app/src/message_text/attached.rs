@@ -18,11 +18,23 @@ use crate::downloads::{self, Downloads, Status};
 use crate::look::Looks;
 use crate::named::Named;
 use crate::pictures::{Chosen, Picture, PictureView, Shape, Shot, Source};
+use crate::sound_player::SoundPlayer;
 use crate::ui::{TEXT, colour, icon, text, tip, under_pointer};
 use crate::voice::Voice;
 
 /// Between a row's middle and its baseline: half of how high small letters are.
 pub(super) const MIDDLE: f32 = 3.75;
+
+/// How it sits in the text it's in.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Sits {
+    /// In a line, as it isn't known yet what it is.
+    InLine,
+    /// By itself on its row, however little it takes of it (`rehypeOwnLines.js`).
+    Alone,
+    /// Likewise, and what it's called is copied with the text.
+    AloneNamed,
+}
 
 pub(super) struct Attached {
     name: SharedString,
@@ -30,6 +42,7 @@ pub(super) struct Attached {
     /// It, or the smaller one of what it is.
     picture: Option<Entity<PictureView>>,
     voice: Option<Entity<Voice>>,
+    sound: Option<Entity<SoundPlayer>>,
     video: Option<Entity<Clip>>,
     /// What's told of saving it.
     status: Option<Status>,
@@ -109,7 +122,11 @@ impl Attached {
             .detach();
         }
         let voice = match &shown {
-            Shown::Voice(it) => Some(cx.new(|_| Voice::new(it.clone(), name.clone()))),
+            Shown::Voice(it) => Some(cx.new(|cx| Voice::new(it.clone(), name.clone(), cx))),
+            _ => None,
+        };
+        let sound = match &shown {
+            Shown::Sound(it) => Some(SoundPlayer::made(it.clone(), name.clone(), cx)),
             _ => None,
         };
         let video = match &shown {
@@ -118,15 +135,21 @@ impl Attached {
             }
             _ => None,
         };
-        Self { name, shown, picture, voice, video, status }
+        Self { name, shown, picture, voice, sound, video, status }
     }
 
-    /// By itself on its row, however little it takes of it.
-    pub fn is_alone(&self) -> bool {
-        matches!(
-            self.shown,
-            Shown::Picture(_) | Shown::Video(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_)
-        )
+    pub fn sits(&self) -> Sits {
+        match self.shown {
+            Shown::Waiting | Shown::Draft => Sits::InLine,
+            Shown::Picture(_)
+            | Shown::Video(_)
+            | Shown::Gif(_)
+            | Shown::Old(_)
+            | Shown::Site(_) => Sits::Alone,
+            Shown::Voice(_) | Shown::Sound(_) | Shown::Book(_) | Shown::Pdf(_) | Shown::File(_) => {
+                Sits::AloneNamed
+            }
+        }
     }
 
     /// To be looked at by itself, if it's shown.
@@ -240,9 +263,8 @@ impl Attached {
                 words.child(read.self_start().mt(px(8.)))
             });
         let saves = div().flex_none().self_center().child(self.saves(it, window, cx));
-        div()
+        let file = div()
             .max_w(px(360.))
-            .my(px(4.))
             .px(px(10.))
             .py(px(8.))
             .flex()
@@ -256,8 +278,9 @@ impl Attached {
             .text_color(colour(colours.fg))
             .child(front)
             .child(words)
-            .child(saves)
-            .into_any_element()
+            .child(saves);
+        // No wider than it is.
+        div().my(px(4.)).flex().child(file).into_any_element()
     }
 
     /// Only what it's called.
@@ -334,6 +357,7 @@ fn sealed(shown: &Shown) -> Option<&Arc<Address>> {
         Shown::Picture(it)
         | Shown::Video(it)
         | Shown::Voice(it)
+        | Shown::Sound(it)
         | Shown::Book(it)
         | Shown::Pdf(it)
         | Shown::File(it) => Some(it),
@@ -346,15 +370,15 @@ impl Render for Attached {
         if let Some(voice) = &self.voice {
             return voice.clone().into_any_element();
         }
+        if let Some(sound) = self.sound.as_ref().filter(|it| !it.read(cx).cant_play(cx)) {
+            return sound.clone().into_any_element();
+        }
         if let Some(video) = &self.video {
             return video.clone().into_any_element();
         }
         let has_failed = self.picture.as_ref().is_some_and(|it| it.read(cx).has_failed());
         match (&self.shown, &self.picture) {
-            (Shown::Picture(it), _) if has_failed => {
-                // No wider than it is.
-                div().flex().child(self.file(&it.clone(), true, window, cx)).into_any_element()
-            }
+            (Shown::Picture(it), _) if has_failed => self.file(&it.clone(), true, window, cx),
             (Shown::Gif(_) | Shown::Old(_) | Shown::Site(_), _) if has_failed => self.missing(cx),
             (Shown::Picture(_) | Shown::Gif(_) | Shown::Old(_) | Shown::Site(_), Some(picture)) => {
                 picture.clone().into_any_element()
@@ -411,8 +435,8 @@ impl MessageText {
                 this.press(target.clone(), false, cx);
             })
             .detach();
-            let is_alone = view.read(cx).is_alone();
-            self.texts.attached.insert(address, (view, is_alone));
+            let sits = view.read(cx).sits();
+            self.texts.attached.insert(address, (view, sits));
         }
     }
 }
