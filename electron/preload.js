@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer, sharedTexture, webFrame } = require('electro
 
 // systemPicker.js's SYSTEM_PICKER_ARG (a sandboxed preload can't require our files).
 const systemPicker = process.argv.includes('--voicaw-system-picker');
+// shortcuts.js's SHORTCUTS_NEED_BINDING_ARG.
+const shortcutsNeedBinding = process.argv.includes('--voicaw-shortcuts-need-binding');
 
 function listen(channel) {
     return (callback) => {
@@ -35,6 +37,8 @@ contextBridge.exposeInMainWorld('voicawDesktop', {
     onInAppNotificationClose: listen('desktop:in-app-notification-close'),
     setUnread: (unread) => ipcRenderer.send('desktop:unread', unread),
     getSettings: () => ipcRenderer.invoke('desktop:settings'),
+    // Hyprland: global shortcuts do nothing until their keys are bound in its config too.
+    shortcutsNeedBinding,
     // Resolves to { settings, failedShortcuts }.
     updateSettings: (changes) => ipcRenderer.invoke('desktop:update-settings', changes),
     // 'available' | 'downloading' | 'current' | 'unsupported' | 'error'

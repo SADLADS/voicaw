@@ -19,7 +19,7 @@ const { createLoginStore } = require('./loginStore');
 const { createTray } = require('./tray');
 const { createNotifier, cleanNotification } = require('./notifications');
 const { createNotificationService } = require('./notificationService');
-const { applyShortcuts } = require('./shortcuts');
+const { createShortcuts, usesShortcutPortal, shortcutsNeedBinding, SHORTCUTS_NEED_BINDING_ARG } = require('./shortcuts');
 const { createPushToTalk } = require('./pushToTalk');
 const { createUpdater } = require('./updater');
 const { createSplash } = require('./splash');
@@ -62,7 +62,18 @@ if (gamingMode) app.commandLine.appendSwitch('ozone-platform', 'x11');
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-blink-features', 'MiddleClickAutoscroll');
 
 // Wayland: the system asks what to share (screenShare.js).
-const systemPicker = usesSystemPicker({ ozonePlatform: app.commandLine.getSwitchValue('ozone-platform') });
+const ozonePlatform = app.commandLine.getSwitchValue('ozone-platform');
+const systemPicker = usesSystemPicker({ ozonePlatform });
+// Shortcuts go through the system too, and on Hyprland the person binds the keys (shortcuts.js).
+const needBinding = shortcutsNeedBinding({ ozonePlatform });
+const shortcuts = createShortcuts({
+    globalShortcut,
+    portal: usesShortcutPortal({ ozonePlatform }),
+    onAction: (action) => {
+        if (action === 'toggleOverlay') overlay.toggleLock();
+        else win?.webContents.send('desktop:shortcut', action);
+    },
+});
 
 let win = null;
 let splash = null; // while the app starts
@@ -161,7 +172,7 @@ function createWindow(hidden, onShown = () => {}) {
         ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 10 } } : {}),
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
-            additionalArguments: systemPicker ? [SYSTEM_PICKER_ARG] : [],
+            additionalArguments: [...(systemPicker ? [SYSTEM_PICKER_ARG] : []), ...(needBinding ? [SHORTCUTS_NEED_BINDING_ARG] : [])],
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -290,11 +301,7 @@ function setUpPermissions() {
 // Returns the actions whose key couldn't be registered. The overlay's is only held while
 // it's up (other apps may use it the rest of the time), and only checked otherwise.
 function applyDesktopShortcuts() {
-    const onAction = (action) => {
-        if (action === 'toggleOverlay') overlay.toggleLock();
-        else win?.webContents.send('desktop:shortcut', action);
-    };
-    return applyShortcuts(settings.get().shortcuts, onAction, { checkOnly: overlay.isShown() ? [] : ['toggleOverlay'] });
+    return shortcuts.apply(settings.get().shortcuts, { checkOnly: overlay.isShown() ? [] : ['toggleOverlay'] });
 }
 
 // Runs a program, resolving to what it printed (for gameLookup.js: PowerShell, ps, reg).

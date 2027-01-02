@@ -52,6 +52,17 @@ describe('DesktopAppSettings', () => {
     expect(screen.getByLabelText('Update automatically').checked).toBe(false);
   });
 
+  it('says on Hyprland that the keys have to be bound there too', async () => {
+    const { unmount } = render(<DesktopAppSettings />);
+    await screen.findByText('Keyboard shortcuts');
+    expect(screen.queryByText(/Hyprland/)).toBeNull();
+    unmount();
+    bridge.shortcutsNeedBinding = true;
+    render(<DesktopAppSettings />);
+    expect(await screen.findByText(/hyprctl globalshortcuts/)).toBeTruthy();
+    bridge.shortcutsNeedBinding = false;
+  });
+
   it('records a shortcut from the next key press with a modifier', async () => {
     render(<DesktopAppSettings />);
     fireEvent.click(await screen.findByRole('button', { name: 'Toggle mute shortcut' }));

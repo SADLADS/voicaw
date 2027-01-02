@@ -519,6 +519,7 @@
       "autoUpdateHint": "アプリの起動時と数時間ごとに新しいバージョンを探し、開く前にインストールします。オフにすると、「アプリのバージョン」の「アップデートを確認」を押したときだけ updates.voicaw.com に問い合わせるので、自分でビルドしたコピーはそのまま使い続けられます。",
       "shortcuts": "キーボードショートカット",
       "shortcutsHint": "別のアプリが前面にあっても動作します。",
+      "shortcutsNeedBinding": "Hyprland はキーを自動で割り当てません。ここでショートカットを設定したら、「hyprctl globalshortcuts」に表示される名前に、Hyprland の設定でもキーを割り当ててください。",
       "toggleMute": "ミュートの切り替え",
       "toggleMuteShortcut": "ミュート切り替えのショートカット",
       "toggleDeafen": "スピーカーミュートの切り替え",

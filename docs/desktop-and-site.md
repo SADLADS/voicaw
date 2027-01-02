@@ -259,8 +259,16 @@ with a stand-in for the bridge. Check real behaviour on a desktop.
   items, or `~/.config/autostart/voicaw.desktop` on Linux; starts in the tray with `--hidden`), and
   global shortcuts for toggle mute / toggle deafen and the overlay's (`shortcuts.js`,
   `globalShortcut`; recorded from a key press with a modifier, `acceleratorFromEvent`; a key
-  another app holds is reported), Activity's "Share what I'm playing" (Rich Presence, default
+  another app holds is reported; on Wayland they go through xdg-desktop-portal, see below), Activity's "Share what I'm playing" (Rich Presence, default
   on), and In-game overlay's "Show the overlay in games" (default on) and its corner.
+- **Global shortcuts on Wayland** (`shortcuts.js`, 2027-01-02): Electron hands them to
+  xdg-desktop-portal, after setting up a session. Releasing the last key while that's under way
+  closes the session and Electron never asks for later keys, though `register()` still returns
+  true (found with Electron 44.9.3). The overlay's key being taken and given back at every start
+  did that, so mute and deafen usually never registered. So on Wayland keys aren't checked
+  that way (the portal never says a key is in use anyway), and a change adds the new keys
+  before releasing the old. Hyprland only lists the shortcuts (`hyprctl globalshortcuts`):
+  the person binds the keys in its config, which Settings says there (`shortcutsNeedBinding`).
 - **Push to talk in other apps** (`pushToTalk.js`, built 2026-10-27; see Push to talk in
   `docs/voice-and-calls.md`): `globalShortcut` only reports presses, so holding a key goes
   through a keyboard hook, `uiohook-napi` (libuiohook: a low-level hook on Windows, XRecord on
