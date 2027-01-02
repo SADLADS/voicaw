@@ -528,6 +528,7 @@
       "autoUpdateHint": "Looks for a new version when the app starts and every few hours, and installs it before opening. Off, the app only asks updates.voicaw.com when you press Check for updates under App Version, so a copy you built yourself stays the one you built.",
       "shortcuts": "Keyboard shortcuts",
       "shortcutsHint": "These work even when another app is in front.",
+      "shortcutsNeedBinding": "Hyprland doesn't assign the keys itself: after setting a shortcut here, bind its key in your Hyprland config too, to the name that “hyprctl globalshortcuts” lists for it.",
       "toggleMute": "Toggle mute",
       "toggleMuteShortcut": "Toggle mute shortcut",
       "toggleDeafen": "Toggle deafen",

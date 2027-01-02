@@ -106,6 +106,7 @@ export default function DesktopAppSettings() {
 
       <h6 id="settings-shortcuts" className="desktop-shortcuts-title">{t('settings.desktopApp.shortcuts')}</h6>
       <p className="vc-hint">{t('settings.desktopApp.shortcutsHint')}</p>
+      {desktop.shortcutsNeedBinding && <p className="vc-hint">{t('settings.desktopApp.shortcutsNeedBinding')}</p>}
       <div className="desktop-shortcuts">
         {SHORTCUTS.filter(({ action }) => action in settings.shortcuts).map(({ action, labelKey, shortcutKey, hintKey }) => {
           const accelerator = settings.shortcuts[action];
